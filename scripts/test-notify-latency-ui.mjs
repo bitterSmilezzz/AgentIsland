@@ -5,37 +5,24 @@ import { resolve, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const { chromium } = await import(process.env.TEST_BROWSER_MODULE || 'playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-// 键名契约夹具由 Rust 侧 `engine_state_notify_keys_are_snake_case_contract` 读同一份文件。
+// 键名契约夹具由 Go 侧 `TestEngineStateNotifyKeysAreSnakeCaseContract` 读同一份文件。
 // 两侧各自写一份字面量的话，可以被「一致地」改成一个新名字而 views.js 没跟上：
-// 那时 Rust 测试与这条浏览器测试都绿，真机上通知页却全部显示「未知」。
+// 那时 Go 测试与这条浏览器测试都绿，真机上通知页却全部显示「未知」。
 const contract = JSON.parse(await readFile(
-  new URL('../app/src-tauri/tests/fixtures/contracts/notify-keys.json', import.meta.url), 'utf8'));
+  new URL('../go-desktop/internal/engine/testdata/notify-keys.json', import.meta.url), 'utf8'));
 const viewsSource = await readFile(new URL('../app/ui/js/views.js', import.meta.url), 'utf8');
 // **不变量：界面调用的每个 Tauri 命令都必须在 `invoke_handler` 里注册。**
 // 此前无人守卫这条。而界面侧常用 `.catch(() => …)` 兜底，所以「命令没注册」
 // 不会报错——只会静默降级（例如误删 `remote_escalations` 那一行注册，
 // 故障告警条永远不出现，却看不出任何异常）。这正是 A2 那类「实现了没接线」的形态。
 // 只做**单向**检查：界面调用 ⊄ 注册表 是缺陷；注册了没人调是另一回事（无害）。
-const mainRs = await readFile(new URL('../app/src-tauri/src/main.rs', import.meta.url), 'utf8');
-const handlerBlock = mainRs.slice(
-  mainRs.indexOf('tauri::generate_handler!['),
-  mainRs.indexOf('])', mainRs.indexOf('tauri::generate_handler![')));
-const registered = new Set(
-  handlerBlock.split('\n')
-    .map(line => line.split('//')[0].trim().replace(/,$/, ''))
-    .filter(Boolean)
-    .map(name => name.split('::').pop()));
-const uiDir = new URL('../app/ui/js/', import.meta.url);
-const { readdir } = await import('node:fs/promises');
-const invoked = new Set();
-for (const file of (await readdir(uiDir)).filter(f => f.endsWith('.js'))) {
-  const source = await readFile(new URL(file, uiDir), 'utf8');
-  for (const match of source.matchAll(/invoke\(\s*'([a-z0-9_]+)'/g)) invoked.add(match[1]);
-}
+const { goBridgeCommands, uiInvokedCommands } = await import('./lib/go-commands.mjs');
+const registered = goBridgeCommands(root);
+const invoked = uiInvokedCommands(root);
 assert.ok(registered.size > 50, `注册表解析异常（只读到 ${registered.size} 个命令）——守卫自身失效`);
 const unregistered = [...invoked].filter(cmd => !registered.has(cmd)).sort();
 assert.deepEqual(unregistered, [],
-  `界面调用了未注册的 Tauri 命令：${unregistered.join(', ')}——命令没接线时界面会静默降级`);
+  `界面调用了未接线的命令：${unregistered.join(', ')}——命令没接线时界面会静默降级`);
 const server = createServer(async (req, res) => {
   try {
     const path = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname));

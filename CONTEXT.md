@@ -1,6 +1,6 @@
 # AgentIsland
 
-Rust/Tauri 跨平台桌面工作台：监控本机 AI 编码智能体的运行状态与 token 消耗，在屏幕顶部以悬浮岛呈现，无需用户聚焦即可感知 Agent 是否在工作。
+Go 跨平台桌面工作台：监控本机 AI 编码智能体的运行状态与 token 消耗，在屏幕顶部以悬浮岛呈现，无需用户聚焦即可感知 Agent 是否在工作。
 
 ## 功能融合
 
@@ -167,7 +167,7 @@ _Avoid_: 健康分、稳定性评分（只看卡死/CPU/内存，对根本没在
 「清零」就等于同一份快照里「刚刚还在写」与「0 个会话」同时成立，而 `activeSessions == 0` 会被
 可观测性结论翻成「无本地明细」。保留有终点：连续 3 趟仍读不到即终态清零（阈值吸收原子替换/迁移
 的瞬时空窗），且收尾必须排在缓存整表替换之后。反过来，**扫完了确实没有信号文件**是正常终态，
-计数照实取；当前 Rust 按受支持信号文件计数，空目录本身不算活跃会话。
+计数照实取；当前 Go 按受支持信号文件计数，空目录本身不算活跃会话。
 _Avoid_: 把「读不到」折算成 0 再往下游传（`FileMonitor` 里那条 `?? 0` 的分支就是它）
 
 **只读库的锁争用（read contention）**:
@@ -235,7 +235,7 @@ _Avoid_: 生效中（仅凭配置文件作出的承诺）
 ### 面板与菜单栏
 
 **docked / expanded**:
-收起态（屏幕边缘保留把手和唤回热区）/ 展开态（完整卡片）。当前 Rust 视觉胶囊为横向 64×5 CSS px 或纵向 5×64，交互窗口与视觉尺寸分开；以 `app/ui/css/island.css` 和原生 placement 为准。旧 Swift 6pt 是历史尺寸。
+收起态（屏幕边缘保留把手和唤回热区）/ 展开态（完整卡片）。当前 Go 外壳的视觉胶囊为横向 64×5 CSS px 或纵向 5×64，交互窗口与视觉尺寸分开；以 `app/ui/css/island.css` 和原生 placement 为准。旧 Swift 6pt 是历史尺寸。
 
 **DockEdge（停靠边缘）**:
 `top`（顶部灵动岛）、`right`（右侧边栏）、`bottom`（底部停靠条）与 `left`（左侧边栏）。自由拖拽释放时按距可用屏幕四边的最近距离吸附，水平边保存 X 锚点、垂直边保存 Y 锚点；设置面板也可直接指定。
@@ -250,7 +250,7 @@ _Avoid_: 生效中（仅凭配置文件作出的承诺）
 Agent 转为 working 时面板自动短暂展开示警，随后收回；有冷却间隔。
 
 **菜单栏入口**:
-当前 Rust/Tauri 使用托盘菜单唤回灵动岛、侧栏与工作台。Swift `MenuBarExtra` 的 `.window` Popover 是归档实现，不能当作当前运行组件。
+当前 Go 桌面外壳使用托盘菜单唤回灵动岛、侧栏与工作台。Rust/Tauri 与 Swift `MenuBarExtra` 的 `.window` Popover 都是归档实现，不能当作当前运行组件。
 
 **安装缓存**:
 已安装 CLI 与 GUI bundle 的扫描结果缓存，后台低频刷新，用于标记档案「已安装」。
@@ -259,7 +259,7 @@ Agent 转为 working 时面板自动短暂展开示警，随后收回；有冷�
 
 **AgentIsland 是 Agent 的监工台**，目标包含跨工具监控、即时通知、模型接入与路由、完整任务执行管理。完整需求见 [需求基线](docs/需求.md)，上游功能边界见 [能力对齐](docs/功能对齐清单.md)。
 
-当前发布实现仍是Rust/Tauri本机管理工作台，未交付新的完整网关或Chief执行平台。已实现的通知凭据与手动模型读取继续遵循 [ADR 0009](docs/adr/0009-credential-boundary-borrow-dont-hold.md) / [0038](docs/adr/0038-manual-interface-model-read.md)；新增订阅接入、代理和受管理执行需专属设计，不能把目标范围当作当前权限豁免。
+当前可交付实现仍是 Rust 版本机管理工作台（已归档到分支 `archive/rust-final-2026-11-29`），Go 主线是开发中的实现、尚未发布安装包；两者都未交付新的完整网关或 Chief 执行平台。已实现的通知凭据与手动模型读取继续遵循 [ADR 0009](docs/adr/0009-credential-boundary-borrow-dont-hold.md) / [0038](docs/adr/0038-manual-interface-model-read.md)；新增订阅接入、代理和受管理执行需专属设计，不能把目标范围当作当前权限豁免。
 
 需求更新以 [ADR 0040](docs/adr/0040-supervisor-full-integration-requirements.md)为准；07/21/25/26/28与ADR0039中的历史范围排除不再约束本次完整能力目标，但其尚适用安全约束与事故证据保留。
 
@@ -288,11 +288,12 @@ GitHub 上存在同名/近名的活跃项目：`DevLab-Technologies/agent-isle`�
   **模式名只用一代**：旧名降为后台兼容读取，不出现在 UI 上。
 - 工作台切页保持导航和顶栏静止，不同时显露两页文字。过渡中断以当时可见内容接续；
   复制层不可交互，交接内容不完全淡空，正文及嵌套滚动位置保持。减少动态直接切换，周期采样不重播导航。
-- Rust 是当前唯一交付实现；预算、预测、健康观测、连续增长提醒、任务时长和远程通知
+- Go 是当前唯一开发主线实现；预算、预测、健康观测、连续增长提醒、任务时长和远程通知
   分别由 `budget`、`forecast`、`health`、`resilience`、`duration` 与 `remote`/`notifier` 等模块承担。
-  Agent 身份以 `registry` 声明为准。Swift 是独立历史实现，保存在归档分支，不能当作运行时共享核心。
+  Agent 身份以 `registry` 声明为准。Rust 与 Swift 是独立历史实现，保存在归档分支
+  （`archive/rust-final-2026-11-29` 与 `codex/archive-swiftui`），不能当作运行时共享核心。
   模块存在不代表平台与行为验收全部完成；迁移决策见 [ADR 0010](docs/adr/0010-swift-freeze-and-rust-prerequisites.md)，
-  当前主线边界见 [ADR 0016](docs/adr/0016-rust-only-main.md)。
+  历史主线边界见 [ADR 0016](docs/adr/0016-rust-only-main.md)，当前技术栈见 [ADR 0046](docs/adr/0046-go-rewrite-migration.md)。
 - 上述口径定案后应沉淀进本文件或 `docs/adr/`，`docs/workbench/` 只承载进行中的设计。
 
 **远程操控与一键全配**（[docs/workbench/22-remote-control-and-one-tap-setup.md](docs/workbench/22-remote-control-and-one-tap-setup.md)）：
@@ -331,7 +332,7 @@ GitHub 上存在同名/近名的活跃项目：`DevLab-Technologies/agent-isle`�
 读第三方 Agent 的 SQLite 那侧是另一回事——格式由别人定，只有绑定与只读契约可谈。
 
 **主线程纪律**（2026-09-29 定，界面白屏十几个版本的根因）：
-**持锁期间不得调用任何会同步派发到主线程的 Tauri API**（托盘、窗口的一切操作）。
+**持锁期间不得调用任何会同步派发到主线程的窗口/托盘 API**（托盘、窗口的一切操作）。
 macOS 上托盘是 AppKit 的 `NSStatusItem`，写它必须回主线程并等结果——
 引擎线程持锁写托盘、主线程等这把锁，于是互等、`setup` 不返回、
 事件循环不转、WKWebView 从不导航。临界区里只做纯计算，写操作一律挪到锁外。
@@ -345,7 +346,7 @@ macOS 上托盘是 AppKit 的 `NSStatusItem`，写它必须回主线程并等结
 
 ## 开发主线
 
-main 维护 Rust 核心、Rust CLI 与静态 Web UI。SwiftUI 和旧 WPF 实现保存在 `codex/archive-swiftui`；运行与发布不依赖归档源码。决策见 [ADR 0016](docs/adr/0016-rust-only-main.md)。
+main 维护 Go 核心库（`go-core/`）、Go 桌面外壳（`go-desktop/`）与静态 Web UI（`app/ui/`）。Rust/Tauri 实现保存在 `archive/rust-final-2026-11-29`，SwiftUI 和旧 WPF 实现保存在 `codex/archive-swiftui`；运行与发布不依赖归档源码。决策见 [ADR 0046](docs/adr/0046-go-rewrite-migration.md)（取代 ADR 0016 的「Rust 是唯一主线」一条）。
 
 ## 会话动作与定位
 

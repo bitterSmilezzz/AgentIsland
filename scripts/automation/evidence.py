@@ -51,7 +51,7 @@ def input_binding(trigger: str, source: str, prompt: str) -> dict:
 def provenance(root: Path) -> dict:
     """No host username, file content, prompts or environment values in the record."""
     versions = {'python': platform.python_version()}
-    for name, arguments in [('node', ['--version']), ('cargo', ['--version']), ('git', ['--version'])]:
+    for name, arguments in [('node', ['--version']), ('go', ['version']), ('git', ['--version'])]:
         executable = shutil.which(name)
         if executable is None:
             versions[name] = None

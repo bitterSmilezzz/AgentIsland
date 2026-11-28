@@ -66,3 +66,8 @@ __pycache__/
 # 而它自带示例邮箱/密码字面量会被脱敏扫描当成新命中（v0.0.323 发布就这么被拦下）。
 # 依赖不进库，也绝不让第三方包的文字进入脱敏口径。
 node_modules/
+# Go desktop build artifacts and staged UI assets
+go-desktop/internal/uiassets/assets/
+
+# Go build output from  in the desktop module.
+go-desktop/agentisland

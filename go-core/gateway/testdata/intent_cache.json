@@ -1,0 +1,68 @@
+[
+  {
+    "case": {
+      "label": "ttl",
+      "ops": [
+        {
+          "now_ms": 1000,
+          "op": "put",
+          "prompt": "  alpha  ",
+          "target": "t-alpha"
+        },
+        {
+          "now_ms": 1000,
+          "op": "get",
+          "prompt": "alpha"
+        },
+        {
+          "now_ms": 601000,
+          "op": "get",
+          "prompt": "alpha"
+        },
+        {
+          "now_ms": 601001,
+          "op": "get",
+          "prompt": "alpha"
+        }
+      ]
+    },
+    "result": {
+      "ops": [
+        {
+          "hit": null,
+          "target": null
+        },
+        {
+          "hit": true,
+          "target": "t-alpha"
+        },
+        {
+          "hit": true,
+          "target": "t-alpha"
+        },
+        {
+          "hit": false,
+          "target": null
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "label": "eviction",
+      "ops": [
+        {
+          "count": 1000,
+          "now_ms": 1010,
+          "op": "fill",
+          "put": "key-new"
+        }
+      ]
+    },
+    "result": {
+      "fresh": "t-new",
+      "kept": true,
+      "oldest_evicted": true
+    }
+  }
+]

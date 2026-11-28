@@ -1,0 +1,261 @@
+[
+  {
+    "blended": 6e-6,
+    "cost": 6.0,
+    "input": 3.0,
+    "output": 15.0,
+    "pattern": "claude-3-7-sonnet"
+  },
+  {
+    "blended": 6e-6,
+    "cost": 6.0,
+    "input": 3.0,
+    "output": 15.0,
+    "pattern": "claude-3-5-sonnet"
+  },
+  {
+    "blended": 1.6000000000000001e-6,
+    "cost": 1.6,
+    "input": 0.8,
+    "output": 4.0,
+    "pattern": "claude-3-5-haiku"
+  },
+  {
+    "blended": 5e-7,
+    "cost": 0.5,
+    "input": 0.25,
+    "output": 1.25,
+    "pattern": "claude-3-haiku"
+  },
+  {
+    "blended": 0.00003,
+    "cost": 30.0,
+    "input": 15.0,
+    "output": 75.0,
+    "pattern": "claude-3-opus"
+  },
+  {
+    "blended": 0.00003,
+    "cost": 30.0,
+    "input": 15.0,
+    "output": 75.0,
+    "pattern": "claude-opus"
+  },
+  {
+    "blended": 6e-6,
+    "cost": 6.0,
+    "input": 3.0,
+    "output": 15.0,
+    "pattern": "claude-sonnet"
+  },
+  {
+    "blended": 1.6000000000000001e-6,
+    "cost": 1.6,
+    "input": 0.8,
+    "output": 4.0,
+    "pattern": "claude-haiku"
+  },
+  {
+    "blended": 2.625e-7,
+    "cost": 0.26249999999999996,
+    "input": 0.15,
+    "output": 0.6,
+    "pattern": "gpt-4o-mini"
+  },
+  {
+    "blended": 4.375e-6,
+    "cost": 4.375,
+    "input": 2.5,
+    "output": 10.0,
+    "pattern": "gpt-4o"
+  },
+  {
+    "blended": 0.000015,
+    "cost": 15.0,
+    "input": 10.0,
+    "output": 30.0,
+    "pattern": "gpt-4-turbo"
+  },
+  {
+    "blended": 0.0000375,
+    "cost": 37.5,
+    "input": 30.0,
+    "output": 60.0,
+    "pattern": "gpt-4"
+  },
+  {
+    "blended": 7.5e-7,
+    "cost": 0.75,
+    "input": 0.5,
+    "output": 1.5,
+    "pattern": "gpt-3.5-turbo"
+  },
+  {
+    "blended": 1.925e-6,
+    "cost": 1.9250000000000003,
+    "input": 1.1,
+    "output": 4.4,
+    "pattern": "o1-mini"
+  },
+  {
+    "blended": 0.00002625,
+    "cost": 26.25,
+    "input": 15.0,
+    "output": 60.0,
+    "pattern": "o1-preview"
+  },
+  {
+    "blended": 0.00002625,
+    "cost": 26.25,
+    "input": 15.0,
+    "output": 60.0,
+    "pattern": "o1"
+  },
+  {
+    "blended": 1.925e-6,
+    "cost": 1.9250000000000003,
+    "input": 1.1,
+    "output": 4.4,
+    "pattern": "o3-mini"
+  },
+  {
+    "blended": 4.375e-6,
+    "cost": 4.375,
+    "input": 2.5,
+    "output": 10.0,
+    "pattern": "o3"
+  },
+  {
+    "blended": 9.6e-7,
+    "cost": 0.96,
+    "input": 0.55,
+    "output": 2.19,
+    "pattern": "deepseek-reasoner"
+  },
+  {
+    "blended": 9.6e-7,
+    "cost": 0.96,
+    "input": 0.55,
+    "output": 2.19,
+    "pattern": "deepseek-r1"
+  },
+  {
+    "blended": 1.7500000000000002e-7,
+    "cost": 0.17500000000000002,
+    "input": 0.14,
+    "output": 0.28,
+    "pattern": "deepseek-chat"
+  },
+  {
+    "blended": 1.7500000000000002e-7,
+    "cost": 0.17500000000000002,
+    "input": 0.14,
+    "output": 0.28,
+    "pattern": "deepseek-v3"
+  },
+  {
+    "blended": 1.7500000000000002e-7,
+    "cost": 0.17500000000000002,
+    "input": 0.14,
+    "output": 0.28,
+    "pattern": "deepseek"
+  },
+  {
+    "blended": 1.7500000000000002e-7,
+    "cost": 0.17500000000000002,
+    "input": 0.1,
+    "output": 0.4,
+    "pattern": "gemini-2.0-flash"
+  },
+  {
+    "blended": 1.7500000000000002e-7,
+    "cost": 0.17500000000000002,
+    "input": 0.1,
+    "output": 0.4,
+    "pattern": "gemini-2.5-flash"
+  },
+  {
+    "blended": 1.3125e-7,
+    "cost": 0.13124999999999998,
+    "input": 0.075,
+    "output": 0.3,
+    "pattern": "gemini-1.5-flash"
+  },
+  {
+    "blended": 2.1875e-6,
+    "cost": 2.1875,
+    "input": 1.25,
+    "output": 5.0,
+    "pattern": "gemini-2.0-pro"
+  },
+  {
+    "blended": 2.1875e-6,
+    "cost": 2.1875,
+    "input": 1.25,
+    "output": 5.0,
+    "pattern": "gemini-2.5-pro"
+  },
+  {
+    "blended": 2.1875e-6,
+    "cost": 2.1875,
+    "input": 1.25,
+    "output": 5.0,
+    "pattern": "gemini-1.5-pro"
+  },
+  {
+    "blended": 1.7500000000000002e-7,
+    "cost": 0.17500000000000002,
+    "input": 0.1,
+    "output": 0.4,
+    "pattern": "gemini-flash"
+  },
+  {
+    "blended": 2.1875e-6,
+    "cost": 2.1875,
+    "input": 1.25,
+    "output": 5.0,
+    "pattern": "gemini-pro"
+  },
+  {
+    "blended": 4.2e-6,
+    "cost": 4.199999999999999,
+    "input": 2.4,
+    "output": 9.6,
+    "pattern": "qwen-max"
+  },
+  {
+    "blended": 6.000000000000001e-7,
+    "cost": 0.6000000000000001,
+    "input": 0.4,
+    "output": 1.2,
+    "pattern": "qwen-plus"
+  },
+  {
+    "blended": 1.25e-7,
+    "cost": 0.125,
+    "input": 0.1,
+    "output": 0.2,
+    "pattern": "qwen-turbo"
+  },
+  {
+    "blended": 4.5e-7,
+    "cost": 0.44999999999999996,
+    "input": 0.3,
+    "output": 0.9,
+    "pattern": "codestral"
+  },
+  {
+    "blended": 3e-6,
+    "cost": 3.0,
+    "input": 2.0,
+    "output": 6.0,
+    "pattern": "mistral-large"
+  },
+  {
+    "blended": 3.0000000000000004e-7,
+    "cost": 0.30000000000000004,
+    "input": 0.2,
+    "output": 0.6,
+    "pattern": "mistral-small"
+  }
+]

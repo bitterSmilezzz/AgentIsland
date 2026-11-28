@@ -1,0 +1,36 @@
+{
+  "applied": {
+    "id": "66ba2b0d-a369-4bbc-af38-ef766ce7f8f0",
+    "name": "fixture-skill",
+    "notice": "技能包已保存至 Codex 用户级；可从记录恢复。请在目标客户端核对加载。"
+  },
+  "document": {
+    "body": "Fixture instructions.\n",
+    "expires_ms": 1800003,
+    "name": "fixture-skill",
+    "ticket": "6f487dc0-50ab-4d3e-b797-4b0102e16ace",
+    "tool": "codex"
+  },
+  "preview": {
+    "after": "Edited body.\n",
+    "before": "Fixture instructions.\n",
+    "preview": {
+      "action": "edit",
+      "bytes": 93,
+      "change_count": 1,
+      "changes": [
+        {
+          "kind": "changed",
+          "path": "SKILL.md"
+        }
+      ],
+      "expires_ms": 300004,
+      "files": 2,
+      "name": "fixture-skill",
+      "notice": "编辑 Codex 用户级 SKILL.md 正文，元数据与资源保留；确认后保留旧包，可从记录恢复。客户端加载需核对。",
+      "plan_id": "679286bf-4103-4b4a-8885-8e190acf82cf",
+      "source": null,
+      "target": "codex"
+    }
+  }
+}

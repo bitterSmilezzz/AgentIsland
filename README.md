@@ -2,9 +2,9 @@
 
 本机 AI 编码智能体的轻量工作台，监控运行状态、当前动作与 token 用量。
 
-**main 使用 Rust/Tauri 开发。** Rust 负责监控、会话解析、配置与 CLI；静态 Web UI 提供灵动岛、贴边侧栏及工作台，macOS 使用系统窗口控制和材质。SwiftUI 与旧 WPF 实现保存在 [归档分支](https://github.com/bitterSmilezzz/AgentIsland/tree/codex/archive-swiftui)，归档规则见 [ADR 0016](docs/adr/0016-rust-only-main.md)。
+**main 使用 Go 开发。** `go-core/` 是核心库（监控、会话解析、用量、任务、通知、模型目录等），`go-desktop/` 是桌面外壳（本地 HTTP 桥接 + 内嵌静态 Web UI + macOS 原生窗口），`app/ui/` 提供灵动岛、贴边侧栏及工作台三个形态。Rust/Tauri 实现已归档到分支 `archive/rust-final-2026-11-29`，SwiftUI 与旧 WPF 实现保存在 [归档分支](https://github.com/bitterSmilezzz/AgentIsland/tree/codex/archive-swiftui)；技术栈变更见 [ADR 0046](docs/adr/0046-go-rewrite-migration.md)。
 
-> 本文档描述 **v0.0.437** 的行为；版本改动见 [CHANGELOG.md](CHANGELOG.md)。
+> 本文档描述 **v0.1.0** 的行为；版本改动见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 功能
 
@@ -33,6 +33,17 @@
 - **MiniMax Code**：检测 MiniMax Code 桌面版与 `mcode` CLI，读取默认 `~/.minimax/v2/sqlite/runtime-state.sqlite` 的会话状态和独立用量账本；提供 24h、累计、模型拆分和小时趋势，不读取登录凭据。自定义数据目录与命名 profile 需另行配置档案。
 - **通知**：确认、完成和成本事件提示；远程通知可选，默认关闭，支持飞书群机器人（可选签名）、微信与 QQ 的 PushPlus 推送、已有 QQ OneBot 11 群机器人、ntfy、HTTP 模板与 SMTP 465。选择渠道后填写必要信息，复杂模板与发送策略位于高级设置；页面提供手动发送测试和近期结果，也可只读刷新本地 hook 入队延迟的样本数、p95 与目标判定；不足 20 条或测量不完整时不宣布达标。同一处可查看通知入站账本状态：重复抑制、id 复用冲突、未确认条数、超出保留容量的淘汰数、本次启动恢复条数与写盘状态。未确认提醒的安全摘要跨重启恢复，恢复只含哈希句柄与事件类型、不含正文和原始 id，正文仍在来源工具；确认后的提醒不再出现。受理不等于已保存，也不表示桌面或手机已送达。
 
+## 当前实现状态
+
+Go 主线是 ADR 0046 定下的目标形态，目前处于「核心库与桌面外壳可用，交付链未建」的状态：
+
+- **核心库**：`go-core/` 下按子系统分包——监控与身份、会话解析、用量与费用、任务与项目、本地待办、网关判据、通知与远程投递、模型目录与提示词、扩展配置、工作空间、窗口布局、审计与报告、设置与备份。
+- **桌面外壳**：`go-desktop/` 起一个本地 HTTP 桥接并内嵌 `app/ui/` 的静态界面，macOS 上用原生窗口提供灵动岛、侧边栏与工作台三种形态。
+- **尚未建**：打包与签名链（ADR 0046 P4）、`status --json` 等 CLI 子命令、Windows 与 Linux 的整包交付验收。
+- **尚未发布**：GitHub Releases 上的安装包（v0.0.438 及更早）都是 Rust 版产物，本主线还没有发布过任何版本；下面的「安装与使用」描述的是 Rust 版的行为。
+
+下面这份功能清单是**产品的完整口径**；本主线已落地的范围以本节与 [`docs/需求状态.md`](docs/需求状态.md)为准。
+
 ## 安装与使用
 
 从 [Releases](https://github.com/bitterSmilezzz/AgentIsland/releases/latest) 下载发布包。macOS 包含 `AgentIsland.app` 和 Rust CLI `agentisland`；应用未公证，首次运行使用右键 → 打开。
@@ -56,23 +67,28 @@ macOS 默认作为菜单栏常驻应用启动，显示灵动岛贴条与菜单�
 
 ## 构建与验证
 
-macOS 需要 Rust stable、Command Line Tools、Python 3 和 cargo-tauri；前端不需要 Node/npm 构建。Rust 测试中的 JS 守护需要 Node.js。
+macOS 需要 Go 1.26+、Command Line Tools 与 Python 3.11+；浏览器回归需要 Node.js（`npm i playwright`）。
 
 ```sh
 scripts/install-git-hooks.sh
-cargo test --locked --manifest-path app/src-tauri/Cargo.toml
-scripts/build-app.sh
-scripts/restart-app.sh
+go -C go-core vet ./... && go -C go-core test ./...
+go -C go-desktop vet ./... && go -C go-desktop test ./...
 ```
 
-构建产物为 `dist/AgentIsland.app` 和 `dist/agentisland`，二者都使用 Rust；发布流程由 `scripts/release.sh <X.Y.Z> "<标题>"` 执行扫描、回归、打包、UI 冒烟、单实例检查、提交、tag 和 Release。版本校验覆盖 Cargo、锁文件、Tauri 配置、CHANGELOG 和本 README。
+桌面外壳从源码构建：
+
+```sh
+go -C go-desktop build -o ../dist/agentisland ./cmd/agentisland
+```
+
+版本号唯一来源是根目录 `VERSION` 与 `go-desktop/internal/version/version.go` 的常量，`scripts/check-version.py` 校验它与 CHANGELOG 首条、本 README 的版本行一致。**本主线没有发版命令**（ADR 0046 P4 未建），提交前跑 `bash scripts/scan-secrets.sh`，全量门禁跑 `python3 scripts/automation/pipeline.py --profile ci --check-timeout 1800`。
 
 ## 工程结构
 
-- `app/src-tauri/src/`：Rust 监控、业务、Tauri 命令与 CLI。
-- `app/src-tauri/tests/fixtures/`：会话与稳定契约夹具。
+- `go-core/`：核心库，按子系统分包（监控、会话、用量、任务、通知、网关、模型目录、设置等）。
+- `go-desktop/`：桌面外壳与本地 HTTP 桥接（`internal/uiassets/` 是命令分发表）。
 - `app/ui/`：三种窗口共用的静态界面与主题。
-- `scripts/`：构建、验证、脱敏与发布。
+- `scripts/`：验证、脱敏与门禁编排。
 - `docs/adr/` 与 `CONTEXT.md`：长期决策及领域口径。
 - `docs/workbench/`：跨平台工作台计划与迁移取证记录。
 - `site/`：对外功能主页。

@@ -12,22 +12,10 @@ const UI_DIR = 'app/ui';
 // 「按钮在错误的状态下仍然可见」这种问题只有真 DOM 能抓。
 
 // ── 不变量：update-panel 调用的每个命令都已注册 ────────────────────────────────
-const mainRs = await readFile(new URL('../app/src-tauri/src/main.rs', import.meta.url), 'utf8');
-const handlerBlock = mainRs.slice(
-  mainRs.indexOf('tauri::generate_handler!['),
-  mainRs.indexOf('])', mainRs.indexOf('tauri::generate_handler![')));
-const registered = new Set(
-  handlerBlock.split('\n')
-    .map(line => line.split('//')[0].trim().replace(/,$/, ''))
-    .filter(Boolean)
-    .map(name => name.split('::').pop()));
-const uiDir = new URL('../app/ui/js/', import.meta.url);
+const { goBridgeCommands, uiInvokedCommands } = await import('./lib/go-commands.mjs');
+const registered = goBridgeCommands(root);
 const viewsSource = await readFile(new URL('../app/ui/js/views.js', import.meta.url), 'utf8');
-const invoked = new Set();
-for (const file of (await readdir(uiDir)).filter(f => f.endsWith('.js'))) {
-  const source = await readFile(new URL(file, uiDir), 'utf8');
-  for (const match of source.matchAll(/invoke\(\s*'([a-z0-9_]+)'/g)) invoked.add(match[1]);
-}
+const invoked = uiInvokedCommands(root);
 const updateCommands = ['update_check', 'update_install', 'update_restart', 'update_session_status', 'update_dismiss_rejection', 'update_current_version', 'update_skipped_version', 'update_skip_version', 'update_restore_skipped_version'];
 for (const command of updateCommands) {
   assert.ok(invoked.has(command), `update 面板没有调用 ${command}`);

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "revision": 3,
+  "items": [
+    {
+      "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "kind": "custom_endpoint",
+      "name": "本地服务",
+      "base_url": "http://localhost:8080/proxy/",
+      "credential_ref": {
+        "kind": "environment",
+        "name": "FIXTURE_AUTH"
+      },
+      "auth": {
+        "kind": "header",
+        "name": "x-api-key"
+      },
+      "refresh": null,
+      "quota": {
+        "endpoint": "api/user/self",
+        "balance_path": "data.quota",
+        "unit": "点",
+        "plan_path": null
+      },
+      "enabled": true,
+      "created_ms": 1700000000000,
+      "updated_ms": 1700000000000
+    },
+    {
+      "id": "9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d",
+      "kind": "magpie",
+      "name": "远端服务",
+      "base_url": "https://api.example.com/v1/",
+      "credential_ref": {
+        "kind": "environment",
+        "name": "FIXTURE_AUTH"
+      },
+      "auth": {
+        "kind": "header",
+        "name": "x-api-key"
+      },
+      "refresh": null,
+      "quota": {
+        "endpoint": "api/user/self",
+        "balance_path": "data.quota",
+        "unit": "点",
+        "plan_path": null
+      },
+      "enabled": true,
+      "created_ms": 1700000000000,
+      "updated_ms": 1700000000000
+    }
+  ]
+}

@@ -6,29 +6,22 @@ import { fileURLToPath } from 'node:url';
 
 const { chromium } = await import(process.env.TEST_BROWSER_MODULE || 'playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const mainRs = await readFile(new URL('../app/src-tauri/src/main.rs', import.meta.url), 'utf8');
-const handlerStart = mainRs.indexOf('tauri::generate_handler![');
-const handlerEnd = mainRs.indexOf('])', handlerStart);
-assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, 'Tauri handler 注册表必须可解析');
-const registeredCommands = new Set(mainRs.slice(handlerStart, handlerEnd).split('\n')
-  .map(line => line.split('//')[0].trim().replace(/,$/, ''))
-  .filter(Boolean).map(name => name.split('::').pop()));
+const { goBridgeCommands } = await import('./lib/go-commands.mjs');
+const registeredCommands = goBridgeCommands(root);
+const bridgeSource = await readFile(new URL('../go-desktop/internal/uiassets/ui.go', import.meta.url), 'utf8');
+const projectAuthSource = await readFile(new URL('../go-desktop/internal/uiassets/project_auth.go', import.meta.url), 'utf8');
 for (const [command, storeMethod] of [
-  ['task_project_dependencies_update', 'project_dependencies_update'],
+  ['task_project_dependencies_update', 'ProjectDependenciesUpdate'],
 ]) {
-  assert.ok(registeredCommands.has(command), `${command} 必须注册到 Tauri handler`);
-  const start = mainRs.indexOf(`fn ${command}(`);
-  const end = mainRs.indexOf('\n#[tauri::command]', start);
-  assert.ok(start >= 0 && end > start, `${command} wrapper 必须可解析`);
-  assert.match(mainRs.slice(start, end), new RegExp(`s\\.${storeMethod}\\(`),
-    `${command} 必须转发到 Store::${storeMethod}`);
+  assert.ok(registeredCommands.has(command), `${command} 必须由 Go 桥接分发`);
+  assert.ok(bridgeSource.includes(`store.${storeMethod}(`),
+    `${command} 必须转发到 tasks.WriteStore::${storeMethod}`);
 }
-const projectDeleteStart = mainRs.indexOf('fn task_project_delete(');
-const projectDeleteEnd = mainRs.indexOf('\n#[tauri::command]', projectDeleteStart);
-assert.ok(projectDeleteStart >= 0 && projectDeleteEnd > projectDeleteStart, '项目删除命令必须可解析');
-assert.match(mainRs.slice(projectDeleteStart, projectDeleteEnd), /store\.project_delete\(/,
-  '项目删除必须仍调用 Store::project_delete');
-assert.match(mainRs.slice(projectDeleteStart, projectDeleteEnd), /authorization\.has_enabled_grant\(/,
+assert.ok(bridgeSource.includes('a.deleteTaskProject(store, projectID, revision)'),
+  '项目删除必须走 deleteTaskProject');
+assert.ok(projectAuthSource.includes('store.ProjectDelete(projectID, revision)'),
+  '项目删除必须仍调用 tasks.WriteStore::ProjectDelete');
+assert.ok(projectAuthSource.includes('a.ProjectAuth.HasEnabledGrant(projectID)'),
   '仍有运行授权的项目必须先撤销授权');
 const server = createServer(async (req, res) => {
   try {

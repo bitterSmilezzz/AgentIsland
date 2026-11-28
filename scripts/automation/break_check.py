@@ -12,11 +12,9 @@ Native stdout is exactly JSON v1 {schema_version:1, experiments:[{id:stable_id,
 baseline_rejected:true, mutant_false_green:true}]}; every row must be true, IDs
 unique, 1..64 rows, no extra fields, duplicate keys, NaN or trailing output.
 Exit 0 is mandatory. There is no nonzero-exit-as-success rejection protocol.
-Only automation.artifact's exact existing --ablation-experiments declaration may
-use the legacy {experiments:[{ablation,baseline_code,mutant_code,
-mutant_false_green}]} adapter: source_content_comparison -> source_drift and
-artifact_content_comparison -> artifact_changed, mutant_code=ok, literal true.
-automation.snapshot currently has no structured outlet: declared_not_executed.
+Every declaration speaks this same protocol: the counterexample command prints
+the JSON v1 envelope on stdout and exits 0. There is no legacy row format and no
+nonzero-exit rejection protocol.
 
 Evidence contains fixed codes and validated fields, never argv/stdout/stderr.
 The combined stdout/stderr budget is at most 65536 bytes; only stdout is kept in
@@ -54,11 +52,6 @@ MAX_OUTPUT_BYTES = 65536
 MAX_EXPERIMENTS = 64
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
-ARTIFACT_COMMAND = ["python3", "scripts/test-automation-artifact.py", "--ablation-experiments"]
-LEGACY_BASELINES = {"source_content_comparison": "source_drift",
-                    "artifact_content_comparison": "artifact_changed"}
-
-
 class BreakError(ValueError):
     def __init__(self, code):
         self.code = code
@@ -70,6 +63,26 @@ def command_sha256(command):
     return hashlib.sha256(json.dumps(command, ensure_ascii=True,
         separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
 
+
+TMP_PREFIX_ENV = "AGENTISLAND_BREAK_TMP_PREFIX"
+_DEFAULT_TMP_PREFIX = "automation-break-"
+
+
+def _tmp_prefix() -> str:
+    """隔离运行使用的临时目录前缀。
+
+    默认值仍是 automation-break-：既有断言与人工排查都按这个名字找目录。
+    并行套件可以用 AGENTISLAND_BREAK_TMP_PREFIX 给一个**专属**前缀——
+    ci profile 会同时跑 automation.break / break-snapshot，
+    它们共用一个临时目录根：前缀相同就意味着「我这套件的前后快照」会看到
+    别人刚建或刚删的目录，红成「本测试泄漏」。那是断言的范围问题，不是被测代码的问题。
+    """
+    raw = os.environ.get(TMP_PREFIX_ENV, _DEFAULT_TMP_PREFIX)
+    allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+    if not raw or any(ch not in allowed for ch in raw):
+        # 坏前缀退回默认值：环境变量是调用方给的，不能让它把临时目录写到界外。
+        return _DEFAULT_TMP_PREFIX
+    return raw
 
 def _unique(pairs):
     result = {}
@@ -90,13 +103,12 @@ def _decode(data):
         raise BreakError("invalid_json") from None
 
 
-def validate_experiments(data: bytes, *, artifact_legacy=False):
+def validate_experiments(data: bytes):
     """Validate a bounded stdout buffer and return normalized v1 experiment rows."""
     if not isinstance(data, bytes) or len(data) > MAX_OUTPUT_BYTES:
         raise BreakError("output_limit")
     value = _decode(data)
-    legacy = artifact_legacy and isinstance(value, dict) and set(value) == {"experiments"}
-    if not legacy and (not isinstance(value, dict)
+    if (not isinstance(value, dict)
             or set(value) != {"schema_version", "experiments"}
             or type(value.get("schema_version")) is not int or value["schema_version"] != 1):
         raise BreakError("invalid_schema")
@@ -105,21 +117,15 @@ def validate_experiments(data: bytes, *, artifact_legacy=False):
         raise BreakError("invalid_experiments")
     experiments, ids = [], set()
     for row in rows:
-        keys = ({"ablation", "baseline_code", "mutant_code", "mutant_false_green"}
-                if legacy else {"id", "baseline_rejected", "mutant_false_green"})
-        if not isinstance(row, dict) or set(row) != keys:
+        if not isinstance(row, dict) or set(row) != {"id", "baseline_rejected", "mutant_false_green"}:
             raise BreakError("invalid_experiment")
-        identity = row["ablation" if legacy else "id"]
+        identity = row["id"]
         if not isinstance(identity, str) or not ID.fullmatch(identity):
             raise BreakError("invalid_experiment")
         if identity in ids:
             raise BreakError("duplicate_experiment")
         ids.add(identity)
-        if legacy:
-            if (identity not in LEGACY_BASELINES or row["baseline_code"] != LEGACY_BASELINES[identity]
-                    or row["mutant_code"] != "ok" or row["mutant_false_green"] is not True):
-                raise BreakError("experiment_not_discriminating")
-        elif row["baseline_rejected"] is not True or row["mutant_false_green"] is not True:
+        if row["baseline_rejected"] is not True or row["mutant_false_green"] is not True:
             raise BreakError("experiment_not_discriminating")
         experiments.append({"id": identity, "baseline_rejected": True, "mutant_false_green": True})
     return experiments
@@ -324,8 +330,7 @@ def run_break_check(check_id, registry, cwd, *, source_fingerprint, fingerprint,
             actual[0] = sys.executable
         result["executed_command_sha256"] = command_sha256(actual)
         data = _execute(actual, cwd, timeout, max_output_bytes, result["process"])
-        result["experiments"] = validate_experiments(data,
-            artifact_legacy=check_id == "automation.artifact" and command == ARTIFACT_COMMAND)
+        result["experiments"] = validate_experiments(data)
         result.update(ok=True, status="passed", code="ok")
     except BreakError as exc:
         result["code"] = exc.code
@@ -441,7 +446,7 @@ def run_isolated_check(check_id, source_root, *, registry_path=None, timeout=30,
         if after != frozen_digest:
             raise BreakError("snapshot_source_drift")
         # Resolve the default temp base (e.g. /var -> /private/var on macOS).
-        temporary = tempfile.TemporaryDirectory(prefix="automation-break-",
+        temporary = tempfile.TemporaryDirectory(prefix=_tmp_prefix(),
             dir=str(Path(tempfile.gettempdir()).resolve(strict=True)))
         execution_root = Path(temporary.name).resolve(strict=True)
         isolation["execution_root"] = str(execution_root)

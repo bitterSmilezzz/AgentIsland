@@ -30,8 +30,8 @@ const { readFileSync, existsSync, mkdirSync, writeFileSync } = await import('nod
 const { agentIcon, agentIdentities } = await import('../app/ui/js/agent-icons.js');
 const { createHash } = await import('node:crypto');
 const official = JSON.parse(readFileSync(new URL('../app/ui/assets/agents/official-sources.json', import.meta.url), 'utf8')).assets;
-const registry = readFileSync(new URL('../app/src-tauri/src/registry.rs', import.meta.url), 'utf8');
-const ids = [...registry.matchAll(/id: "([a-z-]+)"\.into\(\)/g)].map(match => match[1]);
+const registry = readFileSync(new URL('../go-core/agents/profiles.go', import.meta.url), 'utf8');
+const ids = [...registry.matchAll(/^\s*ID:\s*"([a-z0-9-]+)",/gm)].map(match => match[1]);
 assert.deepEqual(Object.keys(agentIdentities).sort(), ids.sort(), 'all built-in registry identities must be covered');
 for (const [, mark, , , file] of Object.values(agentIdentities)) {
   assert.match(mark, /^[a-z]+$/, 'every built-in agent must have a graphic asset, not initials');

@@ -467,8 +467,49 @@ _EXCERPT_REDACTIONS = [
 _EXCERPT_LIMIT = 160
 
 
+# go test 的失败块长这样（不是「以 Error 开头」，通用规则抓不到）：
+#     --- FAIL: TestProtocolMatrixDocumentMatchesCode (0.00s)
+#         protocol_doc_test.go:24: 矩阵文档没有指向唯一声明处
+# 只取「用例名 + 一句断言」，不搬原文。
+_GO_CASE_LINE = re.compile(r"^--- FAIL: (?P<name>\S+)")
+
+
+def _go_failure_summary(text: str) -> str:
+    """把 go test 的失败块压成「哪几条用例 + 第一句断言」。
+
+    BUG-012 就是栽在这里：那次红灯只留了 `tail -3`，失败用例名永远找不回来。
+    补这条路不是放宽“不发布转录”，而是让**该留的那一行**真的留下来。
+    """
+    lines = text.splitlines()
+    cases: list[str] = []
+    assertion = ""
+    for index, line in enumerate(lines):
+        matched = _GO_CASE_LINE.match(line.strip())
+        if not matched:
+            continue
+        cases.append(matched.group("name"))
+        if assertion:
+            continue
+        for follow in lines[index + 1:]:
+            stripped = follow.strip()
+            if not stripped:
+                continue
+            assertion = stripped
+            break
+    if not cases:
+        return ""
+    head = ", ".join(cases[:3])
+    if len(cases) > 3:
+        head += f" 等 {len(cases)} 条"
+    summary = f"go test 失败用例：{head}"
+    if assertion:
+        summary += f"；{assertion}"
+    return summary
+
+
 def _failure_excerpt(raw: bytes) -> str:
-    """取**最后一条异常行**的类型与消息，脱敏后截断；取不到就返回空串。
+    """取**一行**能定位的摘要（异常类型与消息 / go test 失败用例名与断言），
+    脱敏后截断；取不到就返回空串。
 
     只回答「炸在哪一句」，不回答「全部输出是什么」：证据目录要进 CI 制品，
     转录永远不进去（`test_output_never_published_even_on_failure` 钉着这条）。
@@ -481,6 +522,8 @@ def _failure_excerpt(raw: bytes) -> str:
             "AssertionError"
         ):
             candidate = stripped
+    if not candidate:
+        candidate = _go_failure_summary(text)
     if not candidate:
         return ""
     summary = "".join(char for char in candidate if char.isprintable())

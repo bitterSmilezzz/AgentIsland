@@ -6,7 +6,7 @@ export const workbenchPages = [
   ['overview', '概览', 'square'], ['sessions', '会话', 'terminal'], ['tokenAnalytics', '用量分析', 'chart'],
   ['todo', '待办事项', 'check'], ['provider', '模型与连接', 'sliders'],
   ['tasks', '任务', 'check'], ['workspaces', '工作空间', 'square'], ['windows', '窗口排列', 'square'], ['agents', '智能体管理', 'terminal'],
-  ['remote', '远程通知', 'bell'], ['settings', '设置', 'gear'],
+  ['schedules', '定时任务', 'clock'], ['remote', '远程通知', 'bell'], ['settings', '设置', 'gear'],
 ];
 export function initialWorkbenchPage(launch, saved) {
   const page = launch || saved;
@@ -41,14 +41,23 @@ export async function subscribeNavigation(handler) {
       await invoke('log_from_ui', { message: `深链导航失败：${error?.message ?? error}` }).catch(() => {});
     }
   };
+  const drain = async () => {
+    while (true) {
+      const pending = await invoke('drain_navigation');
+      if (!pending.length) return;
+      for (const action of pending) await process({ payload: { action } });
+    }
+  };
   let chain = Promise.resolve();
-  await listen('deeplink://navigate', event => {
-    chain = chain.then(() => process(event));
+  const enqueue = work => {
+    chain = chain.then(work).catch(async error => {
+      await invoke('log_from_ui', { message: '读取导航失败：' + (error?.message ?? error) }).catch(() => {});
+    });
     return chain;
+  };
+  await listen('deeplink://navigate', event => {
+    // Go retains workbench intents until drained. Rust sends the action itself.
+    return enqueue(() => event.payload?.pending ? drain() : process(event));
   });
-  while (true) {
-    const pending = await invoke('drain_navigation');
-    if (!pending.length) break;
-    for (const action of pending) await process({ payload: { action } });
-  }
+  await enqueue(drain);
 }

@@ -21,10 +21,13 @@ HOST_OS = 'windows' if sys.platform == 'win32' else sys.platform
 def discover(root):
     scripts = root / 'scripts'
     found = {str(path.relative_to(root)) for pattern in ('test-*.py', 'test-*.mjs', 'test-*.sh') for path in scripts.rglob(pattern) if '__pycache__' not in path.parts and 'node_modules' not in path.parts}
-    for directory in ('app/src-tauri/src', 'app/src-tauri/tests'):
-        rust = root / directory
-        found.update(str(path.relative_to(root)) for path in rust.rglob('*.rs')
-                     if re.search(r'#\[(?:test|(?:tokio::)?test\([^\]]*\))\]', path.read_text(encoding='utf-8')))
+    # Go is the only implementation on this line (ADR 0046): every *_test.go is a
+    # test file that has to be owned by exactly one registered check, the same
+    # way the Rust modules used to be.
+    for directory in ('go-core', 'go-desktop'):
+        package = root / directory
+        found.update(str(path.relative_to(root)) for path in package.rglob('*_test.go')
+                     if 'testdata' not in path.parts and 'node_modules' not in path.parts)
     return found
 
 
@@ -171,8 +174,8 @@ def audit(registry, discovered, root=ROOT):
     # deleted symbols as evidence, which is worse than saying nothing.
     for rid, entry in registry['requirements'].items():
         note = entry.get('coverage_note', '')
-        for name in re.findall(r'[\w./-]+\.rs', note):
-            if not (root / 'app/src-tauri/src' / name).is_file() and not (root / name).is_file():
+        for name in re.findall(r'[\w./-]+\.go(?![A-Za-z0-9_])', note):
+            if not (root / name).is_file():
                 errors.append(f'{rid} coverage note references missing source: {name}')
     # `requirements[].gates` 曾是「该需求由哪些测试层验收」的第二份手写副本：
     # 矩阵的场景表里已经有「层」列，两份独立维护，实测 36 项里 26 项不一致。
@@ -233,8 +236,12 @@ def audit(registry, discovered, root=ROOT):
     for cid, required in required_variants.items():
         if cid not in profiles['ci'] or registry['checks'].get(cid, {}).get('command_env') != required:
             errors.append('required shell variant missing')
-    if 'rust.manual' in profiles['ci'] or 'rust.manual' in profiles['native']:
-        errors.append('private probes cannot run in automatic profiles')
+    for name, ids in profiles.items():
+        if not isinstance(ids, list):
+            continue
+        for cid in ids:
+            if cid not in registry['checks']:
+                errors.append(f'profile {name} references unknown check: {cid}')
     # An opt-in check must not be reachable from a profile that runs unattended.
     for cid, entry in registry['checks'].items():
         required = entry.get('requires_env')
@@ -247,17 +254,16 @@ def audit(registry, discovered, root=ROOT):
     # A check that runs against a built bundle must prove the bundle is the current
     # build. The mtime baseline was replaced by a content-manifest receipt check; the
     # rule now demands that stronger evidence instead of accepting a timestamps guess.
-    verified = [cid for cid in profiles['package'] if cid == 'package.artifact']
-    if not verified:
-        errors.append('package profile must verify build identity before running bundle checks')
-    for cid in profiles['package']:
-        entry = registry['checks'][cid]
-        if entry.get('requires_binary') and 'binary_newer_than' in entry:
-            errors.append(f'package check still relies on mtime freshness: {cid}')
-        if entry.get('requires_binary') and 'package.artifact' not in entry.get('depends_on', []):
-            errors.append(f'package check must depend on build identity: {cid}')
-    if any(registry['checks'][cid]['command'][1] != 'scripts/native-gates-vm.py' for cid in profiles['native']):
-        errors.append('native must use the verified VM orchestrator')
+    # A profile may only exist while the tool it drives exists. ADR 0046 removed
+    # the Rust-only native VM orchestrator, the packaging identity check and the
+    # release script; leaving the profiles behind would advertise coverage that
+    # no runner can produce.
+    for name, driver in (('native', 'scripts/native-gates-vm.py'),
+                         ('soak', 'scripts/native-gates-vm.py'),
+                         ('package', 'scripts/automation/artifact.py'),
+                         ('release', 'scripts/release.sh')):
+        if name in profiles and not (root / driver).is_file():
+            errors.append(f'profile {name} survives its missing driver: {driver}')
     # The matrix's generated mapping must match the registry, or the document claims a
     # coverage picture the gate does not implement.
     matrix = root / 'docs/需求测试矩阵.md'
@@ -344,9 +350,6 @@ class RegistryTests(unittest.TestCase):
         # declare a longer budget, otherwise it can only ever report "timeout".
         for cid, entry in self.registry['checks'].items():
             with self.subTest(check=cid):
-                if cid == 'soak.resource':
-                    self.assertGreaterEqual(entry['timeout_seconds'], 6300,
-                                            "the soak lease itself is 6300s")
                 if 'timeout_seconds' in entry:
                     self.assertIs(type(entry['timeout_seconds']), int)
                     self.assertTrue(60 <= entry['timeout_seconds'] <= 86400)
@@ -354,7 +357,7 @@ class RegistryTests(unittest.TestCase):
                        lambda e: e.update(timeout_seconds='soon'),
                        lambda e: e.update(timeout_seconds=99999)):
             registry = json.loads(json.dumps(self.registry))
-            mutate(registry['checks']['soak.resource'])
+            mutate(registry['checks']['go.core'])
             with self.assertRaises(pipeline.PipelineError):
                 pipeline.validate_registry(registry)
 
@@ -423,7 +426,7 @@ class RegistryTests(unittest.TestCase):
                        lambda c: c.update(extra='x'),
                        lambda c: c.pop('reason')):
             registry = json.loads(json.dumps(self.registry))
-            counter = registry['checks']['automation.artifact']['discriminating_by']
+            counter = registry['checks']['automation.snapshot']['discriminating_by']
             mutate(counter)
             with self.assertRaises(pipeline.PipelineError):
                 pipeline.validate_registry(registry)
@@ -476,8 +479,8 @@ class RegistryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for name, text in [('scripts/test-fixture.py', ''), ('scripts/nested/test-fixture.mjs', ''),
-                               ('app/src-tauri/src/new_module.rs', '#[test]\nfn fixture() {}'),
-                               ('app/src-tauri/tests/integration.rs', '#[test]\nfn integration() {}')]:
+                               ('go-core/gateway/new_module_test.go', 'package gateway\n'),
+                               ('go-desktop/internal/uiassets/new_test.go', 'package uiassets\n')]:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text)
@@ -505,9 +508,9 @@ class RegistryTests(unittest.TestCase):
 
     def test_a_coverage_note_cannot_cite_a_missing_source_file(self):
         registry = json.loads(json.dumps(self.registry))
-        registry['requirements']['SUP-02']['coverage_note'] = 'partial — see deleted_module.rs'
+        registry['requirements']['SUP-02']['coverage_note'] = 'partial — see deleted_module.go'
         errors = audit(registry, self.discovered)
-        self.assertIn('SUP-02 coverage note references missing source: deleted_module.rs', errors)
+        self.assertIn('SUP-02 coverage note references missing source: deleted_module.go', errors)
 
     def test_a_deleted_shell_variant_is_rejected(self):
         registry = json.loads(json.dumps(self.registry))
@@ -522,44 +525,40 @@ class RegistryTests(unittest.TestCase):
                 registry['profiles']['ci'].remove(cid)
                 self.assertIn('required shell variant missing', audit(registry, self.discovered))
 
-    def test_release_includes_every_ci_check_and_package_identity(self):
-        profiles = self.registry['profiles']
-        self.assertEqual(set(profiles['release']), set(profiles['ci']) | set(profiles['package']))
+    def test_no_profile_survives_its_missing_driver(self):
+        # ADR 0046 removed the Rust-only native VM orchestrator, the packaging
+        # identity check and the release script. A profile left behind would
+        # advertise coverage no runner can produce, which is the same failure
+        # mode as an alias profile: it looks like coverage, it is not.
+        for name, driver in (('native', 'scripts/native-gates-vm.py'),
+                             ('soak', 'scripts/native-gates-vm.py'),
+                             ('package', 'scripts/automation/artifact.py'),
+                             ('release', 'scripts/release.sh')):
+            with self.subTest(profile=name):
+                if name in self.registry['profiles']:
+                    self.assertTrue((ROOT / driver).is_file(),
+                                    f'{name} profile 的驱动脚本 {driver} 已不存在')
 
-    def test_runtime_and_artifact_guards_cannot_be_bypassed(self):
+    def test_browser_checks_cannot_bypass_the_pinned_runtime(self):
         registry = json.loads(json.dumps(self.registry))
         registry['checks']['task01.detailnav']['command'][1] = 'scripts/test-task-detail-navigation.mjs'
         self.assertIn('browser check bypasses the pinned runtime: task01.detailnav', audit(registry, self.discovered))
-        # Removing the build-identity check must be rejected: the remaining bundle
-        # checks would then run against whatever stale artifact happens to exist.
-        registry = json.loads(json.dumps(self.registry))
-        registry['profiles']['package'].remove('package.artifact')
-        self.assertIn('package profile must verify build identity before running bundle checks',
-                      audit(registry, self.discovered))
-        registry = json.loads(json.dumps(self.registry))
-        registry['checks']['sup01.clidispatch'].pop('depends_on')
-        self.assertIn('package check must depend on build identity: sup01.clidispatch',
-                      audit(registry, self.discovered))
-        # Falling back to an mtime guess must also be rejected.
-        registry = json.loads(json.dumps(self.registry))
-        registry['checks']['sup01.clidispatch']['binary_newer_than'] = ['app/src-tauri/src/main.rs']
-        self.assertIn('package check still relies on mtime freshness: sup01.clidispatch',
-                      audit(registry, self.discovered))
 
-    def test_manual_probes_cannot_silently_enter_ci(self):
+    def test_opt_in_probes_cannot_silently_enter_ci(self):
         registry = json.loads(json.dumps(self.registry))
-        registry['profiles']['ci'].append('rust.manual')
-        self.assertIn('private probes cannot run in automatic profiles', audit(registry, self.discovered))
+        registry['profiles']['ci'].append('task04.claudeplanclient')
+        self.assertIn('opt-in check must stay out of ci: task04.claudeplanclient',
+                      audit(registry, self.discovered))
 
     def test_the_dead_requirement_mapping_cannot_come_back(self):
         # `maps_to_requirement` duplicated `requirements[].checks` and nothing read it.
         # A check can serve several requirements, so the copy kept only the first and
         # drifted. Deleting it is not enough — prove the ban actually fires.
         registry = json.loads(json.dumps(self.registry))
-        registry['checks']['rust.default']['maps_to_requirement'] = ['SEC-01']
+        registry['checks']['go.core']['maps_to_requirement'] = ['SEC-01']
         errors = audit(registry, self.discovered)
         self.assertTrue(
-            any('maps_to_requirement' in error and 'rust.default' in error for error in errors),
+            any('maps_to_requirement' in error and 'go.core' in error for error in errors),
             f'规则没抓住死字段复活，实际错误列表: {errors}')
 
     def test_an_audit_ref_cannot_point_at_a_document_that_is_gone(self):

@@ -410,6 +410,35 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 3)
         self.assertEqual(record["checks"][0]["reason"], "required_binary_unavailable")
 
+    def test_go_failure_excerpt_names_the_cases_and_the_assertion(self):
+        # BUG-012 的同类现场：go test 红了但失败用例名没留下。这里钉住“至少留名与断言”。
+        raw = ("=== RUN   TestProtocolMatrixDocumentMatchesCode\n"
+               "--- FAIL: TestProtocolMatrixDocumentMatchesCode (0.00s)\n"
+               "    protocol_doc_test.go:24: 矩阵文档没有指向唯一声明处\n"
+               "--- FAIL: TestNotificationEventKindsMatchTheContract (0.00s)\n"
+               "    notify_contract_test.go:31: 夹具的事件类型清单有 8 项\n"
+               "FAIL\n"
+               "FAIL\tagentisland.local/core/gateway\t0.468s\n").encode()
+        excerpt = pipeline._failure_excerpt(raw)
+        self.assertIn("TestProtocolMatrixDocumentMatchesCode", excerpt)
+        self.assertIn("TestNotificationEventKindsMatchTheContract", excerpt)
+        self.assertIn("protocol_doc_test.go:24", excerpt)
+        self.assertLessEqual(len(excerpt), pipeline._EXCERPT_LIMIT)
+
+    def test_go_failure_excerpt_stays_within_the_redaction_contract(self):
+        # 仍然不许把凭据或用户名带出去。
+        raw = "\n".join([
+            "--- FAIL: TestSecretCase (0.00s)",
+            "    secret_test.go:12: read /Users/alice/go/src/x.go failed",
+            # 前缀在运行时拼出来：源码里不留可被扫描器命中的凭据形态。
+            "    secret_test.go:13: token=" + "sk" + "-" + "abcdefghijklmnop",
+            "",
+        ]).encode()
+        excerpt = pipeline._failure_excerpt(raw)
+        self.assertNotIn("abcdefghijklmnop", excerpt)
+        self.assertNotIn("alice", excerpt)
+        self.assertIn("TestSecretCase", excerpt)
+
     def test_output_never_published_even_on_failure(self):
         sentinel = "SYNTHETIC_PRIVATE_OUTPUT_SENTINEL"
         code = "import sys; sys.stdout.write('x'*2000000); sys.stderr.write(" + repr(sentinel) + "); sys.exit(4)"

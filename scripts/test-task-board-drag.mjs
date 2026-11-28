@@ -6,22 +6,16 @@ import { fileURLToPath } from 'node:url';
 
 const { chromium } = await import(process.env.TEST_BROWSER_MODULE || 'playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const mainRs = await readFile(new URL('../app/src-tauri/src/main.rs', import.meta.url), 'utf8');
-const tasksRs = await readFile(new URL('../app/src-tauri/src/tasks.rs', import.meta.url), 'utf8');
-const handlerStart = mainRs.indexOf('tauri::generate_handler![');
-const handlerEnd = mainRs.indexOf('])', handlerStart);
-assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, 'Tauri handler 注册表必须可解析');
-const registered = new Set(mainRs.slice(handlerStart, handlerEnd).split('\n')
-  .map(line => line.split('//')[0].trim().replace(/,$/, '')).filter(Boolean));
-assert.ok(registered.has('task_board_move_project'), '拖放命令必须注册到 Tauri handler');
-const wrapperStart = mainRs.indexOf('fn task_board_move_project(');
-const wrapperEnd = mainRs.indexOf('\n#[tauri::command]', wrapperStart);
-assert.ok(wrapperStart >= 0 && wrapperEnd > wrapperStart, '拖放命令 wrapper 必须可解析');
-assert.match(mainRs.slice(wrapperStart, wrapperEnd), /s\.board_move_project\(/,
-  'Tauri 命令必须转发到真实 Store');
-assert.match(mainRs.slice(wrapperStart, wrapperEnd), /Ok\(data\) if data\.revision == expected_revision/,
+const { goBridgeCommands } = await import('./lib/go-commands.mjs');
+const registered = goBridgeCommands(root);
+const bridgeSource = await readFile(new URL('../go-desktop/internal/uiassets/ui.go', import.meta.url), 'utf8');
+const boardSource = await readFile(new URL('../go-core/tasks/board.go', import.meta.url), 'utf8');
+assert.ok(registered.has('task_board_move_project'), '拖放命令必须由 Go 桥接分发');
+assert.ok(bridgeSource.includes('store.BoardMoveProject('),
+  'Go 桥接必须转发到真实 Store');
+assert.match(bridgeSource, /result\.Revision != expected/,
   '同项目 no-op 不得广播 tasks://changed');
-assert.match(tasksRs, /resolve_drag\(/, 'Store 写入路径必须消费拖拽判据');
+assert.match(boardSource, /resolveDrag\(/, 'Store 写入路径必须消费拖拽判据');
 
 const server = createServer(async (req, res) => {
   try {

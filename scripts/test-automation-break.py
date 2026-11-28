@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -21,6 +22,14 @@ break_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(break_check)
 GOOD = {"schema_version": 1, "experiments": [
     {"id": "content_comparison", "baseline_rejected": True, "mutant_false_green": True}]}
+
+# The snapshot counterexample's dependency closure: the test script plus every
+# automation module it pulls in at import time (pipeline -> evidence/pause/lesson_ledger).
+# Copying a partial closure reproduces as "No module named 'evidence'" inside the
+# disposable copy, which is a fixture defect, not a product defect.
+SNAPSHOT_FIXTURE_FILES = ("test-automation-snapshot.py", "automation/snapshot_safety.py",
+                           "automation/pipeline.py", "automation/evidence.py",
+                           "automation/pause.py", "automation/lesson_ledger.py")
 
 # A flaky failure inside `pipeline.py --profile ci` is invisible: the pipeline keeps no
 # child transcript (an existing rule, and a good one), so a red row says only
@@ -41,6 +50,21 @@ class BreakTests(unittest.TestCase):
         self.source.write_text("synthetic source")
         self.fingerprint = lambda cwd: hashlib.sha256((cwd / "input.txt").read_bytes()).hexdigest()
         self.digest = self.fingerprint(self.cwd)
+        # 每轮用例给自己的临时目录一个**专属前缀**。
+        #
+        # 此前所有用例共用 `automation-break-`：ci profile 里 break / break-snapshot
+        # 同时跑，共用一个临时目录根，于是「我这套件的前后快照」会看到
+        # 别人刚建的目录，红成「本测试泄漏」（`.scratch/automation-break-failures.jsonl` 里
+        # 那条既有 flake 就是这个机制）。专属前缀让快照只包含本用例自己的目录。
+        self.tmp_prefix = f"automation-break-{uuid.uuid4().hex[:10]}-"
+        previous = os.environ.get(break_check.TMP_PREFIX_ENV)
+        os.environ[break_check.TMP_PREFIX_ENV] = self.tmp_prefix
+        def restore_prefix():
+            if previous is None:
+                os.environ.pop(break_check.TMP_PREFIX_ENV, None)
+            else:
+                os.environ[break_check.TMP_PREFIX_ENV] = previous
+        self.addCleanup(restore_prefix)
 
     def run_helper(self, body, **kwargs):
         timeout = kwargs.pop("timeout", 2)
@@ -152,20 +176,6 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(result["code"], "source_fingerprint_mismatch")
         self.assertFalse(result["process"]["started"])
 
-    def test_artifact_adapter_accepts_only_named_rejection_codes(self):
-        legacy = {"experiments": [{"ablation": "source_content_comparison", "baseline_code": "source_drift",
-                  "mutant_code": "ok", "mutant_false_green": True}]}
-        self.assertEqual(break_check.validate_experiments(json.dumps(legacy).encode(), artifact_legacy=True),
-                         [{"id": "source_content_comparison", "baseline_rejected": True, "mutant_false_green": True}])
-        for field, value in (("baseline_code", "io_error"), ("baseline_code", "artifact_changed"),
-                             ("baseline_code", "ok"), ("mutant_code", "source_drift"),
-                             ("mutant_false_green", 1), ("ablation", "forged")):
-            bad = {"experiments": [dict(legacy["experiments"][0], **{field: value})]}
-            with self.assertRaises(break_check.BreakError):
-                break_check.validate_experiments(json.dumps(bad).encode(), artifact_legacy=True)
-        with self.assertRaises(break_check.BreakError):
-            break_check.validate_experiments(json.dumps(legacy).encode())
-
     def test_snapshot_declaration_now_executes_while_external_authorization_is_blocked(self):
         # snapshot gained a structured outlet, so its declaration is executed like any
         # other; a missing counterexample script must surface as a real failure rather
@@ -236,21 +246,20 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(result["code"], "fingerprint_failed")
         self.assertNotIn("PRIVATE_SENTINEL", json.dumps(result))
 
-    def test_real_artifact_ablation_in_disposable_copy(self):
+    def test_real_snapshot_ablation_in_disposable_copy(self):
         registry = json.loads((HERE / "automation/registry.json").read_text())
-        names = ("test-automation-artifact.py", "common.sh", "build-app.sh", "check-version.py",
-                 "heavy-build-lock.sh", "automation/heavy_build_lock.py", "automation/artifact.py")
+        names = SNAPSHOT_FIXTURE_FILES
         def digest(cwd):
             return hashlib.sha256(b"".join((cwd / "scripts" / name).read_bytes() for name in names)).hexdigest()
         for name in names:
             target = self.cwd / "scripts" / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(HERE / name, target)
-        result = break_check.run_break_check("automation.artifact", registry, self.cwd,
+        result = break_check.run_break_check("automation.snapshot", registry, self.cwd,
             source_fingerprint=digest(self.cwd), fingerprint=digest, timeout=20)
         self.assertTrue(result["ok"], result)
         self.assertEqual([row["id"] for row in result["experiments"]],
-                         ["source_content_comparison", "artifact_content_comparison"])
+                         ["baseline_rejects_credential_bytes"])
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.cwd, check=True,
@@ -258,20 +267,17 @@ class BreakTests(unittest.TestCase):
 
     def isolated_fixture(self, extra=None):
         """Copy the real script dependencies into self.cwd and declare a synthetic registry."""
-        for name in ("common.sh", "build-app.sh", "check-version.py", "test-automation-artifact.py",
-                     "heavy-build-lock.sh"):
-            (self.cwd / "scripts").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(HERE / name, self.cwd / "scripts" / name)
-        (self.cwd / "scripts/automation").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(HERE / "automation/artifact.py", self.cwd / "scripts/automation/artifact.py")
-        shutil.copy2(HERE / "automation/heavy_build_lock.py", self.cwd / "scripts/automation/heavy_build_lock.py")
-        registry = {"schema_version": 1, "checks": {"automation.artifact": {
-            "command": ["python3", "scripts/test-automation-artifact.py"],
+        for name in SNAPSHOT_FIXTURE_FILES:
+            target = self.cwd / "scripts" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(HERE / name, target)
+        registry = {"schema_version": 1, "checks": {"automation.snapshot": {
+            "command": ["python3", "scripts/test-automation-snapshot.py"],
             "host_os": ["darwin", "linux"], "requires_live_service": False, "requires_spending": False,
             "requires_python": "3.11",
             "discriminating_by": {
-                "command": ["python3", "scripts/test-automation-artifact.py", "--ablation-experiments"],
-                "reason": "Real ablations run inside the isolated fixture copy."}}}}
+                "command": ["python3", "scripts/test-automation-snapshot.py", "--break-experiments"],
+                "reason": "The real snapshot counterexample runs inside the isolated fixture copy."}}}}
         registry["checks"].update(extra or {})
         (self.cwd / "scripts/automation/registry.json").write_text(json.dumps(registry))
         self.git("init", "-q")
@@ -286,25 +292,27 @@ class BreakTests(unittest.TestCase):
         return break_check._entries_fingerprint(entries), (self.cwd / ".git/index").read_bytes()
 
     def temp_entries(self):
-        return {entry.name for entry in Path(tempfile.gettempdir()).resolve().glob("automation-break-*")}
+        # 只看**本用例前缀**下的目录：别的套件的同名目录不该被算成本用例的泄漏。
+        root = Path(tempfile.gettempdir()).resolve()
+        return {entry.name for entry in root.glob(f"{self.tmp_prefix}*")}
 
     def run_isolated(self, *args, timeout=60):
         command = [sys.executable, str(HERE / "automation/break_check.py"),
                    "--check-id", args[0], "--isolated", "--timeout", str(timeout), *args[1:]]
         return subprocess.run(command, cwd=self.cwd, capture_output=True, text=True, timeout=180)
 
-    @unittest.skipIf(sys.version_info < (3, 11), "artifact ablation needs tomllib")
+    @unittest.skipIf(sys.version_info < (3, 11), "the isolated gate declares requires_python 3.11")
     def test_isolated_cli_runs_real_ablation_and_binds_both_trees(self):
         self.isolated_fixture()
         before, index_before = self.source_state()
         leftovers = self.temp_entries()
-        proc = self.run_isolated("automation.artifact")
+        proc = self.run_isolated("automation.snapshot")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(proc.stderr, "")
         result = json.loads(proc.stdout)
         self.assertTrue(result["ok"], result)
         self.assertEqual([row["id"] for row in result["experiments"]],
-                         ["source_content_comparison", "artifact_content_comparison"])
+                         ["baseline_rejects_credential_bytes"])
         self.assertEqual(result["code"], "ok")
         isolation = result["isolation"]
         self.assertTrue(result["isolated"])
@@ -326,7 +334,7 @@ class BreakTests(unittest.TestCase):
         index_before = (self.cwd / ".git/index").read_bytes()
         leftovers = self.temp_entries()
         (self.cwd / "leak.txt").write_text("credential " + "sk-" + "A" * 24)
-        proc = self.run_isolated("automation.artifact")
+        proc = self.run_isolated("automation.snapshot")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         result = json.loads(proc.stdout)
         self.assertEqual(result["code"], "snapshot_content_rejected")
@@ -336,7 +344,7 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(self.temp_entries(), leftovers)
         (self.cwd / "leak.txt").unlink()
         (self.cwd / "escape").symlink_to("/etc/hosts")
-        proc = self.run_isolated("automation.artifact")
+        proc = self.run_isolated("automation.snapshot")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertEqual(json.loads(proc.stdout)["code"], "snapshot_source_symlink_escape")
         self.assertEqual((self.cwd / ".git/index").read_bytes(), index_before)
@@ -389,7 +397,7 @@ class BreakTests(unittest.TestCase):
         self.isolated_fixture()
         leaked = []
         with patch.object(break_check, "_copy_snapshot", lambda entries, root: leaked.append(root)):
-            result = break_check.run_isolated_check("automation.artifact", self.cwd, timeout=20)
+            result = break_check.run_isolated_check("automation.snapshot", self.cwd, timeout=20)
         self.assertFalse(result["ok"], result)
         self.assertEqual(result["code"], "snapshot_copy_mismatch")
         self.assertEqual(result["experiments"], [])
@@ -400,8 +408,8 @@ class BreakTests(unittest.TestCase):
         # 用**前后差集**而不是「全局必须为空」——本仓其它隔离测试（见上方几处
         # `leftovers`）都是这个写法，只有这里原来写成绝对空集。
         # 绝对空集会让这条断言看到**别的套件**的临时目录：ci profile 里
-        # `automation.break-artifact` / `automation.break-snapshot` 都调
-        # `break_check.py --isolated`，用的是同一个 `automation-break-` 前缀。
+        # `automation.break-snapshot` 也调 `break_check.py --isolated`，
+        # 用的是同一个 `automation-break-` 前缀。
         # 只要它们的清理与本测试的断言有一瞬重叠，就会红成「本测试泄漏」——
         # 这是 `.scratch/automation-break-failures.jsonl` 里那条既有 flake 的机制。
         # 差集断言测的才是它真正想测的：**本测试**有没有泄漏。
@@ -426,6 +434,21 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(self.temp_entries(), leftovers,
                          "本测试不得泄漏临时目录（差集：新增的才算泄漏）")
 
+    def test_a_concurrent_suite_directory_is_not_counted_as_this_suite_leakage(self):
+        # 复刻 ci profile 的那个 flake：break / break-snapshot 同时跑，
+        # 共用一个临时目录根。旧实现按全局 glob("automation-break-*") 取快照，
+        # 别的套件建目录就会被算进本用例的「前后差集」，红成「本测试泄漏」。
+        # 新实现只看本用例前缀，因此看不见它——但自己的目录仍然要看见。
+        foreign = Path(tempfile.mkdtemp(prefix="automation-break-other-suite-"))
+        self.addCleanup(shutil.rmtree, foreign, True)
+        all_entries = {entry.name for entry in Path(tempfile.gettempdir()).resolve().glob("automation-break-*")}
+        self.assertIn(foreign.name, all_entries, "夹具没造出「别的套件」的目录")
+        self.assertEqual(self.temp_entries(), set(),
+                         "别的套件的目录被算成本用例的泄漏")
+        own = Path(tempfile.mkdtemp(prefix=self.tmp_prefix))
+        self.addCleanup(shutil.rmtree, own, True)
+        self.assertEqual(self.temp_entries(), {own.name})
+
     def test_isolated_copy_includes_tracked_ignored_files(self):
         (self.cwd / ".gitignore").write_text("HIDDEN-TRACKED.txt\n")
         (self.cwd / "HIDDEN-TRACKED.txt").write_text("tracked despite ignore rules")
@@ -442,26 +465,26 @@ class BreakTests(unittest.TestCase):
     def test_isolated_exit_codes_follow_failure_class(self):
         self.isolated_fixture({"automation.blocked": {"requires_live_service": True,
             "discriminating_by": {"command": [sys.executable, "never.py"], "reason": "synthetic"}}})
-        self.assertEqual(self.run_isolated("automation.artifact", "--source-fingerprint",
+        self.assertEqual(self.run_isolated("automation.snapshot", "--source-fingerprint",
                                            "0" * 64).returncode, 2)
-        self.assertEqual(self.run_isolated("automation.artifact", "--timeout", "0").returncode, 2)
+        self.assertEqual(self.run_isolated("automation.snapshot", "--timeout", "0").returncode, 2)
         self.assertEqual(self.run_isolated("automation.missing").returncode, 1)
         self.assertEqual(self.run_isolated("automation.blocked").returncode, 3)
         (self.cwd / "scripts/automation/registry.json").write_text("{}")
-        self.assertEqual(self.run_isolated("automation.artifact").returncode, 1)
-        self.assertEqual(self.run_isolated("automation.artifact", "--registry",
+        self.assertEqual(self.run_isolated("automation.snapshot").returncode, 1)
+        self.assertEqual(self.run_isolated("automation.snapshot", "--registry",
                                            "/etc/hosts").returncode, 1)
         nonrepo = Path(tempfile.mkdtemp(prefix="break-nonrepo-", dir=str(Path(tempfile.gettempdir()).resolve())))
         self.addCleanup(shutil.rmtree, nonrepo, True)
         proc = subprocess.run([sys.executable, str(HERE / "automation/break_check.py"),
-                               "--check-id", "automation.artifact", "--isolated", "--timeout", "30"],
+                               "--check-id", "automation.snapshot", "--isolated", "--timeout", "30"],
                               cwd=nonrepo, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertEqual(json.loads(proc.stdout)["code"], "snapshot_git_failed")
         registry = json.loads((HERE / "automation/registry.json").read_text())
-        registry["checks"]["automation.artifact"]["requires_python"] = "99.0"
+        registry["checks"]["automation.snapshot"]["requires_python"] = "99.0"
         (self.cwd / "scripts/automation/registry.json").write_text(json.dumps(registry))
-        proc = self.run_isolated("automation.artifact")
+        proc = self.run_isolated("automation.snapshot")
         self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
         result = json.loads(proc.stdout)
         self.assertEqual(result["status"], "blocked")

@@ -1,0 +1,108 @@
+package provider
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
+
+type modelCase struct {
+	Name   string          `json:"name"`
+	Models json.RawMessage `json:"models"`
+}
+
+func modelPayload(ids ...string) string {
+	items := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		items = append(items, map[string]any{"object": "model", "id": id, "owned_by": "ignored"})
+	}
+	encoded, err := json.Marshal(map[string]any{"object": "list", "data": items})
+	if err != nil {
+		panic(err)
+	}
+	return string(encoded)
+}
+
+func TestModelListMatchesTheRustWireContract(t *testing.T) {
+	want, err := os.ReadFile("testdata/models.json")
+	if err != nil {
+		t.Skipf("golden missing: %v", err)
+	}
+	var document []modelCase
+	if err := json.Unmarshal(want, &document); err != nil {
+		t.Fatalf("golden does not decode: %v", err)
+	}
+	credentialShaped := "sk-" + "abcdefghijklmnop"
+	inputs := map[string]struct {
+		payload string
+		now     int64
+		secret  string
+	}{
+		"sorted_unique":        {modelPayload("z", "a", "a"), 123, ""},
+		"with_secret":          {modelPayload("alpha", "beta"), 456, "fixture-secret"},
+		"errors_payload":       {`{"object":"list","error":{"message":"no"}}`, 789, ""},
+		"credential_shaped_id": {modelPayload(credentialShaped), 789, ""},
+		"wrong_object":         {`{"object":"item","data":[]}`, 789, ""},
+	}
+	got := []modelCase{}
+	for _, item := range document {
+		input := inputs[item.Name]
+		result, err := ParseModelList([]byte(input.payload), input.now, input.secret)
+		var payload json.RawMessage
+		if err != nil {
+			payload, _ = json.Marshal(map[string]string{"Err": err.Error()})
+		} else {
+			value, _ := json.Marshal(result)
+			payload, _ = json.Marshal(map[string]json.RawMessage{"Ok": value})
+		}
+		got = append(got, modelCase{Name: item.Name, Models: payload})
+	}
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(got); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(buffer.String()) != strings.TrimSpace(string(want)) {
+		t.Fatalf("models differ\n--- got ---\n%s\n--- want ---\n%s", buffer.String(), want)
+	}
+}
+
+func TestModelTargetRequiresHTTPSOrLoopback(t *testing.T) {
+	base := func(address string) CodexProfile {
+		return CodexProfile{
+			ID: "p", Name: "P", Model: "m", ProviderID: "p", ProviderName: "P",
+			BaseURL: address, EnvKey: "KEY", WireAPI: "responses",
+		}
+	}
+	if _, err := ModelTarget(base("http://example.invalid/v1")); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Fatalf("plaintext remote accepted: %v", err)
+	}
+	if _, err := ModelTarget(base("http://127.0.0.1:8080/v1")); err != nil {
+		t.Fatalf("loopback refused: %v", err)
+	}
+	target, err := ModelTarget(base("https://example.invalid/proxy/v1"))
+	if err != nil || target != "https://example.invalid/proxy/v1/models" {
+		t.Fatalf("target: %q %v", target, err)
+	}
+}
+
+func TestReadModelsClassifiesCredentialAndTransportFailures(t *testing.T) {
+	profile := CodexProfile{
+		ID: "p", Name: "P", Model: "m", ProviderID: "p", ProviderName: "P",
+		BaseURL: "https://example.invalid/v1", EnvKey: "MISSING_KEY", WireAPI: "responses",
+	}
+	if _, err := ReadModels(profile, 1, func(string) (string, bool) { return "", false }, nil); err == nil ||
+		!strings.Contains(err.Error(), "凭据环境变量") {
+		t.Fatalf("missing credential: %v", err)
+	}
+	if _, err := ReadModels(profile, 1,
+		func(string) (string, bool) { return "secret", true },
+		func(string, string) ([]byte, error) { return nil, readError("timeout", "服务读取超时") }); err == nil ||
+		!strings.Contains(err.Error(), "超时") {
+		t.Fatalf("timeout: %v", err)
+	}
+}

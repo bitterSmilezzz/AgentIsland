@@ -1,0 +1,132 @@
+[
+  {
+    "case": {
+      "chain": [],
+      "label": "empty"
+    },
+    "result": {
+      "first": null,
+      "next": null,
+      "next_unknown": null,
+      "refusal": "empty_chain",
+      "valid": false
+    }
+  },
+  {
+    "case": {
+      "chain": [
+        "primary"
+      ],
+      "label": "single"
+    },
+    "result": {
+      "first": "primary",
+      "next": null,
+      "next_unknown": null,
+      "refusal": null,
+      "valid": true
+    }
+  },
+  {
+    "case": {
+      "chain": [
+        "primary",
+        "secondary",
+        "tertiary"
+      ],
+      "label": "normal"
+    },
+    "result": {
+      "first": "primary",
+      "next": "secondary",
+      "next_unknown": null,
+      "refusal": null,
+      "valid": true
+    }
+  },
+  {
+    "case": {
+      "chain": [
+        "a",
+        "b",
+        "a"
+      ],
+      "label": "duplicate"
+    },
+    "result": {
+      "first": "a",
+      "next": null,
+      "next_unknown": null,
+      "refusal": "duplicate_candidate",
+      "valid": false
+    }
+  },
+  {
+    "case": {
+      "chain": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6",
+        "c7",
+        "c8"
+      ],
+      "label": "too_long"
+    },
+    "result": {
+      "first": "c0",
+      "next": null,
+      "next_unknown": null,
+      "refusal": "chain_too_long",
+      "valid": false
+    }
+  },
+  {
+    "case": {
+      "eligibility": "transient",
+      "label": "should_fallback"
+    },
+    "result": {
+      "should_fallback": true
+    }
+  },
+  {
+    "case": {
+      "eligibility": "throttled",
+      "label": "should_fallback"
+    },
+    "result": {
+      "should_fallback": false
+    }
+  },
+  {
+    "case": {
+      "eligibility": "credential",
+      "label": "should_fallback"
+    },
+    "result": {
+      "should_fallback": false
+    }
+  },
+  {
+    "case": {
+      "eligibility": "request",
+      "label": "should_fallback"
+    },
+    "result": {
+      "should_fallback": false
+    }
+  },
+  {
+    "case": {
+      "eligibility": "configuration",
+      "label": "should_fallback"
+    },
+    "result": {
+      "should_fallback": false
+    }
+  }
+]

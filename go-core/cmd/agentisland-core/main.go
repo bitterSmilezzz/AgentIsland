@@ -1,0 +1,71 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+
+	"agentisland.local/core/internal/schedule"
+	"agentisland.local/core/internal/wirejson"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:]))
+}
+
+func run(args []string) int {
+	flags := flag.NewFlagSet("agentisland-core", flag.ContinueOnError)
+	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
+	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")
+	path := flags.String("schedule-store", "", "explicit path to a version 1 schedule store")
+	nowMS := time.Now().UnixMilli()
+	flags.Func("now", "reference time in Unix milliseconds", func(value string) error {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return fmt.Errorf("--now 不是整数")
+		}
+		nowMS = parsed
+		return nil
+	})
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if *daemon && *snapshot {
+		fmt.Fprintln(os.Stderr, "choose either --schedule-snapshot or --schedule-daemon")
+		return 2
+	}
+	if *daemon {
+		if *path == "" || flags.NArg() != 0 {
+			fmt.Fprintln(os.Stderr, "usage: agentisland-core --schedule-daemon --schedule-store <path>")
+			return 2
+		}
+		return runDaemon(*path, nowMS)
+	}
+	if !*snapshot || *path == "" || flags.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "usage: agentisland-core --schedule-snapshot --schedule-store <path> [--now <ms>]")
+		return 2
+	}
+	view, err := schedule.ReadSnapshot(*path, nowMS, time.Local)
+	if err != nil {
+		if writeErr := printJSON(map[string]any{"error": err.Error(), "schema": 1}); writeErr != nil {
+			fmt.Fprintln(os.Stderr, writeErr)
+		}
+		return 2
+	}
+	if err := printJSON(view); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	return 0
+}
+
+func printJSON(value any) error {
+	data, err := wirejson.Encode(value, "")
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(data)
+	return err
+}

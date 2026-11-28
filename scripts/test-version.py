@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Exercise the real version gate against independently changed release inputs."""
-import json
 import shutil
 import subprocess
 import tempfile
@@ -9,13 +8,12 @@ from pathlib import Path
 with tempfile.TemporaryDirectory(prefix='agentisland-version-') as name:
     root = Path(name)
     (root / 'scripts').mkdir()
-    (root / 'app/src-tauri').mkdir(parents=True)
+    (root / 'go-desktop/internal/version').mkdir(parents=True)
     verifier = root / 'scripts/check-version.py'
     shutil.copyfile(Path(__file__).with_name('check-version.py'), verifier)
     files = {
-        'app/src-tauri/Cargo.toml': '[package]\nname = "agentisland"\nversion = "1.2.3"\n',
-        'app/src-tauri/Cargo.lock': '[[package]]\nname = "agentisland"\nversion = "1.2.3"\n',
-        'app/src-tauri/tauri.conf.json': json.dumps({'version': '1.2.3'}),
+        'VERSION': '1.2.3\n',
+        'go-desktop/internal/version/version.go': 'package version\n\nconst Version = "1.2.3"\n',
         'CHANGELOG.md': '## [1.2.3]\n',
         'README.md': '本文档描述 **v1.2.3**\n',
     }
@@ -29,4 +27,4 @@ with tempfile.TemporaryDirectory(prefix='agentisland-version-') as name:
         assert run().returncode != 0, f'{file} drift was accepted'
         (root / file).write_text(content)
     assert run('invalid').returncode != 0
-print('✓ 版本门禁：一致通过，五处独立漂移与非法版本均拒绝')
+print('✓ 版本门禁：一致通过，四处独立漂移与非法版本均拒绝')

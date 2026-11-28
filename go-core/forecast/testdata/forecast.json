@@ -1,0 +1,82 @@
+[
+  {
+    "cost24h": 0.84,
+    "dailyBudget": 0,
+    "nowMs": 1781496000000,
+    "report": {
+      "budgetExhaustionDay": null,
+      "daysRemainingInMonth": 15,
+      "forecastSummary": "按当前增速，预计月末总消耗 362.40M tokens ($25.20)",
+      "formattedMonthlyCost": "$25.20",
+      "formattedMonthlyTokens": "362.40M",
+      "projectedMonthEndCost": 25.2,
+      "projectedMonthEndTokens": 362400000,
+      "totalDaysInMonth": 30
+    },
+    "tokens24h": 12080000
+  },
+  {
+    "cost24h": 0.0,
+    "dailyBudget": 50,
+    "nowMs": 1781496000000,
+    "report": {
+      "budgetExhaustionDay": 15,
+      "daysRemainingInMonth": 15,
+      "forecastSummary": "按当前增速，预估本月第 15 天将耗尽月度预算配额",
+      "formattedMonthlyCost": "$0.00",
+      "formattedMonthlyTokens": "3000",
+      "projectedMonthEndCost": 0.0,
+      "projectedMonthEndTokens": 3000,
+      "totalDaysInMonth": 30
+    },
+    "tokens24h": 100
+  },
+  {
+    "cost24h": 0.0,
+    "dailyBudget": 1000,
+    "nowMs": 1781496000000,
+    "report": {
+      "budgetExhaustionDay": null,
+      "daysRemainingInMonth": 15,
+      "forecastSummary": "预算健康，预计月末使用率约为 1%",
+      "formattedMonthlyCost": "$0.00",
+      "formattedMonthlyTokens": "300",
+      "projectedMonthEndCost": 0.0,
+      "projectedMonthEndTokens": 300,
+      "totalDaysInMonth": 30
+    },
+    "tokens24h": 10
+  },
+  {
+    "cost24h": 0.0,
+    "dailyBudget": 0,
+    "nowMs": 1781496000000,
+    "report": {
+      "budgetExhaustionDay": null,
+      "daysRemainingInMonth": 15,
+      "forecastSummary": "近期暂无活跃消耗，月末预估平稳",
+      "formattedMonthlyCost": "$0.00",
+      "formattedMonthlyTokens": "0",
+      "projectedMonthEndCost": 0.0,
+      "projectedMonthEndTokens": 0,
+      "totalDaysInMonth": 30
+    },
+    "tokens24h": 0
+  },
+  {
+    "cost24h": null,
+    "dailyBudget": 9223372036854775807,
+    "nowMs": 1781496000000,
+    "report": {
+      "budgetExhaustionDay": null,
+      "daysRemainingInMonth": 15,
+      "forecastSummary": "预算健康，预计月末使用率约为 100%",
+      "formattedMonthlyCost": "$1000000000.00",
+      "formattedMonthlyTokens": "9223372036.85B",
+      "projectedMonthEndCost": 1000000000.0,
+      "projectedMonthEndTokens": 9223372036854775807,
+      "totalDaysInMonth": 30
+    },
+    "tokens24h": 9223372036854775807
+  }
+]

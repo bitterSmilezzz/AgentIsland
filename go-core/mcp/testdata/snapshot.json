@@ -1,0 +1,48 @@
+{
+  "snapshot": {
+    "revision": "a68966fadeaee7aed4c2bfebaae1ad44edeb102180c1963633384a61974ccab8",
+    "entries": [
+      {
+        "name": "alpha",
+        "enabled": true,
+        "draft": {
+          "name": "alpha",
+          "enabled": true,
+          "transport": {
+            "kind": "stdio",
+            "command": "alpha",
+            "args": [
+              "--flag"
+            ],
+            "env_vars": [
+              "ALPHA_TOKEN"
+            ]
+          }
+        },
+        "reason": null
+      },
+      {
+        "name": "beta",
+        "enabled": true,
+        "draft": {
+          "name": "beta",
+          "enabled": true,
+          "transport": {
+            "kind": "http",
+            "url": "https://beta.invalid/mcp",
+            "bearer_token_env_var": "BETA_TOKEN"
+          }
+        },
+        "reason": null
+      },
+      {
+        "name": "gamma",
+        "enabled": true,
+        "draft": null,
+        "reason": "配置包含未支持字段或传输形式；未展示原值"
+      }
+    ],
+    "writable": false,
+    "notice": "配置含静态环境值、私有字段或未支持的 MCP 形式；保留只读，请先在客户端核对并改用环境变量引用。"
+  }
+}

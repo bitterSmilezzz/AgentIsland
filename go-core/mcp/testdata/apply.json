@@ -1,0 +1,932 @@
+[
+  {
+    "shape": "tables",
+    "source": "# keep\nmodel = 'fixture'\n\n[ mcp_servers . 'docs' ] # target\nurl = 'https://example.invalid/old'\nstartup_timeout_sec = 20 # advanced\nenabled  =  true  # activation\n\n[mcp_servers.docs.policy]\nmode = 'local'\n\n# sibling\n[mcp_servers.other]\ncommand = 'fixture'\n\n[features]\nfixture = true\n",
+    "steps": [
+      {
+        "operation": {
+          "config": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "kind": "save",
+          "replace": true
+        },
+        "preview": {
+          "action": "编辑",
+          "after": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "bearer_token_env_var": null,
+              "kind": "http",
+              "url": "https://example.invalid/old"
+            }
+          },
+          "name": "docs",
+          "plan_id": "811195c651c5d6bcad25f7cbbbb835f0a309b7560c809d219f72cdad92bdeb2f",
+          "preserves_advanced": true,
+          "revision": "6591b76cde36ca499971bb712b706e3bdd4d2ef612560850cb1dbaeabeea5b38"
+        },
+        "result": {
+          "backup_name": "config-1.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "62f7fd5ffccf26ad98cc669f65bb8b171e002f5a81c23badcd2d86d253a53974",
+          "verified": true
+        },
+        "updated": "# keep\nmodel = 'fixture'\n\n[ mcp_servers . 'docs' ] # target\nstartup_timeout_sec = 20 # advanced\nenabled = false\ncommand = \"fixture-cli\"\nargs = [\"--readonly\"]\nenv_vars = [\"FIXTURE_AUTH\"]\n\n[mcp_servers . 'docs'.policy]\nmode = 'local'\n\n# sibling\n[mcp_servers .other]\ncommand = 'fixture'\n\n[features]\nfixture = true\n"
+      },
+      {
+        "operation": {
+          "enabled": true,
+          "kind": "set_enabled",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "启用",
+          "after": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "6953c03b9ebce2c45b3ceb193199f42ab130b65776247d4f9294ba0829114de9",
+          "preserves_advanced": true,
+          "revision": "62f7fd5ffccf26ad98cc669f65bb8b171e002f5a81c23badcd2d86d253a53974"
+        },
+        "result": {
+          "backup_name": "config-2.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "a6a07248decae8cfaa664e892016f89d5e1738682d3721ced81e67dfeed97cae",
+          "verified": true
+        },
+        "updated": "# keep\nmodel = 'fixture'\n\n[ mcp_servers . 'docs' ] # target\nstartup_timeout_sec = 20 # advanced\nenabled = true\ncommand = \"fixture-cli\"\nargs = [\"--readonly\"]\nenv_vars = [\"FIXTURE_AUTH\"]\n\n[mcp_servers . 'docs'.policy]\nmode = 'local'\n\n# sibling\n[mcp_servers .other]\ncommand = 'fixture'\n\n[features]\nfixture = true\n"
+      },
+      {
+        "operation": {
+          "kind": "remove",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "删除",
+          "after": null,
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "acb93001cfa07a778620b6815eac15960dbb7b1263d9ed3a6fc9cb5600149125",
+          "preserves_advanced": false,
+          "revision": "a6a07248decae8cfaa664e892016f89d5e1738682d3721ced81e67dfeed97cae"
+        },
+        "result": {
+          "backup_name": "config-3.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "039695ac73dbf3e28c394f1a8ae5b52f293ca66ef63a04a7f9d859262d1ce2cc",
+          "verified": true
+        },
+        "updated": "# keep\nmodel = 'fixture'\n\n# sibling\n[mcp_servers .other]\ncommand = 'fixture'\n\n[features]\nfixture = true\n"
+      },
+      {
+        "operation": {
+          "config": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "kind": "save",
+          "replace": false
+        },
+        "preview": {
+          "action": "新增",
+          "after": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "before": null,
+          "name": "new.server",
+          "plan_id": "3b454c0550ea9ee1641ebb24dc63167254f89dd8efcac98e113bb5251f864445",
+          "preserves_advanced": false,
+          "revision": "039695ac73dbf3e28c394f1a8ae5b52f293ca66ef63a04a7f9d859262d1ce2cc"
+        },
+        "result": {
+          "backup_name": "config-4.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "0488204d26f9651ea997f46e33d641c432de9dd89ef02bbe14ad05404d1860ea",
+          "verified": true
+        },
+        "updated": "# keep\nmodel = 'fixture'\n\n# sibling\n[mcp_servers .other]\ncommand = 'fixture'\n\n[mcp_servers .\"new.server\"]\nenabled = true\nurl = \"https://example.invalid/mcp\"\nbearer_token_env_var = \"FIXTURE_AUTH\"\n\n[features]\nfixture = true\n"
+      }
+    ]
+  },
+  {
+    "shape": "inline",
+    "source": "# keep\nmcp_servers = { docs = { url = 'https://example.invalid/old', startup_timeout_sec = 20 }, other = { command = 'fixture' } } # rest\nmodel = 'fixture'\n",
+    "steps": [
+      {
+        "operation": {
+          "config": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "kind": "save",
+          "replace": true
+        },
+        "preview": {
+          "action": "编辑",
+          "after": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "bearer_token_env_var": null,
+              "kind": "http",
+              "url": "https://example.invalid/old"
+            }
+          },
+          "name": "docs",
+          "plan_id": "3266d6a40e24b43e673152ba0ac5df308e120194cb18ab90cb5ad43ac7e1bdfc",
+          "preserves_advanced": true,
+          "revision": "7540d03b95de6d8474f3ca0c56b7d5cc62ac3d699e3ccc9dada94b5e2d3baafe"
+        },
+        "result": {
+          "backup_name": "config-1.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "03de8c600c7de6ea85d6a697238f07f94c485833c3ce2e30fa0f683f8b586a3b",
+          "verified": true
+        },
+        "updated": "# keep\nmcp_servers = { docs = { startup_timeout_sec = 20 , enabled = false, command = \"fixture-cli\", args = [\"--readonly\"], env_vars = [\"FIXTURE_AUTH\"] }, other = { command = 'fixture' } } # rest\nmodel = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "enabled": true,
+          "kind": "set_enabled",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "启用",
+          "after": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "1d1087419579fc96425c2e8cca91e5621c9198fa2ee9ace48b42c7e6fac2677c",
+          "preserves_advanced": true,
+          "revision": "03de8c600c7de6ea85d6a697238f07f94c485833c3ce2e30fa0f683f8b586a3b"
+        },
+        "result": {
+          "backup_name": "config-2.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "eb9debcea31f7b67576c018ace0937df63894db1186479ee687548e901ba5bdb",
+          "verified": true
+        },
+        "updated": "# keep\nmcp_servers = { docs = { startup_timeout_sec = 20 , enabled = true, command = \"fixture-cli\", args = [\"--readonly\"], env_vars = [\"FIXTURE_AUTH\"] }, other = { command = 'fixture' } } # rest\nmodel = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "kind": "remove",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "删除",
+          "after": null,
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "8f08d5511ccb0c2b62da54eaa8dbfcf8861707663e31066f59d6807041116e9d",
+          "preserves_advanced": false,
+          "revision": "eb9debcea31f7b67576c018ace0937df63894db1186479ee687548e901ba5bdb"
+        },
+        "result": {
+          "backup_name": "config-3.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "b88a778e6e5ba2d5b839e2b23e5081292e91c8f71511c79afb915dabff9b518c",
+          "verified": true
+        },
+        "updated": "# keep\nmcp_servers = { other = { command = 'fixture' } } # rest\nmodel = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "config": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "kind": "save",
+          "replace": false
+        },
+        "preview": {
+          "action": "新增",
+          "after": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "before": null,
+          "name": "new.server",
+          "plan_id": "3e51c35d886b7f539d074c1ddb9a7bd18a4712f88bccbf452e5206a5d789e389",
+          "preserves_advanced": false,
+          "revision": "b88a778e6e5ba2d5b839e2b23e5081292e91c8f71511c79afb915dabff9b518c"
+        },
+        "result": {
+          "backup_name": "config-4.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "6954b0ee1bc247d69dec060cd05822f68af0ce88cce2b32f0de9b6a2ffd2ff7c",
+          "verified": true
+        },
+        "updated": "# keep\nmcp_servers = { other = { command = 'fixture' } , \"new.server\" = { enabled = true, url = \"https://example.invalid/mcp\", bearer_token_env_var = \"FIXTURE_AUTH\" } } # rest\nmodel = 'fixture'\n"
+      }
+    ]
+  },
+  {
+    "shape": "mixed",
+    "source": "[mcp_servers]\ndocs = { url = 'https://example.invalid/old', startup_timeout_sec = 20 } # target\nother = { command = 'fixture' }\n\n[features]\nfixture = true\n",
+    "steps": [
+      {
+        "operation": {
+          "config": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "kind": "save",
+          "replace": true
+        },
+        "preview": {
+          "action": "编辑",
+          "after": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "bearer_token_env_var": null,
+              "kind": "http",
+              "url": "https://example.invalid/old"
+            }
+          },
+          "name": "docs",
+          "plan_id": "4c4b5d7cb734f1643794c2fc2df43fcbc45038803f62f9493aff6f5eed5b4a0d",
+          "preserves_advanced": true,
+          "revision": "bf09d4979a04e9f17274a3c02dab448da484ee6f3abf3a637c9d94657f4c9575"
+        },
+        "result": {
+          "backup_name": "config-1.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "c3771c1e2ffb7fbb17d9191ac8e266d1917f17fd1cca8d47bbcd0bbbf3ed7a82",
+          "verified": true
+        },
+        "updated": "[mcp_servers]\ndocs = { startup_timeout_sec = 20 , enabled = false, command = \"fixture-cli\", args = [\"--readonly\"], env_vars = [\"FIXTURE_AUTH\"] } # target\nother = { command = 'fixture' }\n\n[features]\nfixture = true\n"
+      },
+      {
+        "operation": {
+          "enabled": true,
+          "kind": "set_enabled",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "启用",
+          "after": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "d4be33d0f2dc03ce7c5b0bf6c63add6ae410ba2ea131c9dfd37e5ebd5dc2169a",
+          "preserves_advanced": true,
+          "revision": "c3771c1e2ffb7fbb17d9191ac8e266d1917f17fd1cca8d47bbcd0bbbf3ed7a82"
+        },
+        "result": {
+          "backup_name": "config-2.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "e87b795b770bfe51b2457124955e46fd57c46788ac49ebbff55953f618df391f",
+          "verified": true
+        },
+        "updated": "[mcp_servers]\ndocs = { startup_timeout_sec = 20 , enabled = true, command = \"fixture-cli\", args = [\"--readonly\"], env_vars = [\"FIXTURE_AUTH\"] } # target\nother = { command = 'fixture' }\n\n[features]\nfixture = true\n"
+      },
+      {
+        "operation": {
+          "kind": "remove",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "删除",
+          "after": null,
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "dca07295c64c30a9429b0c8c6252e8234e25129d9bfdf7d08357aab5d4be06a0",
+          "preserves_advanced": false,
+          "revision": "e87b795b770bfe51b2457124955e46fd57c46788ac49ebbff55953f618df391f"
+        },
+        "result": {
+          "backup_name": "config-3.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "d259d8d84f5bf7ab2561dd1e8f4663e364ca2649c827c875393ae85caed67b0a",
+          "verified": true
+        },
+        "updated": "[mcp_servers]\nother = { command = 'fixture' }\n\n[features]\nfixture = true\n"
+      },
+      {
+        "operation": {
+          "config": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "kind": "save",
+          "replace": false
+        },
+        "preview": {
+          "action": "新增",
+          "after": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "before": null,
+          "name": "new.server",
+          "plan_id": "180607e0eceac740c5bc39ca79091dbb1c41bd1a4cf0456b2ba73798fc996d03",
+          "preserves_advanced": false,
+          "revision": "d259d8d84f5bf7ab2561dd1e8f4663e364ca2649c827c875393ae85caed67b0a"
+        },
+        "result": {
+          "backup_name": "config-4.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "82df0f7f40a8a4201df0f383324aac698f757206dacaa50f006cc2df3dbe67d7",
+          "verified": true
+        },
+        "updated": "[mcp_servers]\nother = { command = 'fixture' }\n\n[mcp_servers.\"new.server\"]\nenabled = true\nurl = \"https://example.invalid/mcp\"\nbearer_token_env_var = \"FIXTURE_AUTH\"\n\n[features]\nfixture = true\n"
+      }
+    ]
+  },
+  {
+    "shape": "dotted",
+    "source": "# keep\nmcp_servers.docs.url = 'https://example.invalid/old'\nmcp_servers.docs.startup_timeout_sec = 20 # advanced\nmcp_servers.other.command = 'fixture'\nmodel = 'fixture'\n",
+    "steps": [
+      {
+        "operation": {
+          "config": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "kind": "save",
+          "replace": true
+        },
+        "preview": {
+          "action": "编辑",
+          "after": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "bearer_token_env_var": null,
+              "kind": "http",
+              "url": "https://example.invalid/old"
+            }
+          },
+          "name": "docs",
+          "plan_id": "27c0da9ce3cbc721e878c8618a6c655ffe2d8dcb9b6dc690c5917804d046d941",
+          "preserves_advanced": true,
+          "revision": "ff4b8c0073e725baf96bc4db216c719be0360a73caef445cc90af9293402be6b"
+        },
+        "result": {
+          "backup_name": "config-1.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "36e3dcc8d3b93663107680a15aea2584a58d31104ec1d0086795907ad0bc8453",
+          "verified": true
+        },
+        "updated": "mcp_servers.docs.startup_timeout_sec = 20 # advanced\nmcp_servers.docs.enabled = false\nmcp_servers.docs.command = \"fixture-cli\"\nmcp_servers.docs.args = [\"--readonly\"]\nmcp_servers.docs.env_vars = [\"FIXTURE_AUTH\"]\nmcp_servers.other.command = 'fixture'\nmodel = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "enabled": true,
+          "kind": "set_enabled",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "启用",
+          "after": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": false,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "83a041e5aa4c1a933fc74db54cf9a9f00279e75f99afd063a1e51f6127b09e1a",
+          "preserves_advanced": true,
+          "revision": "36e3dcc8d3b93663107680a15aea2584a58d31104ec1d0086795907ad0bc8453"
+        },
+        "result": {
+          "backup_name": "config-2.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "3e8e3b22958d0a32406b1c95e05ba0aec4ebf34ca1a2822fe0146fe36ef691b6",
+          "verified": true
+        },
+        "updated": "mcp_servers.docs.startup_timeout_sec = 20 # advanced\nmcp_servers.docs.enabled = true\nmcp_servers.docs.command = \"fixture-cli\"\nmcp_servers.docs.args = [\"--readonly\"]\nmcp_servers.docs.env_vars = [\"FIXTURE_AUTH\"]\nmcp_servers.other.command = 'fixture'\nmodel = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "kind": "remove",
+          "name": "docs"
+        },
+        "preview": {
+          "action": "删除",
+          "after": null,
+          "before": {
+            "enabled": true,
+            "name": "docs",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs",
+          "plan_id": "69143b314e4e15f34ae2c17bfa2ff0c3e9b2b396e7cac64c6b13c3442f17a1c7",
+          "preserves_advanced": false,
+          "revision": "3e8e3b22958d0a32406b1c95e05ba0aec4ebf34ca1a2822fe0146fe36ef691b6"
+        },
+        "result": {
+          "backup_name": "config-3.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "493917419512f4eff087f7ca29c97a2cde9f83917d2d4eff04f386d824dbd0ad",
+          "verified": true
+        },
+        "updated": "mcp_servers.other.command = 'fixture'\nmodel = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "config": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "kind": "save",
+          "replace": false
+        },
+        "preview": {
+          "action": "新增",
+          "after": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "before": null,
+          "name": "new.server",
+          "plan_id": "cc1f39d4e97748b1dcd02327a141c830a9601a36e5099b10ffef63d68ec856a8",
+          "preserves_advanced": false,
+          "revision": "493917419512f4eff087f7ca29c97a2cde9f83917d2d4eff04f386d824dbd0ad"
+        },
+        "result": {
+          "backup_name": "config-4.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "870499e46810e591a63fdea543dbb5301da213ed3c32744818acbba82600c4c6",
+          "verified": true
+        },
+        "updated": "mcp_servers.other.command = 'fixture'\nmodel = 'fixture'\n\n[mcp_servers.\"new.server\"]\nenabled = true\nurl = \"https://example.invalid/mcp\"\nbearer_token_env_var = \"FIXTURE_AUTH\"\n"
+      }
+    ]
+  },
+  {
+    "shape": "quoted_name",
+    "source": "[mcp_servers.'docs.dev']\nurl = 'https://example.invalid/old'\nstartup_timeout_sec = 20\n[mcp_servers.other]\ncommand = 'fixture'\n",
+    "steps": [
+      {
+        "operation": {
+          "config": {
+            "enabled": false,
+            "name": "docs.dev",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "kind": "save",
+          "replace": true
+        },
+        "preview": {
+          "action": "编辑",
+          "after": {
+            "enabled": false,
+            "name": "docs.dev",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": true,
+            "name": "docs.dev",
+            "transport": {
+              "bearer_token_env_var": null,
+              "kind": "http",
+              "url": "https://example.invalid/old"
+            }
+          },
+          "name": "docs.dev",
+          "plan_id": "e12340ec8be404baf098ade148da2a477d751fabaa9258698b334f6cb281671f",
+          "preserves_advanced": true,
+          "revision": "145d3dcdb2e7637063cacfe9fe71d426bffd9999c252fc58f9fbdbce64f8bfd1"
+        },
+        "result": {
+          "backup_name": "config-1.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "434bc562c32454cea5fcb7abd72ece639df09e2d7a6d840667ce6d187146294f",
+          "verified": true
+        },
+        "updated": "[mcp_servers.'docs.dev']\nstartup_timeout_sec = 20\nenabled = false\ncommand = \"fixture-cli\"\nargs = [\"--readonly\"]\nenv_vars = [\"FIXTURE_AUTH\"]\n[mcp_servers.other]\ncommand = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "enabled": true,
+          "kind": "set_enabled",
+          "name": "docs.dev"
+        },
+        "preview": {
+          "action": "启用",
+          "after": {
+            "enabled": true,
+            "name": "docs.dev",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "before": {
+            "enabled": false,
+            "name": "docs.dev",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs.dev",
+          "plan_id": "84073b45b3bf85cfc12b7f9e35d7e25527225308f981405fce0c471f614f57d1",
+          "preserves_advanced": true,
+          "revision": "434bc562c32454cea5fcb7abd72ece639df09e2d7a6d840667ce6d187146294f"
+        },
+        "result": {
+          "backup_name": "config-2.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "032ea44a9b6ed548236ae6f5265a867d700d78d2bd614e0e5c068168a676ddfe",
+          "verified": true
+        },
+        "updated": "[mcp_servers.'docs.dev']\nstartup_timeout_sec = 20\nenabled = true\ncommand = \"fixture-cli\"\nargs = [\"--readonly\"]\nenv_vars = [\"FIXTURE_AUTH\"]\n[mcp_servers.other]\ncommand = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "kind": "remove",
+          "name": "docs.dev"
+        },
+        "preview": {
+          "action": "删除",
+          "after": null,
+          "before": {
+            "enabled": true,
+            "name": "docs.dev",
+            "transport": {
+              "args": [
+                "--readonly"
+              ],
+              "command": "fixture-cli",
+              "env_vars": [
+                "FIXTURE_AUTH"
+              ],
+              "kind": "stdio"
+            }
+          },
+          "name": "docs.dev",
+          "plan_id": "95b2a534aec512ddb782e89c98c278eadea9a3a9d811fb5051ba43015dfb2d61",
+          "preserves_advanced": false,
+          "revision": "032ea44a9b6ed548236ae6f5265a867d700d78d2bd614e0e5c068168a676ddfe"
+        },
+        "result": {
+          "backup_name": "config-3.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "cbfddb930739596f5aecdfdd9af9b25de0d3cb48d581babfbab1d273e67473f3",
+          "verified": true
+        },
+        "updated": "[mcp_servers.other]\ncommand = 'fixture'\n"
+      },
+      {
+        "operation": {
+          "config": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "kind": "save",
+          "replace": false
+        },
+        "preview": {
+          "action": "新增",
+          "after": {
+            "enabled": true,
+            "name": "new.server",
+            "transport": {
+              "bearer_token_env_var": "FIXTURE_AUTH",
+              "kind": "http",
+              "url": "https://example.invalid/mcp"
+            }
+          },
+          "before": null,
+          "name": "new.server",
+          "plan_id": "9e8963a563da8fb20746bd63ef93acd0b2610ea54b28cc8b4b5dd1b2f210655a",
+          "preserves_advanced": false,
+          "revision": "cbfddb930739596f5aecdfdd9af9b25de0d3cb48d581babfbab1d273e67473f3"
+        },
+        "result": {
+          "backup_name": "config-4.toml",
+          "notice": "MCP 配置已写入；客户端重新读取后生效，服务器连接未验证。",
+          "revision": "d89e20776157ef9608a1e9139675f5bc6ab2cedbeb4d68980c0ecbe7c336ca82",
+          "verified": true
+        },
+        "updated": "[mcp_servers.other]\ncommand = 'fixture'\n\n[mcp_servers.\"new.server\"]\nenabled = true\nurl = \"https://example.invalid/mcp\"\nbearer_token_env_var = \"FIXTURE_AUTH\"\n"
+      }
+    ]
+  }
+]

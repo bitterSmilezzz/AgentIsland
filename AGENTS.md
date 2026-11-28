@@ -11,48 +11,45 @@
 >    若是从上一个 Agent 手里接过来的，先读 [`docs/agent/HANDOFF.md`](docs/agent/HANDOFF.md)：
 >    那里有当前状态、环境前置、本轮踩过的坑与硬边界。
 > 4. 动手前跑 `bash scripts/verify-framework.sh` 确认基线是绿的；不绿先查状态文档里的已知问题。
-> 5. 改动收尾按「[自动化提交与发版](#自动化提交与发版每轮改造的收尾)」一条命令走完。
+> 5. 改动收尾按「[自动化提交与发版](#自动化提交与发版每轮改造的收尾)」走完（Go 主线暂无发版命令，见该节）。
 
-跨平台 Rust/Tauri 工作台：监控本机 AI 编码智能体的运行状态与 token 消耗。main 是唯一开发主线；SwiftUI 与旧 WPF 源码保存在 `codex/archive-swiftui`，需要查历史实现时读取该分支。测试用 `cargo test --locked --manifest-path app/src-tauri/Cargo.toml`，打包用 `scripts/build-app.sh`。
+跨平台 Go 工作台：监控本机 AI 编码智能体的运行状态与 token 消耗。main 是唯一开发主线，实现语言是 Go（见 [ADR 0046](docs/adr/0046-go-rewrite-migration.md)）。Rust/Tauri 实现已归档到分支 `archive/rust-final-2026-11-29`，SwiftUI 与旧 WPF 源码在 `codex/archive-swiftui`——需要查历史实现时读这两个分支。核心库在 `go-core/`，桌面外壳在 `go-desktop/`，静态 Web UI 在 `app/ui/`。测试用 `go -C go-core test ./...` 与 `go -C go-desktop test ./...`。
 
 **本文件里不写「某个 Agent 专属」的做法**：凡是「用 X 工具」「在 Y 面板里点」这类指令，
 都必须能改写成命令行或文件路径。发现违反的地方，改成 Agent 无关的表述——
 后续接手的人可能是另一个 Agent，甚至是人。
 
-发布门禁里的浏览器 UI 回归（`test-session-refresh-focus` / `test-task-detail-navigation` / `test-task-reader-leave`）需要真实浏览器运行时：`npm i playwright`，或用 `TEST_BROWSER_MODULE` 指向 `playwright/index.mjs` 的绝对路径。缺运行时 `release.sh` 会**明确失败**而不是跳过——这三条此前不在任何门禁里，v0.0.321 起 committed 测试对 committed 产品变红也没人发现（窄窗口隐藏列表让旧断言超时）。
+门禁里的浏览器 UI 回归（`test-session-refresh-focus` / `test-task-detail-navigation` / `test-task-reader-leave`）需要真实浏览器运行时：`npm i playwright`，或用 `TEST_BROWSER_MODULE` 指向 `playwright/index.mjs` 的绝对路径。缺运行时门禁会**明确失败**而不是跳过——这三条此前不在任何门禁里，v0.0.321 起 committed 测试对 committed 产品变红也没人发现（窄窗口隐藏列表让旧断言超时）。
 
 ## 交付约定
 
 ### 自动重启应用（无感）
 
-每次改动完成、构建出新的 `dist/AgentIsland.app` 后，**直接重启应用**，不必询问：
-
-```sh
-scripts/restart-app.sh
-```
-
-- 脚本会杀掉旧实例、打开新构建，并**校验两步都真的发生了**（任一步不符就非零退出）
-- ⚠️ **不要自己写 `pkill -x AgentIsland`**——那是条**从来没生效过**的命令。
-  `pkill -x` 匹配的是**进程名**，而 bundle 里的二进制叫 **`agentisland`（小写）**，
-  不是 `AgentIsland`。实测 `pkill -x AgentIsland` 退出码 = 1（一个都没打中），
-  `pgrep -x agentisland` 才命中。所以应用过去每次都**没有真的重启**，
-  看起来更新只是因为 `open` 撞上被改过的 bundle、Launch Services 自己重开的
-- 也**不要用 `pkill -x agentisland`**：用户自己跑的 CLI（`dist/agentisland`）同名，会被一起杀掉。
-  按应用内的完整路径匹配才只打应用
-- 重启后简短汇报，不要写成长篇操作说明
+> **Go 主线目前没有桌面应用包，也没有重启脚本。** ADR 0046 的 P3（桌面外壳）
+> 与 P4（打包/签名/发版链）都还没建：`scripts/restart-app.sh`、`scripts/build-app.sh`
+> 与 `scripts/release.sh` 随 Rust 实现一起归档，**不要照抄旧命令**。
+> 现在能构建的是 `go -C go-desktop build ./cmd/agentisland`，它跑的是本地 HTTP 桥接 +
+> 内嵌 Web UI，不是 macOS app bundle。发版链见下面的说明。
 
 ### 自动化提交与发版（每轮改造的收尾）
 
-一轮改造 = 优化实现 → 测试全绿 → 脱敏扫描 → 提交 → tag → GitHub Release → 文档同步，**不必逐步征求同意**，用一条命令收尾：
+> **Go 主线目前没有发版链。** ADR 0046 的 P4（单二进制 + 签名 + 分级门禁）尚未建，
+> `scripts/release.sh` 随 Rust 实现归档。现在**不要**发版号：GitHub Releases 上的
+> v0.0.438 及更早版本是 Rust 版产物，Go 主线尚未发布过任何版本。
+> 一轮改造的收尾是：改完 → 测试全绿 → 脱敏扫描 → 提交 → 文档同步。
 
 ```sh
-scripts/release.sh <X.Y.Z> "<CHANGELOG 首条那句话>"
+bash scripts/scan-secrets.sh          # 提交前必过
+python3 scripts/automation/pipeline.py --profile ci --check-timeout 1800
 ```
 
-- 顺序是钉死的：**扫描先于 commit**（`release.sh` 内置），因为一旦提交，泄漏的内容就进了 git 对象，删掉文件也拿不回来
-- 发版前版本必须一致：Rust Cargo / lock / Tauri 配置、CHANGELOG 首条、README 的版本行；漂移即拒绝（脚本与 `build-app.sh` 都查）
-- tag 与 release 是**必须发生的步骤**。历史上出现过 38 个版本只推了 commit、没建 tag 也没发 release（v0.0.81..v0.0.118），所以这条不再靠记忆
-- 版本号取 `git tag --sort=-v:refname | head -1` 的下一号；CHANGELOG 条目按既有风格写「改了什么 + 为什么 + 没做什么」
+- **扫描先于 commit**：一旦提交，泄漏的内容就进了 git 对象，删掉文件也拿不回来
+- 版本号唯一来源是根目录 `VERSION` 与 `go-desktop/internal/version/version.go` 的常量，
+  两者必须一致，且与 CHANGELOG 首条、README 版本行一致（`scripts/check-version.py` 查这四处）
+- 版本语义：`VERSION` 是**下一次发布**要用的号，不是「已发布」的号。Go 主线还没发过版，
+  所以 `VERSION` 与 GitHub Releases 上最新的号**本来就不相等**——这不是漂移
+- CHANGELOG 条目按既有风格写「改了什么 + 为什么 + 没做什么」；改 `requirements[].checks`
+  后必须重跑 `render-matrix.py --write` 与 `render-status.py --write` 两个生成器
 
 ### 需求状态与 bug 登记（**改了需求就同步**）
 
@@ -110,7 +107,7 @@ README 里出现「此前」「不再」「v0.0.x」「本机实测 N 条」即�
 
 ```sh
 scripts/scan-secrets.sh            # 工作区（git 认得的全部文件）
-scripts/scan-secrets.sh --release  # 工作区 + 全部 git 对象（release.sh 自动跑这条）
+scripts/scan-secrets.sh --release  # 工作区 + 全部 git 对象（Go 主线无自动发版流程，发布前手动跑这条）
 scripts/install-git-hooks.sh       # 新克隆/新工作区先装 pre-commit
 ```
 
@@ -124,7 +121,11 @@ scripts/install-git-hooks.sh       # 新克隆/新工作区先装 pre-commit
 
 ### Rust 编译产物定期清理（存储不会无限膨胀）
 
-`app/src-tauri/target/` 随构建无限增长（本轮清理前实测 41 GB）。本机装了一条**独立于本仓**的周清理任务，换机器/新克隆时按这里重装即可：
+> 本仓主线已经是 Go，**不再产生 Rust 构建产物**（`app/src-tauri/` 已归档到分支
+> `archive/rust-final-2026-11-29`）。下面这条周清理任务是**本机级别**的，
+> 服务于 `~/workspace` 下的其他 Rust 项目；本仓只需要保留 `.rust-clean-skip` 就不会被扫。
+
+Rust 的 `target/` 随构建无限增长（Rust 版时期实测 41 GB）。本机装了一条**独立于本仓**的周清理任务，换机器/新克隆时按这里重装即可：
 
 - **调度**：LaunchAgent `local.agents.rust-clean`，每周日 03:00 运行 `~/.agents/scripts/rust-clean-sweep.sh`
 - **策略**：扫 `~/workspace` 下所有 `Cargo.toml`，仅当某项目 `target/` ≥ 5 GiB 时执行 `cargo clean`（debug + release 全清）
@@ -142,7 +143,7 @@ scripts/install-git-hooks.sh       # 新克隆/新工作区先装 pre-commit
 - **隔离当次运行**：日志、截图、回执绑定运行身份与被测构建；历史日志、截断输出和不同轮次产物不能拼成当前结论。
 - **校准测量方法**：窗口几何交叉核对原生读数、viewport 与截图；资源测量固定目标身份、负载及稳态窗口。排除启动尖峰和生命周期均值造成的误判。
 - **探针只读**：状态驱动走产品入口；观测链受故障影响时改用独立证据。异步操作等具体完成标志，等待有界。
-- **核对当前产物**：前端/编译期配置改动走 `scripts/build-app.sh` 并验证实际加载内容，避免普通 `cargo build` 复用旧嵌入资源。
+- **核对当前产物**：前端/编译期配置改动走 `go -C go-desktop build ./...` 并验证实际加载内容，避免复用旧嵌入资源。
 - **门禁证明能拒错**：新增或修复门禁要有负例或可编译变异，指出失败断言；结构扫描同时检查扫描范围。变异在隔离副本执行，测试默认用合成/脱敏夹具。
 - **检查执行链**：显式核对构建、测试与扫描退出码；管道使用 `pipefail` 或保留原命令状态。测试进入对应门禁，必需依赖缺失即失败；外部环境测试单列范围与未验项。
 
@@ -151,7 +152,7 @@ scripts/install-git-hooks.sh       # 新克隆/新工作区先装 pre-commit
 - **未知单独表达**：源缺失、读失败、未观测与实际零值分开；相关派生字段同进退。CPU/卡死等连续观测资格由引擎维护，单次读数不能冒充持续结论。
 - **事实只声明一次**：Agent 能力放注册表，解析按方言/schema 分派；修改时检查真实生产路由及全部输出，不在测试里复制一套分派冒充覆盖。
 - **守住事件身份**：区分会话、运行、事件版本和通知去重；使用已核实的消息 ID、轮次或事件自身记录的时间戳，成对验证「同事件不重报、新事件不漏报」，不以采样时钟代替事件身份。
-- **锁内只计算**：持锁时不得调用同步派发到主线程的 Tauri API。窗口/托盘写入及事件发送在释放锁后执行，见 [ADR 0014](docs/adr/0014-no-main-thread-dispatch-while-locked.md)。
+- **锁内只计算**：持锁时不得调用同步派发到主线程的窗口/托盘 API。窗口写入及事件发送在释放锁后执行，见 [ADR 0014](docs/adr/0014-no-main-thread-dispatch-while-locked.md)。
 - **异步结果绑定身份与代次**：返回前复核目标和 revision；失效结果丢弃，普通读取失败与目标失效分别处理。后台刷新保留草稿、焦点及滚动，正文离页/过期及时清除。
 - **缓存回收保住结果**：优化前后对拍相同输入；当前文件汇总完成后才回收。交代漏一次状态转移的代价，缓存计费、RSS、footprint 与整应用预算分别报告。
 - **持久化保原件**：写入前校验并原子发布；损坏/未来格式保留原字节、明确拒写或按模块契约留档。备份以独占创建防同名覆盖，不能靠 `exists` + `rename` 声称无竞态，见 [ADR 0033](docs/adr/0033-configuration-backup-publication.md)。

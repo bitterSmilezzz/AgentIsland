@@ -1,0 +1,492 @@
+[
+  {
+    "bundle_ids": [
+      "com.dimcode.app"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "✨",
+    "glyph": "",
+    "id": "dim",
+    "name": "DimAgent",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "DimAgent",
+      "DimRemote",
+      "dim"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "dev.zcode.app"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "⚡",
+    "glyph": "",
+    "id": "zcode",
+    "name": "ZCode",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "ZCode",
+      "zcode"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.anthropic.claudefordesktop",
+      "com.anthropic.claudecode"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [
+      "claude",
+      "@anthropic-ai/claude-code/cli.js"
+    ],
+    "cpu_floor": 20.0,
+    "emoji": "🧠",
+    "glyph": "",
+    "id": "claude",
+    "name": "Claude",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "claude"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.openai.codex"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [
+      "codex"
+    ],
+    "cpu_floor": null,
+    "emoji": "🤖",
+    "glyph": "",
+    "id": "codex",
+    "name": "ChatGPT / Codex",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "codex",
+      "ChatGPT"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.todesktop.230113mital1efw",
+      "com.cursor.cursor"
+    ],
+    "category": "codeEditor",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "💻",
+    "glyph": "",
+    "id": "cursor",
+    "name": "Cursor",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "Cursor"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.microsoft.VSCode"
+    ],
+    "category": "codeEditor",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "⌨️",
+    "glyph": "",
+    "id": "vscode",
+    "name": "VS Code",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "Code"
+    ]
+  },
+  {
+    "bundle_ids": [],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": null,
+    "emoji": "🔗",
+    "glyph": "",
+    "id": "cline",
+    "name": "Cline",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": []
+  },
+  {
+    "bundle_ids": [],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": null,
+    "emoji": "🦘",
+    "glyph": "",
+    "id": "roo-code",
+    "name": "Roo Code",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": []
+  },
+  {
+    "bundle_ids": [
+      "ai.opencode.desktop"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "📂",
+    "glyph": "",
+    "id": "opencode",
+    "name": "OpenCode",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "opencode"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.minimax.agent.cn"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [
+      "mcode",
+      "@minimax-ai/code/cli.js",
+      "minimax-code/dist/cli"
+    ],
+    "cpu_floor": 20.0,
+    "emoji": "🤖",
+    "glyph": "",
+    "id": "minimaxcode",
+    "name": "MiniMax Code",
+    "path_contains": [],
+    "path_excludes": [
+      "frameworks",
+      "helper"
+    ],
+    "process_names": [
+      "MiniMax Code",
+      "mcode",
+      "minimax-code"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.xiaomi.mimo.desktop"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "📡",
+    "glyph": "",
+    "id": "mimocode",
+    "name": "Xiaomi MiMo",
+    "path_contains": [],
+    "path_excludes": [
+      "frameworks",
+      "helper"
+    ],
+    "process_names": [
+      "Xiaomi MiMo",
+      "mimocode"
+    ]
+  },
+  {
+    "bundle_ids": [],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": null,
+    "emoji": "🪿",
+    "glyph": "",
+    "id": "goose",
+    "name": "Goose",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "goose"
+    ]
+  },
+  {
+    "bundle_ids": [],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": null,
+    "emoji": "🛠️",
+    "glyph": "",
+    "id": "aider",
+    "name": "Aider",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "aider"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.exafunction.windsurf"
+    ],
+    "category": "codeEditor",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "🏄",
+    "glyph": "",
+    "id": "windsurf",
+    "name": "Windsurf",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "Windsurf"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "cn.trae.app"
+    ],
+    "category": "codeEditor",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "🛳️",
+    "glyph": "",
+    "id": "trae",
+    "name": "Trae CN",
+    "path_contains": [
+      "/trae cn.app/",
+      "/trae cn.exe",
+      "\\trae cn.exe"
+    ],
+    "path_excludes": [],
+    "process_names": [
+      "Trae CN",
+      "Electron"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "cn.trae.solo.app"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "🛳️",
+    "glyph": "",
+    "id": "traework",
+    "name": "TraeWork",
+    "path_contains": [
+      "/trae solo cn.app/"
+    ],
+    "path_excludes": [],
+    "process_names": [
+      "TRAE SOLO CN",
+      "Electron"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.work.pc.doubao"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "🫘",
+    "glyph": "",
+    "id": "doubaowork",
+    "name": "豆包工作",
+    "path_contains": [
+      "/doubaowork.app/contents/macos/"
+    ],
+    "path_excludes": [],
+    "process_names": [
+      "DoubaoWork"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.qoder.app"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "🖥️",
+    "glyph": "",
+    "id": "qoder",
+    "name": "Qoder",
+    "path_contains": [
+      "/applications/qoder.app"
+    ],
+    "path_excludes": [],
+    "process_names": [
+      "qoder"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.tencent.imamac"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "🧑‍✈️",
+    "glyph": "",
+    "id": "copilot",
+    "name": "ima.copilot",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "ima.copilot",
+      "Copilot"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.tencent.workbuddy.mac"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "💼",
+    "glyph": "",
+    "id": "workbuddy",
+    "name": "WorkBuddy",
+    "path_contains": [
+      "/applications/workbuddy.app",
+      ".workbuddy/"
+    ],
+    "path_excludes": [],
+    "process_names": [
+      "WorkBuddy",
+      "workbuddy",
+      "Electron"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.workbuddy.workbuddy-ai"
+    ],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "💼",
+    "glyph": "",
+    "id": "workbuddy-ai",
+    "name": "WorkBuddy AI",
+    "path_contains": [
+      "workbuddy ai.app",
+      ".workbuddy-ai"
+    ],
+    "path_excludes": [],
+    "process_names": [
+      "Electron",
+      "workbuddy"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.google.antigravity",
+      "com.yuzhiqiang.antigravity.studio"
+    ],
+    "category": "codeEditor",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "⚛️",
+    "glyph": "",
+    "id": "antigravity",
+    "name": "Antigravity",
+    "path_contains": [
+      "antigravity"
+    ],
+    "path_excludes": [
+      "frameworks",
+      "helper",
+      "language_server"
+    ],
+    "process_names": [
+      "Antigravity",
+      "Electron"
+    ]
+  },
+  {
+    "bundle_ids": [],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": null,
+    "emoji": "🪄",
+    "glyph": "",
+    "id": "hermes",
+    "name": "Hermes Agent",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "hermes-agent",
+      "hermes"
+    ]
+  },
+  {
+    "bundle_ids": [
+      "com.continue.continue"
+    ],
+    "category": "codeEditor",
+    "cmdline_hints": [],
+    "cpu_floor": 20.0,
+    "emoji": "▶️",
+    "glyph": "",
+    "id": "continue",
+    "name": "Continue",
+    "path_contains": [],
+    "path_excludes": [],
+    "process_names": [
+      "Continue",
+      "continue",
+      "continue-core"
+    ]
+  },
+  {
+    "bundle_ids": [],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": null,
+    "emoji": "⚡️",
+    "glyph": "",
+    "id": "dsh",
+    "name": "DeepSeek Harness",
+    "path_contains": [
+      "deepseek-harness"
+    ],
+    "path_excludes": [
+      ".codegraph"
+    ],
+    "process_names": [
+      "dsh"
+    ]
+  },
+  {
+    "bundle_ids": [],
+    "category": "assistant",
+    "cmdline_hints": [],
+    "cpu_floor": null,
+    "emoji": "📦",
+    "glyph": "",
+    "id": "openviking",
+    "name": "OpenViking",
+    "path_contains": [
+      "openviking"
+    ],
+    "path_excludes": [],
+    "process_names": [
+      "openviking",
+      "openviking-server",
+      "ov",
+      "vikingbot"
+    ]
+  }
+]

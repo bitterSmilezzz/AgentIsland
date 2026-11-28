@@ -1,0 +1,104 @@
+[
+  {
+    "applied": {
+      "id": "79079c84-a31d-4535-9b7d-9f91f7db0ea7",
+      "name": "fixture-skill",
+      "notice": "技能包已安装至 Codex 用户级；可从记录恢复。请在目标客户端核对加载。"
+    },
+    "preview": {
+      "action": "install",
+      "bytes": 105,
+      "change_count": 4,
+      "changes": [
+        {
+          "kind": "added",
+          "path": "SKILL.md"
+        },
+        {
+          "kind": "added",
+          "path": "empty"
+        },
+        {
+          "kind": "added",
+          "path": "scripts"
+        },
+        {
+          "kind": "added",
+          "path": "scripts/run.sh"
+        }
+      ],
+      "expires_ms": 300001,
+      "files": 2,
+      "name": "fixture-skill",
+      "notice": "目标：Codex 用户级 Skills。确认后发布完整目录，更新保留旧包；客户端加载需单独核对。",
+      "plan_id": "3e512437-b44e-4c3e-91ec-dec7e88f101c",
+      "source": null,
+      "target": "codex"
+    },
+    "receipt": {
+      "after": "aa843d23c8874a3d1c46644264972394bb8487654a82a794262740cc22890a35",
+      "before": null,
+      "created_ms": 2,
+      "id": "79079c84-a31d-4535-9b7d-9f91f7db0ea7",
+      "name": "fixture-skill",
+      "schema": 1,
+      "target": "codex"
+    },
+    "recovery": {
+      "created_ms": 2,
+      "id": "79079c84-a31d-4535-9b7d-9f91f7db0ea7",
+      "name": "fixture-skill",
+      "notice": "可将本次安装移回保留目录",
+      "revision": "f6b759d9a3879049c23c9a56fb2789e2b8aa5788b75007b805db04c159f74d42",
+      "state": "applied",
+      "target": "codex"
+    }
+  },
+  {
+    "applied": {
+      "id": "b432129c-568f-4dc1-b082-17111bf5666e",
+      "name": "fixture-skill",
+      "notice": "技能包已安装至 Codex 用户级；可从记录恢复。请在目标客户端核对加载。"
+    },
+    "preview": {
+      "action": "update",
+      "bytes": 105,
+      "change_count": 2,
+      "changes": [
+        {
+          "kind": "added",
+          "path": "new.txt"
+        },
+        {
+          "kind": "removed",
+          "path": "scripts/run.sh"
+        }
+      ],
+      "expires_ms": 300003,
+      "files": 2,
+      "name": "fixture-skill",
+      "notice": "目标：Codex 用户级 Skills。确认后发布完整目录，更新保留旧包；客户端加载需单独核对。",
+      "plan_id": "42170ba4-d7f7-41ab-bf3f-7e25e113b93a",
+      "source": null,
+      "target": "codex"
+    },
+    "receipt": {
+      "after": "abd6fc7beaee63decea8cdd8fe010667268012ce8cebeacd7a8655bf6515c611",
+      "before": "aa843d23c8874a3d1c46644264972394bb8487654a82a794262740cc22890a35",
+      "created_ms": 4,
+      "id": "b432129c-568f-4dc1-b082-17111bf5666e",
+      "name": "fixture-skill",
+      "schema": 1,
+      "target": "codex"
+    },
+    "recovery": {
+      "created_ms": 4,
+      "id": "b432129c-568f-4dc1-b082-17111bf5666e",
+      "name": "fixture-skill",
+      "notice": "可恢复更新前的完整技能包",
+      "revision": "c730ed138f484f44bf6bebaf598b224a284be50b7bbe6427e5d160498359cf92",
+      "state": "applied",
+      "target": "codex"
+    }
+  }
+]

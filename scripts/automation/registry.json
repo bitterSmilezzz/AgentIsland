@@ -43,33 +43,26 @@
     "AUTO-01": {
       "title": "需求收集到候选发布的自动开发",
       "checks": [
-        "auto01.staging",
         "auto01.version",
         "auto01.buildlock",
-        "auto01.restartapp",
         "automation.runner",
         "automation.registry",
         "automation.evidence",
         "automation.adapters",
         "automation.trigger",
         "automation.driver",
-        "automation.artifact",
         "automation.development",
         "automation.verifier",
         "automation.snapshot",
         "automation.candidate",
         "automation.pause",
         "automation.break",
-        "automation.break-artifact",
         "automation.break-snapshot",
-        "automation.update-manifest",
         "automation.status",
-        "auto01.headlesslog",
-        "auto01.headlesslogbin",
         "auto01.publish"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 需求解析、隔离工作区、门禁 blocked/failed 分流、清理、来源摘要绑定、候选延迟发布与只读消费校验、失败暂停记录与重复输入识别、Red 基线（先于作者调用）、真实 Break 消融执行已有；**发布门禁与回滚**（auto01.publish，2026-10-24）：`publish.py merge` 先过 candidate.verify 的 evidence+git 全链（审查绑定、patch==git diff、基线未漂），再要求目标 HEAD 恰为被审基线（漂移即拒且仓库一字节不动）、工作区干净、CI 报告**绑定精确候选 SHA 且 state==success**（pending/failure/missing/外来 SHA/字段坏各有独立拒绝码）；合并后 diff 与 patch 逐字节对拍通过才独占创建合并记录（二次合并拒绝）；`rollback` 按合并记录恢复到被审基线，脏树/HEAD 漂移/记录篡改/重复回滚全拒，恢复后树与基线逐字节一致——13 项真实管线夹具用例，CI 拒绝矩阵兼作变异对照；**失败通知**默认关闭、仅显式 --notify-failure 才发（双向用例；此前 note 误记为缺口）；**真实 driver 受控探针**（传输层，非管线轮次，2026-10-24）：hermes status=OK（32.4s，最终答案解析成功、用量入账）、agy 因本机未认证被有界拒绝（authentication timed out，驱动层按设计只报固定码）。**剩余缺口（如实）**：管线级真实 author/reviewer 轮次被 `trusted_authorization_policy_unconfigured` 硬门拦住——真实 driver 需要先有可信授权策略验证器，这是需要显式决策的安全边界，不在决策前绕过；发布以操作者显式调用为授权边界，不自动推送、不发 Release。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：auto01.version、auto01.buildlock、automation.runner、automation.registry、automation.evidence、automation.adapters、automation.trigger、automation.driver、automation.development、automation.verifier、automation.snapshot、automation.candidate、automation.pause、automation.break、automation.break-snapshot、automation.status、auto01.publish。",
       "status": "partial"
     },
     "AUTO-02": {
@@ -87,55 +80,48 @@
     "SEC-01": {
       "title": "数据与凭据边界",
       "checks": [
-        "sec01.scansecrets",
-        "rust.default"
+        "sec01.scansecrets"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — 密钥不进文件/日志/账本（notifier.rs:953 :1000）、原子写 0600（atomicfile.rs）、符号链接拒跟随（webhook.rs:910）、known_private 判据直接单测 12 项（private_text_tests.rs，变异验证 5/5）；**第三方恶意输入（2026-10-24）**：`text_guard` 成为入站自由文本的**唯一清洗口**——/notify·/event 的 agent/message/detail 与 /session 自报的 detail/ask 都从这里过：C0/C1 控制字符剥除（保留 \\n\\t；终端 ANSI 序列与隐形字符在入口消失，下游 UI/通知/报表/终端打印继承同一份结果）、**双向覆写控制符整段拒绝**（Trojan Source 显示伪装，400 固定错误体、不落账）、按字符截断（agent 120 / message 2000 / detail 4000 / 自报 TEXT_LIMIT）；清洗后事件照常入队、带 \\n\\t 的正常文本不受影响；两条变异（摘掉双向覆写拒绝、摘掉 CSV 公式护栏）在隔离改动下均变红。**CSV 单源**：report.rs 的 Token 报表此前手写裸引号转义、既漏公式护栏也漏引号加倍——现改用 audit::escape_csv 同一实现（OWASP 五触发字符前缀单引号），修复该缺口；UI 侧 escapeHtml 与私有文本判据沿用（两层各管一件事）。**凭据轮换**：网关连接凭据每次请求重读来源（GW-01 已收口，不长期持有，见 gw01.authgate）；webhook 令牌删除文件即撤销——下次 ensure_token 生成新令牌，旧持有者全部失效。**TLS**：出站 https 走系统 TLS 栈（notifier 真实传输）；入站 webhook 只听回环且**刻意不设 TLS**——回环流量不出本机，入口能力矩阵口径「查询不外露」；真实第三方 TLS 端点未验（无凭据，与 GW-01 同款边界）。**按目标/设备/角色隔离**：通知渠道逐通道独立配置与发送（NOT-05 渠道独立已钉）、网关凭据按连接隔离不入全局（GW-01）；跨多用户/多团队的系统级隔离不适用——单用户本机工具，无共享多租户面。**重放**：入站账本按事件身份去重（NOT-01）。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sec01.scansecrets。",
+      "status": "partial"
     },
     "SUP-01": {
       "title": "GUI/CLI/宿主/子 Agent 发现与身份",
       "checks": [
-        "sup01.identities",
-        "sup01.clidispatch",
-        "native.vm",
-        "rust.default"
+        "sup01.identities"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "done — 身份/资产/注入安全、单实例、CLI 派发、同 PID exec、项目路径反例已有；PID 复用（无 exec）：`ProcHit` 带进程启动时刻并参与身份，引擎在「同 PID 同名字但启动时刻变了」时把四个跨拍锚点归零（`a_reused_pid_without_exec_does_not_inherit_the_previous_lifetime`，变异可拒错）；嵌套去重（口径 A）：内存合计明确为「同档案所有命中进程 RSS 之和（含子进程，共享页偏高）」，代表进程只用于入口 PID、不作为实例数，判定与告警序列按档案一条；`nested_child_processes_add_up_once_and_never_become_a_second_instance` 钉住口径，变异可拒错；进程树侧同一 PID 只统计一次。重启恢复（口径 A：不继承）：进程侧五个跨拍状态在新引擎必须为空，第一拍从当下重新起算；`a_restart_starts_with_no_inherited_process_identity_or_suspicion` 覆盖，变异（在 new() 里种回锚点）可拒错；持久化侧本来就不含进程身份——去重只存 SHA-256 身份、入站账本每条固定六个字段（由跨进程验收钉住）。**未在本需求内覆盖（如实标注）**：口径 B「重启后仍认出重启前就在跑的 Agent」未单独建注入式进程表用例，属另一读法，未在此冒充完成。",
-      "status": "done"
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup01.identities。",
+      "status": "partial"
     },
     "SUP-02": {
       "title": "会话工作/等待/完成/离线/异常",
       "checks": [
         "sup02.actions",
-        "sup02.firstsnap",
-        "rust.default"
+        "sup02.firstsnap"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — 场景逐项对账（2026-10-24，替换此前的含糊英文 note）：**工作/等待/完成时序**由引擎状态机测试与 sup02.actions 覆盖（确认/完成/资源理由与 exact/仅开工具目的地互不混淆、missing observation 不是故障）；**同事件重放、新事件不漏报**由 SUP-03 收口（(agent, kind, raw id) 分域账本，同事件不重报与新事件不漏报成对验证）；**未知不零**由 SUP-04 收口（is_hung 三态、单拍不冒充连续观测）；**时钟回拨**有直接用例（duration.rs：未来时间戳不得被排除出窗口；session.rs：回拨不得变成负龄）；**睡眠**语义由自报 TTL 的墙钟窗口钉住（a_report_is_believable_only_inside_its_window：睡过 TTL 即不再采信，记录保留不删）；**库 BUSY/截断/改写**（本轮新增三用例，session.rs status_index_tests）：截断库（有效文件头、页中切断）报「读不到」而不冒充「没有会话」、零字节库（SQLite 的合法空库）报「读不到」而非「没跑过」（与 Missing 判据一格不差地分开）、WAL 下写入方在场不挡不瞎（未提交写不可见、已提交状态照常读、健康度为空）；真实 5 秒 SQLITE_BUSY 等待不入套件（BUSY 走与坏查询同一错误映射臂，已由 a_query_that_cannot_prepare 钉住）；变异（把 prepare 失败折叠成静默）被截断/零字节/坏查询三个用例同时拒绝。**剩余（如实，L6/7 层）**：整机睡眠对墙钟/单调钟的系统级影响未在真实睡眠周期上验；真实 Agent 库高负载写入下的 BUSY 实测未做——两者均属真实服务/原生长时档，不冒充完成。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup02.actions、sup02.firstsnap。",
+      "status": "partial"
     },
     "SUP-03": {
       "title": "多 Agent/多会话概览与待处理聚合",
       "checks": [
-        "sup03.sessions",
-        "rust.default"
+        "sup03.sessions"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — 会话去重、历史不当当前、per-agent hold 隔离、一拍两告警已有；并发多 Agent 事件不错绑：账本按 `(agent, kind, raw id)` 分域，`concurrent_32_real_tcp_and_200_route_burst_each_enqueue_once_without_cross_binding`、`real_http_same_id_across_agents_both_enqueue`、`same_raw_internal_id_across_agent_or_kind_survives_ack_and_restart` 覆盖；导航层同口径补齐并修掉串号（BUG-008：`event_navigation` 按 agent 分域，`the_same_raw_event_id_from_two_agents_never_shares_one_navigation_target` 用冻结语义钉住）；同一 run 多 scope 不双计：口径定为以 **run** 为单位，`task_attention::summarize` 校验 run 归属并按 run 去重，两条用例覆盖（归属/去重那条经变异验证可拒错；「多 scope 只出一条」那条已标注只钉契约）；打开来源无业务副作用：`opening_a_source_reads_navigation_without_touching_business_state` 比对两次打开前后的队列长度/队首/流水/账本重复·冲突·淘汰计数与对外角标，并覆盖「重复打开」与「过期提醒被拒绝时同样不改状态」，变异（导航里顺手 ack）可拒错。未在此需求内覆盖：真实多机器/多端并发的端到端演练（属 TASK-09 与原生门禁）。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup03.sessions。",
+      "status": "partial"
     },
     "SUP-04": {
       "title": "资源健康、诊断与来源解释",
       "checks": [
-        "ops01.measuremem",
-        "rust.default"
+        "ops01.measuremem"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — CPU/卡死三态（含「判不出」）、稳态高内存不告警、持续窗口、观测资格作废、单次采样不得冒充连续观测均已落地并有断言：沿用「未知单独表达」——`is_hung` 返回 `Option<bool>`，窗口不足时为 `None` 而不是 `false`；本轮把窗口起点规则收成 `health::observation_window_start`（首次观测记在当下），引擎改用该规则，新增 `a_single_sample_can_never_masquerade_as_a_sustained_observation` 钉住「单拍即使 CPU 已高也只能说没测」「续窗不重置」，并用反例断言（起点取 0 时一拍即判卡死）证明该判据确实在挡东西（变异验证：起点改 0 即变红）。CPU 激增、RSS/增长、采样缺失与权限拒绝分别由 health/evaluate 与 ops01.measuremem 覆盖。未在此需求内覆盖：跨平台（Windows）资源读数与 30 分钟以上 soak，属 OPS-01 与原生门禁。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.measuremem。",
+      "status": "partial"
     },
     "SUP-05": {
       "title": "灵动岛视觉、交互与无障碍",
@@ -152,17 +138,19 @@
         "sup05.taskfocus",
         "sup05.nativemotionjs",
         "sup05.nativemotionres",
-        "sup05.nativemotionpy",
-        "native.vm",
         "shell.functionalui",
         "shell.workbench",
         "sup05.deeplink.workbench",
         "sup05.deeplink.cold",
         "sup05.reducedmotion",
-        "sup05.keyboard"
+        "sup05.keyboard",
+        "sup05.hitarea",
+        "sup05.contrast",
+        "sup05.focusring",
+        "sup05.overflow"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 深链/动效/焦点/几何/四边原生/壳变体已有；减少动态（sup05.reducedmotion）已有；**键盘导航专项**（sup05.keyboard，2026-10-24）：主流程不依赖鼠标——Tab 到达主导航（原生可聚焦控件，div 冒充会被抓住）、Enter 真实切页、⌘K 快速导航全键盘（ArrowDown/Enter）、Escape 关闭并还焦点给触发器；两种动效模式各验一遍；变异（按钮退化为 div）被拒。缺：多屏/DPI（需真实多屏环境，属原生档）、热区≠视觉（命中面积专项）。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup05.islandclick、sup05.islandreturn、sup05.islandmotion、sup05.contentmotion、sup05.deeplink、sup05.quicknav、sup05.pagemotion、sup05.winlifecycle、sup05.winlayout、sup05.taskfocus、sup05.nativemotionjs、sup05.nativemotionres、shell.functionalui、shell.workbench、sup05.deeplink.workbench、sup05.deeplink.cold、sup05.reducedmotion、sup05.keyboard、sup05.hitarea、sup05.contrast、sup05.focusring、sup05.overflow。",
       "status": "partial"
     },
     "TASK-01": {
@@ -170,16 +158,13 @@
       "checks": [
         "task01.tasks",
         "task01.detailnav",
-        "rust.default",
         "task01.tasksearch",
-        "task01.deps",
         "task01.projectdeps",
-        "task01.drag",
         "task01.dragui",
         "task01.dragstatus"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "partial — task/run 归属、过期 revision、创建/更新/归档、损坏与未来格式输入、写失败保原有回归覆盖；跨项目搜索（task01.tasksearch）；项目依赖判据（task01.deps：依赖存在性/循环/深度上限/删除守卫/自依赖/传递闭包）；项目依赖存储与管理页接线（task01.projectdeps：旧文件兼容、聚合 revision、循环/深度拒绝、删除守卫、浏览器草稿冲突保持）；**看板拖拽语义**（task01.drag，2026-10-27）：拖到派生列不直接改状态，而产出带 expected_revision 的状态请求；拖拽不改写运行历史；任务不存在/已归档/目标缺失/revision 或来源列不符均拒绝。**项目归属拖放接线**（task01.dragui）：浏览器真实 DOM 拖到项目目标，经 Tauri 命令进入 Store；有效移动只改归属和 revision，运行记录保持不变；同项目 no-op、旧 revision、草稿保护与键盘详情编辑均有回归。**状态列拖放消费链**（task01.dragstatus）：确认框要求选择具体本地进度；取消、同列 no-op、无效 payload、草稿和过期 revision 不写入；后端复核目标/来源/归档/revision，人工关口为 observed=false，来源验收不可选。仍缺：actor-based authorization（单用户工具无多 actor 面）。",
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task01.tasks、task01.detailnav、task01.tasksearch、task01.projectdeps、task01.dragui、task01.dragstatus。",
       "status": "partial"
     },
     "TASK-04": {
@@ -188,25 +173,20 @@
         "task04.readerleave",
         "task04.refreshfocus",
         "task04.claudeplanclient",
-        "task01.detailnav",
-        "rust.default",
-        "task04.ordering",
-        "task04.limits"
+        "task01.detailnav"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "partial — 附件正文隔离（task04.readerleave）、刷新焦点（task04.refreshfocus）、Claude plan 受控 loopback 已有；消息顺序与断线续接判据（task04.ordering，单调序号重排/重叠丢弃/间隙跳空）；问题过期（tasks.rs 已有）；**细粒度预览与下载限额判据**（task04.limits，2026-10-26）：预览/下载限额隔离（预览软 64KB/硬 256KB 防卡死，下载 10MB 满足导出）、软上限 UTF-8 安全截断并如实说明、硬上限拒绝、凭据零容忍；5 条用例 + 变异被拒。全量 1304 passed，脱敏 0 命中。缺：语音与图片标注（需前端富媒体组件与系统录音/图形库交互，属富媒体专项）。",
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav。",
       "status": "partial"
     },
     "NOT-01": {
       "title": "即时事件与通知中心",
       "checks": [
         "not01.attention",
-        "not01.latencyui",
-        "rust.default",
-        "not01.ledgerrestart"
+        "not01.latencyui"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 任务关口提示、外部已投递不去重、待发队列有界、hook入队延迟统计/合并唤醒/只读界面、入队幂等（显式id分域与到达秒指纹）、未确认提醒重启恢复与确认不复活、32条真实TCP+200条路由直调突发无串行错绑、容量淘汰数与「正文淘汰仍判重」语义可见且经真实进程探针核对；事件类型覆盖到 8 类（完成/确认/成本突增/提问/失败/审查/调度/Chief），逐类外发开关与界面文案独立、未知类型仍 400 拒绝；**两段 p95**（2026-10-24）：入队段（hook 进入服务→入队）已有 p95 与目标判定；外发段（来源事件→外发尝试完成）本轮补齐——Notifier 在工作线程以真实墙钟记录，**只计真的往网络上试过的尝试**（开关关/静默/在场挡下的早退不计时，否则「没发」被算成「秒发」），失败与限流同样计时（多久知道发不出去也是链路健康度），时钟回拨负值丢弃计数；经 EngineState `notify_outbound_latency` 暴露，契约键入 notify-keys.json（Rust 契约测试与 UI 哨兵共读），通知页诊断区新增外发段一行（从未外发=常态文案「尚未外发」而非故障语义「读不到」）；单测钉「挡下零样本/真发一样本/失败也计时/20 条内不判定」，变异（摘记录调用）被拒；UI 回归补外发行断言。「桌面提醒段」的渲染以 pull 模型采样节奏为上界（UI 回归钉过刷新不丢焦点/正文离页清除），不另立渲染 p95——如实说明。缺：来电/邮件/SMS 与手机推送渠道（邮件=SMTP 已有 NOT-02；手机渠道指 IM 预设之外的推送服务）、完整负载与跨平台实测。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not01.attention、not01.latencyui。",
       "status": "partial"
     },
     "GW-02": {
@@ -214,24 +194,22 @@
       "checks": [
         "gw02.modeldir",
         "gw02.ifacemodels",
-        "rust.default",
         "gw02.profileui",
         "gw02.profilepage"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — 搜索/身份/键盘 a11y/目标漂移已有；目录超限：`interface_models` 200 条上限 + `truncated` 标志（用例覆盖）；推理参数：四档白名单、选过才写、没选不覆盖（双向用例 + 变异可拒错）、空串归一为未设置、界面可配；自定义 ID 映射：`catalog_id` 只用于显示/匹配、不落盘（用例断言），界面可填；保存≠生成权限：能力边界文案逐字钉住 + DTO 不许出现 available/verified/generat/usable 类字段（变异可拒错），并修掉界面漏显示（应用提示现在逐字带上边界）；档位页已有**真实浏览器回归**（`gw02.profilepage`）：回填、提交体含两项新字段、应用提示含能力边界且不宣称可用性；形状门禁 `gw02.profileui` 继续守控件与文案。未在此需求内覆盖：真实 Codex 客户端加载该配置后的生成能力（需官方客户端与真凭据，属别处）。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw02.modeldir、gw02.ifacemodels、gw02.profileui、gw02.profilepage。",
+      "status": "partial"
     },
     "GW-07": {
       "title": "客户端接管、Profile 与恢复",
       "checks": [
         "gw07.workspaces",
-        "gw07.provfeedback",
-        "rust.default"
+        "gw07.provfeedback"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — revision 竞争/恢复/规则槽位/反馈让位已有；本轮补齐四条并各自带断言：注释保真（`applying_a_profile_preserves_comments_order_and_foreign_keys`：注释、空行、用户额外键、键顺序都不动，只改两个值；变异「直接赋值」可拒错）；外部漂移（`a_stale_revision_is_rejected_and_the_file_is_left_untouched`：过期 revision 被拒且文件一字节不动）；同名备份（`a_second_backup_in_the_same_millisecond_never_overwrites_the_first`：独占创建，第一份备份内容不变）；断电（`a_leftover_staging_file_from_a_crash_never_reaches_the_target`：崩溃残留的暂存文件不会被当成发布目标，也不让正常写入失败；配合既有的「校验失败保留原件并清理暂存」）。**口径边界**：真断电无法在测试里模拟，这里覆盖的是「残留/半成品不会顶替目标 + 校验先于发布」；**未覆盖**：真实 Codex 客户端加载该配置后的行为（需官方客户端与真凭据，属官方客户端/原生证据层）。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw07.workspaces、gw07.provfeedback。",
+      "status": "partial"
     },
     "GW-08": {
       "title": "用量、配额、费用与可观测",
@@ -239,26 +217,21 @@
         "gw08.budgets",
         "gw08.usagecontext",
         "gw08.usagetrend",
-        "gw08.reportpanel",
-        "gw08.cliusage",
-        "rust.default",
-        "gw08.otlp"
+        "gw08.reportpanel"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — 净口径公式/跨来源差异/重复响应归位/rollup 保和/报表层已有；未知费用显式呈现：`cost::is_uncosted` + 报表「未计价来源」行（变异可拒错）；尝试账目对账：`tokens::AttemptLedger`（records/requests/duplicates，恒等式 + 报表行，两方向用例与变异）；OTLP：模块 + Tauri 命令 + 设置项（默认 false/端点/间隔钳制）与周期上报（纯函数判定、锁外发送、在飞去重、失败不更新时间戳），`gw08.otlp` 用真实回环接收端断言报文与「无 Authorization」；本机与网关不双计：口径为「配额只做展示、永不并入本地合计」，`ledger_guard` 结构哨兵扫描六个聚合模块的引用面（含正例控制证明扫描器抓得到），变异（把 BalanceInfo 引入 report.rs）可拒错。**边界**：当前代码里不存在网关用量源，因此该条以「边界 + 守卫」形式收口，不是端到端对账；若将来接入网关用量，需按其契约另立对账断言。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw08.budgets、gw08.usagecontext、gw08.usagetrend、gw08.reportpanel。",
+      "status": "partial"
     },
     "GW-10": {
       "title": "插件、Library、媒体与工具扩展",
       "checks": [
         "gw10.prompts",
-        "gw10.skillspkg",
-        "rust.default",
-        "gw10.extmatrix"
+        "gw10.skillspkg"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "done — 提示词写入门禁（AGENTS.md/CLAUDE.md 双工具、备份与恢复、门禁先行）、Skills 预览/恢复/资源限额已有；**扩展适配矩阵**（gw10.extmatrix，2026-10-24）：docs/spec/扩展适配矩阵.md 把「每个扩展点在每个工具上能不能配」变成可核对的事实——Instructions 双工具有锚点、MCP 仅 Codex（is_codex_config_target；Claude 侧无管理锚点，接入前按其契约另立=ADR 0040 边界）、Skills 走共享根（.claude/skills 为软链，synced/anthropic-skills 对 Claude 禁写）、媒体与预热全仓无适配器（「没有」而非「忘了写」）；门禁双向核对（有锚点的必须在、标没有的必须真没有——mcp_config 长出 .claude 即红、预热/媒体适配器出现矩阵不说即红）+ doc→code 绑定；双变异均被拒。**边界（如实）**：矩阵只管「能不能配」；「配了之后工具真的加载」属官方客户端/真实工具层（与 GW-02/GW-07 同款边界）；媒体与预热是未开始的功能面——需要时按需求另立切片，不在本需求里冒充。",
-      "status": "done"
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw10.prompts、gw10.skillspkg。",
+      "status": "partial"
     },
     "OPS-01": {
       "title": "资源、稳定性、升级与灾难恢复",
@@ -266,240 +239,175 @@
         "ops01.memosoak",
         "ops01.memosoakres",
         "ops01.measuremem",
-        "ops01.resourcesoak",
-        "ops01.nativegates",
-        "rust.default",
-        "ops01.diskfull",
-        "ops01.soakphases"
+        "ops01.resourcesoak"
       ],
-      "audit_ref": "docs/测试映射盘点.md（§8 含 Rust 侧补充）",
-      "coverage_note": "partial — 热/稳态 soak、清理失败、崩溃部分、原子写与坏文件保原件已有；**冷/热/稳态分段判据**（ops01.soakphases，2026-10-27）：三阶段按「连续稳定采样」推进（不按分钟数）；冷启动窗口的峰值单列、不作稳态基线也不参与漂移/增长判定（一次性开销不是泄漏）；稳态漂移越界报告基线与上限（不下「泄漏」结论）；单调增长早于越界报警；间隔异常/时钟回拨的采样被排除而非当成增长（判定基准是最近观测）。5 条用例 + 变异（摘掉漂移检查）被拒。全量 1343 passed，脱敏 0 命中。**过程中修掉三个真 bug**：①漂移判据拿「增量 > 绝对上限」比较（条件永远为假，越界形同虚设）；②冷启动峰值只在第一个样本记录（phase 立刻转 Warm）；③不规整样本不更新基准，导致时钟回拨被算成正常间隔。缺：扩展 soak(>30min) 与真实进程采样（需长时档）、网关背压（GW-08 边界：当前无网关用量源）、升级回滚（与 NOT-06 真实安装路径同属外部验收层）。 **UI 冒烟完成等待（2026-11-01）**：`scripts/ui-smoke.sh` 以 island/sidebar/workbench 三窗口均到达 `done` 或 `threw` 为完成信号，结果齐备即结束，120 秒是冷启动上限；缺项仍失败。合成回归覆盖延迟完成提前退出和运行态到上限失败。隔离 VM `agentisland-iso` 本轮五道原生门禁 exit 0，三个窗口均 `done`，回执 `.build/vm/acceptance-37ac43602445496aab2aedf30cfc1358`。历史冷启动/闲置后失败尚未复现，BUG-014 保持 open。",
+      "audit_ref": "docs/测试映射盘点.md",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak。",
       "status": "partial"
     },
     "NOT-02": {
       "title": "邮箱通知",
       "checks": [
-        "rust.default",
         "not02.smtp"
       ],
-      "coverage_note": "done — SMTP 全命令序列/认证/5xx·4xx 错误分类已有；支持 RFC 2047 中文与 Emoji 主题、正文 dot-stuffing、邮箱格式校验与防止 CRLF 协议注入，受理与退信拒收明确区分（Accepted ≠ Delivered），由 not02.smtp 自动化门禁端到端闭环验证",
-      "audit_ref": "docs/测试映射盘点.md §8 Rust 侧补充",
-      "status": "done"
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not02.smtp。",
+      "audit_ref": "docs/测试映射盘点.md",
+      "status": "partial"
     },
     "NOT-05": {
       "title": "策略、升级与交付状态",
       "checks": [
-        "rust.default",
-        "not01.latencyui",
-        "not05.remotedelivery"
+        "not01.latencyui"
       ],
-      "coverage_note": "done — Rust 侧 notifier.rs 总开关/bypass/静默/在场/节流/账本 10 项已有；已有失败升级与受理≠收到≠已读交付状态三段（受理≠收到≠已读，DeliveryState accepted/received/read/unknown，受理文案不冒充已送达，失败/被挡为未确认）；HTTP 429/503 → Throttled 并解析 Retry-After 秒数（HTTP-date 与超 1 小时不猜）；连续 3 次临时失败升级为通道故障（一次成功复位，升级后停止重试不循环，限流与对端明确拒绝不计入）；界面证据由 not01.latencyui 提供（交付状态文案与通道故障告警条的真实 DOM 渲染断言，含 fixture 驱动的四态遍历）；真实二进制端到端由 not05.remotedelivery 提供（正式产物 + 生产 HttpTransport 对 loopback 真对端：429+Retry-After 文案与未确认态、三次 500 升级且升级后不重试、200 只算受理）。；验收场景逐条有测试：总开关不出网/静默·节流·在场/渠道独立（同实例跨通道）/Retry-After（真实 HTTP）/失败升级不循环（真实 HTTP 计数）/受理≠收到≠已读（夹具共读四态）。三轮独立复审结论「能定案」。",
-      "audit_ref": "docs/测试映射盘点.md §8 Rust 侧补充",
-      "status": "done"
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not01.latencyui。",
+      "audit_ref": "docs/测试映射盘点.md",
+      "status": "partial"
     },
     "NOT-06": {
       "title": "应用自身的检查更新与自动更新",
       "checks": [
-        "automation.update-manifest",
-        "automation.dist-wiring",
-        "rust.default",
         "not06.update-state",
-        "not06.update-panel",
-        "not06.update-signature",
-        "not06.skipversion"
+        "not06.update-panel"
       ],
-      "coverage_note": "partial — 手动检查、确认安装、显式重启 UI、Ed25519 签名与篡改拒绝已有；**跳过版本判据**（not06.skipversion）：SemVer 严格三段解析、按版本精准压制、跳过旧版不阻断新版提示、降级与同版本不提示、只能跳过高于当前的版本；并补上 Rust 命令边界、settings.json 原子持久化、旧设置兼容、页面重进恢复、真 DOM 按钮与“恢复提示”回归。异步检查、跳过和恢复回包绑定面板代次，旧挂载结果不得覆盖新状态。v0.0.418 的检查/安装/显式重启门禁、跨页状态恢复、签名拒绝关闭后才可重试、脱敏失败原因、离页监听清理与迟到回包丢弃仍覆盖。**检查挂起保护**（not06.update-panel，2026-11-01）：update_check 设置 30 秒总时限；超时取消未完成检查、把共享会话记为可重试失败，并由真实 DOM 回归核对超时文案与重试入口，不改变显式安装/重启门禁。 未完成：v0.0.416 客户端真实升级及真实 updater/UI 错签拒绝、Intel/universal 架构；另有 BUG-016 用户报告的 v0.0.416 检查卡住，尚未复现。自动化排查核实安装包为 v0.0.416，当前进程是另一份 v0.0.418 验收构建；克隆副本启动 v0.0.416 后，主机锁屏且来宾 UI 自动化请求超时，未能触发检查或取得 updater 请求证据。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not06.update-state、not06.update-panel。",
       "audit_ref": "docs/testing/测试自动化交付.md",
       "status": "partial"
     },
     "GW-09": {
       "title": "多界面、共享与备份同步",
       "checks": [
-        "rust.default",
-        "gw09.encryptedbackup",
-        "gw09.matrix",
-        "gw09.fieldparity"
+        "gw09.encryptedbackup"
       ],
-      "coverage_note": "done — Rust 侧 webhook.rs serve 入口/令牌/端口、cli.rs --usage 按需取数已有；**加密备份**：`backup_crypt` 自描述容器（magic+版本+盐+nonce+密文），口令经 PBKDF2-HMAC-SHA256（210k）派生 AES-256-GCM 密钥且**不落盘**；解密失败明确报错、**不返回半截明文**；档位页可导出/导入 `.aibk`；密码学本体 5 条单测 + 界面边界 4 条形状断言（`gw09.encryptedbackup`，含负例），两条变异（写明文冒充加密、解不开也返回半截）均被拒。**等价矩阵**：`docs/spec/入口能力矩阵.md` 把 GUI/CLI/TUI/Web 的能力逐格列出，门禁 `gw09.matrix` 逐条核对实现锚点（声称存在的必须找得到、标「不具备」的必须真的没有、`cli.rs` 已实现命令不得漏写），变异（摘掉 `notify` 入口）可拒错。**字段对拍**：`status --json`（`status_json_row`，Rust 契约单测钉键集与逐字段取值）与 GUI 概览（`agentRowModel`/`agentNextStep`/`healthReason`/`isVisible`）逐项对拍（`gw09.fieldparity`）：GUI 概览读的每个快照字段 JSON 都有对应键且引用**同一个 Rust 字段**、键集钉死、「 · 自报」措辞只在 `selfreport.rs` 的 badge_suffix 一处（两侧只转发不重拼）、默认可见口径两侧同认 `process_running`；对拍补齐了 JSON 缺的 `currentAction`/`provenance`/`provenanceSuffix`，并把 `healthScore` 升成整份 `health` 报告（GUI healthChip/agentNextStep 读的就是这份；旧键无消费者）；两个方向变异（摘 `currentAction`、GUI 新读未登记字段）在隔离副本均被拒。登记在案的有意差异：`cpuPercent` 恒为 null（单拍没有差分窗口）、`provenanceSuffix` 在 CLI 进程恒为空串（CLI 是另一个进程，看不到 app 的自报记录——`state` 命令的同一条诚实边界）。**未覆盖（如实标注）**：字段对拍只做了运行态快照（唯一多入口共享同一数据形状的能力行）；其余能力行的各入口表面各有专属门禁与端到端验收，未另建措辞对拍。",
-      "audit_ref": "docs/测试映射盘点.md §8 Rust 侧补充",
-      "status": "done"
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw09.encryptedbackup。",
+      "audit_ref": "docs/测试映射盘点.md",
+      "status": "partial"
     },
     "GW-01": {
       "title": "Provider、API key、订阅及认证适配",
       "checks": [
-        "rust.default",
-        "gw01.authgate",
         "gw01.refreshui",
         "gw01.connectionsui"
       ],
-      "coverage_note": "done — 认证隔离、草稿不进凭据、URL 拒认证参数、禁用服务不读凭据已有；第四类「自定义端点/本地模型网关」与显式认证方案、明文远端建连前拒绝（仅回环允许明文）、凭据轮换每次重读来源、环境代理不接管带凭据请求、401/403/429/凭据来源不可用分类可辨；401 刷新令牌流程按 RFC 6749 §6 只换一次并只重试一次，令牌端点受同一传输策略约束；订阅与余额查询采用**声明式协议**：端点/JSON 取值路径/单位由连接声明，提取到数值才把 usage_verified 置真，未声明或提取失败如实保持未核实（不显示占位值），相对路径拒穿越、明文远端保存即拒；**订阅套餐（plan/tier）语义**：新增声明式 `plan_path`（与余额路径同一条判据），提取到的套餐名**原样**显示（不翻译、不归一、不推断它对应哪一档能力），**没声明或没取到就没有**——不显示占位、也不从响应里猜；契约 v5（`extracted_plan` / `plan_absent_without_declaration`），Rust 契约测试与 `scripts/test-gateway-auth.py` 夹具逐字对齐，变异（套餐名小写化、没声明也去猜）均可拒错；连接页已有真实浏览器回归（回填/提交体/余额与套餐渲染/无占位）。**未覆盖（如实标注）**：真实第三方网关未验（无凭据、不猜协议）；真实第三方套餐的**取值结构**未知，因此只做了声明式提取，不预设任何一家的字段名。",
-      "audit_ref": "docs/测试映射盘点.md §8 Rust 侧补充",
-      "status": "done"
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw01.refreshui、gw01.connectionsui。",
+      "audit_ref": "docs/测试映射盘点.md",
+      "status": "partial"
     },
     "NOT-03": {
       "title": "运营商 SMS 短信",
-      "checks": [
-        "rust.default",
-        "not03.smsguard"
-      ],
-      "coverage_note": "partial — 首片（v0.0.379）：号码 E.164 校验、国家码允许名单判定、幂等键不含正文、费用未配不放行、拒绝码不含号码；**第二片（2026-10-25）：运营商送达回执状态机**（sms_guard.rs 扩展）。①供应商 HTTP 200 = Accepted（只算受理，不等于送达）；②异步回执驱动转移到终态（Delivered / Undelivered）；③**重放回执拒绝**（终态后到达的回执报 AlreadyTerminal，晚到成功不得把退信改写成送达）；④**先受理后超时**（72 小时超窗自动标 Timeout 终态）；3 条新用例 + 变异（允许重放回执）被 3 用例同拒。全量 1246 passed，脱敏 0 命中。**IM 不算 SMS**（需求原文）：现有通道枚举无 SMS，SMS 是尚未接入的能力面。**剩余（如实）**：供应商 HTTP 交互与凭据、模板渲染、业务失败 HTTP 200 的处理、真实号码与真实供应商端到端验收。",
-      "status": "partial"
+      "checks": [],
+      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
+      "status": "planned"
     },
     "NOT-04": {
       "title": "手机推送与移动入口",
-      "checks": [
-        "rust.default",
-        "not04.pushguard"
-      ],
-      "coverage_note": "partial — 首片（2026-10-25）：**手机推送与移动设备的注册/配对/前置判据**（push_guard.rs 纯函数）。渠道推送与自有 App 明确分开（类型层分清）、一次性配对码有时效且成功后作废、设备撤销即失效（不进网络重试）、离线补偿有界（上限 20 条防通知风暴，超 24 小时过期不补发，同一事件幂等）；4 条用例 + 变异（撤销后放行）被拒。全量 1232 passed，脱敏 0 命中。**剩余（如实）**：APNs/FCM 真实网络交互与服务凭据、自有移动端 App 工程、通知点击后的深链跳转（精确进入对应事项）、后台/睡眠真机唤醒与到达验证。",
-      "status": "partial"
+      "checks": [],
+      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
+      "status": "planned"
     },
     "GW-03": {
       "title": "四类模型协议网关",
       "checks": [
-        "rust.default",
         "gw03.protocolmatrix",
-        "gw03.sse",
-        "gw03.toolcalls",
-        "gw03.usage"
+        "gateway.goparity"
       ],
-      "coverage_note": "partial — 首片（v0.0.378）：四类协议兼容矩阵（不支持≠未知）；第二片（v0.0.399）：SSE 增量解析器（任意切片、三级有界、取消即停）；第三片（v0.0.408）：流式工具调用聚合（按 call id 归属、分片按序拼接、结果归属唯一、未闭合标 Incomplete、并行互不干扰）；**第四片（2026-10-27）：reasoning 内容形态与 usage 字段映射**（gateway_usage.rs）。四类协议的推理字段各归一（加密推理无文本不编造、空壳推理标 Redacted——「被删减」与「没有推理」对用户含义不同）；usage 逐字段映射（各协议别名与驼峰形式、缓存 token 在各自 details 里）；缺失用 None 不折算 0；reasoning token 不重复计入 output、缓存命中单独列出（避免重复计费）；4 条用例 + 变异被拒。全量 1335 passed，脱敏 0 命中。**第五片（2026-11-01）：工具事件 JSON 防御解析**（tool_call_aggregate.rs）。畸形、非对象及超出 serde_json 默认递归深度的 payload 固定拒绝 MalformedPayload；合法对象缺少或空 call_id 仍为 MissingCallId；拒绝时既有聚合状态不变。2 条新用例区分格式损坏与身份缺失。仍缺：流中失败状态机、四类协议真实端到端验收。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix、gateway.goparity。",
       "status": "partial"
     },
     "GW-04": {
       "title": "路由组与候选策略",
       "checks": [
-        "rust.default",
-        "gw04.routing"
+        "gateway.goparity"
       ],
-      "coverage_note": "partial — 首片（v0.0.376）：六策略确定性判据、未知额度不折算 0、暂停排除非错误、带环配置加载即拒；第二片（v0.0.385）：嵌套组展开与叶子去重（不占双份、保留首次出现、带环组拒展开）；**第三片（2026-10-27）：Smart 策略的多维健康度评分与回退梯度**（gateway_routing.rs 扩展）。①健康度最高者优先（health_score: Option<u8>，对齐 health.rs 的 0..=100 分制）；②未知健康度排在已知之后（没测过的节点即使其用量再低也不能胜过已知健康节点）；③健康度并列时比用量（已知且最低优先）；④仍并列取声明序（确定性优先）；1 条新用例 + 变异（smart 忽略健康度）被拒。全量 1336 passed，脱敏 0 命中。缺：配额读数接入、候选耗尽后的 fallback 链（与 GW-06 同属未来消费方）、端到端验收（需真实网关）。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gateway.goparity。",
       "status": "partial"
     },
     "GW-05": {
       "title": "条件/意图/会话路由",
       "checks": [
-        "rust.default",
-        "gw05.conditions"
+        "gateway.goparity"
       ],
-      "coverage_note": "partial — 首片（v0.0.377）：首规则、AND、意图降级、黏性与轮内一致性、本地时间窗跨午夜（5 条用例）；第二片（v0.0.389）：意图缓存（TTL 10 分钟 + 容量 1000 淘汰最旧）与 Strict 模式（意图失败直接 Unrouted、绝不降级）；**第三片（2026-10-27）：目录/文件边界类条件与上下文升级类条件**（gateway_conditions.rs 扩展）。①`Condition::PathWithin`：路径**按段判断**而非字符串前缀——`/work/app-evil` 以 `/work/app` 开头但不在其内，前缀比较会放行；含 `..` 的相对路径一律不满足（归一规则跨实现不一致，宁可拒）；路径读不到即不满足。②`Condition::ContextDepth`：上下文轮次达阈值才命中（长上下文升级到更强模型），轮次读不到即不满足（不猜）。2 条新用例 + 变异（路径边界改成前缀比较）被拒。全量 1306 passed，脱敏 0 命中。缺：意图识别的模型侧真实调用（当前接的是 Intent 输入）、规则的可配置形态（当前以代码内声明为准）、端到端验收。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gateway.goparity。",
       "status": "partial"
     },
     "GW-06": {
       "title": "fallback、退避与错误分类",
       "checks": [
-        "rust.default",
-        "gw06.retrytable",
-        "gw06.fallback",
-        "gw06.streamfailure"
+        "gateway.goparity"
       ],
-      "coverage_note": "partial — 首片（v0.0.374）：**重试资格判据表**（gateway_retry.rs 纯函数）：Transient（链路/服务抖动）才自动重试、有界预算（共 3 次尝试）、账号权限类不重试（换不来权限）、请求类不重试（原样重发必然同样失败）、限流不重试（对端说了什么时候再来）。**第二片（2026-10-27）：候选耗尽后的有序降级链**（gateway_fallback.rs）。只有 Transient 值得降级（账号/请求/配置/限流都不降级——换机器换凭据换不来结果，只会把失败扩散到整条链）；链按声明顺序走（挑选是 gateway_routing 的职责，两者不混）、重复候选拒绝（会绕圈）、链长上限 8、空链拒绝、链走完返回 None（如实报「所有候选都试过了」）；重试=同一目标再试一次，fallback=换目标。4 条用例 + 变异（任何错误都降级）被拒。全量 1319 passed，脱敏 0 命中。第三片（2026-11-01）：首字节边界与流中失败状态机（gateway_stream_failure.rs 纯状态判据）：首字节前仅 Transient 按既有每候选 3 次预算重试，耗尽后按已校验候选顺序降级；限流进入等待态，调用方确认 Retry-After 后恢复同一候选且共享预算，不猜时长；首字节后所有失败终止部分响应且不启动新尝试；单请求最多候选数×3，绝不超过 24；完成/取消/失败均结算内存尝试记录。7 条定向用例。缺：真实转发接入、工具执行与费用账本对接，以及真实网关端到端验收（需真实网关与凭据）。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gateway.goparity。",
       "status": "partial"
     },
     "TASK-02": {
       "title": "Chief 与团队 Agent",
       "checks": [
-        "rust.default",
-        "task02.orchestration",
-        "task02.resources",
-        "task02.resourcestore",
-        "task02.resourcesui",
-        "task02.slotlease"
+        "task02.resourcesui"
       ],
-      "coverage_note": "partial — 首片（v0.0.381）：拆解去重、分派去重、watch 幂等、停止只挡新活、跨主题记忆隔离；第二片（v0.0.388）：worker 失败留单不自动重派、人工介入换人重派；**第三片（2026-10-27）：四类资源（角色/运行时/模型/记忆）的配置形态判据**（agent_resources.rs）：绑定完整性、能力相容（绑定时拒绝而非运行时才发现）、记忆作用域不得超出角色授权、运行时并发槽位上限；5 条用例 + 变异（作用域越权放行）被拒。全量 1358 passed，脱敏 0 命中。工作台可保存、编辑和删除本机团队资源声明，检查声明一致性并在冲突时保留草稿；声明不证明实际能力、不授予记忆访问权限，也不启动执行。；**第四片（2026-10-27）：槽位租约口径**（slot_lease.rs）：并发槽位从**裸计数**换成**版本化租约**——裸计数不知道「谁持有这个槽位」，迟到的一次释放会减掉别人的占用 ⇒ 账实不符 ⇒ 并发超卖；重复派发同一任务还会把计数抬高 ⇒ 看起来满了其实没满。租约版本让「释放」必须自证是当前持有者（版本不符 ⇒ 拒绝且账不动）。7 条用例 + 变异 4/4 被拒。全量 1377 passed，脱敏 0 命中。缺：可信能力与授权（真实能力来源与授权策略验证器）、主控与工人的真实进程编排及端到端验收。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task02.resourcesui。",
       "status": "partial"
     },
     "TASK-03": {
       "title": "执行生命周期与运行时",
       "checks": [
-        "rust.default",
-        "task03.lifecycle",
-        "task03.authorization",
         "task03.authorizationui"
       ],
-      "coverage_note": "partial — 首片（v0.0.380）：执行生命周期状态机判据（run_lifecycle.rs，八阶段/合法转移表/计划先行/规划≠执行/终态不可复活/重跑新轮；8 条用例）；真实状态机接线与 Accepted 证据（v0.0.382：可信来源事件可受理、已受理运行不得被迟到结果改写回未完成）；**取消与关闭对外区别 + 机器掉线重新认领**（2026-10-26）：①**对外区别** `TerminationReason`（用户执行中取消 CancelledByUser 为取消语义，操作者作废 ClosedByOperator 为关闭语义，文案与审计分清）；②**机器掉线重新认领**：掉线后 reclaim_after_disconnect 递增 claim_version 并指派新机器，旧机器恢复后汇报结果被拒以 StaleExecutionClaim（防两台机器执行同一任务）；2 条新用例 + 变异被拒。全量 1299 passed，脱敏 0 命中。新增设计片（2026-11-01，ADR 0042）：明确外部来源 `tasks::Run` 与自有 ManagedRun 分离，受管理正文按顺序事件批量封入 AEAD 密文段；执行授权与生产执行器仍未接入。缺：Run now 与计划的分工细则（用户操作流）、端到端验收。 新增受管理运行项目授权判据（v0.0.434，ADR 0043）：项目授权与历史采集默认关闭；planning/execution/review 分权；run 快照固定 project/task/run、grant/history-policy 版本、runner 进程代次和 claim version；权限或 runner 变化拒绝旧快照，history opt-in 与执行权分离。7 条拒绝矩阵用例；没有用户授权签发、runner 启动器、持久化、Tauri 命令或生产写路径。新增本地策略存储与项目根身份绑定（v0.0.435）：版本化独立策略文件、严格拒绝坏格式/未来格式、原子写入、Unix 权限约束、Windows 文件 ID/卷身份、移动或替换根目录时拒绝旧授权；定向用例 17 条（含多 Store handle 并发 revision 冲突），目录替换变异被拒。当前只完成存储核心和 `confirm_project` 存储入口，没有 Tauri 用户确认界面/命令、抗回滚或恢复策略、可信 runner 握手/停止与真实 Run now 接线，因此 TASK-03 继续 partial，生产执行与 TASK-05 历史写入仍关闭。 新增用户授权确认（v0.0.436）：TASK-03 接入系统目录选择与本地授权摘要；5 分钟一次性候选绑定所选目录身份、项目与策略 revision，取消不写盘；角色显式勾选、历史采集默认关闭，撤销需确认且并发确认 revision 冲突拒绝；已授权项目撤销前不允许删除。没有可信单调信任锚：不提供策略导入/恢复，手工替换为有效旧策略仍无法从本机文件自身识别回滚，列 BUG-019/ISSUE-06；runner/Run now/TASK-05 历史写入仍关闭。 新增授权策略锚（v0.0.437，ADR 0044）：v2 策略固定 epoch；macOS Keychain 绑定完整策略摘要，OS 文件锁串行更新并用 pending 日志恢复；旧策略/单侧锚回放、文件删除、凭据损坏或不可读均拒绝。v1 升级或锚缺失时界面隐藏所有旧授权详情，显式重选目录后清空未锚 grant 并逐项目重授；30 条定向 Rust 用例与隔离 macOS VM 打包应用 L5（真实 Keychain 创建/读回/更新/删除）通过，回执 `.build/vm/acceptance-a95f156f1abf4a5cbb20a8470cb992a7/receipt.json`。Windows/Linux 的项目授权保持关闭。BUG-019 关闭；生产 runner、Run now、真实执行接线与 TASK-05 历史写入仍关闭。 v0.0.437 已发布（tag `v0.0.437`，提交 `8c7cda0`）：release CI 134/134、package 7/7；发布产物在隔离 VM 上重跑六项门禁通过，回执 `.build/vm/acceptance-8850e3f748bb40988a0428cf2a7535e0/receipt.json`。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task03.authorizationui。",
       "status": "partial"
     },
     "TASK-05": {
       "title": "方案/diff/产出版本",
       "checks": [
-        "rust.default",
-        "task05.artifactcap",
-        "task05.content",
-        "task05.historycrypto",
-        "task05.localcontent",
-        "task05.localcontentui",
-        "task05.versioning"
+        "task05.localcontentui"
       ],
-      "coverage_note": "partial — 第一片（v0.0.371）：产出有界留存（MAX_ARTIFACTS=2000，未引用行先淘汰，引用行永不淘汰，evicted_artifacts 对界面可见）；第二片（v0.0.384）：产出版本演进、两两比较与历史恢复判据（向后追加不覆盖、外部只读源不伪造历史、恢复产出新 revision）；第三片（v0.0.391）：验证清单模型与判据（空清单不得通过、全 Passed 才算通过、条目不可匿名）；第四片（2026-10-27）：版本内容寻址判据，保留摘要、长度、上限、拒收私密正文和错版拒读；第五片（v0.0.427）：本地用户填写的任务产出正文接入 tasks，正文按 SHA-256 文件原子保存，任务 JSON 只留摘要和长度；任务页支持记录、撤销草稿、查看和关闭即清除。第六片（v0.0.428）：本地产出显式加入稳定逻辑 ID 和单调版本号；旧版本不可覆盖且不被容量淘汰；任意两版可比较本地正文差异、标题和运行上下文；恢复任意历史版会复制其名称与正文，追加当前最高 revision+1。任务页提供版本列表、新版记录、比较和恢复；旧/过期 revision、归档任务、外部事件、跨任务和跨逻辑产物请求明确拒绝；读取/比较仍检查任务、运行、产物与当前 revision。来源事件正文继续走原瞬时读取，不落入任务文件或本地版本链。第七片（v0.0.429）：验证项绑定具体本地产出物理版本；追加和恢复版本自动从空清单开始；空清单不通过，待验/失败/全通过状态在任务页可见并可修改；旧任务文件缺清单字段按空清单读取；来源事件、无正文、跨任务、归档和过期 revision 写入被拒；清单有条目数、标题长度和私密文本边界。第八片（2026-11-01）：自有执行历史数据策略由 ADR 0041 定案；新增身份绑定 AES-256-GCM 封套（随机 nonce，AAD 绑定 project/run/artifact/version）、零化数据密钥及 macOS 专用钥匙串 create-only 项目密钥接口；错密钥、密文篡改、跨项目/运行/产物/版本、未知格式和截断拒绝返回正文，非 macOS 拒写。本轮定向用例覆盖 9 个边界。加解密改为原地处理，解密缓冲区使用 Zeroizing<Vec<u8>>；opt-in 合成容量微基准记录 AEAD 固定开销、文件块分配与原子发布耗时，不进入常规 CI 且不读真实历史。当前仍未接任务正文、UI 或受管理运行写入口。新增设计片（2026-11-01，ADR 0042）：已定义受管理运行事件与密文段边界；64 KiB/256 KiB/1 MiB 仍只是压力测量候选，不是容量或期限数值。缺：按 TASK-03 运行分段完善容量/期限预算、密文文件存储、精确删除、备份恢复、TASK-03 授权接线及平台原生验收。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task05.localcontentui。",
       "status": "partial"
     },
     "TASK-06": {
       "title": "独立 AI 审查与修改闭环",
       "checks": [
-        "rust.default",
-        "task06.reviewloop",
-        "task06.quality"
+        "task06.reviewloop"
       ],
-      "coverage_note": "partial — 首片（v0.0.372）：审查闭环口径（docs/spec/审查闭环口径.md + 形状门禁 task06.reviewloop：只读审查+指纹对拍、作者≠审查者、修改后重审有界、结论不越权批准——merge 永远先过 candidate.verify 全链）；**第二片（2026-10-27）：审查内容质量的度量口径**（review_quality.rs）：关键文件覆盖度（漏审 ⇒ 报告不完整不算通过）、发现分级与结论自洽（pass 却有阻断项 ⇒ 拒绝）、修改后重审须重新覆盖被改动的文件、作者≠审查者（身份或模型相同都算同一作者）、结论上限按最严重发现取。5 条用例 + 变异（摘掉覆盖度检查）被拒。全量 1353 passed，脱敏 0 命中。缺：真实 AI 审查 driver（待可信授权策略验证器——ADR 0040 边界）、质量度量接入审查闭环的接线、端到端验收。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task06.reviewloop。",
       "status": "partial"
     },
     "TASK-07": {
       "title": "Git 仓库与并行隔离",
-      "checks": [
-        "rust.default",
-        "task07.worktree"
-      ],
-      "coverage_note": "partial — 首片（2026-10-25）：**Git 工作区并行隔离与基线漂移判据**（worktree_guard.rs 纯函数）。独立分支分配不碰撞、脏工作树保护（未提交不派新 worktree）、合并前基线漂移检测（目标 HEAD 变动即拒以 BaseDrifted）、修改路径重叠预警（交集定位潜在冲突，正交改动安全放行）；5 条用例 + 变异（忽略基线漂移）被拒。全量 1272 passed，脱敏 0 命中。缺：真实 git worktree 系统命令与磁盘目录生命周期管理（pipeline.py 已有 Python 版，Rust 侧尚未接入）、PR/其他 Git 服务（GitLab/自托管）的远程交互、真实合并冲突解决与回退操作。",
-      "status": "partial"
+      "checks": [],
+      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
+      "status": "planned"
     },
     "TASK-08": {
       "title": "定时与触发",
       "checks": [
-        "rust.default",
-        "task08.schedule",
-        "task08.dst",
-        "task08.budget"
+        "task08.go_desktop",
+        "task08.pagerender",
+        "task08.page"
       ],
-      "coverage_note": "partial — 首片（v0.0.394）：定时与触发的调度判据（四类规格、三重叠策略、失败严格重试一次、暂停/取消）；第二片（v0.0.404）：本地墙钟 → UTC 的反向解析与 DST 边界（mktime + 读回校验 + 依赖注入）；**第三片（2026-10-27）：额度熔断与手动暂停的优先级**（task_schedule.rs 扩展）。额度耗尽熔断触发、**不打断在跑的那次**；额度恢复/周期重置自动解冻；**手动暂停优先且不被额度状态覆盖**（暂停是人的决定，只有人能解除）；2 条新用例 + 变异（额度重置解除手动暂停）被拒。全量 1338 passed，脱敏 0 命中。缺：真实定时器运行时（tokio/LaunchAgent）、离线恢复语义、端到端验收。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。",
       "status": "partial"
     },
     "TASK-09": {
       "title": "多机器与云执行",
-      "checks": [
-        "rust.default",
-        "task09.machines",
-        "task02.slotlease"
-      ],
-      "coverage_note": "partial — 首片（2026-10-25）：**多机器节点的注册、心跳与派发判据**（machine_node.rs 纯函数）。能力标签匹配、心跳超时离线/恢复、并发槽位上限、自动派发（负载最低、同分按 id 字典序取定）、指定离线机器只排队不强塞、租约版本核对防重连重复执行（脑裂防护）；6 条用例 + 变异被拒。全量 1278 passed（连跑两次），脱敏 0 命中。；**2026-10-27 修正三处真实缺陷**（在隔离副本复现后修掉，7 个变异全部被拒）：①**迟到释放踢掉当前持有者的租约**（脑裂根因）——释放原本只按 task_id 删租约、不核对版本，旧机器恢复后补报「我结束了」会把**新**持有者的租约删掉 ⇒ 任务可再次派发 ⇒ 两台机器执行同一任务；现在释放**必须带版本**，版本不符 ⇒ 拒绝且账不动。②**抢占失败却已扣掉旧机器的槽位**（超卖根因）——原本先减旧机器再校验新机器，新机器满载时直接 Err 而旧机器槽位已被减掉 ⇒ 还能再接一个 ⇒ 实际并发超上限；现在**先校验目标再一并提交**。③**重复派发同一任务**（槽位泄漏根因）——旧机器不再持有该任务，账上却还占着一个槽位，新机器又占一个 ⇒ 账实不符；现在已持有租约的任务**不重复派发**。缺：真实心跳传输与节点身份认证、云沙箱的创建/唤醒/销毁、机器撤销与凭证轮换、离线恢复与任务在节点间的迁移执行、端到端验收（需真实多机环境）。",
-      "status": "partial"
+      "checks": [],
+      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
+      "status": "planned"
     },
     "TASK-10": {
       "title": "MCP、Skills、Memory 与上下文",
-      "checks": [
-        "rust.default",
-        "task10.grants",
-        "task10.skillpkg"
-      ],
-      "coverage_note": "partial — 首片（v0.0.397）：MCP 能力授权与记忆按来源隔离（mcp_grant.rs 纯函数：授权精确匹配、未知工具直接拒、过期与撤销即失效、通配不默认、上下文压缩不丢授权、记忆同 id 换来源拒/跨来源读拒/删除不误删）；**第二片（2026-10-26）：技能包的完整性与复制安全判据**（skill_package_guard.rs 纯函数）。完整树（必须含 SKILL.md，空包拒）、路径不越界（`..`/绝对路径一律拒）、正文与资源不得带执行位（否则是可执行的攻击面）、跨设备复制须保持脚本执行位（丢了就是「技能装了但说不会用」）与来源信息（可追溯）；4 条用例 + 变异被拒。全量 1297 passed，脱敏 0 命中。缺：内外 MCP 服务器真实接入与取消语义、记忆的持久化与版本回溯、能力差异说明的界面呈现、端到端验收。",
-      "status": "partial"
+      "checks": [],
+      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
+      "status": "planned"
     },
     "TASK-11": {
       "title": "团队、权限、Secrets 与审计",
-      "checks": [
-        "rust.default",
-        "task11.securityaudit"
-      ],
-      "coverage_note": "partial — 首片（2026-10-25）：**双轨审计不可冒充、远程 shell 双授权与最小秘密注入**（security_audit.rs 纯函数）。①双轨审计：Actor 四分层（人/Agent/机器/Key）由系统调用边界强绑定，文本不得伪装身份；②远程 shell 双授权：主开关与目标单独授权缺一即拒；③最小秘密注入：严格环境变量白名单，无关凭据不带进子环境；④凭据撤销即清空；4 条用例 + 变异（单开关放行）被拒。全量 1261 passed，脱敏 0 命中。缺：远程 shell 的真实网络传输与终端交互、团队角色配置持久化形态、多用户权限分级管理。",
-      "status": "partial"
+      "checks": [],
+      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
+      "status": "planned"
     },
     "TASK-12": {
       "title": "多端完整工作台",
-      "checks": [
-        "rust.default",
-        "task12.pairing"
-      ],
-      "coverage_note": "partial — 首片（2026-10-25）：**扫码登录/配对与能力差异说明**判据（device_pairing.rs 纯函数）。配对码一次性 + 120s 时效、重放即拒、按端种授予能力、各端能力差异明确列出（手机/Web 缺哪些要写在界面上，不能静默藏按钮）、跨端写归属唯一（防止两台设备各答一半）；4 条用例 + 变异（允许重放）被拒。全量 1287 passed，脱敏 0 命中。**剩余（如实）**：多端 UI 本身（手机/桌面/Web 的任务、对话、方案 diff、审查、机器管理界面）、二维码的实际生成与展示、后台/弱网/睡眠下的配对行为、Web 部署与认证、真机端到端验收。",
-      "status": "partial"
+      "checks": [],
+      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
+      "status": "planned"
     }
   },
   "checks": {
@@ -529,7 +437,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "notes": "只扫工作区（git 认得的文件）。全量 git 对象扫描由 release.sh 的 --release 负责，不放进每次流水线自测：那一步在大仓库上要分钟级。",
+      "notes": "只扫工作区（git 认得的文件）。全量 git 对象扫描由 scripts/scan-secrets.sh --release 负责，不放进每次流水线自测：那一步在大仓库上要分钟级。ADR 0046 删除 Rust 版发版脚本后，这条命令不再被任何自动流程调用，发布前需手动跑。",
       "test_files": []
     },
     "sup01.identities": {
@@ -1099,39 +1007,6 @@
         "scripts/test-resource-soak.py"
       ]
     },
-    "ops01.nativegates": {
-      "command": [
-        "python3",
-        "scripts/test-native-gates-vm.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14；2026-10-27 修正夹具缺陷：复位用的解释器路径未转义就拼进 shell 命令串，本机 python 位于 `.../Application Support/...`（含空格）⇒ 命令被切开 ⇒ 夹具恒红。现与生产同口径（先 `shlex.quote` 再传），并用 `shlex.split` 避免二次解析。 2026-11-01 scratch cleanup isolation: `test_scratch_directory_exists_on_a_clean_checkout` copies and reloads the gate in a disposable checkout; it does not delete the shared `.build/` tree or native acceptance evidence.",
-      "test_files": [
-        "scripts/test-native-gates-vm.py"
-      ]
-    },
-    "auto01.staging": {
-      "command": [
-        "bash",
-        "scripts/test-release-staging.sh"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
-      "test_files": [
-        "scripts/test-release-staging.sh"
-      ]
-    },
     "sec01.scansecrets": {
       "command": [
         "bash",
@@ -1176,25 +1051,9 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "POSIX 内核 flock + exec 继承描述符；稳定锁文件不删除。8 项合成进程测试：竞争拒绝与 inode/0600、非零状态、SIGTERM、SIGKILL、父退出子仍持锁、符号链接、目录/FIFO、调用方 EXIT trap。无真实编译；build-app 沙箱接入及 active 原件保留由 test-automation-artifact.py 验证。锁不限制 CPU，也不覆盖绕过入口的直接 cargo。",
+      "source": "POSIX 内核 flock + exec 继承描述符；稳定锁文件不删除。8 项合成进程测试：竞争拒绝与 inode/0600、非零状态、SIGTERM、SIGKILL、父退出子仍持锁、符号链接、目录/FIFO、调用方 EXIT trap。无真实编译。ADR 0046 删除了 Rust 版打包脚本与 artifact.py，原先由 build-app 沙箱接入与 active 原件保留承担的验收随之退役；本门禁现在只覆盖锁本身的语义。锁不限制 CPU，也不覆盖绕过入口的直接构建。",
       "test_files": [
         "scripts/test-heavy-build-lock.sh"
-      ]
-    },
-    "auto01.restartapp": {
-      "command": [
-        "bash",
-        "scripts/test-restart-app.sh"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "restart-app 优雅退出路径：沙箱假命令驱动真实脚本，不启动应用。断言 12 条——osascript 挂住时被自身超时打断且仍兜底、明说写盘收尾可能未执行、等待循环真的跑过、优雅退出成功时不告警、旧实例杀不掉时非零退出且指出重启未发生、语法通过",
-      "test_files": [
-        "scripts/test-restart-app.sh"
       ]
     },
     "sup05.nativemotionjs": {
@@ -1228,28 +1087,8 @@
       "requires_spending": false,
       "source": "existing asset, assertions audited 2026-10-14",
       "test_files": [
-        "scripts/test-native-motion-result.py"
-      ]
-    },
-    "not01.ledgerrestart": {
-      "depends_on": [
-        "package.artifact"
-      ],
-      "command": [
-        "python3",
-        "scripts/test-notify-ledger-restart.py",
-        "--binary",
-        "dist/agentisland"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "三次真实进程（正式二进制 --notify-ledger-probe，隔离临时 fixture）：新ID重复/多agent跨agent同id均到、重启验证 pending 与 duplicates 并 ack、再重启验证 ack 不复活；只读取数字/布尔/安全哈希回执（含 evicted，探针不超过保留容量故必须为 0），校验 0600 账本只有白名单摘要（无正文、无原始 id、agent 仅声明档案或 system/external）",
-      "test_files": [
-        "scripts/test-notify-ledger-restart.py"
+        "scripts/test-native-motion-result.py",
+        "scripts/test-native-motion.py"
       ]
     },
     "not01.latencyui": {
@@ -1265,7 +1104,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "通知页真实浏览器：未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新；后端链路由 rust.default 的真实 HTTP 验收覆盖",
+      "source": "通知页真实浏览器：未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新；后端链路由 Go 主线的通知契约测试 not01.contracts 覆盖。",
       "test_files": [
         "scripts/test-notify-latency-ui.mjs"
       ]
@@ -1287,79 +1126,6 @@
         "scripts/test-functional-ui.mjs"
       ]
     },
-    "sup01.clidispatch": {
-      "depends_on": [
-        "package.artifact"
-      ],
-      "command": [
-        "python3",
-        "scripts/test-cli-dispatch.py",
-        "--binary",
-        "dist/agentisland"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "external_requirement": "built binary",
-      "source": "existing asset, audited 2026-10-14",
-      "requires_binary": "dist/agentisland",
-      "test_files": [
-        "scripts/test-cli-dispatch.py"
-      ]
-    },
-    "gw08.cliusage": {
-      "depends_on": [
-        "package.artifact"
-      ],
-      "command": [
-        "python3",
-        "scripts/test-cli-usage.py",
-        "--binary",
-        "dist/agentisland"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "external_requirement": "built binary",
-      "source": "existing asset, audited 2026-10-14",
-      "requires_binary": "dist/agentisland",
-      "test_files": [
-        "scripts/test-cli-usage.py"
-      ]
-    },
-    "sup05.nativemotionpy": {
-      "command": [
-        "python3",
-        "scripts/native-gates-vm.py",
-        "--vm",
-        "{env:NATIVE_TEST_VM}",
-        "--user",
-        "{env:NATIVE_TEST_USER}",
-        "--motion-only"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_env": {
-        "ALLOW_NATIVE_TESTS": "1",
-        "NATIVE_MOTION": "1",
-        "NATIVE_TEST_VM": "*",
-        "NATIVE_TEST_USER": "*"
-      },
-      "external_requirement": "真机隔离 VM（darwin + Aqua uid≥500 + /dev/console 属主一致 + kern.hv_vmm_present==1）",
-      "source": "existing asset, audited 2026-10-14",
-      "note": "Verified VM motion-only orchestrator; no host-side raw native script.",
-      "test_files": [
-        "scripts/test-native-motion.py"
-      ],
-      "requires_binary": "dist/AgentIsland.app/Contents/MacOS/agentisland"
-    },
     "task04.claudeplanclient": {
       "command": [
         "python3",
@@ -1375,148 +1141,11 @@
       "requires_env": {
         "CLAUDE_PLAN_CLIENT": "1"
       },
-      "notes": "不进自动门禁，需显式环境变量启用：release.sh 中只有 CLAUDE_PLAN_CLIENT=1 才运行它。未启用时 release.sh 登记未验项「官方 Claude 客户端取证未运行（需 CLAUDE_PLAN_CLIENT=1 与真实 pinned CLI）」——不算通过，也不静默跳过。需预先安装 pinned 官方 CLI，且脚本会校验版本恰为 2.1.291，不符即失败，不降级。",
-      "note": "不在任何自动门禁内。release.sh 仅在 CLAUDE_PLAN_CLIENT=1 时运行；未启用则登记未验项并在推 tag 前点名。需预先安装 pinned 官方 CLI（.scratch/claude-real-client/runtime/...），脚本校验版本恰为 2.1.291，不符即失败，不静默降级。",
+      "notes": "不进自动门禁，需显式环境变量启用：只有 CLAUDE_PLAN_CLIENT=1 才运行它。未启用时登记未验项「官方 Claude 客户端取证未运行（需 CLAUDE_PLAN_CLIENT=1 与真实 pinned CLI）」——不算通过，也不静默跳过。需预先安装 pinned 官方 CLI，且脚本会校验版本恰为 2.1.291，不符即失败，不降级。ADR 0046 删除 Rust 版发版脚本后，没有自动流程会再调用它：这条取证当前是纯手动项。",
+      "note": "不在任何自动门禁内。仅在 CLAUDE_PLAN_CLIENT=1 时运行；未启用则登记未验项并在推 tag 前点名。需预先安装 pinned 官方 CLI（.scratch/claude-real-client/runtime/...），脚本校验版本恰为 2.1.291，不符即失败，不静默降级。",
       "test_files": [
         "scripts/test-claude-plan-client.py"
       ]
-    },
-    "rust.default": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "app/src-tauri 全量 Rust 测试；2026-10-16 本轮实测 1077 passed / 0 failed / 14 ignored（全量，本轮跑过）。通知账本定向实测 23 passed / 0 failed（另含 EngineState 通知键名契约：与 scripts/test-notify-latency-ui.mjs 共读 app/src-tauri/tests/fixtures/contracts/notify-keys.json，单侧改名即变红；含未确认含队首、恢复条数为启动快照的值断言，均已做变异验证可拒错）（含隐私投影、id作用域、flush 状态、独立句柄、淘汰计数与「正文淘汰≠身份遗忘」、ack 只删同身份那条）；CLI 定向 27 passed / 0 failed（含每次投递带新合法 id、CLI 请求体裁被生产路由解析、非 2xx 不印已投递）；含20请求真实HTTP→生产等待/consumer→EngineState及无唤醒负例、真实HTTP跨agent同id两条都入队；三次真实进程重启验收见 not01.ledgerrestart；平台cfg使静态计数不同于执行数，以当前运行回执为准 NOT-06 侧：updater 状态机（update-state.js / update-panel.js）与 Rust 侧四条命令的错误文案收敛（update.rs）已有定向测试。",
-      "note": "Full Rust suite; requirement links identify partial coverage, not completeness. Native platform scope currently validated on macOS.",
-      "test_files": [
-        "app/src-tauri/src/atomicfile.rs",
-        "app/src-tauri/src/audit.rs",
-        "app/src-tauri/src/budget.rs",
-        "app/src-tauri/src/capabilities.rs",
-        "app/src-tauri/src/claude_hook_config_tests.rs",
-        "app/src-tauri/src/claude_plan_capture_tests.rs",
-        "app/src-tauri/src/claude_plan_receiver_tests.rs",
-        "app/src-tauri/src/claude_plan_runtime_tests.rs",
-        "app/src-tauri/src/cleaner.rs",
-        "app/src-tauri/src/cli.rs",
-        "app/src-tauri/src/connection_http.rs",
-        "app/src-tauri/src/connection_probe.rs",
-        "app/src-tauri/src/connections.rs",
-        "app/src-tauri/src/cost.rs",
-        "app/src-tauri/src/dedup_tests.rs",
-        "app/src-tauri/src/deeplink.rs",
-        "app/src-tauri/src/duration.rs",
-        "app/src-tauri/src/engine.rs",
-        "app/src-tauri/src/engine/state_tests.rs",
-        "app/src-tauri/src/engine/tool_budget_tests.rs",
-        "app/src-tauri/src/filemon.rs",
-        "app/src-tauri/src/forecast.rs",
-        "app/src-tauri/src/gateway_auth_probe.rs",
-        "app/src-tauri/src/headless.rs",
-        "app/src-tauri/src/health.rs",
-        "app/src-tauri/src/im.rs",
-        "app/src-tauri/src/installed.rs",
-        "app/src-tauri/src/interface_models.rs",
-        "app/src-tauri/src/localclock.rs",
-        "app/src-tauri/src/main.rs",
-        "app/src-tauri/src/mcp_config.rs",
-        "app/src-tauri/src/minimax.rs",
-        "app/src-tauri/src/models.rs",
-        "app/src-tauri/src/motion_probe.rs",
-        "app/src-tauri/src/navigation.rs",
-        "app/src-tauri/src/notifier.rs",
-        "app/src-tauri/src/notify_latency.rs",
-        "app/src-tauri/src/notify_ledger_privacy_tests.rs",
-        "app/src-tauri/src/notify_ledger_tests.rs",
-        "app/src-tauri/src/observability.rs",
-        "app/src-tauri/src/placement.rs",
-        "app/src-tauri/src/power.rs",
-        "app/src-tauri/src/private_text_tests.rs",
-        "app/src-tauri/src/procmon.rs",
-        "app/src-tauri/src/prompts.rs",
-        "app/src-tauri/src/provider.rs",
-        "app/src-tauri/src/registry.rs",
-        "app/src-tauri/src/remote.rs",
-        "app/src-tauri/src/render.rs",
-        "app/src-tauri/src/report.rs",
-        "app/src-tauri/src/resilience.rs",
-        "app/src-tauri/src/resource_diagnostics.rs",
-        "app/src-tauri/src/runtime_log.rs",
-        "app/src-tauri/src/secret.rs",
-        "app/src-tauri/src/selfreport.rs",
-        "app/src-tauri/src/selftest.rs",
-        "app/src-tauri/src/session.rs",
-        "app/src-tauri/src/session/tests.rs",
-        "app/src-tauri/src/session_catalog.rs",
-        "app/src-tauri/src/session_navigation.rs",
-        "app/src-tauri/src/settings.rs",
-        "app/src-tauri/src/skills_config.rs",
-        "app/src-tauri/src/skills_package_tests.rs",
-        "app/src-tauri/src/smtp.rs",
-        "app/src-tauri/src/sqlite.rs",
-        "app/src-tauri/src/task_artifacts.rs",
-        "app/src-tauri/src/task_attention.rs",
-        "app/src-tauri/src/task_sources.rs",
-        "app/src-tauri/src/tasks.rs",
-        "app/src-tauri/src/testutil.rs",
-        "app/src-tauri/src/text_guard.rs",
-        "app/src-tauri/src/todos.rs",
-        "app/src-tauri/src/tokens.rs",
-        "app/src-tauri/src/tokens_context_tests.rs",
-        "app/src-tauri/src/tokens_projection_tests.rs",
-        "app/src-tauri/src/transport.rs",
-        "app/src-tauri/src/trees.rs",
-        "app/src-tauri/src/update.rs",
-        "app/src-tauri/src/update_e2e_tests.rs",
-        "app/src-tauri/src/usage_context.rs",
-        "app/src-tauri/src/usage_projection.rs",
-        "app/src-tauri/src/webhook.rs",
-        "app/src-tauri/src/webhook_ingress_tests.rs",
-        "app/src-tauri/src/window_layout.rs",
-        "app/src-tauri/src/window_layout_execution.rs",
-        "app/src-tauri/src/window_layout_geometry.rs",
-        "app/src-tauri/src/window_layout_journal.rs",
-        "app/src-tauri/src/window_layout_plan.rs",
-        "app/src-tauri/src/window_layout_readback.rs",
-        "app/src-tauri/src/window_layout_rules.rs",
-        "app/src-tauri/src/window_layout_service.rs",
-        "app/src-tauri/src/window_lifecycle.rs",
-        "app/src-tauri/src/window_visibility.rs",
-        "app/src-tauri/src/workspace_journal.rs",
-        "app/src-tauri/src/workspaces.rs",
-        "app/src-tauri/tests/fixtures/contracts/notify-keys.json",
-        "app/ui/js/update-panel.js",
-        "app/ui/js/update-state.js",
-        "app/src-tauri/src/ledger_guard.rs",
-        "app/src-tauri/src/backup_crypt.rs"
-      ]
-    },
-    "rust.manual": {
-      "command": [
-        "python3",
-        "scripts/automation/manual-rust.py"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "external_requirement": "读本机真实会话库 / 真实 Codex·Claude CLI；不在任何自动门禁内",
-      "source": "app/src-tauri 14 个 #[ignore]，2026-10-15 统计",
-      "note": "Runs one explicitly selected ignored probe only. Never part of ci/native or batch --ignored.",
-      "test_files": [],
-      "requires_env": {
-        "ALLOW_PRIVATE_TEST_DATA": "1",
-        "MANUAL_RUST_TEST": "*"
-      }
     },
     "shell.workbench": {
       "command": [
@@ -1578,33 +1207,6 @@
         "TEST_COLD_NAVIGATION": "1"
       }
     },
-    "native.vm": {
-      "command": [
-        "python3",
-        "scripts/native-gates-vm.py",
-        "--vm",
-        "{env:NATIVE_TEST_VM}",
-        "--user",
-        "{env:NATIVE_TEST_USER}"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_env": {
-        "ALLOW_NATIVE_TESTS": "1",
-        "NATIVE_TEST_VM": "*",
-        "NATIVE_TEST_USER": "*"
-      },
-      "requires_binary": "dist/AgentIsland.app/Contents/MacOS/agentisland",
-      "test_files": [
-        "scripts/test-app-instance.py",
-        "scripts/test-dock-presence.py",
-        "scripts/test-cli-native.py"
-      ],
-      "note": "Verified VM orchestrator includes UI, Dock, single-instance, CLI and window-lifetime; never run these on the host."
-    },
     "automation.runner": {
       "command": [
         "python3",
@@ -1618,7 +1220,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-automation-runner.py"
-      ]
+      ],
+      "source": "2026-11-19 补：失败摘要原来只认「以 Error/Exception/Failure 开头的行」，cargo test 的失败块（---- <用例名> stdout ---- 加 assertion failed:）一条都不匹配，于是 BUG-012 那次红灯只留下计数、失败用例名永远找不回来。ADR 0046 之后主线是 Go，该提取路改为抓 go test 的 --- FAIL: <用例名> 块与首句断言，仍受既有脱敏与 160 字上限约束，不发布转录。"
     },
     "automation.registry": {
       "command": [
@@ -1696,30 +1299,6 @@
         "scripts/test-automation-driver.py"
       ]
     },
-    "automation.artifact": {
-      "command": [
-        "python3",
-        "scripts/test-automation-artifact.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "test_files": [
-        "scripts/test-automation-artifact.py"
-      ],
-      "requires_python": "3.11",
-      "discriminating_by": {
-        "command": [
-          "python3",
-          "scripts/test-automation-artifact.py",
-          "--ablation-experiments"
-        ],
-        "reason": "Ablations drop the source/artifact content comparison in an isolated copy; the receipt must then reject, which proves the check can fail rather than always reporting ok."
-      }
-    },
     "automation.development": {
       "command": [
         "python3",
@@ -1750,25 +1329,6 @@
         "scripts/test-automation-lessons.py"
       ],
       "requires_python": "3.11"
-    },
-    "package.artifact": {
-      "command": [
-        "python3",
-        "scripts/automation/artifact.py",
-        "verify",
-        "--profile",
-        "release"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "test_files": [
-        "scripts/automation/artifact.py"
-      ],
-      "note": "Read-only receipt verification: the source content manifest and artifact hashes must match. Missing receipt, build in progress, source drift or artifact mismatch all report blocked - a stale bundle must never pass as freshly built."
     },
     "automation.verifier": {
       "command": [
@@ -1878,55 +1438,7 @@
         "scripts/test-automation-break.py",
         "scripts/automation/break_check.py"
       ],
-      "note": "Break protocol unit tests: strict structured-evidence validation, containment, and the isolated CLI. The two break-* gates below are covered by the same suite; an empty test_files there is deliberate — listing one file under two check ids without command_env would trip the duplicate-owner guard, and it is that guard, not a per-gate file, that keeps the gates from drifting apart."
-    },
-    "automation.break-artifact": {
-      "command": [
-        "python3",
-        "scripts/automation/break_check.py",
-        "--check-id",
-        "automation.artifact",
-        "--isolated",
-        "--timeout",
-        "60"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "test_files": [],
-      "note": "Execute the declared artifact ablation in a disposable current-source copy. Strict structured evidence must prove baseline rejection and mutant false-green; declaration or arbitrary nonzero exit is not success."
-    },
-    "soak.resource": {
-      "command": [
-        "python3",
-        "scripts/native-gates-vm.py",
-        "--vm",
-        "{env:NATIVE_TEST_VM}",
-        "--user",
-        "{env:NATIVE_TEST_USER}",
-        "--resource-only"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_env": {
-        "ALLOW_NATIVE_TESTS": "1",
-        "NATIVE_TEST_VM": "*",
-        "NATIVE_TEST_USER": "*"
-      },
-      "requires_binary": "dist/AgentIsland.app/Contents/MacOS/agentisland",
-      "test_files": [
-        "scripts/resource-soak.py",
-        "scripts/analyze-memory-soak.py"
-      ],
-      "note": "30-minute/20-cycle synthetic resource protocol through the verified VM. budget_assessed is reported as false because no threshold is agreed yet; a green run is not a budget verdict.",
-      "timeout_seconds": 7200
+      "note": "Break protocol unit tests: strict structured-evidence validation, containment, and the isolated CLI. The break-snapshot gate below is covered by the same suite; an empty test_files there is deliberate — listing one file under two check ids without command_env would trip the duplicate-owner guard, and it is that guard, not a per-gate file, that keeps the gates from drifting apart. 2026-11-19 第43轮修正 flake：所有隔离用例原本共用 automation-break- 前缀，ci profile 里 break / break-snapshot 同时跑、共用一个临时目录根，于是「我这套件的前后快照」会看到别人刚建的目录，红成「本测试泄漏」（.scratch/automation-break-failures.jsonl 里那条既有 flake 就是这个机制）。现给每轮用例一个专属前缀（经 AGENTISLAND_BREAK_TMP_PREFIX 传给 break_check），temp_entries 只看本前缀。证据：旧实现 8 份并发 8/8 失败；新实现 6 份并发 6/6 通过；变异「快照退回全局 glob」被新回归用例拒绝。 2026-11-29 Go-only 改造：automation.break-artifact 随 Rust 版构建收据与 artifact.py 一并退役——它的目标检查项 automation.artifact 已不存在；隔离执行的真实反例现在只有 automation.snapshot（凭据形状字节在写入任何 Git 对象前被拒）。"
     },
     "automation.break-snapshot": {
       "command": [
@@ -1947,45 +1459,6 @@
       "requires_python": "3.11",
       "test_files": [],
       "note": "Execute the declared snapshot counterexample in a disposable current-source copy: credential-shaped bytes must be refused before any Git object write."
-    },
-    "not05.remotedelivery": {
-      "depends_on": [
-        "package.artifact"
-      ],
-      "command": [
-        "python3",
-        "scripts/test-remote-delivery-probe.py",
-        "--binary",
-        "dist/agentisland"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "真实正式二进制 --remote-delivery-probe（headless、不读用户配置/钥匙串、只连探针自建的 loopback 对端）：真实 HttpTransport 对真对端 429+Retry-After（文案含等待时长、交付态未确认、不立刻重试）/ 三次 500 升级通道且升级后只发一次不重试 / 200 只算受理不算已送达。补上外发链路此前只有 cfg(test) 假传输单测、发布产物无端到端验收的缺口（入站有 not01.ledgerrestart，外发原本没有对应物）。",
-      "test_files": [
-        "scripts/test-remote-delivery-probe.py"
-      ]
-    },
-    "automation.update-manifest": {
-      "command": [
-        "python3",
-        "scripts/test-update-manifest.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "隔离 macOS 更新归档夹具：字段、架构与版本匹配、缺产物/签名拒绝、只读漂移校验；不代表真实发布或客户端安装验收。",
-      "test_files": [
-        "scripts/test-update-manifest.py"
-      ]
     },
     "not06.update-state": {
       "command": [
@@ -2022,42 +1495,6 @@
         "scripts/test-update-panel.mjs"
       ]
     },
-    "not06.update-signature": {
-      "command": [
-        "python3",
-        "scripts/test-update-signature.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "NOT-06 独立 Blake2b+Ed25519 验证：合成正例、错误公钥（含复制 key id）、单字节篡改、异包、垃圾输入、可信注释篡改；缺 cryptography 明确失败。发布入口另跑 --published 检查本轮真实产物。",
-      "test_files": [
-        "scripts/test-update-signature.py"
-      ]
-    },
-    "automation.dist-wiring": {
-      "command": [
-        "python3",
-        "scripts/test-dist-wiring.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "静态接线门禁：能力文件的窗口标签必须存在、updater 权限落在真实窗口、release.sh 按端点名上传 latest.json 并逐件断言、私钥缺失即失败；变异验证 2/2。",
-      "test_files": [
-        "scripts/test-dist-wiring.py"
-      ]
-    },
     "automation.status": {
       "command": [
         "python3",
@@ -2092,66 +1529,6 @@
       "source": "NOT-02 SMTP 协议端到端验收：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA 命令序列、中文与 Emoji 主题 RFC 2047 Base64 编码解码、正文 dot-stuffing 转义保持、535 认证失败与 550 退信拒收永久失败分类、421 临时失败分类，以及受理状态 Accepted（受理 ≠ 送达）。含 2 项能拒错变异验证。",
       "test_files": [
         "scripts/test-smtp-delivery.py"
-      ]
-    },
-    "gw01.authgate": {
-      "command": [
-        "python3",
-        "scripts/test-gateway-auth.py",
-        "--binary",
-        "dist/agentisland"
-      ],
-      "depends_on": [
-        "package.artifact"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "GW-01 认证网关端到端验收：真实发布二进制 --gateway-auth-probe（headless、不读用户配置/钥匙串、只对探针自建的回环对端说话）验证传输策略（远端明文在建连前拒绝、本机回环允许）、认证分类（2xx/Bearer 可读、401 拒绝、403 无权限、429 限流、凭据来源不可用、自定义请求头）、凭据轮换（同一连接两次读取之间换值必须生效，不缓存旧值）、代理隔离（环境代理指向第三方对端时带凭据请求仍打到目标对端、代理收到 0 次）与不泄漏（回执与状态文案都不含夹具值）。含 77 条内存变异证明门禁能拒错。",
-      "test_files": [
-        "scripts/test-gateway-auth.py"
-      ]
-    },
-    "auto01.headlesslog": {
-      "command": [
-        "python3",
-        "scripts/test-headless-logging.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "BUG-003：用真实 log_line 与真实 main 的 pre-GUI 启动片段编译一个夹具，往统一分派表里注入一个**从未登记过日志标记**的新探针，验证它和它派生的线程都不会创建、追加或截断用户的 agentisland-tauri.log（覆盖日志存在/不存在/超大三种初态）。同时保留正向对照：普通 GUI 仍然追加并在真实 2MiB 封顶处轮转，隔离冒烟 GUI 仍写自己的 pid 日志——证明「静默」不是把日志功能关掉。另含可编译变异（在分派前就先 enable_gui），该变异必须让同一条不变式变红。若 dist/agentisland 存在，脚本自动以隔离 HOME/TMPDIR 对全部无头入口与 CLI 跑端到端复验，断言产物中用户日志不被触碰。",
-      "test_files": [
-        "scripts/test-headless-logging.py"
-      ]
-    },
-    "auto01.headlesslogbin": {
-      "command": [
-        "python3",
-        "scripts/test-headless-logging-binary.py",
-        "dist/agentisland"
-      ],
-      "depends_on": [
-        "package.artifact"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "BUG-003 发布产物复验：用隔离 HOME/TMPDIR 对已构建的 dist/agentisland 跑全部无头入口与 CLI 子命令，断言用户日志不被创建或修改；不触碰运行中的应用与真实设置。",
-      "test_files": [
-        "scripts/test-headless-logging-binary.py"
       ]
     },
     "gw01.refreshui": {
@@ -2226,29 +1603,6 @@
         "scripts/test-provider-page.mjs"
       ]
     },
-    "gw08.otlp": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--offline",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "--",
-        "otlp::"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-08：OTLP/HTTP 度量导出。断言三件事：①报文是 OTLP metrics v1 JSON（service.name=agentisland、四个固定指标名、gauge 与 timeUnixNano、单位 USD/1）；②端点策略在建连之前生效（回环 HTTP 与 HTTPS 放行，非回环明文拒绝、带凭据的 URL 拒绝）；③真实回环接收端只收到一次 JSON POST，且**不带 Authorization**，回执声明 sent_authorization=false。",
-      "test_files": [
-        "app/src-tauri/src/otlp.rs"
-      ]
-    },
     "gw09.encryptedbackup": {
       "command": [
         "python3",
@@ -2267,42 +1621,6 @@
         "scripts/test-encrypted-backup-ui.py"
       ]
     },
-    "gw09.matrix": {
-      "command": [
-        "python3",
-        "scripts/test-entry-capability-matrix.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "GW-09：GUI/CLI/TUI/Web 等价矩阵。矩阵是**数据**（`docs/spec/入口能力矩阵.md`），门禁逐条核对：①矩阵声称某入口能做的事，必须能在代码里找到实现锚点（CLI 子命令 / Web 路由 / GUI 工作台页面）；②标「不具备」的格必须真的没有；③`cli.rs` 能力表里每个已实现命令都要落在矩阵的 CLI 或 TUI 列（漏写即红）。变异验证：从 dispatch 里摘掉 `notify` → 矩阵门禁立刻变红。",
-      "test_files": [
-        "scripts/test-entry-capability-matrix.py"
-      ]
-    },
-    "gw09.fieldparity": {
-      "command": [
-        "python3",
-        "scripts/test-entry-field-parity.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "GW-09：`status --json` 与 GUI 概览的**字段对拍**（入口矩阵的下一层：同一个事实，两入口读的是不是同一个字段、同一处措辞）。核对：①GUI 概览（agentRowModel/agentNextStep/healthReason/isVisible）读的每个快照字段，status_json_row 里都有对应键；②键集钉死（多键少键都红）；③每个键的取值表达式引用同一个 Rust 字段（名字对上而来源漂了也红）；④「 · 自报」措辞只在 selfreport::badge_suffix 一处，views.js 显示代码与 JSON 构建器都只转发不重拼；⑤默认可见口径两侧同认 process_running；⑥登记的有意差异（cpuPercent 恒 null、整份 health 报告）仍然是登记的样子。变异验证（隔离副本）：摘掉 currentAction 键 → 3 处断言红；agentRowModel 新读 snap.memory_text 而不登记 → 红。",
-      "test_files": [
-        "scripts/test-entry-field-parity.py"
-      ]
-    },
     "auto01.publish": {
       "command": [
         "python3",
@@ -2319,22 +1637,6 @@
       "source": "AUTO-01：授权内合并/发布与回滚（candidate 之后的下一环）。`publish.py merge` 先过 candidate.verify 的 evidence+git 全链（审查绑定、patch==git diff、基线未漂），再要求：目标 HEAD 恰为被审基线（漂移即拒且仓库一字节不动）、工作区干净、CI 报告**绑定精确候选 SHA 且 state==success**——pending/failure/missing/外来 SHA/字段坏各有独立拒绝码；合并后 diff 与 patch 逐字节对拍通过才独占创建合并记录（二次合并拒绝）；`rollback` 按合并记录恢复到被审基线，脏树/HEAD 漂移/记录篡改/重复回滚全拒，恢复后树与基线逐字节一致。夹具用真实管线（mock driver）产出候选；CI 拒绝矩阵兼作变异对照（接受 pending 或外来 SHA 的门禁立即变红）。",
       "test_files": [
         "scripts/test-automation-publish.py"
-      ]
-    },
-    "ops01.diskfull": {
-      "command": [
-        "python3",
-        "scripts/test-disk-full-write.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "OPS-01：磁盘满/有界写入失败路径。atomic_write_validated 的 write_all 中途 Err ⇒ 原件逐字节不动、暂存文件被守卫清掉、错误显式返回、限额内写入照常成功（归因于限额本身）。以 RLIMIT_FSIZE 注入同一条失败路径（EFBIG 而非 ENOSPC——真实磁盘满需挂载小容量镜像，hdiutil 在本机被系统拒绝 Operation not permitted，TCC 级环境限制，如实登记；两条错误码在原子写里处理路径完全相同，失败处理不看 errno）。RLIMIT 是进程级限制，测试标 #[ignore] 由本门禁以 --ignored --test-threads=1 单独运行，不误伤并行线程。变异验证：吞掉 write_all 错误 → 门禁变红。",
-      "test_files": [
-        "scripts/test-disk-full-write.py"
       ]
     },
     "auto02.retro": {
@@ -2393,22 +1695,6 @@
         "scripts/test-task-search.mjs"
       ]
     },
-    "task05.artifactcap": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "artifact_retention"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-05 产出有界留存：MAX_ARTIFACTS=2000，超限从未被引用的最旧行淘汰、引用行永不淘汰、淘汰计数 evicted_artifacts 对界面可见（淘汰不静默）；全被引用时零淘汰由 MAX_BYTES 兜底；旧文件缺字段按 0 加载。定向跑 artifact_retention 两条 + old_task_files 兼容一条（全量套件里也有）。变异：淘汰不看引用 → 两条用例同红。（test_files 不重复登记：tasks.rs 归 rust.default；本检查是它的定向过滤。）"
-    },
     "task06.reviewloop": {
       "command": [
         "python3",
@@ -2425,62 +1711,6 @@
       "source": "TASK-06：审查闭环口径的形状门禁。四个 token 逐一钉到实现锚点：①独立只读审查=一次性工作区 readonly_source + 前后指纹对拍（review_source_modified 拒绝码，宣称只读不算只读——对拍必须真的比两份指纹）；②作者≠审查者=validate_review 比对两个身份（review_identity_invalid）；③修改后重审=revise 回到下一轮完整审查且有轮次上限（revision_limit_exhausted）+ 门禁先绿前置（blocked_by_checks）；④结果不越权批准=publish.merge 在真正 git merge 之前永远先过 candidate.verify 全链，审查 verdict 只是报告字段（review_kind/independent_review）不是授权字段，不存在只凭 verdict 合并的旁路。doc→code 绑定：契约指名标识符消失即红。变异验证（隔离副本）：删审查指纹对拍 → 2 用例红；merge 跳过 candidate.verify → 1 用例红。",
       "test_files": [
         "scripts/test-review-loop-contract.py"
-      ]
-    },
-    "gw10.extmatrix": {
-      "command": [
-        "python3",
-        "scripts/test-extension-matrix.py"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "GW-10：扩展适配矩阵的形状门禁。矩阵是数据（docs/spec/扩展适配矩阵.md）：扩展点（Instructions/MCP/Skills/媒体/预热）× 工具（Codex/Claude）逐格核对——声称有的必须有锚点（AGENTS.md/CLAUDE.md 双工具指令、mcp_config 的 Codex 目标判定、skills 共享根与 Claude 禁写名）；声称「不具备/没有」的必须真的没有（Claude 无 MCP 管理锚点——mcp_config 里出现 .claude 即红；媒体/预热全仓无适配器——长出来矩阵不说即红）。doc→code 绑定：矩阵指名锚点消失即红。变异验证（隔离副本）：摘 Codex 目标判定 → 红；mcp_config 长出 .claude 目标 → 红。",
-      "test_files": [
-        "scripts/test-extension-matrix.py"
-      ]
-    },
-    "gw06.retrytable": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "gateway_retry"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-06 首片：网关错误的**重试资格判据表**（gateway_retry.rs 纯函数，转发层落地前先钉口径）。Eligibility 五类分开：Transient（链路/服务抖动 5xx/超时/TLS——有界重试共 3 次尝试）、Throttled（429——资格由对端 Retry-After 指示，不自行猜测）、Credential（401/403/刷新失败——重试换不来权限）、Request（400/404/422/坏响应——原样重发必然原样失败）、Configuration（地址/明文/凭据来源——修配置不重试）；HttpStatus 桶每个状态码落类确定、未列名 4xx 显式兜底为 Request（新语义必须列名配用例）；流中失败明文排除在表外（属转发层流式状态机，不冒充覆盖）。三条用例：五类分开、仅 Transient 有界预算、全状态码落类无静默。变异（账号错误判为 Transient）被两用例同拒。",
-      "test_files": [
-        "app/src-tauri/src/gateway_retry.rs"
-      ]
-    },
-    "gw06.streamfailure": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "gateway_stream_failure"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-06 第三片：首字节提交边界与流中失败纯状态机（gateway_stream_failure.rs）。复用 gateway_retry 的 Transient 分类/每候选两次重试预算及 gateway_fallback 的链校验/顺序；首字节前 Transient 可同候选重试，预算用尽才走下一候选；Throttled 返回等待态，调用方确认 Retry-After 后可恢复同一候选并沿用预算，不自动计时/重试/降级；其他错误停止；首字节后不论失败分类均终止部分响应，不再重试/降级，终止后拒绝晚到字节；候选数×每候选 3 次、最大 24 次；正常完成、取消及失败均为明确终态。尝试记录只描述状态机，不是计费账本；不声称网络、工具执行或费用接线。7 条定向回归覆盖边界、重试/降级顺序、总预算、取消/完成与终态拒写。",
-      "test_files": [
-        "app/src-tauri/src/gateway_stream_failure.rs"
       ]
     },
     "sup05.keyboard": {
@@ -2502,48 +1732,16 @@
         "scripts/test-keyboard-navigation.mjs"
       ]
     },
-    "gw04.routing": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "gateway_routing"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-04 首片：路由组与候选策略的**确定性判据**（gateway_routing.rs 纯函数，转发层落地前先钉策略语义——与 GW-06 同理由）。六策略 smart/order/rotate/usage/pace/weight 全部确定性（同一状态同结果，需求第一个词）：并列取声明序、rotate 循环回卷、weight 用轮次号做种子（权重 9:1 时 200 轮 heavy 显著占优）；**未知用量不折算 0**（usage/smart 不让「当作 0」胜出，全未知时回退声明序）；**暂停候选被排除但不是错误**（全暂停=Exhausted，如实说没有候选）；嵌套组在**加载时**拒绝循环（直环/自环）与超深（深度上限 8、链长 9 拒绝），合法浅嵌套照常通过。5 条用例 + 变异（Usage 把未知折成 0）被拒。",
-      "test_files": [
-        "app/src-tauri/src/gateway_routing.rs"
-      ]
-    },
-    "gw05.conditions": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "gateway_conditions"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-05 首片：条件/意图/会话路由的判据（gateway_conditions.rs 纯函数，转发层落地前先钉策略语义——与 GW-04/GW-06 同理由）。四条口径：①**首规则**（按声明顺序取第一条满足的，不做「更具体者优先」重排——重排会随条件类型增减而漂移）；②**AND**（条件全满足才命中；事实读不到=不满足，不折算 true/false，继续往下找）；③**意图降级**（意图超时/出错/无匹配都降级到条件规则，意图是加速器不是必需品）；④**黏性与轮内一致性**（同轮内保持目标、跨轮才允许换——同一次对话的前后半段必须走同一道门）。时间窗用调用方注入的本地分钟数（本模块不读时钟不算时区，DST 边界由 localclock 算好后注入），跨午夜与端点开闭有断言。5 条用例 + 变异（关掉黏性）被拒。",
-      "test_files": [
-        "app/src-tauri/src/gateway_conditions.rs"
-      ]
-    },
     "gw03.protocolmatrix": {
       "command": [
-        "python3",
-        "scripts/test-protocol-matrix.py"
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "TestProtocolMatrixDocumentMatchesCode",
+        "./gateway"
       ],
       "host_os": [
         "darwin",
@@ -2552,371 +1750,11 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "requires_python": "3.11",
-      "source": "GW-03 首片：四类协议（Chat/Responses/Messages/Gemini）× 五能力（流式/tools/reasoning/usage/cancel）的**兼容矩阵**。矩阵的唯一声明处在 gateway_protocol.rs 的 cell()（Rust 侧 4 条用例：每格恰好一次、未知不可用、两次读出稳定、每列至少有一协议支持）；文档 docs/spec/协议兼容矩阵.md 是它的渲染，由本门禁逐格核对（doc↔code 双向：文档漂了红、代码漂了红；**未知不许被写成支持**——那会让调用方按支持写代码然后静默失败）。变异验证（隔离副本）：代码把 Gemini/reasoning 改成 supported → 红；文档把 Chat/reasoning 改成支持 → 红。",
+      "source": "GW-03 协议兼容矩阵逐格核对：唯一声明处是 go-core/gateway/protocol.go 的 lookup()，Go 测试直接比对 docs/spec/协议兼容矩阵.md 的每一格与代码返回值，未知格不许被写成支持。",
       "test_files": [
-        "scripts/test-protocol-matrix.py",
-        "app/src-tauri/src/gateway_protocol.rs"
-      ]
-    },
-    "not03.smsguard": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "sms_guard"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "NOT-03 首片：运营商 SMS 的**发送前置判据**（sms_guard.rs 纯函数，供应商接入前先钉语义）。①号码：E.164 形状（+ 前缀、全数字、国家码非 0 开头、≤15 位）且每条失败有独立理由码（empty/not_e164/non_digit/too_long/missing_country_code/country_not_allowed）；**国家码由允许名单判定**（名单即运营侧国家表，取最长前缀匹配——号码本身分不出「86+1…」与「861」），空名单 fail closed。②幂等：键由 (事件 id, 号码) 构成且**不含正文**（正文变一个字是另一条消息，不是重放）。③费用限额：未配限额=**不放行**（不知道上限就不该发）、达上限=拒、重放的消息**先查幂等**不消耗额度评估。④拒绝码固定且**不含号码**（号码是个人信息）。5 条用例 + 变异（未配限额却放行）被拒。",
-      "test_files": [
-        "app/src-tauri/src/sms_guard.rs"
-      ]
-    },
-    "task03.lifecycle": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "run_lifecycle"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-03 首片：执行生命周期的**状态机判据**（run_lifecycle.rs 纯函数；现有 tasks.rs 的 RunStatus 只记当前状态、不记合法转移与跨轮语义，那些散在调用点各写一遍）。八个阶段（queued/planning/confirming/executing/reviewing/completed/failed/closed）+ **合法转移表**（每一格都是声明）；**计划先行**（计划未就绪/未确认不许执行）；**计划/开发分工**（规划者与执行者同一人 ⇒ 拒绝——自己规划自己执行等于自己批准自己）；**晚到结果不得复活已结束的运行**（关闭/取消/失败后到达的结果拒绝，状态原样保留）；**续跑**只适用于未结束的运行（终态 ⇒ NotResumable）；**重跑开新一轮**（新 id、上一轮历史原样保留、规划者可继承而执行者不继承）。8 条用例 + 变异（允许晚到结果复活运行）被拒。",
-      "test_files": [
-        "app/src-tauri/src/run_lifecycle.rs"
-      ]
-    },
-    "task03.authorization": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "managed_run_authorization"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-03 受管理运行授权判据与策略信任锚（managed_run_authorization.rs、managed_run_authorization_store.rs、managed_run_policy_anchor.rs）：新项目默认拒绝运行与历史；planner/executor/reviewer 分权；快照绑定 project/task/run、授权版本、历史策略版本、runner ID+generation 与 claim version；跨身份、权限撤销、history opt-in 关闭/换版、runner 重启和认领换代均拒绝；项目授权不包含外部副作用。策略文件格式 v2 增加随机 epoch，macOS Keychain 锚绑定 epoch、revision 与完整策略字节摘要；进程互斥和 OS 文件锁串行 revision 比较，pending 日志只在精确摘要匹配时恢复。回放旧策略、删除策略、只回放旧锚、损坏/不可读凭据与恢复证据缺失均 fail closed；v1 或无锚策略须逐项目重新选择目录并显式确认，重签时清除所有旧 grant。30 条定向 Rust 用例含跨进程锁和历史格式升级；隔离 macOS VM Keychain create/read/update/delete L5 探针已加入发布门禁。Windows/Linux 授权保持关闭；无真实 runner、Run now、生产执行写入口或 TASK-05 历史写入。",
-      "test_files": [
-        "app/src-tauri/src/managed_run_authorization.rs",
-        "app/src-tauri/src/managed_run_authorization_store.rs",
-        "app/src-tauri/src/managed_run_policy_anchor.rs",
-        "app/src-tauri/examples/native_policy_anchor_probe.rs"
-      ]
-    },
-    "task02.orchestration": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "chief_orchestration"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-02 首片：Chief（主控）与团队 Agent 的**编排判据**（chief_orchestration.rs 纯函数；编排规则散在调用点各写一遍，每加一个 worker 角色就多一套隐式约定）。五条语义：①**拆解去重**（去重键=主题+标题去空白归一——中文标题里「修 登录页」与「修登录页」是同一件事，空白折叠做不到；保留首次出现的那条；大小写敏感，合并与否由人判断）；②**分派**（同一子任务不分给两个工人；停止/预算耗尽 ⇒ 拒；**未设预算=不限**，不是「预算为 0」）；③**watch 幂等**（同一 (主题, 工人) 只登记一次——重复 watch 会让同一事件被通知两遍）；④**停止与预算只挡新活、不打断在跑的工人**（杀掉在跑的工人可能留半成品，比多接一个活更糟）；⑤**记忆按主题分域，跨主题读取被拒**（那正是 memory 污染的入口——A 主题的结论被带进 B 主题，看起来像 B 主题自己知道的事）。6 条用例 + 变异（取消跨主题拒绝）被拒。",
-      "test_files": [
-        "app/src-tauri/src/chief_orchestration.rs"
-      ]
-    },
-    "not04.pushguard": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "push_guard"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "NOT-04 首片：手机推送与移动设备的**前置判据**（push_guard.rs 纯函数，真机接入前先钉语义）。①**渠道推送与自有 App 明确分开**（PushKind 枚举在类型层分清：Channel 走通道配置、不能走设备入口，NativeApp 走设备表）；②**一次性配对码**（时效可设、成功后立刻作废、重复注册更新 token 活跃时间幂等）；③**撤销即失效**（撤销后 precheck 立即拒以 DeviceRevoked、不进网络重试、离线队列一并清空）；④**离线补偿有界且过期不补**（最多 20 条防通知风暴、超 24 小时丢弃、同一事件幂等不重入）。4 条用例 + 变异（撤销后放行）被拒。",
-      "test_files": [
-        "app/src-tauri/src/push_guard.rs"
-      ]
-    },
-    "task05.versioning": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "artifact_version"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-05 产出版本判据与生产接线：`artifact_version.rs` 负责单调追加、元数据比较、受界正文逐行差异及恢复判据；`tasks.rs` 将它绑定实际 tasks.v1.json 与 SHA-256 内容 blob。覆盖显式本地逻辑 ID、不按标题合并、跨运行版本、任意两版内容差异、历史恢复追加最高 revision+1、源事件拒绝、错 revision/跨任务/跨逻辑产物拒绝、归档写拒绝、历史链容量保护与旧字段兼容。内容 diff 的 LCS 工作量有上限，超大正文用公共前后缀包围单一差异区间，不触发无界内存/计算。`tasks.rs` 同时由 `rust.default` 负责全文件测试归属；定向过滤可执行其中的版本链用例，但不重复声明文件。",
-      "test_files": [
-        "app/src-tauri/src/artifact_version.rs"
-      ]
-    },
-    "task04.ordering": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "message_order"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-04：对话过程消息的**顺序重排与断线续接判据**（message_order.rs 纯函数）。四条语义：①**单调序号重排**（乱序到达的消息按单调 seq 缓冲，只有连续前缀才按序交付）；②**重叠丢弃**（已交付序号静默丢弃、不进入缓冲区——重连推过来的重叠片段不产生第二条消息）；③**断线间隙检测**（空洞等待超时后声明 GapDetected 跳空交付后续消息，不永久挂起）；④**缓冲区有界**（最多 200 条防大序号内存耗尽）。5 条用例 + 变异（重复消息不丢弃）被拒。",
-      "test_files": [
-        "app/src-tauri/src/message_order.rs"
-      ]
-    },
-    "not06.skipversion": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "skipped_version"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "NOT-06 跳过版本：SemVer 严格比较、只压制被跳过的精确版本、新版本仍提示；命令只允许跳过最近一次检查确认的可升级版本，持久化失败保持可安装状态，恢复提示后要求用户重新检查。定向 Rust 用例覆盖判据、命令边界与状态转换；Settings 用例覆盖旧配置默认值、归一化及原子落盘。（test_files 不重复登记：Rust 源归 rust.default；本检查为定向过滤。）"
-    },
-    "task11.securityaudit": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "security_audit"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-11 首片：团队权限、双轨审计与最小凭据注入判据（security_audit.rs 纯函数）。四条语义：①**双轨审计不可冒充**（Actor 四分层 Human/Agent/Machine/ApiKey；主体身份由系统调用边界强行绑定，不得由消息文本字段伪装）；②**远程 shell 双授权**（全局主开关 + 目标单独授权缺一即拒以 MasterDisabled / TargetUnauthorized）；③**最小秘密注入**（只将显式白名单变量注入子环境，无关 AWS/GitHub 凭据绝不流进 Agent 环境）；④**凭据撤销即失效**（撤销后立即返回 None，无旧值缓存）。4 条用例 + 变异（单开关放行远程 shell）被拒。全量 1261 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/security_audit.rs"
-      ]
-    },
-    "task08.schedule": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "task_schedule"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-08 首片：任务定时与触发的**调度判据**（task_schedule.rs 纯函数）。四条语义：①**四类规格**（Once/Hourly/Daily/Weekly）；②**三重叠策略**（Skip 记录 missed_count、Queue 缓冲至上限 5 次超限降级跳过、Replace 取消并启动新一轮）；③**失败严格自动重试一次**（retries_left 0..=1，第二次失败停下不循环）；④**暂停与取消**（Paused 冻结触发不丢配置、Cancelled 终态）。6 条用例 + 变异（无限重试）被拒。全量 1267 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/task_schedule.rs"
-      ]
-    },
-    "task07.worktree": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "worktree_guard"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-07 首片：Git 工作区并行隔离与基线漂移判据（worktree_guard.rs 纯函数）。四条语义：①**并行分支隔离**（每个任务必须绑定独立分支，两个活跃任务不许碰撞同一分支名）；②**脏工作树保护**（未提交修改的工作树拒绝派发新 worktree）；③**基线漂移检测**（合并前目标分支当前 HEAD 必须等于任务开始时的 base_commit，被别人抢先推进即拒以 BaseDrifted，必须重新 review）；④**修改路径重叠预警**（两并行分支改动文件求交集，正交改动无重叠、重叠文件精确列出）。5 条用例 + 变异（忽略基线漂移）被拒。全量 1272 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/worktree_guard.rs"
-      ]
-    },
-    "task09.machines": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "machine_node"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-09 首片：多机器节点的**注册、心跳与派发判据**（machine_node.rs 纯函数）。六条语义：①**能力标签匹配**（任务所需能力必须全部命中）；②**心跳与在线判定**（60s 超窗离线、离线节点不接新活、心跳恢复在线）；③**并发限额**（max_concurrency 槽位满即不派）；④**自动派发**（选空闲槽位最多者，**同分按 id 字典序取定**——HashMap 迭代序不确定，并列随机挑会让同一批任务两次运行派到不同机器）；⑤**指定派发不强塞**（目标离线/满载即排队或拒绝）；⑥**重连不重复执行**（租约版本核对，旧机器的陈旧租约被拒——防两台机器执行同一任务）。6 条用例 + 变异（强派离线机器）被拒。",
-      "test_files": [
-        "app/src-tauri/src/machine_node.rs"
-      ]
-    },
-    "task10.grants": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "mcp_grant"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-10 首片：MCP **能力授权**与**记忆按来源隔离**判据（mcp_grant.rs 纯函数）。五条语义：①**授权精确匹配**（工具+目标必须被有效授权覆盖，未知工具直接拒 UnknownTool，不被任何授权顺带放行）；②**过期与撤销即失效**（过期授权继续可用等于权限泄漏——用户以为已收回）；③**通配不默认**（通配只表示「该工具可被授权」，仍需一条具体授权才放行这次调用）；④**上下文压缩不丢授权**（压缩是为了省 token、不是重新索要授权，授权集合逐字保留）；⑤**记忆按来源隔离**（同 id 换来源拒绝、跨来源读取拒绝、删除必须同 id 同来源不误删）。5 条用例 + 变异（过期授权放行）被拒。全量 1283 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/mcp_grant.rs"
-      ]
-    },
-    "task12.pairing": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "device_pairing"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-12 首片：扫码登录/配对与**能力差异说明**判据（device_pairing.rs 纯函数，不画二维码、不连服务端）。五条语义：①**配对码一次性且有时效**（默认 120s TTL，过期作废）；②**重放即拒**（用过的码立即作废——截图转发给别人等于把账号交出去，这是扫码登录与密码登录最大的差别）；③**配对后按端种授予能力**（未配对设备没有任何能力）；④**能力差异如实说明**（手机能答不能触发执行、Web 无推送、桌面全能力；不可用能力必须被**明确列出**而不是静默隐藏按钮）；⑤**跨端写归属唯一**（同一待办的回答/审批只归属一台设备，后到者被拒——两台设备各答一半是最坏的结果）。4 条用例 + 变异（允许重放）被拒。全量 1287 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/device_pairing.rs"
-      ]
-    },
-    "gw03.sse": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "sse_parser"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-03 第二片：流式网关的 **SSE 增量解析器**（sse_parser.rs 纯函数/无 IO）。四条语义：①**任意切片安全**（字节流无论怎么切分，逐字节/两字节切片与一次性解析完全一致，CRLF 被拆两半不误判）；②**标准字段解析**（data 多行以 \\n 拼接、event、id、retry，冒号前缀注释行忽略，空行触发派发）；③**有界防御**（单行 64KB、单事件 256KB、流 10000 事件上限，超限明确拒绝以 LineTooLong/EventTooLarge/TooManyEvents，不静默截断）；④**取消即停**（cancel 丢弃缓冲，后续字节拒绝以 Cancelled，取消后不再把流写进界面）。6 条用例 + 变异（多行 data 换空格拼接）被拒。全量 1293 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/sse_parser.rs"
-      ]
-    },
-    "task10.skillpkg": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "skill_package_guard"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-10 第二片：技能包的**完整性与复制安全判据**（skill_package_guard.rs 纯函数）。四条语义：①**完整树**（必须含 SKILL.md 入口，缺它只是散落资源目录；空包也拒）；②**路径不越界**（`..`/绝对路径一律拒——按描述符相对路径处理时归一规则跨实现不一致，一律拒更安全）；③**正文与资源不得带执行位**（SKILL.md 带 x 位意味着它可能被当脚本执行=资源型攻击面；脚本才可执行）；④**跨设备复制**（脚本执行位不得丢——丢了就是「技能装了但说不会用」；来源信息不得被改写——「这个技能从哪来」必须可追溯）。4 条用例 + 变异（不检查执行位丢失）被拒。全量 1297 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/skill_package_guard.rs"
-      ]
-    },
-    "task04.limits": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "artifact_limits"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-04 第二片：产物内容的**细粒度预览与下载限额判据**（artifact_limits.rs 纯函数）。四条语义：①**预览/下载限额隔离**（预览软 64KB/硬 256KB 严格防卡死前端 DOM，下载 10MB 宽松满足文件导出）；②**软上限截断并说明**（软硬之间在 UTF-8 字符边界安全截取并附说明「已截取前段预览，完整文件打开来源查看」，不是整篇不可读）；③**硬上限拒绝**（超硬上限报 ExceededHardLimit，彻底不读）；④**私密内容零容忍**（涉及凭据无论大小一律拒 RedactedSecret，对齐 SEC-01 红线）。5 条用例 + 变异（硬上限放行）被拒。全量 1304 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/artifact_limits.rs"
-      ]
-    },
-    "task08.dst": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "localclock"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-08 第二片：本地墙钟 → UTC 时刻的**反向解析与 DST 边界**（localclock.rs）。正向（时刻→本地日历）此前已有，反向才是定时任务的难点——「每天 09:00」要换算成下一次触发的 UTC 时刻，而夏令时会让同一本地时刻对应两个 UTC 时刻（秋季回拨）或**不存在**（春季跳变）。判据：①用系统 mktime（tm_isdst=-1，**我们不自己判断 DST**——那是时区数据库的事，自研一套必然与系统规则漂移）；②**读回校验**：mktime 会把不存在的本地时刻规范化到相邻时刻，读回日历对不上即判 Nonexistent（如实说它不存在，而不是把规范化后的时刻当成用户要的时间）；③判定逻辑**依赖注入**（resolve_by_read_back），使 DST 分支在任何时区下可测——本机 UTC+8 无夏令时，否则摘掉校验后测试仍全绿。6 条用例 + 变异（读回判定恒真）被拒。全量 1309 passed，脱敏 0 命中。（test_files 不重复登记：localclock.rs 归 rust.default；本检查是它的定向过滤。）"
-    },
-    "task01.deps": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "project_deps"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-01 项目依赖判据（project_deps.rs 纯函数）：五条语义为依赖存在性（不能指向空气）、直接/间接循环拒绝、链长超过 8 拒绝、删除仍被依赖项目时拒绝、自依赖拒绝；另提供传递依赖闭包（菱形依赖去重）。8 条用例覆盖边界与完整图校验。",
-      "test_files": [
-        "app/src-tauri/src/project_deps.rs"
+        "go-core/gateway/protocol_doc_test.go",
+        "go-core/gateway/protocol.go",
+        "docs/spec/协议兼容矩阵.md"
       ]
     },
     "task01.projectdeps": {
@@ -2938,60 +1776,6 @@
         "scripts/test-task-dependencies.mjs"
       ]
     },
-    "gw06.fallback": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "gateway_fallback"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-06 第二片：候选耗尽后的**有序降级链**判据（gateway_fallback.rs 纯函数）。核心语义：**fallback 不是「失败就换下一个」**——①**降级资格**只有 Transient（链路/服务抖动）才降级；账号权限类不降级（换机器换凭据都换不来结果，只会把失败扩散到整条链）、请求/模型侧不降级（原样重发必然同样失败）、配置类不降级、限流也不自动降级（对端说了什么时候再来，换节点撞同一堵墙只是浪费配额）；②链是**声明顺序**的候选列表（挑选是 gateway_routing 的职责，两者不混）；③链上重复候选拒绝（会绕圈）、链长上限 8、空链拒绝；④链走完返回 None（**不是错误**：调用方据此如实报「所有候选都试过了」）；重试与降级的区别：重试是同一目标再试一次，fallback 是换目标。4 条用例 + 变异（任何错误都降级）被拒。全量 1319 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/gateway_fallback.rs"
-      ]
-    },
-    "task05.content": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "artifact_store"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-05 第三片：产出**内容主体**按版本的存取判据（artifact_store.rs 纯函数/内存实现，判据可复用到真实文件后端）。五条语义：①内容与版本一一对应（按 (逻辑 id, revision) 存；读不到**如实说没有**，绝不返回别的版本——那会让「对比两版」悄悄变成「同一版比两遍」）；②内容**不可变**（同版本二次写入拒绝 ContentImmutable——内容与元数据不一致就是账目问题）；③大小上限有界（单版 4 MiB / 总量 64 MiB，超限**拒绝**不截断——截断的内容看起来完整，比没有更危险）；④私密内容当场拒收不留副本（对齐 SEC-01）；⑤内容寻址 sha256，可核对「元数据说的那一份」与「实际存着的」是同一份字节。5 条用例 + 变异（缺失版本返回别版内容）被 2 用例同拒。全量 1324 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/artifact_store.rs"
-      ]
-    },
-    "task05.localcontent": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "local_artifact"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-05 本地正文生产接线：Store 将用户填写的正文作为 SHA-256 文件 blob 原子发布，任务元数据绑定摘要和字节数；覆盖重开读回、正文不进入任务 JSON、任务/运行/产物/revision 绑定、已识别凭据与 64 KiB 超限拒写、空白正文、旧文件兼容及读取时二次隐私检查。源事件产物不使用该持久化路径；Rust 测试文件归 rust.default，不重复登记。"
-    },
     "task05.localcontentui": {
       "command": [
         "node",
@@ -3009,99 +1793,6 @@
       "source": "TASK-05 本地任务产出正文、版本和清单 UI：真实浏览器确认正文纯文本读回与关闭清空；追加新版本、任意两版比较、恢复旧版追加新版本；每个物理版本独立拥有验证清单，空清单/待验/失败/全部通过文案正确，清单新增和状态修改按任务/产物/revision 调用；新版和恢复版从空清单开始；stale revision 时正文与清单草稿均保留，刷新后撤销可重载；保存期间输入锁定；不调用外部智能体或服务。",
       "test_files": [
         "scripts/test-task-local-content.mjs"
-      ]
-    },
-    "gw03.toolcalls": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "tool_call_aggregate"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-03 第三片：流式工具调用的**聚合判据**（tool_call_aggregate.rs 纯函数，消费 sse_parser 的事件）。五条语义：①按 call id 归属（无 id 的事件**无法归属**⇒拒绝 MissingCallId，不并到「最近一个」调用上——那会把参数接到别的工具上）；②参数分片按序拼接（带 seq 的分片序号必须递增，乱序判协议违例 OutOfOrderDelta，不拼出错乱参数串）；③结果归属唯一（同一调用收到两个**不同**结果⇒冲突拒绝 ConflictingResult；相同结果重报是幂等，允许）；④**未闭合的调用如实标注 Incomplete**（半截参数被当成完整参数去执行是危险的）；⑤并行调用互不干扰（各自累积、按到达顺序）。非工具事件（文本 delta/usage）由别的层消费，本层返回 Ok(false) 表示「不归我管」。7 条用例 + 变异（未闭合当完成）被拒。全量 1331 passed，脱敏 0 命中。 2026-11-01 追加：畸形、非对象及超深 JSON 固定返回 MalformedPayload，合法对象缺少/空 call_id 仍返回 MissingCallId；拒绝输入前后 calls、index 与 delta_counts 保持一致。新增两条定向回归使该模块 9/9 通过；修复前回归实测收到 MissingCallId、预期 MalformedPayload。",
-      "test_files": [
-        "app/src-tauri/src/tool_call_aggregate.rs"
-      ]
-    },
-    "gw03.usage": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "gateway_usage"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "GW-03 第四片：四类协议的 **reasoning 内容形态**与 **usage 字段映射**（gateway_usage.rs 纯函数）。四条语义：①推理归一后**只承载推理、与回答分开**（Chat 的 reasoning_content、Responses 的 reasoning/summary、Anthropic 的 thinking、Gemini 的 thoughts 各归一）；加密推理**无文本不编造**、空壳推理标 Redacted（**「被删减」与「没有推理」对用户含义不同**）；②usage 逐字段映射（prompt_tokens/input_tokens、completion_tokens/output_tokens、驼峰 promptTokenCount 等，缓存 token 藏在各自的 details 里）；③**缺失就是缺失**用 None 表达，不折算 0（否则「不知道花了多少」变成「没花钱」）；④**reasoning token 不重复计入 output**、缓存命中 token 单独列出不与输入相加（避免重复计费）。4 条用例 + 变异（缺失折算 0）被拒。全量 1335 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/gateway_usage.rs"
-      ]
-    },
-    "task08.budget": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "task_schedule"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-08 第二片：额度熔断与**手动暂停的优先级**（task_schedule.rs 扩展）。三条语义：①额度耗尽 ⇒ 熔断触发（TriggerAction::BudgetBlocked），**已在跑的那次不被打断**（额度用尽只挡新活，打断在跑的只会留下半成品）；②额度恢复（充值 grant_budget）或周期重置（reset_budget）⇒ 自动解冻回 Active；③**手动暂停优先且不被额度状态覆盖**——暂停是人的决定，只有人能解除，额度重置不得解除它。2 条新用例 + 变异（额度重置解除手动暂停）被拒。全量 1338 passed，脱敏 0 命中。（test_files 不重复登记：task_schedule.rs 归 task08.schedule；本检查是它的定向过滤。）"
-    },
-    "ops01.soakphases": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "soak_phases"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "OPS-01 首片：资源 soak 的**冷/热/稳态分段判据**（soak_phases.rs 纯函数；此前 soak 检查是故障注入式的，不验证「长时间跑会不会涨」）。四条语义：①**三阶段推进**（冷启动窗口前 COLD_SAMPLES 个样本 → 预热 → 连续 STEADY_SAMPLES 次稳定达阈值才进稳态；按「连续稳定」而非「跑够多少分钟」——机器慢时按时间判定会把没稳的当稳的）；②**冷启动峰值单列**（一次性开销不是泄漏，不作稳态基线，也不参与漂移/增长判定）；③**稳态漂移越界报告事实**（基线+允许漂移的绝对上限，越界给出基线与上限，**不下「泄漏」的结论**）；④**单调增长检测**（连续 GROWTH_STREAK 次增长，早于越界报警）+**不规整采样排除**（间隔异常/时钟回拨的样本排除而非当成增长；判定基准是最近一次观测，否则回拨会被算成正常间隔）。5 条用例 + 变异（摘掉漂移检查）被拒。全量 1343 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/soak_phases.rs"
-      ]
-    },
-    "task01.drag": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "task_board_drag"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-01 拖拽语义与 Store 生产路径：派生列只生成状态变更请求，不直接改运行状态；项目分组通过同一任务快照校验来源列、目标项目、归档标记和聚合 revision。真实 Store 移动只修改归属与任务/聚合 revision，不新增运行记录、attention、artifact 或 receipt；同项目 no-op 与无效请求均不写文件。",
-      "test_files": [
-        "app/src-tauri/src/task_board_drag.rs",
-        "app/src-tauri/src/task_board_drag_store.rs"
       ]
     },
     "task01.dragui": {
@@ -3142,63 +1833,6 @@
         "scripts/test-task-board-status-drag.mjs"
       ]
     },
-    "task06.quality": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "review_quality"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-06 第二片：审查**内容质量**的度量口径（review_quality.rs 纯函数；闭环机制已在 v0.0.372 定住，但「什么样的审查结论才算数」没有口径——漏审关键文件、或列了阻断项却给 pass 的审查，与认真审过的审查长得一模一样）。四条语义：①**覆盖度**（关键文件必须全部被审查覆盖，漏审任一 ⇒ 报告不完整，不能算通过——报告不完整 ≠ 没问题）；②**发现分级**（阻断/建议/提示）与**结论自洽**（有阻断项却判 pass ⇒ 自相矛盾，拒绝而不是采信其中一边）；③**修改后重审须重新覆盖**（旧结论覆盖的是旧内容，不能顺延到新内容上）；④**作者≠审查者**（身份或模型相同都算同一作者——自我审查不算独立）；另给出 verdict_ceiling（结论该取什么）与自洽性分开。5 条用例 + 变异（摘掉覆盖度检查）被拒。全量 1353 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/review_quality.rs"
-      ]
-    },
-    "task02.resources": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "agent_resources"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-02 第二片：四类资源（角色/运行时/模型/记忆）的**配置形态判据**（agent_resources.rs 纯函数）。四条语义：①**绑定完整性**（四类资源各自必须已绑定，缺任何一类就是「跑到一半发现没东西可用」）；②**能力相容**（角色要求的能力运行时与模型都要支持，不相容在**绑定时**拒绝而非运行时才发现）；③**记忆作用域不得超出角色授权**（跨主题读记忆被拒，与首片的主题隔离同口径）；④**运行时并发槽位上限**（超限的分派在分派时被拒，与 TASK-09 机器槽位同口径）。5 条用例 + 变异（作用域越权放行）被拒。全量 1358 passed，脱敏 0 命中。",
-      "test_files": [
-        "app/src-tauri/src/agent_resources.rs"
-      ]
-    },
-    "task02.resourcestore": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "chief_resource_store"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-02 本机声明存储：版本化原子持久化、声明一致性校验、同进程版本冲突、损坏和未来格式保原文件；隔离实例不得读取或写入真实配置。声明不代表能力验证或授权。",
-      "test_files": [
-        "app/src-tauri/src/chief_resource_store.rs"
-      ]
-    },
     "task02.resourcesui": {
       "command": [
         "node",
@@ -3218,45 +1852,6 @@
         "scripts/test-chief-resources.mjs"
       ]
     },
-    "task02.slotlease": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "slot_lease"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-02 第四片：并发槽位的**版本化租约**口径（slot_lease.rs 纯函数）。四条语义：①**租约有版本**——释放必须带版本，版本不符 ⇒ 拒绝且**账不动**（迟到释放不得踢掉新持有者）；②**释放只认当前持有者**——释放一个已易主的租约 ⇒ 拒绝，不是「减 1」；③**占用幂等**——同一任务重复占用不重复计数（重复派发会让计数虚高 ⇒ 看起来满了其实没满）；④**超限拒绝且不动账**——拒绝路径不留半个副作用。版本号**不复用**（租约清空后退回 1 会让旧版本的迟到释放撞上新版本）。7 条用例 + 变异 4/4 被拒。",
-      "test_files": [
-        "app/src-tauri/src/slot_lease.rs"
-      ]
-    },
-    "task05.historycrypto": {
-      "command": [
-        "cargo",
-        "test",
-        "--locked",
-        "--manifest-path",
-        "app/src-tauri/Cargo.toml",
-        "managed_history"
-      ],
-      "host_os": [
-        "darwin"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "source": "TASK-05 自有历史加密首片：身份 AAD 与 AES-256-GCM 随机 nonce；明文不出现在封套；错密钥、篡改、跨 project/run/artifact/version、未知格式、截断和无效身份拒绝；macOS 项目密钥专用 service、UUID 账户隔离、create-only 错误口径及非 macOS 拒写。静态纯逻辑覆盖不替代钥匙串原生包验收；独立的合成容量测量为 opt-in，不纳入常规 CI。",
-      "test_files": [
-        "app/src-tauri/src/managed_history_crypto.rs",
-        "app/src-tauri/src/managed_history_key.rs"
-      ]
-    },
     "task03.authorizationui": {
       "command": [
         "node",
@@ -3274,6 +1869,418 @@
       "source": "TASK-03 用户授权确认界面：原生目录选择取消不写入；预览显示规范路径和独立角色选项；历史采集默认关闭；确认使用一次性候选令牌；历史启用与撤销均需显式确认；UI 不触发执行器。",
       "test_files": [
         "scripts/test-task-project-authorization.mjs"
+      ]
+    },
+    "task08.go_desktop": {
+      "command": [
+        "python3",
+        "scripts/test-go-desktop.py"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 Wails 桌面迁移。暂存 app/ui 后嵌入，由同一 Go HTTP 处理器在 Chromium 中真点排期、待办与设置页并核对落盘文件；外壳与窗口命令经注入的窗口接口验证显示/隐藏真的发生。Go 单测覆盖桥接边界、注入、错误与坏文件留档；门禁末尾构建 Wails 二进制。",
+      "test_files": [
+        "go-desktop/cmd/agentisland/antigravity_darwin_test.go",
+        "go-desktop/cmd/agentisland/audit_test.go",
+        "go-desktop/cmd/agentisland/completion_history_darwin_test.go",
+        "go-desktop/cmd/agentisland/cpu_test.go",
+        "go-desktop/cmd/agentisland/dim_darwin_test.go",
+        "go-desktop/cmd/agentisland/dsh_darwin_test.go",
+        "go-desktop/cmd/agentisland/homes_test.go",
+        "go-desktop/cmd/agentisland/layout_caps_darwin_test.go",
+        "go-desktop/cmd/agentisland/login_test.go",
+        "go-desktop/cmd/agentisland/minimax_darwin_test.go",
+        "go-desktop/cmd/agentisland/opencode_darwin_test.go",
+        "go-desktop/cmd/agentisland/qoder_darwin_test.go",
+        "go-desktop/cmd/agentisland/report_darwin_test.go",
+        "go-desktop/cmd/agentisland/roo_darwin_test.go",
+        "go-desktop/cmd/agentisland/sampler_test.go",
+        "go-desktop/cmd/agentisland/statusindex_darwin_test.go",
+        "go-desktop/cmd/agentisland/tokenroots_darwin_test.go",
+        "go-desktop/internal/engine/activity_test.go",
+        "go-desktop/internal/engine/decide_test.go",
+        "go-desktop/internal/engine/health_test.go",
+        "go-desktop/internal/engine/state_test.go",
+        "go-desktop/internal/layoutnative/probe_darwin_test.go",
+        "go-desktop/internal/selftest/selftest_test.go",
+        "go-desktop/internal/uiassets/apply_command_test.go",
+        "go-desktop/internal/uiassets/claude_plan_test.go",
+        "go-desktop/internal/uiassets/commands_test.go",
+        "go-desktop/internal/uiassets/demo_schema_test.go",
+        "go-desktop/internal/uiassets/demo_test.go",
+        "go-desktop/internal/uiassets/edit_command_test.go",
+        "go-desktop/internal/uiassets/events_test.go",
+        "go-desktop/internal/uiassets/inventory_test.go",
+        "go-desktop/internal/uiassets/invoke_guard_test.go",
+        "go-desktop/internal/uiassets/layout_caps_test.go",
+        "go-desktop/internal/uiassets/layout_page_test.go",
+        "go-desktop/internal/uiassets/lease_test.go",
+        "go-desktop/internal/uiassets/login_test.go",
+        "go-desktop/internal/uiassets/motion_probe_test.go",
+        "go-desktop/internal/uiassets/navigate_test.go",
+        "go-desktop/internal/uiassets/navigation_test.go",
+        "go-desktop/internal/uiassets/observed_session_test.go",
+        "go-desktop/internal/uiassets/picker_test.go",
+        "go-desktop/internal/uiassets/placement_test.go",
+        "go-desktop/internal/uiassets/project_auth_test.go",
+        "go-desktop/internal/uiassets/prompts_apply_test.go",
+        "go-desktop/internal/uiassets/provider_apply_test.go",
+        "go-desktop/internal/uiassets/provider_backup_policy_test.go",
+        "go-desktop/internal/uiassets/recoveries_test.go",
+        "go-desktop/internal/uiassets/remote_event_test.go",
+        "go-desktop/internal/uiassets/remote_status_test.go",
+        "go-desktop/internal/uiassets/restore_command_test.go",
+        "go-desktop/internal/uiassets/tasks_edit_test.go",
+        "go-desktop/internal/uiassets/trash_command_test.go",
+        "go-desktop/internal/uiassets/ui_test.go",
+        "go-desktop/internal/uiassets/workspace_profile_test.go",
+        "scripts/test-go-desktop.py",
+        "scripts/stage-go-ui.sh",
+        "scripts/test-go-desktop-browser.mjs",
+        "scripts/test-go-desktop-chief-resources.mjs",
+        "scripts/test-go-desktop-sessions.mjs",
+        "scripts/test-go-desktop-settings.mjs",
+        "scripts/test-go-desktop-task-navigation.mjs",
+        "scripts/test-go-desktop-todos.mjs",
+        "scripts/test-go-desktop-workspaces.mjs",
+        "scripts/test-ui-shim-events.mjs"
+      ]
+    },
+    "sup05.hitarea": {
+      "command": [
+        "node",
+        "scripts/test-hit-areas.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 热区≠视觉专项（test-hit-areas.mjs，真浏览器几何）：用 elementFromPoint 命中测试而不是只量 getBoundingClientRect——决定点在哪里的不是几何，是命中。 对每个完整落在视口内的可点控件采样「中心 + 四条边中点」，每个采样点都必须解析到控件自身或其子孙；同时断言两个控件的可点区域互不重叠（重叠意味着点击会被其中一个吃掉）。 两点刻意选择：①**不采样四角**——圆角控件的角本来就不在可视形状里，采角会把 border-radius 误报成「热区小于视觉」（本轮实测就误报了两条）； ②只看完整落在视口内的控件——被滚动裁掉一半的控件命中自然落空，那不是热区问题。两种 shell（island / workbench）各跑一遍； 反例：把控件命中关掉后探针必须报出 misses，否则「PASS」只是「跑了没报错」。",
+      "test_files": [
+        "scripts/test-hit-areas.mjs"
+      ]
+    },
+    "sup05.contrast": {
+      "command": [
+        "node",
+        "scripts/test-text-contrast.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 文字对比度专项（test-text-contrast.mjs，真浏览器 computed style）：按 WCAG AA 阈值（正文 4.5:1、大字号 3:1）逐段检查工作台界面的文字。 不截图、不猜：颜色取 computed style，文字色带 alpha 时先与背景合成；背景取**最近的不透明祖先**，半透明祖先先与白底合成（无头环境量不到真实 vibrancy 背后的模糊，这一点如实写在文档里）。 WCAG 明确豁免禁用控件，这类文字跳过并计数；aria-hidden 子树整段跳过。 反例：把文字刷成 rgb(250,250,250) 后探针必须报失败（实测报出 31 处），否则 PASS 只证明「跑了没报错」。 实测工作台 41 段文字全部达标。island shell 无数据时是空卡片，没有文字可测，因此不纳入本检查（不假装两边等价）。",
+      "test_files": [
+        "scripts/test-text-contrast.mjs"
+      ]
+    },
+    "sup05.focusring": {
+      "command": [
+        "node",
+        "scripts/test-focus-visibility.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 焦点可见专项（test-focus-visibility.mjs，真浏览器键盘驱动）：只测「Tab 能到」不够（那由 sup05.keyboard 管），这里测**到的那一刻有没有环**。 用真实 Tab 键走 24 步（先按一次 Tab 让浏览器进入键盘交互模式，:focus-visible 才会命中；程序 focus() 不算），每个停靠点读 computed style： outline 必须有宽度且不是 none，或 box-shadow 必须「至少三个长度且不全为 0」（0 0 0 0 的空壳不算环）；同时断言焦点元素在视口内。 反例：注入 *:focus-visible { outline:none; box-shadow:none } 后探针必须报出无环（实测 17 处全部报出）。实测工作台 17 个焦点停靠点全部有环且在视口内。",
+      "test_files": [
+        "scripts/test-focus-visibility.mjs"
+      ]
+    },
+    "sup05.overflow": {
+      "command": [
+        "node",
+        "scripts/test-layout-overflow.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 布局溢出专项（test-layout-overflow.mjs，真浏览器三档窗口）：页面不许横向滚动，文字不许被推出视口或被自己盒子裁掉。 这类缺陷在宽屏上看不出来，只有在窄窗口下才暴露——而窄窗口恰恰是常驻小窗的常态。三档 900x620 / 720x560 / 1280x800。 判据：documentElement.scrollWidth-clientWidth ≤ 1；每段文字元素 rect 不得超出视口左右边界，也不得 scrollWidth>clientWidth 且 overflow-x 为 hidden/clip（那是被裁）。 每档断言至少检查 20 段文字（实测 41 段），避免「没找到东西所以通过」。 反例：720 档塞一个 2000px 宽的文字块，探针必须报溢出。",
+      "test_files": [
+        "scripts/test-layout-overflow.mjs"
+      ]
+    },
+    "task08.pagerender": {
+      "command": [
+        "node",
+        "scripts/test-schedules-page.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 定时任务页的渲染与表单判据（schedules-page.js 纯函数）：规格字符串沿用既有的 Debug 输出形态，四类排期各有中文标签（每小时第 M 分 / 每天 H:M / 每周X H:M / 一次）。认不出的形态原样显示而不是猜一个。空态指向下面的新建表单，并明确「读不出来」不退化成空列表。任务 id 与规格全部转义。表单只把当前 kind 有意义的字段送出去；一次性任务必须用用户选的本地时间（缺省、非法、已过去都报错），不再写死一分钟后。",
+      "test_files": [
+        "scripts/test-schedules-page.mjs"
+      ]
+    },
+    "task08.page": {
+      "command": [
+        "node",
+        "scripts/test-schedules-page-browser.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 定时任务页的真浏览器接线：有任务 / 坏 store / 空表三种场景渲染，并真点暂停、删除与新建。暂停与删除断言命令参数；新建一次性任务断言 target_ms 就是输入框里选的时间。纯函数用例证明不了页面真的挂上了，所以这条必须跑浏览器。",
+      "test_files": [
+        "scripts/test-schedules-page-browser.mjs"
+      ]
+    },
+    "gateway.goparity": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./gateway"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "GW-03/04/05/06 网关判据对拍。夹具（go-core/gateway/testdata/*.json，561 条用例）是 Rust 实现产出的**冻结外部 oracle**：Rust 实现随 ADR 0046 归档后，夹具成为 Go 侧唯一的对照物——Go 判据与夹具逐字节不一致即门禁变红。改动夹具等于改动判据，必须按语义变更评审。",
+      "test_files": [
+        "go-core/gateway/gateway_test.go",
+        "go-core/gateway/intent_cache_parity_test.go",
+        "go-core/gateway/parity_test.go",
+        "go-core/gateway/testdata/conditions.json",
+        "go-core/gateway/testdata/fallback.json",
+        "go-core/gateway/testdata/group_flatten.json",
+        "go-core/gateway/testdata/group_validate.json",
+        "go-core/gateway/testdata/intent_cache.json",
+        "go-core/gateway/testdata/path_within.json",
+        "go-core/gateway/testdata/protocol.json",
+        "go-core/gateway/testdata/retry.json",
+        "go-core/gateway/testdata/routing.json",
+        "go-core/gateway/testdata/rule_matches.json"
+      ]
+    },
+    "go.core": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./..."
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。",
+      "test_files": [
+        "go-core/agents/navigation_test.go",
+        "go-core/agents/profiles_test.go",
+        "go-core/audit/csv_test.go",
+        "go-core/audit/markdown_test.go",
+        "go-core/capabilities/capabilities_test.go",
+        "go-core/chiefresource/edit_test.go",
+        "go-core/chiefresource/store_test.go",
+        "go-core/cleaner/cleaner_test.go",
+        "go-core/cleaner/match_test.go",
+        "go-core/connections/connections_test.go",
+        "go-core/cost/cost_test.go",
+        "go-core/duration/duration_test.go",
+        "go-core/events/persist_test.go",
+        "go-core/events/queue_test.go",
+        "go-core/forecast/forecast_test.go",
+        "go-core/installed/installed_test.go",
+        "go-core/internal/mcpconfig/policy_test.go",
+        "go-core/internal/schedule/resident_test.go",
+        "go-core/internal/schedule/runner_test.go",
+        "go-core/internal/schedule/write_test.go",
+        "go-core/layout/apply_test.go",
+        "go-core/layout/execute_test.go",
+        "go-core/layout/execution_test.go",
+        "go-core/layout/layout_test.go",
+        "go-core/layout/plan_test.go",
+        "go-core/layout/recovery_test.go",
+        "go-core/layout/service_test.go",
+        "go-core/layoutstore/journal_test.go",
+        "go-core/layoutstore/layoutstore_test.go",
+        "go-core/layoutstore/save_test.go",
+        "go-core/mcp/apply_parity_test.go",
+        "go-core/mcp/apply_test.go",
+        "go-core/mcp/fixture_parity_test.go",
+        "go-core/mcp/inspect_test.go",
+        "go-core/mcp/preview_test.go",
+        "go-core/otlp/otlp_test.go",
+        "go-core/placement/placement_test.go",
+        "go-core/plan/config_restore_test.go",
+        "go-core/plan/config_store_test.go",
+        "go-core/plan/config_test.go",
+        "go-core/plan/config_trash_test.go",
+        "go-core/plan/receiver_test.go",
+        "go-core/plan/runtime_test.go",
+        "go-core/plan/store_test.go",
+        "go-core/projectauth/consent_test.go",
+        "go-core/projectauth/root_darwin_test.go",
+        "go-core/projectauth/store_test.go",
+        "go-core/projectauth/validate_test.go",
+        "go-core/prompts/backups_test.go",
+        "go-core/prompts/instructions_test.go",
+        "go-core/prompts/prompts_test.go",
+        "go-core/provider/apply_plan_test.go",
+        "go-core/provider/apply_test.go",
+        "go-core/provider/backup_crypt_test.go",
+        "go-core/provider/import_test.go",
+        "go-core/provider/models_test.go",
+        "go-core/provider/mutations_test.go",
+        "go-core/provider/preview_test.go",
+        "go-core/provider/profiles_test.go",
+        "go-core/provider/restore_test.go",
+        "go-core/provider/scan_test.go",
+        "go-core/provider/status_test.go",
+        "go-core/remote/export_test.go",
+        "go-core/remote/latency_test.go",
+        "go-core/remote/notifier_test.go",
+        "go-core/remote/remote_test.go",
+        "go-core/remote/secret_test.go",
+        "go-core/remote/send_test.go",
+        "go-core/render/render_test.go",
+        "go-core/report/database_test.go",
+        "go-core/report/report_test.go",
+        "go-core/sessioncatalog/catalog_test.go",
+        "go-core/sessioncatalog/target_test.go",
+        "go-core/sessionprobe/antigravity_test.go",
+        "go-core/sessionprobe/claude_test.go",
+        "go-core/sessionprobe/cline_test.go",
+        "go-core/sessionprobe/codex_test.go",
+        "go-core/sessionprobe/dim_test.go",
+        "go-core/sessionprobe/dsh_test.go",
+        "go-core/sessionprobe/minimax_test.go",
+        "go-core/sessionprobe/opencode_test.go",
+        "go-core/sessionprobe/qoder_test.go",
+        "go-core/sessionprobe/resultkey_test.go",
+        "go-core/sessionprobe/statusindex_test.go",
+        "go-core/sessionprobe/zcode_test.go",
+        "go-core/settings/settings_test.go",
+        "go-core/skills/apply_test.go",
+        "go-core/skills/config_test.go",
+        "go-core/skills/preview_test.go",
+        "go-core/skillspackage/apply_test.go",
+        "go-core/skillspackage/edits_test.go",
+        "go-core/skillspackage/install_test.go",
+        "go-core/skillspackage/inventory_test.go",
+        "go-core/skillspackage/publish_darwin_test.go",
+        "go-core/skillspackage/recoveries_test.go",
+        "go-core/skillspackage/restore_darwin_test.go",
+        "go-core/skillspackage/restore_preview_test.go",
+        "go-core/skillspackage/trash_test.go",
+        "go-core/tasks/artifacts_test.go",
+        "go-core/tasks/compare_test.go",
+        "go-core/tasks/navigation_test.go",
+        "go-core/tasks/observed_test.go",
+        "go-core/tasks/tasks_test.go",
+        "go-core/todos/todos_test.go",
+        "go-core/tokens/agent_report_test.go",
+        "go-core/tokens/database_test.go",
+        "go-core/tokens/monitor_test.go",
+        "go-core/tokens/usage_test.go",
+        "go-core/toolbudget/report_test.go",
+        "go-core/trees/tree_test.go",
+        "go-core/update/state_test.go",
+        "go-core/update/update_test.go",
+        "go-core/workspaces/journal_store_test.go",
+        "go-core/workspaces/journal_test.go",
+        "go-core/workspaces/workspaces_test.go",
+        "go-core/agents/testdata/profiles.json",
+        "go-core/audit/testdata/audit.csv",
+        "go-core/audit/testdata/audit.md",
+        "go-core/capabilities/testdata/inventory.json",
+        "go-core/chiefresource/testdata/delete.json",
+        "go-core/chiefresource/testdata/save.json",
+        "go-core/chiefresource/testdata/snapshot.json",
+        "go-core/connections/testdata/snapshot.json",
+        "go-core/cost/testdata/rates.json",
+        "go-core/duration/testdata/stats.json",
+        "go-core/engine/testdata/demo-state.json",
+        "go-core/forecast/testdata/forecast.json",
+        "go-core/internal/mcpconfig/testdata/backup-policy.json",
+        "go-core/layout/testdata/geometry.json",
+        "go-core/layout/testdata/plan.json",
+        "go-core/mcp/testdata/apply.json",
+        "go-core/mcp/testdata/preview.json",
+        "go-core/mcp/testdata/snapshot.json",
+        "go-core/prompts/testdata/backups.json",
+        "go-core/prompts/testdata/default-library.json",
+        "go-core/provider/testdata/apply.json",
+        "go-core/provider/testdata/container.hex",
+        "go-core/provider/testdata/import.json",
+        "go-core/provider/testdata/list.json",
+        "go-core/provider/testdata/models.json",
+        "go-core/provider/testdata/mutations.json",
+        "go-core/provider/testdata/status.json",
+        "go-core/render/testdata/previews.json",
+        "go-core/report/testdata/report.json",
+        "go-core/sessioncatalog/testdata/catalog.json",
+        "go-core/sessionprobe/testdata/claude_result.json",
+        "go-core/settings/testdata/default-settings.json",
+        "go-core/skills/testdata/apply.json",
+        "go-core/skills/testdata/preview.json",
+        "go-core/skills/testdata/snapshot.json",
+        "go-core/skillspackage/testdata/edit.json",
+        "go-core/skillspackage/testdata/install.json",
+        "go-core/skillspackage/testdata/restore-preview.json",
+        "go-core/skillspackage/testdata/trash.json",
+        "go-core/tasks/testdata/attention.json",
+        "go-core/tasks/testdata/compare.json",
+        "go-core/tasks/testdata/navigation.json",
+        "go-core/tasks/testdata/tasks.json",
+        "go-core/tokens/testdata/usage.json",
+        "go-core/workspaces/testdata/default-list.json",
+        "go-core/workspaces/testdata/journal.json"
+      ]
+    },
+    "not01.contracts": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "TestEngineStateNotifyKeysAreSnakeCaseContract|TestNotificationEventKindsMatchTheContract",
+        "./internal/engine"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "NOT-01 通知键名契约：go-desktop/internal/engine/testdata/notify-keys.json 是界面回归（scripts/test-notify-latency-ui.mjs）与 Go 侧共用的唯一清单，Go 测试保证 EngineState 的 JSON 键名与事件类型/开关键清单一致。",
+      "test_files": [
+        "go-desktop/internal/engine/notify_contract_test.go",
+        "go-desktop/internal/engine/testdata/notify-keys.json"
       ]
     }
   },
@@ -3327,14 +2334,10 @@
       "gw08.reportpanel",
       "gw10.prompts",
       "gw10.skillspkg",
-      "gw10.extmatrix",
       "ops01.memosoak",
       "ops01.memosoakres",
       "ops01.measuremem",
       "ops01.resourcesoak",
-      "ops01.nativegates",
-      "ops01.diskfull",
-      "auto01.staging",
       "sec01.scansecrets",
       "auto01.version",
       "sup05.nativemotionjs",
@@ -3349,7 +2352,6 @@
       "automation.adapters",
       "automation.trigger",
       "automation.driver",
-      "automation.artifact",
       "automation.development",
       "automation.verifier",
       "automation.snapshot",
@@ -3359,28 +2361,27 @@
       "automation.candidate",
       "automation.pause",
       "automation.break",
-      "automation.break-artifact",
       "automation.break-snapshot",
       "auto01.publish",
       "task06.reviewloop",
       "auto01.buildlock",
-      "auto01.restartapp",
-      "automation.update-manifest",
       "not06.update-state",
       "not06.update-panel",
-      "not06.update-signature",
-      "automation.dist-wiring",
       "automation.status",
-      "auto01.headlesslog",
       "gw01.refreshui",
       "gw01.connectionsui",
       "gw02.profileui",
       "gw02.profilepage",
-      "gw08.otlp",
       "gw09.encryptedbackup",
-      "gw09.matrix",
-      "gw09.fieldparity",
-      "task02.slotlease"
+      "sup05.hitarea",
+      "sup05.contrast",
+      "sup05.focusring",
+      "sup05.overflow",
+      "task08.pagerender",
+      "task08.page",
+      "go.core",
+      "not01.contracts",
+      "gw03.protocolmatrix"
     ],
     "browser": [
       "not01.latencyui",
@@ -3426,15 +2427,10 @@
       "gw08.reportpanel",
       "gw10.prompts",
       "gw10.skillspkg",
-      "gw10.extmatrix",
       "ops01.memosoak",
       "ops01.memosoakres",
       "ops01.measuremem",
       "ops01.resourcesoak",
-      "ops01.soakphases",
-      "ops01.nativegates",
-      "ops01.diskfull",
-      "auto01.staging",
       "sec01.scansecrets",
       "auto01.version",
       "sup05.nativemotionjs",
@@ -3445,58 +2441,23 @@
       "sup05.deeplink.cold",
       "automation.runner",
       "automation.registry",
-      "rust.default",
-      "task05.historycrypto",
-      "gw06.retrytable",
-      "gw06.fallback",
-      "gw06.streamfailure",
-      "gw04.routing",
-      "gw05.conditions",
       "gw03.protocolmatrix",
-      "gw03.sse",
-      "gw03.toolcalls",
-      "gw03.usage",
-      "not03.smsguard",
-      "not04.pushguard",
-      "task05.artifactcap",
-      "task05.versioning",
-      "task05.content",
-      "task05.localcontent",
-      "task03.lifecycle",
-      "task03.authorization",
       "task03.authorizationui",
-      "task08.schedule",
-      "task08.dst",
-      "task08.budget",
-      "task07.worktree",
-      "task09.machines",
-      "task10.grants",
-      "task10.skillpkg",
-      "task12.pairing",
-      "task02.orchestration",
-      "task02.resources",
-      "task02.resourcestore",
       "task02.resourcesui",
-      "task11.securityaudit",
       "not01.latencyui",
       "task01.detailnav",
       "task01.tasksearch",
-      "task01.deps",
       "task01.projectdeps",
-      "task01.drag",
       "task01.dragui",
       "task01.dragstatus",
       "task04.readerleave",
       "task05.localcontentui",
-      "task04.ordering",
-      "task04.limits",
       "task04.refreshfocus",
       "automation.selfcheck",
       "automation.evidence",
       "automation.adapters",
       "automation.trigger",
       "automation.driver",
-      "automation.artifact",
       "automation.development",
       "automation.verifier",
       "automation.snapshot",
@@ -3506,50 +2467,32 @@
       "automation.candidate",
       "automation.pause",
       "automation.break",
-      "automation.break-artifact",
       "automation.break-snapshot",
       "auto01.publish",
       "task06.reviewloop",
-      "task06.quality",
       "auto01.buildlock",
-      "auto01.restartapp",
-      "automation.update-manifest",
       "not06.update-state",
       "not06.update-panel",
-      "not06.update-signature",
-      "not06.skipversion",
-      "automation.dist-wiring",
       "automation.status",
       "not02.smtp",
-      "auto01.headlesslog",
       "gw01.refreshui",
       "gw01.connectionsui",
       "gw02.profileui",
       "gw02.profilepage",
-      "gw08.otlp",
       "gw09.encryptedbackup",
-      "gw09.matrix",
-      "gw09.fieldparity",
-      "task02.slotlease"
-    ],
-    "package": [
-      "package.artifact",
-      "sup01.clidispatch",
-      "gw08.cliusage",
-      "not01.ledgerrestart",
-      "not05.remotedelivery",
-      "gw01.authgate",
-      "auto01.headlesslogbin"
-    ],
-    "native": [
-      "native.vm",
-      "sup05.nativemotionpy"
+      "task08.go_desktop",
+      "sup05.hitarea",
+      "sup05.contrast",
+      "sup05.focusring",
+      "sup05.overflow",
+      "task08.pagerender",
+      "task08.page",
+      "gateway.goparity",
+      "go.core",
+      "not01.contracts"
     ],
     "client": [
       "task04.claudeplanclient"
-    ],
-    "manual": [
-      "rust.manual"
     ],
     "automation": [
       "automation.runner",
@@ -3559,7 +2502,6 @@
       "automation.adapters",
       "automation.trigger",
       "automation.driver",
-      "automation.artifact",
       "automation.development",
       "automation.verifier",
       "automation.snapshot",
@@ -3568,160 +2510,13 @@
       "automation.candidate",
       "automation.pause",
       "automation.break",
-      "automation.break-artifact",
       "automation.break-snapshot",
-      "automation.update-manifest",
       "not06.update-state",
       "not06.update-panel",
-      "not06.update-signature",
-      "automation.dist-wiring",
       "automation.status",
       "not02.smtp"
     ],
-    "note": "Selected blocked checks never yield success. Package expects a freshly built bundle after ci. Native runs only through verified VM, client opt-in, manual selects one ignored probe. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci). soak = L7 long-run resource protocol through the verified VM orchestrator; it is never run bare on the host and its green result is not a budget verdict. delivery is intentionally absent: NOT-03/NOT-04 have no implementation yet, and an empty profile would let \"selected but nothing ran\" pass as a real choice. recovery was removed rather than left as an alias of soak: crash/restart recovery has no implementation, and an alias would advertise L7 recovery coverage that does not exist.",
-    "release": [
-      "secrets.workspace",
-      "sup01.identities",
-      "sup02.actions",
-      "sup03.sessions",
-      "sup02.firstsnap",
-      "sup05.islandclick",
-      "sup05.islandreturn",
-      "sup05.islandmotion",
-      "sup05.contentmotion",
-      "sup05.deeplink",
-      "sup05.quicknav",
-      "sup05.keyboard",
-      "sup05.pagemotion",
-      "sup05.reducedmotion",
-      "sup05.winlifecycle",
-      "sup05.winlayout",
-      "sup05.taskfocus",
-      "task01.tasks",
-      "not01.attention",
-      "gw02.modeldir",
-      "gw02.ifacemodels",
-      "gw07.workspaces",
-      "gw07.provfeedback",
-      "gw08.budgets",
-      "gw08.usagecontext",
-      "gw08.usagetrend",
-      "gw08.reportpanel",
-      "gw10.prompts",
-      "gw10.skillspkg",
-      "gw10.extmatrix",
-      "ops01.memosoak",
-      "ops01.memosoakres",
-      "ops01.measuremem",
-      "ops01.resourcesoak",
-      "ops01.soakphases",
-      "ops01.nativegates",
-      "ops01.diskfull",
-      "auto01.staging",
-      "sec01.scansecrets",
-      "auto01.version",
-      "auto01.buildlock",
-      "sup05.nativemotionjs",
-      "sup05.nativemotionres",
-      "shell.functionalui",
-      "shell.workbench",
-      "sup05.deeplink.workbench",
-      "sup05.deeplink.cold",
-      "automation.runner",
-      "automation.registry",
-      "rust.default",
-      "task05.historycrypto",
-      "gw06.retrytable",
-      "gw06.fallback",
-      "gw06.streamfailure",
-      "gw04.routing",
-      "gw05.conditions",
-      "gw03.protocolmatrix",
-      "gw03.sse",
-      "gw03.toolcalls",
-      "gw03.usage",
-      "not03.smsguard",
-      "not04.pushguard",
-      "task05.artifactcap",
-      "task05.versioning",
-      "task05.content",
-      "task05.localcontent",
-      "task03.lifecycle",
-      "task03.authorization",
-      "task03.authorizationui",
-      "task08.schedule",
-      "task08.dst",
-      "task08.budget",
-      "task07.worktree",
-      "task09.machines",
-      "task10.grants",
-      "task10.skillpkg",
-      "task12.pairing",
-      "task02.orchestration",
-      "task02.resources",
-      "task02.resourcestore",
-      "task02.resourcesui",
-      "task11.securityaudit",
-      "not01.latencyui",
-      "task01.detailnav",
-      "task01.tasksearch",
-      "task01.deps",
-      "task01.projectdeps",
-      "task01.drag",
-      "task01.dragui",
-      "task01.dragstatus",
-      "task04.readerleave",
-      "task05.localcontentui",
-      "task04.ordering",
-      "task04.limits",
-      "task04.refreshfocus",
-      "automation.selfcheck",
-      "automation.evidence",
-      "automation.adapters",
-      "automation.trigger",
-      "automation.driver",
-      "automation.artifact",
-      "automation.development",
-      "automation.verifier",
-      "automation.snapshot",
-      "automation.lessons",
-      "auto02.retro",
-      "automation.matrix",
-      "sup01.clidispatch",
-      "gw08.cliusage",
-      "package.artifact",
-      "automation.candidate",
-      "automation.pause",
-      "automation.break",
-      "automation.break-artifact",
-      "automation.break-snapshot",
-      "auto01.publish",
-      "task06.reviewloop",
-      "task06.quality",
-      "not01.ledgerrestart",
-      "auto01.restartapp",
-      "not05.remotedelivery",
-      "automation.update-manifest",
-      "not06.update-state",
-      "not06.update-panel",
-      "not06.update-signature",
-      "not06.skipversion",
-      "automation.dist-wiring",
-      "automation.status",
-      "not02.smtp",
-      "gw01.authgate",
-      "auto01.headlesslog",
-      "auto01.headlesslogbin",
-      "gw01.refreshui",
-      "gw01.connectionsui",
-      "gw02.profileui",
-      "gw02.profilepage",
-      "gw08.otlp",
-      "gw09.encryptedbackup",
-      "gw09.matrix",
-      "gw09.fieldparity",
-      "task02.slotlease"
-    ],
+    "note": "Selected blocked checks never yield success. The Go main line has no packaging, signing, native-VM or release profile yet: ADR 0046 P4 (single binary + signature + graded gates) is not built, so those profiles are removed rather than left pointing at deleted scripts. client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
     "protocol": [
       "gw02.ifacemodels",
       "gw08.usagetrend",
@@ -3730,15 +2525,65 @@
       "sup02.actions",
       "sup03.sessions",
       "task01.tasks",
-      "task04.readerleave",
-      "gw06.streamfailure"
-    ],
-    "soak": [
-      "soak.resource"
+      "task04.readerleave"
     ]
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
+    {
+      "id": "BUG-028",
+      "title": "Go 窗口历史的默认修订与校验规则偏离 Rust",
+      "status": "closed",
+      "evidence": "实现 Begin/Finish 时对照 Rust 发现：空历史的修订应是 absent 而不是 sha256(\"{}\")；槽位工具、工作空间身份、pending/finished 结果一致性等校验缺失。已补齐并加测试；桌面测试里的历史夹具（finished 无执行身份、槽位无结果）本身不合 Rust 规则，已修正。"
+    },
+    {
+      "id": "BUG-027",
+      "title": "Go 导航档案名称与 Rust 注册表有 9 处不一致",
+      "status": "closed",
+      "evidence": "Rust builtin 档案夹具与 Go 导航表逐项对比发现 dim/claude/codex/mimocode/trae/traework/copilot/hermes/dsh 的名称不同（如 DimAgent、ChatGPT / Codex、DeepSeek Harness）。已按夹具改齐，并新增 TestNavigationNamesMatchRustProfiles 防止再次漂移。"
+    },
+    {
+      "id": "BUG-026",
+      "title": "Go 技能恢复原先只有预览，确认时没有原子目录交换",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "确认动作复用已核实的目标与保留树，并在提交前后各核对一遍目录链。首次安装移回保留目录，更新版本用 macOS 的原子目录交换；配置与收据保持不变。Rust 生成的两份真实恢复夹具与 Go 的结果、读回状态一致；替换空目标时被专属发布拒绝，变异测试会转为误覆盖。"
+    },
+    {
+      "id": "BUG-025",
+      "title": "Go 技能包清单和恢复记录读取可能跟随替换后的链接",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "清单、收据和目录树通过父目录描述符使用 O_NOFOLLOW 逐级读取。文件限长并复核元数据，拒绝替换的身份、链接目录、未知目标和尾随 JSON。回归用符号链接替换 Claude 工具根目录，确保记录仍标为 unreadable。"
+    },
+    {
+      "id": "BUG-024",
+      "title": "Go 设置把侧边栏宽度下界钳到 320，Rust 是 280",
+      "status": "closed",
+      "requirement": "TASK-08",
+      "evidence": "Rust 的设置归一化调用 placement::clamp_sidebar_width（280..720，NaN 回落 420），Go 设置却自带 320 下界，存成 280..319 的宽度会被静默改写。现统一改用共享 placement 包，Go 测试按 Rust 同一张表断言（0、300、5000、NaN、+Inf），并补 280 与 719.5 边界。"
+    },
+    {
+      "id": "BUG-023",
+      "title": "Go 实时观测不可用时已保存任务也无法加载",
+      "status": "closed",
+      "requirement": "TASK-01",
+      "evidence": "浏览器在未配置观察器的真实 Go 桥接下打开侧边栏的任务提醒。原任务页将 task_sources 的 503 与任务快照并入同一失败分支，导致目标详情无法加载。现通过结构化 observations_unavailable 区分观测不可用，保留已保存任务和不可用提示。冷启动和已连接的工作台均验证到达正确任务。"
+    },
+    {
+      "id": "BUG-022",
+      "title": "Go 档位配置写入的备份可写判据比 Rust 宽松",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "Go 的 MCP、Skills 和档位配置共享完整文件备份判据。Rust 测试生成九个配置夹具，覆盖本地或远程位置、启停类型、冲突传输、环境变量名及嵌套私有字段。HTTP 回归以正确配置与备份版本发起独立档位应用、重新应用、恢复及工作空间应用和恢复，核对拒绝后配置与备份字节不变、没有新备份，且工作空间操作记录为 failed。"
+    },
+    {
+      "id": "BUG-021",
+      "title": "Go MCP 编辑未保留高级字段且依赖表头的精确拼写",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "已改为按解析器记录的位置做取值与增删：capabilities 用完整 TOML 解析器（github.com/pelletier/go-toml/v2 v2.4.3）保留每个赋值与表头的字节范围，table_edit.go 只在被寻址的键或表上拼接，不再重建条目或匹配字面表头。新增真实 Rust 夹具 testdata/apply.json：五种布局（表头/内联/mixed/dotted/带引号名称）各四步操作（编辑、启停、删除、新增），首步对拍完整预览（含 plan_id）与回执；每种布局另对拍新增与删除后的配置语义。Go 另测非目标内容逐字节不变、高级字段留存、CRLF 与字符串内的伪表头不被误改、超限与重复表拒绝且无备份。过程实测：修复前用回环编辑会丢掉 startup_timeout_sec 与 enabled，现已由 preservesKeys 守卫在写入前拒绝任何非受控字段漂移。"
+    },
     {
       "id": "BUG-001",
       "title": "registry 的 requirements[].gates 与 docs/需求测试矩阵.md 的「层」列不一致（36 项里 26 项不同）",
@@ -3821,7 +2666,7 @@
       "id": "BUG-012",
       "title": "全量 Rust 套件出现一次未定位的红（2 failed）：用例名未捕获，需复现时带全量日志定位",
       "status": "open",
-      "evidence": "2026-10-24 一次全量 cargo test 记到 `1182 passed; 2 failed`（随后同源码连续 3 次全绿：1184 passed / 0 failed）。该次运行的输出只保留了 tail -3，失败用例名未捕获——按「保留失败样本」登记，不当作没发生。处置：下次复现必须带全量日志（失败名 + 断言），先定位是否与负载/并行时序相关（本机当时无重负载）；若复现两次以上按 flaky 测试修根因。"
+      "evidence": "2026-10-24 一次全量 cargo test 记到 `1182 passed; 2 failed`（随后同源码连续 3 次全绿：1184 passed / 0 failed）。该次运行的输出只保留了 tail -3，失败用例名未捕获——按「保留失败样本」登记，不当作没发生。处置：下次复现必须带全量日志（失败名 + 断言），先定位是否与负载/并行时序相关（本机当时无重负载）；若复现两次以上按 flaky 测试修根因。 2026-11-19 追查：连跑 6 次全量（各 1521 passed）与 3 次在 8 个满载进程下（各 1521 passed）均未复现，未复现不等于没发生，仍留 open。同时定位到「为什么失败名会丢」：`pipeline._failure_excerpt` 只匹配「以 Error/Exception/Failure 开头的行」，而 cargo test 的失败块是 `---- <用例名> stdout ----` 加 `assertion failed: ...`，一条都不匹配，于是证据里只剩计数、没有名字。已补 cargo 专用提取路（用例名加第一句断言，仍受脱敏与 160 字上限约束），并由 `test_cargo_failure_excerpt_names_the_cases_and_the_assertion` 钉住；下次复现时证据目录会直接写出失败用例名。 2026-11-19 第44轮：连续 8 次全量 cargo test 全部通过（日志 .scratch/flake44/run-1..8.log），仍未复现。（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。）"
     },
     {
       "id": "BUG-013",
@@ -3835,7 +2680,7 @@
       "title": "VM 连跑多轮原生验收后来宾 UI 冒烟偶发「没有结果」：三个窗口前端未完成点按，重启来宾后恢复",
       "status": "open",
       "requirement": "OPS-01",
-      "evidence": "2026-10-25 v0.0.385 首跑发版：五道原生门禁第一道 ui-smoke.sh 报三窗口均为 running、未点到元素失败；同一产物在 tart stop + tart run 重启来宾后单独复跑 native-gates-vm.py，五道门禁全绿（All native gates passed）。与 BUG-013 同型（连跑多轮后累积的来宾系统状态劣化）。处置：连续跑多轮发布时，每 3–4 轮主动重启一次来宾；若再次出现，考虑让 native-gates-vm.py 在起跑前检测来宾运行时间或加一次重试。 **2026-10-25 追加（关键操作细节）**：v0.0.414 发版时查明——**来宾重启后的第一次原生门禁必失败**（UI 冒烟三窗口报「没有结果」= WebView 冷启动未就绪），第二次跑才全绿。因此「重启来宾」不是修复手段本身：必须**重启后先跑一次预热**（失败也算预热完成），紧接着发版；来宾长时间闲置（每轮间隔 4 分钟）也会让 WebKit 被挂起而复现同样的假失败。处置：发版前预热来宾一次；预热后立刻发版，缩短来宾空闲时间。 2026-11-01 event-driven completion: fixed 30-second sleep was replaced by polling terminal SMOKE_RESULT for all three windows with a 120-second upper bound; assertions still fail on missing/running/threw results. Synthetic regression proves late `done` returns early and a never-terminal fixture fails at the bound; the old fixed-wait implementation failed the late-result test. A fresh unlocked `agentisland-iso` five-gate run passed (all three UI windows `done`, CLI and window-lifetime gates passed; receipt `.build/vm/acceptance-37ac43602445496aab2aedf30cfc1358`). This did not recreate the documented post-restart/idle condition, so the bug remains open."
+      "evidence": "2026-10-25 v0.0.385 首跑发版：五道原生门禁第一道 ui-smoke.sh 报三窗口均为 running、未点到元素失败；同一产物在 tart stop + tart run 重启来宾后单独复跑 native-gates-vm.py，五道门禁全绿（All native gates passed）。与 BUG-013 同型（连跑多轮后累积的来宾系统状态劣化）。处置：连续跑多轮发布时，每 3–4 轮主动重启一次来宾；若再次出现，考虑让 native-gates-vm.py 在起跑前检测来宾运行时间或加一次重试。 **2026-10-25 追加（关键操作细节）**：v0.0.414 发版时查明——**来宾重启后的第一次原生门禁必失败**（UI 冒烟三窗口报「没有结果」= WebView 冷启动未就绪），第二次跑才全绿。因此「重启来宾」不是修复手段本身：必须**重启后先跑一次预热**（失败也算预热完成），紧接着发版；来宾长时间闲置（每轮间隔 4 分钟）也会让 WebKit 被挂起而复现同样的假失败。处置：发版前预热来宾一次；预热后立刻发版，缩短来宾空闲时间。 2026-11-01 event-driven completion: fixed 30-second sleep was replaced by polling terminal SMOKE_RESULT for all three windows with a 120-second upper bound; assertions still fail on missing/running/threw results. Synthetic regression proves late `done` returns early and a never-terminal fixture fails at the bound; the old fixed-wait implementation failed the late-result test. A fresh unlocked `agentisland-iso` five-gate run passed (all three UI windows `done`, CLI and window-lifetime gates passed; receipt `.build/vm/acceptance-37ac43602445496aab2aedf30cfc1358`). This did not recreate the documented post-restart/idle condition, so the bug remains open.（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。）"
     },
     {
       "id": "BUG-015",
@@ -3849,7 +2694,7 @@
       "title": "隔离 VM 已安装 v0.0.416 的检查更新被用户报告卡在检查中（尚未复现）",
       "status": "open",
       "requirement": "NOT-06",
-      "evidence": "用户报告隔离 VM 的 ~/Applications/AgentIsland.app（核实版本 v0.0.416）点击检查更新后一直停在检查中；截图显示另一份 v0.0.418 验收包并显示“已是最新版本”。自动化只读检查确认原 VM 中 .416 安装包未运行，运行的是 agentisland-native-acceptance-* 下的验收构建。已克隆 VM 并启动确切 .416 安装包；tart exec 无响应，SSH 的 Aqua/会话检查通过，但主机 CUA 报告 Mac 锁屏，来宾 System Events 查询超时，且无图形会话时无法抓取屏幕。随后在原 VM 通过 SSH 对公开 updater manifest 做有界只读 GET，HTTP 200、1.91 秒；这只证明端点可达，不证明 .416 updater API 已请求或解析。没有触发检查、没有应用 updater 日志或请求证据；因此症状未复现，根因与可复现条件仍未知。原 VM 与验收进程未改动；克隆副本已停止并删除。 2026-11-01 自动化续查（无需用户手工操作）：对 agentisland-update-e2e 的 VM 前置检查通过，确认 Aqua 会话与 pinned SSH 连接；SSH 只读核实安装包仍为 v0.0.416，而运行进程属于另一份 agentisland-native-acceptance 验收构建。Tart Guest Agent 的只读系统查询无响应并以 GRPC socket connection error 结束；SSH 的 System Events 辅助功能查询在 12 秒超时，来宾 screencapture 无法创建显示图像；主机 CUA 状态为锁屏且无法自动解锁。未向 VM 输入、未触发 updater 检查/安装/重启，也未更改已安装旧包或验收进程；仍无 updater 请求证据，BUG-016 未复现，根因未知。 2026-11-01 代码级症状复现与防护：因隔离 VM 图形界面仍无法自动访问，没有证明 v0.0.416 的具体触发原因。对生产检查状态结算入口注入永不完成的 Future，无界版本的定向回归在 0.06 秒外层保护处失败，表明会话持续停在 checking；加 30 秒上限后同一测试通过，检查会进入 failed、给出脱敏超时原因并允许重试。真实 DOM 回归核对超时错误文案、重试按钮恢复且不出现安装入口。这证明未完成的检查 future 可产生用户报告的卡住状态，并验证当前版防卡死保护；不证明旧版 VM 就是同一根因。BUG-016 保持 open。"
+      "evidence": "用户报告隔离 VM 的 ~/Applications/AgentIsland.app（核实版本 v0.0.416）点击检查更新后一直停在检查中；截图显示另一份 v0.0.418 验收包并显示“已是最新版本”。自动化只读检查确认原 VM 中 .416 安装包未运行，运行的是 agentisland-native-acceptance-* 下的验收构建。已克隆 VM 并启动确切 .416 安装包；tart exec 无响应，SSH 的 Aqua/会话检查通过，但主机 CUA 报告 Mac 锁屏，来宾 System Events 查询超时，且无图形会话时无法抓取屏幕。随后在原 VM 通过 SSH 对公开 updater manifest 做有界只读 GET，HTTP 200、1.91 秒；这只证明端点可达，不证明 .416 updater API 已请求或解析。没有触发检查、没有应用 updater 日志或请求证据；因此症状未复现，根因与可复现条件仍未知。原 VM 与验收进程未改动；克隆副本已停止并删除。 2026-11-01 自动化续查（无需用户手工操作）：对 agentisland-update-e2e 的 VM 前置检查通过，确认 Aqua 会话与 pinned SSH 连接；SSH 只读核实安装包仍为 v0.0.416，而运行进程属于另一份 agentisland-native-acceptance 验收构建。Tart Guest Agent 的只读系统查询无响应并以 GRPC socket connection error 结束；SSH 的 System Events 辅助功能查询在 12 秒超时，来宾 screencapture 无法创建显示图像；主机 CUA 状态为锁屏且无法自动解锁。未向 VM 输入、未触发 updater 检查/安装/重启，也未更改已安装旧包或验收进程；仍无 updater 请求证据，BUG-016 未复现，根因未知。 2026-11-01 代码级症状复现与防护：因隔离 VM 图形界面仍无法自动访问，没有证明 v0.0.416 的具体触发原因。对生产检查状态结算入口注入永不完成的 Future，无界版本的定向回归在 0.06 秒外层保护处失败，表明会话持续停在 checking；加 30 秒上限后同一测试通过，检查会进入 failed、给出脱敏超时原因并允许重试。真实 DOM 回归核对超时错误文案、重试按钮恢复且不出现安装入口。这证明未完成的检查 future 可产生用户报告的卡住状态，并验证当前版防卡死保护；不证明旧版 VM 就是同一根因。BUG-016 保持 open。（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。）"
     },
     {
       "id": "BUG-017",
@@ -3871,6 +2716,20 @@
       "status": "closed",
       "requirement": "TASK-03",
       "evidence": "问题由 v0.0.437 的 ADR 0044 实施关闭：策略 v2 的 epoch/revision/完整字节摘要写入 macOS Keychain 锚，策略写入由 OS 文件锁串行，pending 恢复要求精确摘要匹配；旧策略、旧锚、策略删除与凭据损坏/不可读均 fail closed，缺锚策略不继承旧授权并要求逐项目重新确认。30 条定向 Rust 用例通过；隔离 VM `agentisland-iso` 对与包内辅助程序哈希匹配的 v0.0.437 候选执行真实 Keychain create/read/update/delete，并通过 UI、Dock、单实例、CLI 与窗口生命周期门禁。回执：`.build/vm/acceptance-a95f156f1abf4a5cbb20a8470cb992a7/receipt.json`（OS build 26A434，六项全部通过）。完整系统 Keychain 快照回滚/同账户恶意篡改不在保证范围；生产 runner 与 Run now 仍未接入。 2026-11-18 v0.0.437 正式发布：release CI 134/134、package 7/7，发布产物（dist/AgentIsland.app 二进制哈希固定在 manifest）在同一隔离 VM 上重跑六项门禁通过，回执 `.build/vm/acceptance-8850e3f748bb40988a0428cf2a7535e0/receipt.json`。"
+    },
+    {
+      "id": "BUG-020",
+      "title": "宿主升到 macOS 27.2.1（26B131）后来宾验收 VM 仍是 27.0.1（26A434），原生门禁要求两侧 build 一致，发版被无限期阻塞",
+      "status": "open",
+      "requirement": "OPS-01",
+      "evidence": "2026-11-19 实测：宿主 sw_vers -buildVersion = 26B131（27.2.1），来宾 agentisland-iso = 26A434（27.0.1）；python3 scripts/native-gates-vm.py --check-only 约 1 秒内失败：\"Guest OS build differs from host; native acceptance requires matching builds\"。来宾 softwareupdate -l 已列出 macOS 27.2.1-26B131（6.07 GB，需重启），但安装要管理员密码：ssh 来宾 sudo -n -l 返回「sudo: a password is required」，Agent 不能代输；宿主桌面会话处于锁定（IOConsoleLocked=true），CUA 也无法驱动来宾图形界面。处置：①用户在来宾里完成「系统设置 → 通用 → 软件更新」到 27.2.1 后重跑发版；②或改造验收环境为同 build 的其它机器/VM。**不得**为了通过而放宽 require_matching_builds 判据——那样原生验收就不再证明「在宿主同款系统上可用」。影响：工作区已有 41 个文件（约 9 轮改动）无法按每轮发版纪律收尾；本轮已用 git tag ai-round35-snapshot 指向 git stash create 的快照对象做本地保护（不是提交、不推远端）。（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。）"
+    },
+    {
+      "id": "BUG-029",
+      "title": "网关对拍夹具已冻结：Rust 真值归档后无法再生，改夹具等于改判据",
+      "status": "open",
+      "requirement": "GW-03",
+      "evidence": "ADR 0046 §4 要求 Go 与 Rust 对同一批 fixture 逐字节对拍，Rust 是真值。2026-11-29 Rust 实现归档到 archive/rust-final-2026-11-29 后，go-core/gateway/testdata/ 的 561 条夹具冻结入库，成为 Go 侧唯一的外部 oracle。后果：门禁现在只能证明「Go 与夹具一致」，不能证明「夹具仍然正确」——夹具被改错时两侧会一起变绿。仓内没有第二份真值可比对。缓解：改夹具必须按语义变更评审（已在 registry 的 gateway.goparity source 与 docs/workbench/go-desktop-shell.md 第 200 轮写明）。根治：ADR 0046 P4 重建发版链时，用 Go 自身产出的第二份夹具做双向对拍。"
     }
   ]
 }

@@ -1,0 +1,83 @@
+[
+  {
+    "case": {
+      "path": "/work/app/src/main.rs",
+      "root": "/work/app"
+    },
+    "result": {
+      "within": true
+    }
+  },
+  {
+    "case": {
+      "path": "/work/app-evil/src/main.rs",
+      "root": "/work/app"
+    },
+    "result": {
+      "within": false
+    }
+  },
+  {
+    "case": {
+      "path": "/work/app",
+      "root": "/work/app"
+    },
+    "result": {
+      "within": true
+    }
+  },
+  {
+    "case": {
+      "path": "/work",
+      "root": "/work/app"
+    },
+    "result": {
+      "within": false
+    }
+  },
+  {
+    "case": {
+      "path": "/work/app/src",
+      "root": "/work/app/"
+    },
+    "result": {
+      "within": true
+    }
+  },
+  {
+    "case": {
+      "path": "/work/app/../etc/passwd",
+      "root": "/work/app"
+    },
+    "result": {
+      "within": false
+    }
+  },
+  {
+    "case": {
+      "path": "/other/app/src",
+      "root": "/work/app"
+    },
+    "result": {
+      "within": false
+    }
+  },
+  {
+    "case": {
+      "path": "/work/app/src",
+      "root": ""
+    },
+    "result": {
+      "within": false
+    }
+  },
+  {
+    "case": {
+      "path": "",
+      "root": "/work/app"
+    },
+    "result": {
+      "within": false
+    }
+  }
+]

@@ -6,12 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const { chromium } = await import(process.env.TEST_BROWSER_MODULE || 'playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const mainRs = await readFile(new URL('../app/src-tauri/src/main.rs', import.meta.url), 'utf8');
-const handlerStart = mainRs.indexOf('tauri::generate_handler![');
-const handlerEnd = mainRs.indexOf('])', handlerStart);
-assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, 'Tauri handler registration must be parseable');
-const registered = new Set(mainRs.slice(handlerStart, handlerEnd).split('\n')
-  .map(line => line.split('//')[0].trim().replace(/,$/, '')).filter(Boolean).map(name => name.split('::').pop()));
+const { goBridgeCommands } = await import('./lib/go-commands.mjs');
+const registered = goBridgeCommands(root);
+const projectAuthSource = await readFile(new URL('../go-desktop/internal/uiassets/project_auth.go', import.meta.url), 'utf8');
 for (const command of [
   'task_project_authorization_snapshot',
   'task_project_authorization_choose_root',
@@ -20,8 +17,16 @@ for (const command of [
   'task_project_authorization_set_history',
   'task_project_authorization_revoke',
 ]) {
-  assert.ok(registered.has(command), `${command} must be registered with Tauri`);
-  assert.ok(mainRs.includes(`fn ${command}(`), `${command} must have a command implementation`);
+  assert.ok(registered.has(command), `${command} must be dispatched by the Go bridge`);
+}
+for (const command of [
+  'task_project_authorization_cancel_consent',
+  'task_project_authorization_choose_root',
+  'task_project_authorization_confirm',
+  'task_project_authorization_set_history',
+  'task_project_authorization_revoke',
+]) {
+  assert.ok(projectAuthSource.includes(`"${command}"`), `${command} must be implemented in project_auth.go`);
 }
 
 const server = createServer(async (req, res) => {

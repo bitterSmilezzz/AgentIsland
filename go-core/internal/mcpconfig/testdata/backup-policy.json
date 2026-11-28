@@ -1,0 +1,47 @@
+[
+  {
+    "name": "local-http",
+    "source": "[mcp_servers.docs]\nurl='https://example.invalid/mcp'\nbearer_token_env_var='FIXTURE_AUTH'\nexperimental_environment='local'\n",
+    "writable": true
+  },
+  {
+    "name": "disabled-stdio",
+    "source": "[mcp_servers.docs]\ncommand='fixture'\nenabled=false\nargs=['--mode','read-only']\nenv_vars=['_FIXTURE_REFERENCE']\n",
+    "writable": true
+  },
+  {
+    "name": "remote",
+    "source": "[mcp_servers.docs]\ncommand='fixture'\nexperimental_environment='remote'\n",
+    "writable": false
+  },
+  {
+    "name": "non-boolean",
+    "source": "[mcp_servers.docs]\ncommand='fixture'\nenabled='yes'\n",
+    "writable": false
+  },
+  {
+    "name": "ambiguous-transport",
+    "source": "[mcp_servers.docs]\ncommand='fixture'\nurl=42\n",
+    "writable": false
+  },
+  {
+    "name": "malformed-reference",
+    "source": "[mcp_servers.docs]\nurl='https://example.invalid/mcp'\nbearer_token_env_var='1REFERENCE'\n",
+    "writable": false
+  },
+  {
+    "name": "private-nested-field",
+    "source": "custom=[{ nested={ authorization='fixture-only' } }]\n",
+    "writable": false
+  },
+  {
+    "name": "mixed-type-private-args",
+    "source": "custom=[{ args=[1,'--password'] }]\n",
+    "writable": false
+  },
+  {
+    "name": "scalar-mcp-section",
+    "source": "mcp_servers = false\n",
+    "writable": true
+  }
+]
