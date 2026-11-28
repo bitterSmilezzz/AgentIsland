@@ -115,10 +115,7 @@ pub enum AuthHeader {
 impl AuthHeader {
     /// 认证值统一走同一条校验：非空、有界、全为可见 ASCII。
     fn credential(value: &str) -> Result<&str, Failure> {
-        if value.is_empty()
-            || value.len() > 8192
-            || !value.bytes().all(|b| b.is_ascii_graphic())
-        {
+        if value.is_empty() || value.len() > 8192 || !value.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(Failure::InvalidCredential);
         }
         Ok(value)
@@ -449,14 +446,20 @@ mod tests {
             (500, Failure::HttpStatus(500)),
         ] {
             let (url, _, worker) = server(response(status, b"private-fixture-marker"));
-            let failure = Http::new().unwrap().get_json(url, &AuthHeader::None).unwrap_err();
+            let failure = Http::new()
+                .unwrap()
+                .get_json(url, &AuthHeader::None)
+                .unwrap_err();
             worker.join().unwrap();
             assert_eq!(failure, expected);
             assert!(!failure.reason().contains("private-fixture-marker"));
         }
         let (url, _, worker) = server(response(200, b"private-fixture-marker"));
         assert_eq!(
-            Http::new().unwrap().get_json(url, &AuthHeader::None).unwrap_err(),
+            Http::new()
+                .unwrap()
+                .get_json(url, &AuthHeader::None)
+                .unwrap_err(),
             Failure::InvalidJson
         );
         worker.join().unwrap();
@@ -470,14 +473,20 @@ mod tests {
         for bytes in [declared, unframed] {
             let (url, _, worker) = server(bytes);
             assert_eq!(
-                Http::new().unwrap().get_json(url, &AuthHeader::None).unwrap_err(),
+                Http::new()
+                    .unwrap()
+                    .get_json(url, &AuthHeader::None)
+                    .unwrap_err(),
                 Failure::TooLarge
             );
             worker.join().unwrap();
         }
         let (url, _, worker) = server(b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_vec());
         assert_eq!(
-            Http::new().unwrap().get_json(url, &AuthHeader::None).unwrap_err(),
+            Http::new()
+                .unwrap()
+                .get_json(url, &AuthHeader::None)
+                .unwrap_err(),
             Failure::UnsupportedEncoding
         );
         worker.join().unwrap();
@@ -536,7 +545,8 @@ mod tests {
         let http = Http::new().unwrap();
         for value in ["", "two values", "fixture\r\nInjected: header"] {
             assert_eq!(
-                http.get_json(url.clone(), &AuthHeader::Bearer(value.to_owned())).unwrap_err(),
+                http.get_json(url.clone(), &AuthHeader::Bearer(value.to_owned()))
+                    .unwrap_err(),
                 Failure::InvalidCredential
             );
         }
@@ -566,7 +576,11 @@ mod tests {
             Failure::InvalidAddress
         );
         // 回环判定不接受「看起来像」的写法：子域与相似字符串都不是本机。
-        for not_local in ["http://localhost.example/", "http://127.0.0.1.example/", "http://0.0.0.0/"] {
+        for not_local in [
+            "http://localhost.example/",
+            "http://127.0.0.1.example/",
+            "http://0.0.0.0/",
+        ] {
             assert_eq!(
                 transport_policy(&url::Url::parse(not_local).unwrap()).unwrap_err(),
                 Failure::InsecureTransport,
@@ -611,7 +625,9 @@ mod tests {
 
         for bad in ["", "two words", "非 ASCII", "line\r\nInjected: value"] {
             assert_eq!(
-                AuthHeader::Bearer(bad.to_owned()).header_value().unwrap_err(),
+                AuthHeader::Bearer(bad.to_owned())
+                    .header_value()
+                    .unwrap_err(),
                 Failure::InvalidCredential,
                 "{bad}"
             );

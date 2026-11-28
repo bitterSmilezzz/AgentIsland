@@ -681,6 +681,30 @@ mod tests {
         let csv = generate_csv(&[], 1_700_000_000_000);
         assert_eq!(csv.lines().count(), 1, "只有表头：{csv}");
     }
+    #[test]
+    fn go_audit_csv_fixture() {
+        let snapshots = vec![
+            snapshot("=HYPERLINK(\"http://x\",\"点我\")", ActivityLevel::Working),
+            snapshot("正常工具", ActivityLevel::Idle),
+        ];
+        let content = generate_csv(&snapshots, 1_781_488_800_000);
+        if let Some(path) = std::env::var_os("AGENTISLAND_AUDIT_CSV_FIXTURE") {
+            std::fs::write(path, content).unwrap();
+        }
+    }
+
+    #[test]
+    fn go_audit_markdown_fixture() {
+        let snapshots = vec![
+            snapshot("=HYPERLINK(\"http://x\",\"点我\")", ActivityLevel::Working),
+            snapshot("正常工具", ActivityLevel::Idle),
+        ];
+        let history = vec![event("attention", 75.0)];
+        let content = generate_markdown(&snapshots, &history, None, 1_781_488_800_000);
+        if let Some(path) = std::env::var_os("AGENTISLAND_AUDIT_MD_FIXTURE") {
+            std::fs::write(path, content).unwrap();
+        }
+    }
 }
 
 #[cfg(test)]

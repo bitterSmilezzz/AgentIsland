@@ -101,7 +101,9 @@ pub fn normalize_reasoning(
         Protocol::Gemini => &["thoughts", "thought"],
     };
     for key in candidates {
-        let Some(value) = object.get(*key) else { continue };
+        let Some(value) = object.get(*key) else {
+            continue;
+        };
         // 加密推理：明文字段为空但带密文
         if let Some(encrypted) = value.get("encrypted_content").and_then(|v| v.as_str()) {
             if !encrypted.is_empty() {
@@ -209,7 +211,10 @@ pub fn map_usage(
             &["prompt_tokens"],
             &["completion_tokens"],
             &["prompt_tokens_details.cached_tokens", "cached_tokens"],
-            &["completion_tokens_details.reasoning_tokens", "reasoning_tokens"],
+            &[
+                "completion_tokens_details.reasoning_tokens",
+                "reasoning_tokens",
+            ],
         ),
         Protocol::Responses => (
             &["input_tokens"],
@@ -262,25 +267,30 @@ mod tests {
 
         // Responses 的 reasoning 摘要数组
         let responses = json!({"reasoning": {"summary": [{"text": "第一段"}, {"text": "第二段"}]}});
-        let fragment = normalize_reasoning(Protocol::Responses, &responses).unwrap().unwrap();
+        let fragment = normalize_reasoning(Protocol::Responses, &responses)
+            .unwrap()
+            .unwrap();
         assert_eq!(fragment.text.as_deref(), Some("第一段\n第二段"));
 
         // Anthropic 的加密推理 ⇒ **无文本**，不编造
         let messages = json!({"thinking": {"encrypted_content": "密文"}});
-        let fragment = normalize_reasoning(Protocol::Messages, &messages).unwrap().unwrap();
+        let fragment = normalize_reasoning(Protocol::Messages, &messages)
+            .unwrap()
+            .unwrap();
         assert_eq!(fragment.shape, ReasoningShape::Encrypted);
         assert_eq!(fragment.text, None, "加密推理不得编造明文");
 
         // 被删减的推理（空壳）⇒ 标记 Redacted
         let redacted = json!({"thinking": {"text": ""}});
-        let fragment = normalize_reasoning(Protocol::Messages, &redacted).unwrap().unwrap();
+        let fragment = normalize_reasoning(Protocol::Messages, &redacted)
+            .unwrap()
+            .unwrap();
         assert_eq!(fragment.shape, ReasoningShape::Redacted);
         assert_eq!(fragment.text, None);
 
         // 没有推理 ⇒ None（不是错误）
         assert_eq!(
-            normalize_reasoning(Protocol::Chat, &json!({"content": "回答"}))
-                .unwrap(),
+            normalize_reasoning(Protocol::Chat, &json!({"content": "回答"})).unwrap(),
             None
         );
     }
@@ -343,4 +353,3 @@ mod tests {
         );
     }
 }
-

@@ -1,0 +1,209 @@
+{
+  "data": {
+    "schema_version": 1,
+    "revision": 9,
+    "projects": [],
+    "tasks": [
+      {
+        "id": "failed-task",
+        "title": "failed",
+        "project_id": null,
+        "source": {
+          "agent_id": "codex",
+          "session_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "thread_id": "9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d"
+        },
+        "current_run_id": "failed-run",
+        "created_ms": 50,
+        "updated_ms": 50,
+        "archived_ms": null,
+        "revision": 1
+      },
+      {
+        "id": "review-task",
+        "title": "review",
+        "project_id": null,
+        "source": {
+          "agent_id": "claude",
+          "session_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "thread_id": null
+        },
+        "current_run_id": "review-run",
+        "created_ms": 40,
+        "updated_ms": 40,
+        "archived_ms": null,
+        "revision": 1
+      },
+      {
+        "id": "answer-old-task",
+        "title": "answer-old",
+        "project_id": null,
+        "source": {
+          "agent_id": "claude",
+          "session_id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "thread_id": null
+        },
+        "current_run_id": "answer-old-run",
+        "created_ms": 10,
+        "updated_ms": 10,
+        "archived_ms": null,
+        "revision": 1
+      },
+      {
+        "id": "answer-new-task",
+        "title": "answer-new",
+        "project_id": null,
+        "source": {
+          "agent_id": "claude",
+          "session_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "thread_id": null
+        },
+        "current_run_id": "answer-new-run",
+        "created_ms": 20,
+        "updated_ms": 20,
+        "archived_ms": null,
+        "revision": 1
+      },
+      {
+        "id": "archived-task",
+        "title": "archived",
+        "project_id": null,
+        "source": null,
+        "current_run_id": "archived-run",
+        "created_ms": 5,
+        "updated_ms": 5,
+        "archived_ms": 6,
+        "revision": 1
+      }
+    ],
+    "runs": [
+      {
+        "source": {
+          "agent_id": "codex",
+          "session_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "thread_id": "9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d"
+        },
+        "id": "failed-run",
+        "task_id": "failed-task",
+        "status": "failed",
+        "started_ms": 50,
+        "finished_ms": null,
+        "revision": 1
+      },
+      {
+        "source": {
+          "agent_id": "claude",
+          "session_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "thread_id": null
+        },
+        "id": "review-run",
+        "task_id": "review-task",
+        "status": "ready",
+        "started_ms": 40,
+        "finished_ms": null,
+        "revision": 1
+      },
+      {
+        "source": {
+          "agent_id": "claude",
+          "session_id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "thread_id": null
+        },
+        "id": "answer-old-run",
+        "task_id": "answer-old-task",
+        "status": "waiting",
+        "started_ms": 10,
+        "finished_ms": null,
+        "revision": 1
+      },
+      {
+        "source": {
+          "agent_id": "claude",
+          "session_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "thread_id": null
+        },
+        "id": "answer-new-run",
+        "task_id": "answer-new-task",
+        "status": "waiting",
+        "started_ms": 20,
+        "finished_ms": null,
+        "revision": 1
+      },
+      {
+        "source": null,
+        "id": "archived-run",
+        "task_id": "archived-task",
+        "status": "waiting",
+        "started_ms": 5,
+        "finished_ms": null,
+        "revision": 1
+      }
+    ],
+    "attentions": [
+      {
+        "observed": true,
+        "id": "review-attention",
+        "run_id": "review-run",
+        "kind": "result_review",
+        "state": "open",
+        "artifact_id": null,
+        "manual_resolution": false
+      },
+      {
+        "observed": true,
+        "id": "answer-old-attention",
+        "run_id": "answer-old-run",
+        "kind": "answer",
+        "state": "open",
+        "artifact_id": null,
+        "manual_resolution": false
+      },
+      {
+        "observed": true,
+        "id": "answer-new-attention",
+        "run_id": "answer-new-run",
+        "kind": "answer",
+        "state": "open",
+        "artifact_id": null,
+        "manual_resolution": false
+      },
+      {
+        "observed": true,
+        "id": "archived-attention",
+        "run_id": "archived-run",
+        "kind": "answer",
+        "state": "open",
+        "artifact_id": null,
+        "manual_resolution": false
+      }
+    ],
+    "artifacts": [],
+    "evicted_artifacts": 0,
+    "event_receipts": []
+  },
+  "summary": {
+    "revision": 9,
+    "total": 4,
+    "human_count": 3,
+    "failed_count": 1,
+    "first": {
+      "task_id": "answer-new-task",
+      "run_id": "answer-new-run",
+      "attention_id": "answer-new-attention",
+      "label": "待回答",
+      "title": "answer-new",
+      "detail": null,
+      "agent_id": "claude",
+      "target": {
+        "agentId": "claude",
+        "exactSession": false,
+        "label": "打开工具",
+        "hint": "此工具暂不支持定位会话，只打开应用",
+        "bundleId": "com.anthropic.claudefordesktop",
+        "url": null
+      },
+      "failure": false,
+      "observed": true
+    }
+  }
+}

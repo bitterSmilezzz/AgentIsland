@@ -1944,3 +1944,29 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod go_claude_result_fixture {
+    use super::*;
+
+    #[test]
+    fn go_claude_result_fixture() {
+        let doc: Value = serde_json::from_str(r#"{
+            "type":"assistant",
+            "uuid":"123e4567-e89b-12d3-a456-426614174000",
+            "isSidechain":false,
+            "message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"done"}]}
+        }"#).unwrap();
+        let uuid = doc.get("uuid").unwrap().as_str().unwrap();
+        let message = doc.get("message").unwrap();
+        let event_ref = hash(&serde_json::to_vec(&(uuid, message)).unwrap());
+        if let Some(path) = std::env::var_os("AGENTISLAND_CLAUDE_RESULT_FIXTURE") {
+            std::fs::write(
+                path,
+                serde_json::to_string_pretty(&serde_json::json!({"event_ref": event_ref})).unwrap()
+                    + "\n",
+            )
+            .unwrap();
+        }
+    }
+}

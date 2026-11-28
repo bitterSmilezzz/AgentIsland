@@ -1,0 +1,2158 @@
+[
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "steps": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 4.0,
+            "y": 30.0
+          },
+          "temporary": true
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "index": 1,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 4.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "temporary": false
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -1024.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -506.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": -1024.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -1024.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -506.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -506.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -1024.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "steps": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -1024.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -1020.0,
+            "y": 30.0
+          },
+          "temporary": true
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -506.0,
+            "y": 30.0
+          },
+          "index": 1,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -1024.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -1020.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": -506.0,
+            "y": 30.0
+          },
+          "temporary": false
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          2
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "steps": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "index": 1,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "temporary": false
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [
+        {
+          "bounds": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 4.0,
+            "y": 30.0
+          },
+          "domain": [
+            42,
+            1
+          ]
+        }
+      ],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "steps": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 8.0,
+            "y": 30.0
+          },
+          "temporary": true
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "index": 1,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 8.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "temporary": false
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": false,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": false,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口执行计划无效，请重新预览"
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "error": "当前窗口无法安全交换位置，请调整窗口或屏幕后重新预览"
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 64.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 128.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "2"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 192.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "3"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 256.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "4"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 320.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "5"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 384.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "6"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 448.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "7"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 512.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "8"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 576.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "9"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 640.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "10"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 704.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "11"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 768.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "12"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 832.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "13"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 896.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "14"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 960.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "15"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 100.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 64.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 64.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 128.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 128.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 192.0,
+            "y": 30.0
+          },
+          "window_id": "2"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 192.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 256.0,
+            "y": 30.0
+          },
+          "window_id": "3"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 256.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 320.0,
+            "y": 30.0
+          },
+          "window_id": "4"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 320.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 384.0,
+            "y": 30.0
+          },
+          "window_id": "5"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 384.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 448.0,
+            "y": 30.0
+          },
+          "window_id": "6"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 448.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 512.0,
+            "y": 30.0
+          },
+          "window_id": "7"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 512.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 576.0,
+            "y": 30.0
+          },
+          "window_id": "8"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 576.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 640.0,
+            "y": 30.0
+          },
+          "window_id": "9"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 640.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 704.0,
+            "y": 30.0
+          },
+          "window_id": "10"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 704.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 768.0,
+            "y": 30.0
+          },
+          "window_id": "11"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 768.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 832.0,
+            "y": 30.0
+          },
+          "window_id": "12"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 832.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 896.0,
+            "y": 30.0
+          },
+          "window_id": "13"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 896.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 960.0,
+            "y": 30.0
+          },
+          "window_id": "14"
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 960.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "15"
+        }
+      ]
+    },
+    "result": {
+      "steps": [
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 4.0,
+            "y": 30.0
+          },
+          "temporary": true
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 960.0,
+            "y": 30.0
+          },
+          "index": 15,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 896.0,
+            "y": 30.0
+          },
+          "index": 14,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 960.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 832.0,
+            "y": 30.0
+          },
+          "index": 13,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 896.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 768.0,
+            "y": 30.0
+          },
+          "index": 12,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 832.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 704.0,
+            "y": 30.0
+          },
+          "index": 11,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 768.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 640.0,
+            "y": 30.0
+          },
+          "index": 10,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 704.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 576.0,
+            "y": 30.0
+          },
+          "index": 9,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 640.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 512.0,
+            "y": 30.0
+          },
+          "index": 8,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 576.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 448.0,
+            "y": 30.0
+          },
+          "index": 7,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 512.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 384.0,
+            "y": 30.0
+          },
+          "index": 6,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 448.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 320.0,
+            "y": 30.0
+          },
+          "index": 5,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 384.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 256.0,
+            "y": 30.0
+          },
+          "index": 4,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 320.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 192.0,
+            "y": 30.0
+          },
+          "index": 3,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 256.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 128.0,
+            "y": 30.0
+          },
+          "index": 2,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 192.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 64.0,
+            "y": 30.0
+          },
+          "index": 1,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 128.0,
+            "y": 30.0
+          },
+          "temporary": false
+        },
+        {
+          "before": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 4.0,
+            "y": 30.0
+          },
+          "index": 0,
+          "target": {
+            "height": 100.0,
+            "width": 60.0,
+            "x": 64.0,
+            "y": 30.0
+          },
+          "temporary": false
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "error": "当前窗口无法安全交换位置，请调整窗口或屏幕后重新预览"
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": -1.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口执行计划无效，请重新预览"
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口执行计划无效，请重新预览"
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 520.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口执行计划无效，请重新预览"
+    }
+  },
+  {
+    "case": {
+      "candidates": [
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "",
+          "window_id": "0"
+        },
+        {
+          "agent_id": "code",
+          "application": "",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "resizable": true,
+          "restriction": "原生限制",
+          "screen_id": null,
+          "title": "",
+          "window_id": "1"
+        }
+      ],
+      "displays": [
+        {
+          "rect": {
+            "height": 681.0,
+            "width": 1024.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "scale": 2.0,
+          "screen_id": "d"
+        }
+      ],
+      "domains": [
+        [
+          42,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "obstacles": [],
+      "placements": [
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "window_id": "0"
+        },
+        {
+          "before": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 518.0,
+            "y": 30.0
+          },
+          "restriction": null,
+          "target": {
+            "height": 680.0,
+            "width": 506.0,
+            "x": 0.0,
+            "y": 30.0
+          },
+          "window_id": "1"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口执行计划无效，请重新预览"
+    }
+  }
+]

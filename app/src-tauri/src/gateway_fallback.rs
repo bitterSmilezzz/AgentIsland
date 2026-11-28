@@ -91,11 +91,7 @@ mod tests {
     use super::*;
 
     fn chain() -> Vec<String> {
-        vec![
-            "primary".into(),
-            "secondary".into(),
-            "tertiary".into(),
-        ]
+        vec!["primary".into(), "secondary".into(), "tertiary".into()]
     }
 
     #[test]

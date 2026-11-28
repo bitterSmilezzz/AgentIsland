@@ -68,6 +68,10 @@ declined!(gateway_auth_probe);
 declined!(remote_delivery_probe);
 declined!(claude_plan_receiver);
 declined!(resource_diagnostics);
+// 每新增一个无头入口都必须在这里登记：这份名单让 headless::dispatch 的
+// 每个处理函数都能被 harness 满足。漏登记的直接后果是 harness 编不过——
+// 那正是 BUG-003 想要的护栏，不要靠「反正测的是日志」把它绕过去。
+declined!(schedule_probe);
 mod cli { pub fn try_run(_: &[String]) -> Option<i32> { None } }
 fn fresh_probe(argv: &[String]) -> Option<i32> {
     if argv.get(1).map(String::as_str) != Some("--fresh-probe") { return None; }
@@ -92,7 +96,12 @@ STARTUP
     compiled = subprocess.run(['rustc', '--edition=2021', str(source), '-o', str(binary)],
                               capture_output=True, timeout=60)
     if compiled.returncode:
-        raise AssertionError('production logging harness did not compile; inspect source integration')
+        # 编译失败时把 rustc 的输出带上：只说「没编过」等于让人去猜，
+        # 而这里最常见的原因就是少登记一个无头入口。
+        detail = (compiled.stderr or b'').decode('utf-8', 'replace')[-2000:]
+        raise AssertionError(
+            'production logging harness did not compile; inspect source integration\n' + detail
+        )
     return binary
 
 

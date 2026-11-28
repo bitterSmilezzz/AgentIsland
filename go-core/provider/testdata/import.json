@@ -1,0 +1,20 @@
+{
+  "preview": {
+    "added": [
+      {
+        "id": "fresh",
+        "name": "Fresh",
+        "model": "gpt-4o",
+        "provider_id": "fresh",
+        "provider_name": "Fresh",
+        "base_url": "https://fresh.invalid/v1",
+        "env_key": "FRESH_KEY",
+        "wire_api": "responses"
+      }
+    ],
+    "skipped": [
+      "existing"
+    ],
+    "revision": "40eaa5a3e1ecf58b9f0446c18262c7d71d8221584a6046a66d79495e3f09f280"
+  }
+}

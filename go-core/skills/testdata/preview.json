@@ -1,0 +1,10 @@
+{
+  "preview": {
+    "revision": "ca7f6fad2d976e0cc562421d955d9545150fcb0bf5056df68a9102b0f70e5b75",
+    "plan_id": "3cc3911d530a2515d8ebdd7718bbc938e0f54b07b1729cef251b66633f1c0b68",
+    "name": "demo-skill",
+    "before": true,
+    "after": false,
+    "linked": true
+  }
+}

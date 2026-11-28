@@ -213,7 +213,10 @@ pub fn generate_markdown_with_attempts(
         })
         .collect();
     if !uncosted.is_empty() {
-        let names: Vec<&str> = uncosted.iter().map(|source| source.agent_id.as_str()).collect();
+        let names: Vec<&str> = uncosted
+            .iter()
+            .map(|source| source.agent_id.as_str())
+            .collect();
         md.push_str(&format!(
             "- 未计价来源：{} 个（{}）——有用量但费率表里没有对应模型，上面那几行的 `$0.00` **不代表免费**\n",
             uncosted.len(),
@@ -430,7 +433,12 @@ mod tests {
             requests: 3,
             duplicates: 2,
         };
-        let md = generate_markdown_with_attempts(&timeline, &grand(1_000, 0.5), Some(ledger), 1_700_000_000_000);
+        let md = generate_markdown_with_attempts(
+            &timeline,
+            &grand(1_000, 0.5),
+            Some(ledger),
+            1_700_000_000_000,
+        );
         assert!(
             md.contains("尝试账目：5 条响应记录 = 3 次请求 + 2 次重复"),
             "报表必须把请求与尝试分开写：{md}"
@@ -445,7 +453,10 @@ mod tests {
     fn an_unpriced_source_is_called_out_instead_of_looking_free() {
         let unpriced = timeline(
             TokenTimeRange::Day,
-            vec![source("gemini", 1_000, 0.0, true), source("claude", 1_000, 0.5, true)],
+            vec![
+                source("gemini", 1_000, 0.0, true),
+                source("claude", 1_000, 0.5, true),
+            ],
         );
         let md = generate_markdown(&unpriced, &grand(2_000, 0.5), 1_700_000_000_000);
         assert!(
@@ -539,10 +550,7 @@ mod tests {
             claude_row.contains("claude,1234,$0.50,已连接"),
             "{claude_row}"
         );
-        assert!(
-            gemini_row.contains("gemini,0,$0.00,未发现"),
-            "{gemini_row}"
-        );
+        assert!(gemini_row.contains("gemini,0,$0.00,未发现"), "{gemini_row}");
         // 每行列数固定（文本字段只在含逗号/引号/换行时才加引号——转义单源在
         // `audit::escape_csv`），脚本按逗号切才稳
         for line in csv.lines().skip(1) {
@@ -569,9 +577,11 @@ mod tests {
         assert!(csv.contains("'+url"), "{csv}");
         assert!(csv.contains("'@home"), "{csv}");
         // 护栏只落在文本列（这里是第三列），时间戳列不受影响。
-        assert!(csv
-            .lines()
-            .any(|line| line.split(',').nth(2) == Some("'=cmd|'/c calc'!A1")), "{csv}");
+        assert!(
+            csv.lines()
+                .any(|line| line.split(',').nth(2) == Some("'=cmd|'/c calc'!A1")),
+            "{csv}"
+        );
     }
 
     #[test]
@@ -593,5 +603,49 @@ mod tests {
 
         let csv = csv_export(&report, 1_700_000_000_000);
         assert!(csv.filename.ends_with(".csv"), "{csv:?}");
+    }
+}
+
+#[cfg(test)]
+mod go_report_fixture {
+    use super::*;
+
+    #[test]
+    fn go_report_fixture() {
+        let timeline = Timeline {
+            range: TokenTimeRange::Day,
+            tokens: 2050,
+            cost: 0.0075,
+            sources: vec![
+                SourceUsage {
+                    agent_id: "claude".into(),
+                    tokens: 1250,
+                    cost: 0.0075,
+                    is_available: true,
+                },
+                SourceUsage {
+                    agent_id: "unknown-agent".into(),
+                    tokens: 800,
+                    cost: 0.0,
+                    is_available: false,
+                },
+            ],
+        };
+        let grand_total = crate::models::TokenUsage {
+            tokens24h: 5000,
+            tokens_total: 9000,
+            cost24h: 0.02,
+            cost_total: 0.03,
+            cost_estimated: true,
+        };
+        let markdown = markdown_export(&timeline, &grand_total, 1_781_488_800_000);
+        let csv = csv_export(&timeline, 1_781_488_800_000);
+        if let Some(path) = std::env::var_os("AGENTISLAND_REPORT_FIXTURE") {
+            let rows = serde_json::json!([
+                {"kind": "markdown", "filename": markdown.filename, "content": markdown.content},
+                {"kind": "csv", "filename": csv.filename, "content": csv.content},
+            ]);
+            std::fs::write(path, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+        }
     }
 }

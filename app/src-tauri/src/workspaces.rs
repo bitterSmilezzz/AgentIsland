@@ -324,6 +324,18 @@ fn step(kind: &str, id: &str, choices: &[Choice]) -> Step {
     }
 }
 #[cfg(test)]
+mod wire_contract {
+    use super::*;
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份默认工作空间库。
+    #[test]
+    fn default_workspace_json_is_the_wire_contract() {
+        let json = serde_json::to_string_pretty(&List::default()).unwrap();
+        println!("WORKSPACES_JSON_BEGIN\n{json}\nWORKSPACES_JSON_END");
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     fn fixture() -> (crate::testutil::Sandbox, Store, Catalog, Draft) {

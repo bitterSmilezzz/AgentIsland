@@ -703,3 +703,76 @@ mod tests {
         assert_eq!(result.gaps.unreadable, 2);
     }
 }
+
+#[cfg(test)]
+mod wire_contract_catalog {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        generation: String,
+        items: Vec<Item>,
+        gaps: Gaps,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份目录（generation 是随机的，两侧都替换成占位）。
+    #[test]
+    fn session_catalog_is_the_wire_contract() {
+        let dir = crate::testutil::Sandbox::new("catalog-wire");
+        let root = dir.path();
+        let codex = root.join("codex");
+        let sessions = codex.join("sessions/2026/01/01");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let id = "11111111-1111-1111-1111-111111111111";
+        let file = sessions.join(format!("rollout-{id}.jsonl"));
+        let header = format!("{}{}{}",
+            r#"{"type":"session_meta","payload":{"id":""#,
+            id,
+            r#""}}"#
+        );
+        std::fs::write(&file, header + "\n").unwrap();
+        let fixed = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(fixed)
+            .unwrap();
+        let claude_home = root.join("claude-home");
+        std::fs::create_dir_all(claude_home.join(".claude/projects")).unwrap();
+        let codex_profile = crate::registry::builtin()
+            .into_iter()
+            .find(|profile| profile.id == "codex")
+            .unwrap();
+        let mut store = Store::new(
+            codex_profile,
+            vec![
+                (codex.join("sessions"), false),
+                (codex.join("archived_sessions"), true),
+            ],
+        );
+        let claude_profile = crate::registry::builtin()
+            .into_iter()
+            .find(|profile| profile.id == "claude")
+            .unwrap();
+        store
+            .roots
+            .push((claude_profile, claude_home.join(".claude/projects"), false));
+        let mut catalog = store.read();
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(
+            catalog.items[0].source.session_id,
+            format!("{:x}", Sha256::digest(file.to_str().unwrap().as_bytes()))
+        );
+        catalog.items[0].source.session_id = "SESSION_ID".into();
+        let contract = Contract {
+            generation: "GENERATION".into(),
+            items: catalog.items,
+            gaps: catalog.gaps,
+        };
+        println!("CATALOG_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("CATALOG_JSON_END");
+    }
+}

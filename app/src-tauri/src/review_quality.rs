@@ -125,7 +125,10 @@ pub fn assess(
         }
     }
     // ③ 结论与发现自洽：有阻断项就不能是 pass
-    let has_blocking = report.findings.iter().any(|f| f.severity == Severity::Blocking);
+    let has_blocking = report
+        .findings
+        .iter()
+        .any(|f| f.severity == Severity::Blocking);
     if has_blocking && report.verdict == Verdict::Pass {
         return Err(QualityRefusal::VerdictContradictsFindings);
     }
@@ -140,10 +143,7 @@ pub fn assess(
 pub fn verdict_ceiling(findings: &[Finding]) -> Verdict {
     if findings.iter().any(|f| f.severity == Severity::Blocking) {
         Verdict::Revise
-    } else if findings
-        .iter()
-        .any(|f| f.severity == Severity::Suggestion)
-    {
+    } else if findings.iter().any(|f| f.severity == Severity::Suggestion) {
         Verdict::Revise
     } else {
         Verdict::Pass
@@ -191,7 +191,10 @@ mod tests {
             Err(QualityRefusal::CoverageIncomplete)
         );
         // 覆盖齐了
-        assert_eq!(assess(&r, &["src/main.rs".into(), "src/lib.rs".into()], &[]), Ok(()));
+        assert_eq!(
+            assess(&r, &["src/main.rs".into(), "src/lib.rs".into()], &[]),
+            Ok(())
+        );
     }
 
     #[test]
@@ -218,21 +221,13 @@ mod tests {
         let r = report();
         // 上次审查后改了 src/changed.rs，但这次审查没覆盖它 ⇒ 覆盖已过时
         assert_eq!(
-            assess(
-                &r,
-                &["src/main.rs".into()],
-                &["src/changed.rs".into()]
-            ),
+            assess(&r, &["src/main.rs".into()], &["src/changed.rs".into()]),
             Err(QualityRefusal::StaleCoverage),
             "旧结论覆盖的是旧内容，不能顺延到新内容上"
         );
         // 重新覆盖了改动文件 ⇒ 通过
         assert_eq!(
-            assess(
-                &r,
-                &["src/main.rs".into()],
-                &["src/main.rs".into()]
-            ),
+            assess(&r, &["src/main.rs".into()], &["src/main.rs".into()]),
             Ok(())
         );
     }

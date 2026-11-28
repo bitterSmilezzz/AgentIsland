@@ -1,0 +1,117 @@
+[
+  {
+    "case": {
+      "label": "nested_dedup",
+      "max_depth": 8,
+      "members": {
+        "root": [
+          {
+            "group": "sub-fast",
+            "kind": "group"
+          },
+          {
+            "group": "sub-fallback",
+            "kind": "group"
+          },
+          {
+            "candidate": {
+              "health_score": null,
+              "issued": 0,
+              "name": "standalone",
+              "paused": false,
+              "usage": null,
+              "weight": null
+            },
+            "kind": "leaf"
+          }
+        ],
+        "sub-fallback": [
+          {
+            "candidate": {
+              "health_score": null,
+              "issued": 0,
+              "name": "model-b",
+              "paused": false,
+              "usage": null,
+              "weight": null
+            },
+            "kind": "leaf"
+          },
+          {
+            "candidate": {
+              "health_score": null,
+              "issued": 0,
+              "name": "model-c",
+              "paused": false,
+              "usage": null,
+              "weight": null
+            },
+            "kind": "leaf"
+          }
+        ],
+        "sub-fast": [
+          {
+            "candidate": {
+              "health_score": null,
+              "issued": 0,
+              "name": "model-a",
+              "paused": false,
+              "usage": null,
+              "weight": null
+            },
+            "kind": "leaf"
+          },
+          {
+            "candidate": {
+              "health_score": null,
+              "issued": 0,
+              "name": "model-b",
+              "paused": false,
+              "usage": null,
+              "weight": null
+            },
+            "kind": "leaf"
+          }
+        ]
+      },
+      "root": "root"
+    },
+    "result": {
+      "candidates": [
+        {
+          "health_score": null,
+          "issued": 0,
+          "name": "model-a",
+          "paused": false,
+          "usage": null,
+          "weight": null
+        },
+        {
+          "health_score": null,
+          "issued": 0,
+          "name": "model-b",
+          "paused": false,
+          "usage": null,
+          "weight": null
+        },
+        {
+          "health_score": null,
+          "issued": 0,
+          "name": "model-c",
+          "paused": false,
+          "usage": null,
+          "weight": null
+        },
+        {
+          "health_score": null,
+          "issued": 0,
+          "name": "standalone",
+          "paused": false,
+          "usage": null,
+          "weight": null
+        }
+      ],
+      "error": null
+    }
+  }
+]

@@ -142,7 +142,10 @@ pub fn escapes_root(path: &str) -> bool {
 /// 入口正文或普通资源（不可执行的那类）。
 fn is_entry_or_resource(path: &str) -> bool {
     let lower = path.to_lowercase();
-    lower.ends_with(".md") || lower.ends_with(".txt") || lower.ends_with(".json") || lower.ends_with(".yaml")
+    lower.ends_with(".md")
+        || lower.ends_with(".txt")
+        || lower.ends_with(".json")
+        || lower.ends_with(".yaml")
         || lower.ends_with(".yml")
 }
 
@@ -177,7 +180,10 @@ mod tests {
 
         // 缺 SKILL.md ⇒ 只是散落的资源目录
         let no_entry = package_with(vec![node("scripts/run.sh", true, Origin::Bundled)]);
-        assert_eq!(validate_package(&no_entry), Err(PackageRefusal::MissingEntry));
+        assert_eq!(
+            validate_package(&no_entry),
+            Err(PackageRefusal::MissingEntry)
+        );
 
         // 空包
         assert_eq!(

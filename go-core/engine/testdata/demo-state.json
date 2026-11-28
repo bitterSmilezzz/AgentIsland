@@ -1,0 +1,437 @@
+{
+  "session_navigation": {},
+  "event_navigation": {},
+  "snapshots": [
+    {
+      "id": "claude",
+      "name": "Claude",
+      "glyph": "",
+      "emoji": "🧠",
+      "level": "attention",
+      "level_label": "待确认",
+      "observability": {
+        "code": "observed",
+        "summary": "结论可信",
+        "evidence": [
+          "本轮读到了会话强语义（待确认）"
+        ]
+      },
+      "is_hung": null,
+      "health": {
+        "score": 100,
+        "grade": "partial",
+        "gradeLabel": "观测不全",
+        "summary": "已测维度无异常，死锁/僵卡本轮未评估",
+        "issues": [],
+        "suggestion": "死锁/僵卡本轮未评估，这一档分数不等于全清；持续观测请用灵动岛工作台或 `agentisland top`"
+      },
+      "process_running": true,
+      "installed": true,
+      "cpu_percent": 1.2,
+      "work_stats": {
+        "totalWorkTime": 0.0,
+        "taskCount": 0,
+        "averageDuration": 0.0,
+        "maxDuration": 0.0,
+        "formattedTotalTime": "0秒",
+        "formattedAverageDuration": "—"
+      },
+      "provenance": null,
+      "provenance_suffix": "",
+      "memory_bytes": 450887680,
+      "memory_text": "430M",
+      "last_activity_text": "—",
+      "token_usage": {
+        "tokens24h": 12080000,
+        "tokens_total": 277840000,
+        "cost24h": 0.8628571428571429,
+        "cost_total": 862.8571428571429,
+        "cost_estimated": true
+      },
+      "pid": 0,
+      "current_action": "需要确认: …ift test",
+      "subagent_count": 0,
+      "session_probe_health": null,
+      "background_tasks": [],
+      "subagents": [],
+      "token_breakdown": null
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "glyph": "",
+      "emoji": "⚛️",
+      "level": "working",
+      "level_label": "工作中",
+      "observability": {
+        "code": "observed",
+        "summary": "结论可信",
+        "evidence": [
+          "本轮读到了会话强语义（工作中）"
+        ]
+      },
+      "is_hung": null,
+      "health": {
+        "score": 100,
+        "grade": "partial",
+        "gradeLabel": "观测不全",
+        "summary": "已测维度无异常，死锁/僵卡本轮未评估",
+        "issues": [],
+        "suggestion": "死锁/僵卡本轮未评估，这一档分数不等于全清；持续观测请用灵动岛工作台或 `agentisland top`"
+      },
+      "process_running": true,
+      "installed": true,
+      "cpu_percent": 34.0,
+      "work_stats": {
+        "totalWorkTime": 0.0,
+        "taskCount": 0,
+        "averageDuration": 0.0,
+        "maxDuration": 0.0,
+        "formattedTotalTime": "0秒",
+        "formattedAverageDuration": "—"
+      },
+      "provenance": null,
+      "provenance_suffix": "",
+      "memory_bytes": 325058560,
+      "memory_text": "310M",
+      "last_activity_text": "刚刚",
+      "token_usage": {
+        "tokens24h": 1600000000,
+        "tokens_total": 36800000000,
+        "cost24h": 114.28571428571429,
+        "cost_total": 114285.71428571429,
+        "cost_estimated": true
+      },
+      "pid": 0,
+      "current_action": "正在修改: IslandView.swift",
+      "subagent_count": 0,
+      "session_probe_health": null,
+      "background_tasks": [],
+      "subagents": [],
+      "token_breakdown": null
+    },
+    {
+      "id": "qoder",
+      "name": "Qoder",
+      "glyph": "",
+      "emoji": "🖥️",
+      "level": "working",
+      "level_label": "工作中",
+      "observability": {
+        "code": "observed",
+        "summary": "结论可信",
+        "evidence": [
+          "本轮读到了会话强语义（工作中）"
+        ]
+      },
+      "is_hung": null,
+      "health": {
+        "score": 100,
+        "grade": "partial",
+        "gradeLabel": "观测不全",
+        "summary": "已测维度无异常，死锁/僵卡本轮未评估",
+        "issues": [],
+        "suggestion": "死锁/僵卡本轮未评估，这一档分数不等于全清；持续观测请用灵动岛工作台或 `agentisland top`"
+      },
+      "process_running": true,
+      "installed": true,
+      "cpu_percent": 34.0,
+      "work_stats": {
+        "totalWorkTime": 0.0,
+        "taskCount": 0,
+        "averageDuration": 0.0,
+        "maxDuration": 0.0,
+        "formattedTotalTime": "0秒",
+        "formattedAverageDuration": "—"
+      },
+      "provenance": null,
+      "provenance_suffix": "",
+      "memory_bytes": 919601152,
+      "memory_text": "877M",
+      "last_activity_text": "刚刚",
+      "token_usage": {
+        "tokens24h": 1200000000,
+        "tokens_total": 27600000000,
+        "cost24h": 85.71428571428571,
+        "cost_total": 85714.28571428571,
+        "cost_estimated": true
+      },
+      "pid": 0,
+      "current_action": "运行: chmod +x .scr.te-shots/shoot4.sh …",
+      "subagent_count": 0,
+      "session_probe_health": null,
+      "background_tasks": [],
+      "subagents": [],
+      "token_breakdown": null
+    },
+    {
+      "id": "dim",
+      "name": "DimAgent",
+      "glyph": "",
+      "emoji": "✨",
+      "level": "idle",
+      "level_label": "待机",
+      "observability": {
+        "code": "observed",
+        "summary": "结论可信",
+        "evidence": [
+          "活跃会话 0 个"
+        ]
+      },
+      "is_hung": null,
+      "health": {
+        "score": 100,
+        "grade": "partial",
+        "gradeLabel": "观测不全",
+        "summary": "已测维度无异常，死锁/僵卡本轮未评估",
+        "issues": [],
+        "suggestion": "死锁/僵卡本轮未评估，这一档分数不等于全清；持续观测请用灵动岛工作台或 `agentisland top`"
+      },
+      "process_running": true,
+      "installed": true,
+      "cpu_percent": 1.2,
+      "work_stats": {
+        "totalWorkTime": 0.0,
+        "taskCount": 0,
+        "averageDuration": 0.0,
+        "maxDuration": 0.0,
+        "formattedTotalTime": "0秒",
+        "formattedAverageDuration": "—"
+      },
+      "provenance": null,
+      "provenance_suffix": "",
+      "memory_bytes": 290455552,
+      "memory_text": "277M",
+      "last_activity_text": "—",
+      "token_usage": {
+        "tokens24h": 2070000,
+        "tokens_total": 47610000,
+        "cost24h": 0.14785714285714285,
+        "cost_total": 147.85714285714286,
+        "cost_estimated": true
+      },
+      "pid": 0,
+      "current_action": null,
+      "subagent_count": 0,
+      "session_probe_health": null,
+      "background_tasks": [],
+      "subagents": [],
+      "token_breakdown": null
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "glyph": "",
+      "emoji": "💼",
+      "level": "idle",
+      "level_label": "待机",
+      "observability": {
+        "code": "observed",
+        "summary": "结论可信",
+        "evidence": [
+          "活跃会话 0 个"
+        ]
+      },
+      "is_hung": null,
+      "health": {
+        "score": 100,
+        "grade": "partial",
+        "gradeLabel": "观测不全",
+        "summary": "已测维度无异常，死锁/僵卡本轮未评估",
+        "issues": [],
+        "suggestion": "死锁/僵卡本轮未评估，这一档分数不等于全清；持续观测请用灵动岛工作台或 `agentisland top`"
+      },
+      "process_running": true,
+      "installed": true,
+      "cpu_percent": 1.2,
+      "work_stats": {
+        "totalWorkTime": 0.0,
+        "taskCount": 0,
+        "averageDuration": 0.0,
+        "maxDuration": 0.0,
+        "formattedTotalTime": "0秒",
+        "formattedAverageDuration": "—"
+      },
+      "provenance": null,
+      "provenance_suffix": "",
+      "memory_bytes": 337641472,
+      "memory_text": "322M",
+      "last_activity_text": "—",
+      "token_usage": {
+        "tokens24h": 2760000,
+        "tokens_total": 63480000,
+        "cost24h": 0.19714285714285715,
+        "cost_total": 197.14285714285714,
+        "cost_estimated": true
+      },
+      "pid": 0,
+      "current_action": null,
+      "subagent_count": 0,
+      "session_probe_health": null,
+      "background_tasks": [],
+      "subagents": [],
+      "token_breakdown": null
+    },
+    {
+      "id": "workbuddyai",
+      "name": "WorkBuddy AI",
+      "glyph": "",
+      "emoji": "🌐",
+      "level": "idle",
+      "level_label": "待机",
+      "observability": {
+        "code": "observed",
+        "summary": "结论可信",
+        "evidence": [
+          "活跃会话 0 个"
+        ]
+      },
+      "is_hung": null,
+      "health": {
+        "score": 100,
+        "grade": "partial",
+        "gradeLabel": "观测不全",
+        "summary": "已测维度无异常，死锁/僵卡本轮未评估",
+        "issues": [],
+        "suggestion": "死锁/僵卡本轮未评估，这一档分数不等于全清；持续观测请用灵动岛工作台或 `agentisland top`"
+      },
+      "process_running": true,
+      "installed": true,
+      "cpu_percent": 1.2,
+      "work_stats": {
+        "totalWorkTime": 0.0,
+        "taskCount": 0,
+        "averageDuration": 0.0,
+        "maxDuration": 0.0,
+        "formattedTotalTime": "0秒",
+        "formattedAverageDuration": "—"
+      },
+      "provenance": null,
+      "provenance_suffix": "",
+      "memory_bytes": 379584512,
+      "memory_text": "362M",
+      "last_activity_text": "—",
+      "token_usage": {
+        "tokens24h": 1860000,
+        "tokens_total": 42780000,
+        "cost24h": 0.13285714285714287,
+        "cost_total": 132.85714285714286,
+        "cost_estimated": true
+      },
+      "pid": 0,
+      "current_action": null,
+      "subagent_count": 0,
+      "session_probe_health": null,
+      "background_tasks": [],
+      "subagents": [],
+      "token_breakdown": null
+    },
+    {
+      "id": "codex",
+      "name": "ChatGPT / Codex",
+      "glyph": "",
+      "emoji": "🤖",
+      "level": "idle",
+      "level_label": "待机",
+      "observability": {
+        "code": "noLocalData",
+        "summary": "无本地明细：读不到会话与用量",
+        "evidence": [
+          "已登记本地明细源，但没有近期会话写入或用量记录"
+        ]
+      },
+      "is_hung": null,
+      "health": {
+        "score": 100,
+        "grade": "partial",
+        "gradeLabel": "观测不全",
+        "summary": "已测维度无异常，死锁/僵卡本轮未评估",
+        "issues": [],
+        "suggestion": "死锁/僵卡本轮未评估，这一档分数不等于全清；持续观测请用灵动岛工作台或 `agentisland top`"
+      },
+      "process_running": true,
+      "installed": true,
+      "cpu_percent": 1.2,
+      "work_stats": {
+        "totalWorkTime": 0.0,
+        "taskCount": 0,
+        "averageDuration": 0.0,
+        "maxDuration": 0.0,
+        "formattedTotalTime": "0秒",
+        "formattedAverageDuration": "—"
+      },
+      "provenance": null,
+      "provenance_suffix": "",
+      "memory_bytes": 137363456,
+      "memory_text": "131M",
+      "last_activity_text": "—",
+      "token_usage": null,
+      "pid": 0,
+      "current_action": null,
+      "subagent_count": 0,
+      "session_probe_health": null,
+      "background_tasks": [],
+      "subagents": [],
+      "token_breakdown": null
+    }
+  ],
+  "latest_event": {
+    "id": "demo-attention",
+    "agent_id": "claude",
+    "agent_name": "dim",
+    "event_type": "attention",
+    "timestamp": 1795440933326,
+    "message": "需要确认: 是否允许执行 swift test",
+    "detail": "会话请求执行 shell 命令 swift test，等待用户批准。可在岛内直达终端或忽略。",
+    "duration": 0.0,
+    "externally_delivered": false
+  },
+  "pending_events": 0,
+  "recent_outbound": [],
+  "grand_total": {
+    "tokens24h": 12080000,
+    "tokens_total": 280000000,
+    "cost24h": 0.84,
+    "cost_total": 19.37,
+    "cost_estimated": true
+  },
+  "dock_edge": "Top",
+  "shell_mode": "island",
+  "sidebar_edge": "right",
+  "sidebar_width": 420.0,
+  "appearance": "system",
+  "any_working": true,
+  "has_attention": true,
+  "demo": true,
+  "notify_latency": {
+    "samples": 0,
+    "p95Ms": null,
+    "discarded": 0,
+    "verdictAvailable": false,
+    "meetsTarget": null
+  },
+  "notify_outbound_latency": {
+    "samples": 0,
+    "p95Ms": null,
+    "discarded": 0,
+    "verdictAvailable": false,
+    "meetsTarget": null
+  },
+  "notify_duplicates": 0,
+  "notify_conflicts": 0,
+  "notify_evicted": 0,
+  "notify_unacked": 1,
+  "notify_restored": 0,
+  "notify_persistence": {
+    "enabled": false,
+    "healthy": false,
+    "pending": false,
+    "saved": false,
+    "blocked": false,
+    "error": null,
+    "generation": 0,
+    "attempted_generation": 0,
+    "saved_generation": 0,
+    "failures": 0
+  }
+}

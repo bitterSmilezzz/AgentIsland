@@ -236,7 +236,8 @@ mod tests {
     #[test]
     fn arbitrary_chunking_yields_the_same_events_as_one_shot() {
         // 混合 CRLF、LF、单独 CR 的流
-        let stream = "event: a\r\ndata: one\r\n\r\nevent: b\ndata: two\n\nevent: c\rdata: three\r\r";
+        let stream =
+            "event: a\r\ndata: one\r\n\r\nevent: b\ndata: two\n\nevent: c\rdata: three\r\r";
         let one_shot = parse(stream);
 
         // 逐字节喂入（最坏的切片：每个字节一次，包括 CRLF 被拆两半）
@@ -279,14 +280,20 @@ mod tests {
         let piece = "data: ".to_string() + &"y".repeat(60 * 1024) + "\n";
         let mut big = piece.repeat(5); // 5 * 60KB = 300KB > 256KB
         big.push('\n');
-        assert_eq!(parser.feed(big.as_bytes()).unwrap_err(), SseError::EventTooLarge);
+        assert_eq!(
+            parser.feed(big.as_bytes()).unwrap_err(),
+            SseError::EventTooLarge
+        );
 
         let mut parser = SseParser::new();
         let mut stream = String::new();
         for i in 0..(MAX_EVENTS + 10) {
             stream.push_str(&format!("data: {i}\n\n"));
         }
-        assert_eq!(parser.feed(stream.as_bytes()).unwrap_err(), SseError::TooManyEvents);
+        assert_eq!(
+            parser.feed(stream.as_bytes()).unwrap_err(),
+            SseError::TooManyEvents
+        );
     }
 
     #[test]

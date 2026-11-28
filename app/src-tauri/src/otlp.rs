@@ -147,8 +147,15 @@ fn send(url: &url::Url, encoded: &[u8], body: Value) -> Result<Receipt, Failure>
     } else {
         host.to_string()
     };
-    let port_part = url.port().map(|port| format!(":{port}")).unwrap_or_default();
-    let path = if url.path().is_empty() { "/" } else { url.path() };
+    let port_part = url
+        .port()
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
+    let path = if url.path().is_empty() {
+        "/"
+    } else {
+        url.path()
+    };
     let head = format!(
         "POST {path} HTTP/1.1\r\nHost: {host}{port_part}\r\nContent-Type: application/json\r\n\
          Content-Length: {}\r\nConnection: close\r\n\r\n",
@@ -233,7 +240,8 @@ mod tests {
                 METRIC_PENDING_EVENTS.to_string()
             ]
         );
-        let points = &body["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["gauge"]["dataPoints"][0];
+        let points =
+            &body["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["gauge"]["dataPoints"][0];
         assert_eq!(points["asDouble"], 1234.0);
         assert_eq!(points["timeUnixNano"], "1700000000000000000");
         // 单位写死在报文里：读的人不需要猜 tokens 是不是「千」。
@@ -246,27 +254,59 @@ mod tests {
     #[test]
     fn the_periodic_schedule_never_fires_when_disabled_or_without_an_endpoint() {
         let now = 1_700_000_000_000;
-        assert!(!due(false, "https://collector.example.invalid", 0, now, 300.0));
+        assert!(!due(
+            false,
+            "https://collector.example.invalid",
+            0,
+            now,
+            300.0
+        ));
         assert!(!due(true, "   ", 0, now, 300.0), "没有端点就不发");
-        assert!(due(true, "https://collector.example.invalid", 0, now, 300.0), "第一次该发");
         assert!(
-            !due(true, "https://collector.example.invalid", now - 299_000, now, 300.0),
+            due(true, "https://collector.example.invalid", 0, now, 300.0),
+            "第一次该发"
+        );
+        assert!(
+            !due(
+                true,
+                "https://collector.example.invalid",
+                now - 299_000,
+                now,
+                300.0
+            ),
             "没到间隔不该发"
         );
-        assert!(due(true, "https://collector.example.invalid", now - 300_000, now, 300.0));
+        assert!(due(
+            true,
+            "https://collector.example.invalid",
+            now - 300_000,
+            now,
+            300.0
+        ));
         // 脏间隔被钳到 30s 下限：不该出现「每拍一发」
         assert!(
-            !due(true, "https://collector.example.invalid", now - 1_000, now, 0.001),
+            !due(
+                true,
+                "https://collector.example.invalid",
+                now - 1_000,
+                now,
+                0.001
+            ),
             "间隔低于下限要钳制，不能变成每拍一发"
         );
     }
 
     #[test]
     fn endpoint_policy_rejects_plaintext_off_loopback_and_credentialed_urls() {
-        assert!(endpoint("http://127.0.0.1:4318/v1/metrics").is_ok(), "回环 HTTP 允许");
+        assert!(
+            endpoint("http://127.0.0.1:4318/v1/metrics").is_ok(),
+            "回环 HTTP 允许"
+        );
         assert!(endpoint("https://collector.example.invalid/v1/metrics").is_ok());
         assert_eq!(
-            endpoint("http://collector.example.invalid/v1/metrics").unwrap_err().code(),
+            endpoint("http://collector.example.invalid/v1/metrics")
+                .unwrap_err()
+                .code(),
             "insecure_transport",
             "非回环明文必须建连前拒绝"
         );

@@ -14,6 +14,153 @@ fn fixture() -> (crate::testutil::Sandbox, PathBuf, PathBuf) {
     (sandbox, home, source)
 }
 #[test]
+fn go_trash_fixture() {
+    let (_sandbox, home, source) = fixture();
+    fs::create_dir(source.join("scripts")).unwrap();
+    fs::write(source.join("scripts/run.sh"), "exit 0\n").unwrap();
+    fs::set_permissions(
+        source.join("scripts/run.sh"),
+        fs::Permissions::from_mode(0o700),
+    )
+    .unwrap();
+    let mut store = Store::new(home.clone());
+    let install = store.preview(&source, 1).unwrap();
+    let installed = store.apply(&install.plan_id, 2).unwrap();
+    let preview = store.trash_preview(&installed.id, 5).unwrap();
+    let applied = store.trash(&preview.plan_id, 6).unwrap();
+    assert_eq!(fs::read_dir(home.join(".Trash")).unwrap().count(), 1);
+    if let Some(path) = std::env::var_os("AGENTISLAND_SKILL_TRASH_FIXTURE") {
+        fs::write(
+            path,
+            serde_json::to_string_pretty(&serde_json::json!({
+                "preview": preview,
+                "applied": applied
+            }))
+            .unwrap()
+                + "\n",
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn go_edit_fixture() {
+    let (_sandbox, home, source) = fixture();
+    fs::write(source.join("resource.txt"), "keep").unwrap();
+    let mut store = Store::new(home.clone());
+    let install = store.preview(&source, 1).unwrap();
+    store.apply(&install.plan_id, 2).unwrap();
+    let inventory = store.inventory().unwrap();
+    let entry_id = inventory
+        .entries
+        .iter()
+        .find(|entry| entry.name == "fixture-skill")
+        .map(|entry| entry.id.clone())
+        .unwrap();
+    let document = store
+        .edit_read(&entry_id, &inventory.generation, 3)
+        .unwrap();
+    let preview = store
+        .edit_preview(&document.ticket, "Edited body.\n".into(), 4)
+        .unwrap();
+    let applied = store.apply(&preview.preview.plan_id, 5).unwrap();
+    if let Some(path) = std::env::var_os("AGENTISLAND_SKILL_EDIT_FIXTURE") {
+        fs::write(
+            path,
+            serde_json::to_string_pretty(&serde_json::json!({
+                "document": document,
+                "preview": preview,
+                "applied": applied
+            }))
+            .unwrap()
+                + "\n",
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn go_install_fixture() {
+    let (_sandbox, home, source) = fixture();
+    fs::create_dir(source.join("scripts")).unwrap();
+    fs::create_dir(source.join("empty")).unwrap();
+    fs::write(source.join("scripts/run.sh"), "exit 0\n").unwrap();
+    fs::set_permissions(
+        source.join("scripts/run.sh"),
+        fs::Permissions::from_mode(0o700),
+    )
+    .unwrap();
+    let mut store = Store::new(home.clone());
+    let install = store.preview(&source, 1).unwrap();
+    let installed = store.apply(&install.plan_id, 2).unwrap();
+    let records = home.join(".agents/.agentisland-skill-installs");
+    let receipt1 = fs::read_to_string(records.join(&installed.id).join("receipt.json")).unwrap();
+    let recovery1 = store.recoveries().unwrap().remove(0);
+    fs::remove_file(source.join("scripts/run.sh")).unwrap();
+    fs::write(source.join("new.txt"), "current").unwrap();
+    let update = store.preview(&source, 3).unwrap();
+    let applied2 = store.apply(&update.plan_id, 4).unwrap();
+    let receipt2 = fs::read_to_string(records.join(&applied2.id).join("receipt.json")).unwrap();
+    let recovery2 = store.recoveries().unwrap().remove(0);
+    if let Some(path) = std::env::var_os("AGENTISLAND_SKILL_INSTALL_FIXTURE") {
+        fs::write(
+            path,
+            serde_json::to_string_pretty(&serde_json::json!(
+                [
+                    {"preview": install, "applied": installed, "receipt": serde_json::from_str::<serde_json::Value>(&receipt1).unwrap(), "recovery": recovery1},
+                    {"preview": update, "applied": applied2, "receipt": serde_json::from_str::<serde_json::Value>(&receipt2).unwrap(), "recovery": recovery2}
+                ]
+            ))
+.unwrap()
+                + "\n",
+        )
+.unwrap();
+    }
+}
+
+#[test]
+fn go_restore_preview_fixture() {
+    let (_sandbox, home, source) = fixture();
+    let mut store = Store::new(home.clone());
+    let install = store.preview(&source, 1).unwrap();
+    let installed = store.apply(&install.plan_id, 2).unwrap();
+    let first = store.recoveries().unwrap().remove(0);
+    let remove = store.restore_preview(&first.id, &first.revision).unwrap();
+    let records = home.join(".agents/.agentisland-skill-installs");
+    let remove_receipt =
+        fs::read_to_string(records.join(&installed.id).join("receipt.json")).unwrap();
+    let removed = store.restore(&first.id, &first.revision).unwrap();
+    let after_remove = store.recoveries().unwrap().remove(0);
+    assert_eq!(after_remove.state, "inactive");
+    fs::rename(
+        records.join(&installed.id).join("package"),
+        home.join(".agents/skills/fixture-skill"),
+    )
+    .unwrap();
+
+    fs::create_dir(source.join("empty")).unwrap();
+    fs::write(source.join("script.sh"), "exit 0\n").unwrap();
+    fs::set_permissions(source.join("script.sh"), fs::Permissions::from_mode(0o700)).unwrap();
+    let update = store.preview(&source, 3).unwrap();
+    let updated = store.apply(&update.plan_id, 4).unwrap();
+    let second = store.recoveries().unwrap().remove(0);
+    let restore = store.restore_preview(&second.id, &second.revision).unwrap();
+    let restore_receipt =
+        fs::read_to_string(records.join(updated.id).join("receipt.json")).unwrap();
+    let restored = store.restore(&second.id, &second.revision).unwrap();
+    let after_restore = store.recoveries().unwrap().remove(0);
+    assert_eq!(after_restore.state, "inactive");
+    assert_eq!(remove.action, "remove");
+    assert_eq!(restore.action, "restore");
+    if let Some(path) = std::env::var_os("AGENTISLAND_SKILL_RESTORE_FIXTURE") {
+        fs::write(path, serde_json::to_string_pretty(&serde_json::json!([
+            {"receipt": serde_json::from_str::<serde_json::Value>(&remove_receipt).unwrap(), "recovery": first, "preview": remove, "applied": removed, "after": after_remove},
+            {"receipt": serde_json::from_str::<serde_json::Value>(&restore_receipt).unwrap(), "recovery": second, "preview": restore, "applied": restored, "after": after_restore}
+        ])).unwrap() + "\n").unwrap();
+    }
+}
+
+#[test]
 fn install_persists_complete_resources_and_restore_survives_store_restart() {
     let (_sandbox, home, source) = fixture();
     fs::create_dir(source.join("scripts")).unwrap();

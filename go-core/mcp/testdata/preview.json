@@ -1,0 +1,46 @@
+{
+  "enabled": {
+    "revision": "150d5d9208131ae78e3dbbacca1bf0692f48ca9dd8f1e532e286272700b675c2",
+    "plan_id": "69f5e3cab48b485b2744c7f64a9549aa269b4ff4fec5eb7ab7424227a814e126",
+    "name": "alpha",
+    "action": "停用",
+    "before": {
+      "name": "alpha",
+      "enabled": true,
+      "transport": {
+        "kind": "stdio",
+        "command": "alpha",
+        "args": [],
+        "env_vars": []
+      }
+    },
+    "after": {
+      "name": "alpha",
+      "enabled": false,
+      "transport": {
+        "kind": "stdio",
+        "command": "alpha",
+        "args": [],
+        "env_vars": []
+      }
+    },
+    "preserves_advanced": false
+  },
+  "added": {
+    "revision": "150d5d9208131ae78e3dbbacca1bf0692f48ca9dd8f1e532e286272700b675c2",
+    "plan_id": "d2c1f0f7b5a6f48165cfa014a1ad39fa89c0a3f4b8b77860ad44bc9265da0136",
+    "name": "beta",
+    "action": "新增",
+    "before": null,
+    "after": {
+      "name": "beta",
+      "enabled": true,
+      "transport": {
+        "kind": "http",
+        "url": "https://beta.invalid/mcp",
+        "bearer_token_env_var": null
+      }
+    },
+    "preserves_advanced": false
+  }
+}

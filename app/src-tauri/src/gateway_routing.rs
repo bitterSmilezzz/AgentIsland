@@ -137,7 +137,8 @@ impl Strategy {
                     .iter()
                     .map(|&i| candidates[i].weight.unwrap_or(1) as u64)
                     .sum();
-                let mut ticket = (rotation_index.wrapping_mul(6364136223846793005)
+                let mut ticket = (rotation_index
+                    .wrapping_mul(6364136223846793005)
                     .wrapping_add(1442695040888963407))
                     % total.max(1);
                 let mut chosen = active[0];
@@ -331,7 +332,11 @@ mod tests {
         // Rotate 按声明序循环
         assert_eq!(chosen(Strategy::Rotate, &candidates, 0), Some(0));
         assert_eq!(chosen(Strategy::Rotate, &candidates, 1), Some(1));
-        assert_eq!(chosen(Strategy::Rotate, &candidates, 3), Some(0), "循环回卷");
+        assert_eq!(
+            chosen(Strategy::Rotate, &candidates, 3),
+            Some(0),
+            "循环回卷"
+        );
         // Weight：a 权重 9、b 权重 1——长跑下 a 的份额应显著占优（确定性种子下）
         let mut heavy = candidate("heavy");
         heavy.weight = Some(9);
@@ -364,7 +369,10 @@ mod tests {
             "a" => vec!["a".to_string()],
             _ => vec![],
         };
-        assert_eq!(validate_group("a", &self_loop, MAX_GROUP_DEPTH), Err("cycle"));
+        assert_eq!(
+            validate_group("a", &self_loop, MAX_GROUP_DEPTH),
+            Err("cycle")
+        );
         // 深度超限：链长 9 > 上限 8
         let chain = |name: &str| {
             let n: usize = name.parse().unwrap_or(0);
@@ -460,16 +468,28 @@ mod tests {
 
         // 健康度第一：虽然 b 用量高，但健康度最高 ⇒ 选 b
         let list = vec![a.clone(), b.clone(), c.clone()];
-        assert_eq!(chosen(Strategy::Smart, &list, 0), Some(1), "健康度最高者优先");
+        assert_eq!(
+            chosen(Strategy::Smart, &list, 0),
+            Some(1),
+            "健康度最高者优先"
+        );
 
         // 当健康度相同（同为 90）：比用量最低
         let mut a_equal = a.clone();
         a_equal.health_score = Some(95); // 与 b 相同，但 a 用量 100 < b 用量 500
         let list_equal = vec![a_equal, b.clone()];
-        assert_eq!(chosen(Strategy::Smart, &list_equal, 0), Some(0), "健康度并列时用量最低者优先");
+        assert_eq!(
+            chosen(Strategy::Smart, &list_equal, 0),
+            Some(0),
+            "健康度并列时用量最低者优先"
+        );
 
         // 未知健康度的候选排在已知之后（即使其用量再低，也不能胜过已知健康节点）
         let list_unknown = vec![c.clone(), a.clone()];
-        assert_eq!(chosen(Strategy::Smart, &list_unknown, 0), Some(1), "已知健康节点优于未知节点");
+        assert_eq!(
+            chosen(Strategy::Smart, &list_unknown, 0),
+            Some(1),
+            "已知健康节点优于未知节点"
+        );
     }
 }

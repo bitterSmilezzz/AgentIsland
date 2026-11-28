@@ -352,6 +352,45 @@ mod tests {
         (s, target, backups)
     }
     #[test]
+    fn configured_toggle_is_the_write_contract() {
+        let (sandbox, target, backups) = fixture();
+        let home = sandbox.path().canonicalize().unwrap();
+        let text = format!(
+            "# fixture\nmodel = 'existing'\n\n[[skills.config]]\npath = '{0}/.agents/skills/other/SKILL.md'\nenabled = false\n\n[[skills.config]] # selected\npath = '{0}/.agents/skills/sample/SKILL.md'\nenabled  =  true   # keep comment\npriority = 5\n\n[features]\nfixture = true\n",
+            home.display()
+        );
+        fs::write(&target, text).unwrap();
+        let snapshot = inspect(&target, &home).unwrap();
+        let op = Operation {
+            id: snapshot.entries[0].id.clone(),
+            enabled: false,
+        };
+        let preview = preview(&target, &home, &op, &snapshot.revision).unwrap();
+        let mut applied = apply(
+            &target,
+            &home,
+            &backups,
+            &op,
+            &snapshot.revision,
+            &preview.plan_id,
+            1_700_000_000_000,
+        )
+        .unwrap();
+        let updated = fs::read_to_string(&target).unwrap();
+        assert_eq!(applied.revision, config_revision(&updated));
+        applied.revision = "REVISION".into();
+        let backup = fs::read_to_string(backups.join(&applied.backup_name)).unwrap();
+        let normalize = |text: String| text.replace(home.to_str().unwrap(), "<HOME>");
+        println!("SKILLS_APPLY_JSON_BEGIN");
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&(applied, normalize(backup), normalize(updated)))
+                .unwrap()
+        );
+        println!("SKILLS_APPLY_JSON_END");
+    }
+
+    #[test]
     fn toggle_has_pure_preview_exact_backup_and_preserves_skill_files() {
         let (s, t, b) = fixture();
         let original = fs::read_to_string(&t).unwrap();
@@ -504,5 +543,105 @@ mod tests {
         std::os::unix::fs::symlink(s.path().join("other"), root.join("linked")).unwrap();
         assert!(apply(&t, s.path(), &b, &op, &p.revision, &p.plan_id, 1).is_err());
         assert!(!b.exists());
+    }
+}
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        snapshot: Snapshot,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份快照。
+    #[test]
+    fn skills_snapshot_is_the_wire_contract() {
+        // A fixed path keeps id and revision byte-identical across languages.
+        let root = std::env::temp_dir().join("agentisland-skills-fixture");
+        let _ = std::fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let skill_dir = home.join(".agents/skills/demo-skill");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "# demo").unwrap();
+        // Pin the modification time: it is part of the skill identity,
+        // so the golden must not depend on when the test ran.
+        let fixed = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(skill_dir.join("SKILL.md"))
+            .unwrap()
+            .set_modified(fixed)
+            .unwrap();
+        let config = root.join("config.toml");
+        std::fs::write(
+            &config,
+            r#"model = "gpt-4o"
+
+[[skills.config]]
+path = "PLACEHOLDER"
+enabled = false
+"#,
+        )
+        .unwrap();
+        // The path must be absolute: rewrite it to the fixture location.
+        let logical = skill_dir.join("SKILL.md");
+        let text = std::fs::read_to_string(&config).unwrap();
+        std::fs::write(
+            &config,
+            text.replace("PLACEHOLDER", logical.to_str().unwrap()),
+        )
+        .unwrap();
+        let snapshot = inspect(&config, &home).unwrap();
+        let contract = Contract { snapshot };
+        println!("SKILLS_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("SKILLS_JSON_END");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod wire_contract_preview {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        preview: Preview,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份预览。
+    #[test]
+    fn skills_preview_is_the_wire_contract() {
+        let root = std::env::temp_dir().join("agentisland-skills-preview-fixture");
+        let _ = std::fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let skill_dir = home.join(".agents/skills/demo-skill");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        let skill_file = skill_dir.join("SKILL.md");
+        std::fs::write(&skill_file, "# demo").unwrap();
+        let fixed = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&skill_file)
+            .unwrap()
+            .set_modified(fixed)
+            .unwrap();
+        let config = root.join("config.toml");
+        std::fs::write(&config, "model = \"gpt-4o\"\n").unwrap();
+        let snapshot = inspect(&config, &home).unwrap();
+        let operation = Operation {
+            id: snapshot.entries[0].id.clone(),
+            enabled: false,
+        };
+        let preview = preview(&config, &home, &operation, &snapshot.revision).unwrap();
+        let contract = Contract { preview };
+        println!("SKILLS_PREVIEW_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("SKILLS_PREVIEW_JSON_END");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

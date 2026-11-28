@@ -1,0 +1,204 @@
+package remote
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"agentisland.local/core/render"
+	"agentisland.local/core/settings"
+)
+
+func testInputs() render.Inputs {
+	return render.Inputs{AgentID: "agent-1", AgentName: "Synthetic", Kind: render.EventAttention}
+}
+
+func testPolicy() settings.Policy {
+	return settings.Policy{MasterEnabled: true, SendAttention: true, ThrottleSeconds: 90, AwayIdleSeconds: 120}
+}
+
+func testConfig() settings.ChannelConfig {
+	return settings.ChannelConfig{URLTemplate: "https://example.test/send", BodyTemplate: "title={title}&desp={body}"}
+}
+
+func TestNotifierGatesBeforeNetwork(t *testing.T) {
+	calls := 0
+	notifier := newTestNotifier(func(render.Request) outcome { calls++; return outcome{accepted: true} }, func(Channel) (string, bool) { return "", false })
+	policy := testPolicy()
+	policy.MasterEnabled = false
+	if got := notifier.Dispatch(testInputs(), policy, CustomHTTP, testConfig(), Presence{}); got != "未发：总开关未开" {
+		t.Fatalf("master gate: %q", got)
+	}
+	policy = testPolicy()
+	policy.SendAttention = false
+	if got := notifier.Dispatch(testInputs(), policy, CustomHTTP, testConfig(), Presence{}); got != "未发：该类事件已关闭" {
+		t.Fatalf("kind gate: %q", got)
+	}
+	policy = testPolicy()
+	policy.QuietStart, policy.QuietEnd = "00:00", "23:59"
+	notifier.now = func() time.Time { return time.Date(2026, 1, 1, 12, 0, 0, 0, time.Local) }
+	if got := notifier.Dispatch(testInputs(), policy, CustomHTTP, testConfig(), Presence{}); got != "未发：静默时段" {
+		t.Fatalf("quiet gate: %q", got)
+	}
+	policy = testPolicy()
+	policy.OnlyWhenAway = true
+	idle := 10.0
+	if got := notifier.Dispatch(testInputs(), policy, CustomHTTP, testConfig(), Presence{IdleSeconds: &idle}); got != "未发：有人在机器前（距上次输入 10 秒，未达 120 秒）" {
+		t.Fatalf("away gate: %q", got)
+	}
+	if calls != 0 {
+		t.Fatalf("gated dispatch hit the network %d times", calls)
+	}
+	if got := notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, settings.ChannelConfig{}, Presence{}); !strings.HasPrefix(got, "未配置") {
+		t.Fatalf("unconfigured channel: %q", got)
+	}
+}
+
+func TestNotifierAcceptedRecordsAndThrottles(t *testing.T) {
+	calls := 0
+	notifier := newTestNotifier(func(render.Request) outcome { calls++; return outcome{accepted: true} }, func(Channel) (string, bool) { return "token", true })
+	if got := notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{}); got != "平台已受理" {
+		t.Fatalf("first send: %q", got)
+	}
+	if got := notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{}); got != "未发：节流命中" {
+		t.Fatalf("second send: %q", got)
+	}
+	if calls != 1 {
+		t.Fatalf("throttle did not prevent a call: %d", calls)
+	}
+	history := notifier.Recent()
+	if len(history) != 2 || history[0].Accepted || !history[1].Accepted || history[1].DeliveryLabel != "已受理，未确认送达" {
+		t.Fatalf("history: %+v", history)
+	}
+}
+
+func TestNotifierRetriesTemporaryFailureAndEscalates(t *testing.T) {
+	sequence := []outcome{{text: "connection reset"}, {accepted: true}}
+	index := 0
+	notifier := newTestNotifier(func(render.Request) outcome {
+		result := sequence[index]
+		if index < len(sequence)-1 {
+			index++
+		}
+		return result
+	}, func(Channel) (string, bool) { return "token", true })
+	got := notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	if got != "平台已受理（重试 1 次后）" {
+		t.Fatalf("retried send: %q", got)
+	}
+	if notifier.ThrottleKeys() != 1 || len(notifier.Escalations()) != 0 {
+		t.Fatal("successful retry must clear escalation state")
+	}
+
+	failing := newTestNotifier(func(render.Request) outcome { return outcome{text: "connection reset"} }, func(Channel) (string, bool) { return "token", true })
+	for i := 0; i < EscalateAfterFailures; i++ {
+		failing.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+		failing.now = func() time.Time { return time.Now().Add(time.Duration(i) * time.Hour) }
+	}
+	if escalations := failing.Escalations(); len(escalations) != 1 || escalations[0] != "customHTTP" {
+		t.Fatalf("escalation: %v", escalations)
+	}
+	permanent := newTestNotifier(func(render.Request) outcome { return outcome{permanent: true, text: "服务端返回 404"} }, func(Channel) (string, bool) { return "token", true })
+	if got := permanent.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{}); got != "失败：服务端返回 404（对端明确拒绝，重试无用）" {
+		t.Fatalf("permanent: %q", got)
+	}
+}
+
+func TestNotifierHistoryIsBounded(t *testing.T) {
+	notifier := newTestNotifier(func(render.Request) outcome { return outcome{accepted: true} }, func(Channel) (string, bool) { return "token", true })
+	base := time.Now()
+	for i := 0; i < HistoryLimit+3; i++ {
+		notifier.now = func() time.Time { return base.Add(time.Duration(i) * time.Minute) }
+		notifier.Dispatch(render.Inputs{AgentID: fmt.Sprintf("fixture-%d", i), AgentName: "Synthetic", Kind: render.EventAttention}, settings.Policy{MasterEnabled: true, SendAttention: true, ThrottleSeconds: 1}, CustomHTTP, testConfig(), Presence{})
+	}
+	if got := len(notifier.Recent()); got != HistoryLimit {
+		t.Fatalf("history size %d, want %d", got, HistoryLimit)
+	}
+}
+
+func newTestNotifier(perform func(render.Request) outcome, read func(Channel) (string, bool)) *Notifier {
+	notifier := NewNotifier()
+	notifier.perform, notifier.secret, notifier.retryDelay = perform, read, 0
+	return notifier
+}
+
+func TestSimultaneousNotificationsShareOneSend(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	notifier := newTestNotifier(func(render.Request) outcome {
+		close(started)
+		<-release
+		return outcome{accepted: true}
+	}, func(Channel) (string, bool) { return "", false })
+	result := make(chan string, 1)
+	go func() {
+		result <- notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	}()
+	<-started
+	got := notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	close(release)
+	if got != "未发：节流命中" || <-result != "平台已受理" {
+		t.Fatalf("simultaneous result: %q", got)
+	}
+}
+
+func TestManualSendGatesBeforeCredentialsAndSkipsRetry(t *testing.T) {
+	reads, sends := 0, 0
+	notifier := newTestNotifier(func(render.Request) outcome {
+		sends++
+		return outcome{text: "temporary failure"}
+	}, func(Channel) (string, bool) {
+		reads++
+		return "", false
+	})
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.Local)
+	policy := settings.Policy{SendAttention: true, QuietStart: "11:00", QuietEnd: "13:00"}
+	if got := notifier.SendTest(policy, CustomHTTP, testConfig(), now); got != "未发：总开关未开" {
+		t.Fatal(got)
+	}
+	policy.MasterEnabled, policy.SendAttention = true, false
+	if got := notifier.SendTest(policy, CustomHTTP, testConfig(), now); got != "未发：该类事件已关闭" {
+		t.Fatal(got)
+	}
+	if reads != 0 || sends != 0 {
+		t.Fatalf("disabled test reached credentials or network: %d %d", reads, sends)
+	}
+	policy.SendAttention = true
+	if got := notifier.SendTest(policy, CustomHTTP, testConfig(), now); got != "失败：temporary failure" || sends != 1 || reads != 1 {
+		t.Fatalf("manual send: %q, reads=%d sends=%d", got, reads, sends)
+	}
+	if len(notifier.Recent()) != 3 || notifier.ThrottleKeys() != 0 {
+		t.Fatal("manual test history or throttle disagrees with decision")
+	}
+}
+
+func TestRateLimitAndEscalatedChannelDoNotRetry(t *testing.T) {
+	calls := 0
+	result := outcome{throttled: true, text: "服务端返回 429"}
+	notifier := newTestNotifier(func(render.Request) outcome {
+		calls++
+		return result
+	}, func(Channel) (string, bool) { return "", false })
+	for range EscalateAfterFailures {
+		if got := notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{}); got != result.text {
+			t.Fatal(got)
+		}
+	}
+	if calls != EscalateAfterFailures || len(notifier.Escalations()) != 0 {
+		t.Fatalf("rate limits retried or escalated: %d %v", calls, notifier.Escalations())
+	}
+	result = outcome{text: "temporary failure"}
+	for range EscalateAfterFailures {
+		notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	}
+	before := calls
+	notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	if calls != before+1 || len(notifier.Escalations()) != 1 {
+		t.Fatalf("escalated channel retried or reset: %d %v", calls-before, notifier.Escalations())
+	}
+	result = outcome{accepted: true}
+	notifier.Dispatch(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	if len(notifier.Escalations()) != 0 || notifier.ThrottleKeys() != 1 {
+		t.Fatal("success did not clear escalation and commit throttle")
+	}
+}

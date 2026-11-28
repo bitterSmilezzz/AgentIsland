@@ -389,6 +389,23 @@ class ArtifactTests(unittest.TestCase):
 [ "$?" = "2" ] || exit 97
 [ "$1" = "tauri" ] || exit 0
 [ "$ARTIFACT_FIXTURE_MODE" != "failure" ] || exit 42
+# 模拟「Finder 摆窗口这条路走不通」：GUI 路径（无 CI=true）在 --bundles dmg 上失败，
+# 只有 CI=true 才出包；dmg_never 则两条路径都不出包。
+if [ "$ARTIFACT_FIXTURE_MODE" = "dmg_gui_fail" ]; then
+  case "$*" in
+    *--bundles*dmg*)
+      if [ "${CI:-}" != "true" ]; then
+        echo 'Error failed to bundle project error running bundle_dmg.sh' >&2
+        exit 1
+      fi
+      ;;
+  esac
+fi
+if [ "$ARTIFACT_FIXTURE_MODE" = "dmg_never" ]; then
+  case "$*" in
+    *--bundles*dmg*) exit 1 ;;
+  esac
+fi
 mkdir -p target/release/bundle/macos/AgentIsland.app/Contents/MacOS
 printf '#!/bin/sh\\nexit 0\\n' > target/release/agentisland
 chmod +x target/release/agentisland
@@ -425,7 +442,7 @@ exit 0
         self.write("shims/codesign", "#!/bin/sh\nexit 0\n", 0o755)
         return subprocess.run(["/bin/bash", str(self.root / "scripts/build-app.sh"), "1.2.3"],
                               cwd=self.root, env={**os.environ, "PATH": str(shim.parent) + os.pathsep + os.environ["PATH"],
-                              "SKIP_TESTS": "1", "ARTIFACT_FIXTURE_MODE": mode,
+                              "SKIP_TESTS": "1", "ARTIFACT_FIXTURE_MODE": mode, "DMG_RETRY_SLEEP": "0",
                               "ARTIFACT_FIXTURE_PY": PY, "ARTIFACT_FIXTURE_ROOT": str(self.root)}, 
                               capture_output=True, text=True, timeout=10)
 
@@ -482,6 +499,21 @@ exit 0
         self.assertIn('"code": "source_drift"', proc.stdout)
         self.assertEqual((self.root / artifact.RECEIPT).read_bytes(), before)
         self.assert_code("build_in_progress")
+
+    def test_shell_falls_back_to_headless_dmg_when_finder_scripting_fails(self):
+        # 真实故障：createdmg 的 AppleScript 让 Finder 摆窗口，机器一忙就卡住/失败，
+        # 三次 GUI 重试全废（v0.0.438 实测）。DMG 美化只影响窗口外观，不能因此断发版。
+        proc = self.fake_build("dmg_gui_fail")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("改用无 GUI 路径", proc.stderr + proc.stdout)
+        self.assertIn("未设置窗口图标布局", proc.stderr + proc.stdout)
+        self.assertTrue(artifact.verify(self.root)["ok"])
+
+    def test_shell_headless_fallback_still_fails_when_dmg_is_never_produced(self):
+        # 退路不是放宽判据：两条路径都不出包时必须仍然失败。
+        proc = self.fake_build("dmg_never")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("DMG 未产出", proc.stderr + proc.stdout)
 
     def test_shell_compile_failure_cannot_reuse_old_green_receipt(self):
         self.build()

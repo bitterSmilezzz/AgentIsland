@@ -230,7 +230,13 @@ mod tests {
     #[test]
     fn several_open_scopes_on_one_run_count_once() {
         let mut d = Data::default();
-        push(&mut d, "multi", RunStatus::Ready, Some(AttentionKind::PlanApproval), 50);
+        push(
+            &mut d,
+            "multi",
+            RunStatus::Ready,
+            Some(AttentionKind::PlanApproval),
+            50,
+        );
         d.attentions.push(Attention {
             observed: false,
             id: "a-multi-second".into(),
@@ -254,7 +260,13 @@ mod tests {
     #[test]
     fn a_run_claimed_by_two_tasks_counts_once_and_only_for_its_owner() {
         let mut d = Data::default();
-        push(&mut d, "owner", RunStatus::Ready, Some(AttentionKind::Answer), 50);
+        push(
+            &mut d,
+            "owner",
+            RunStatus::Ready,
+            Some(AttentionKind::Answer),
+            50,
+        );
         // 另一个任务把别人家的 run 当成自己的 current_run
         d.tasks.push(Task {
             id: "intruder".into(),
@@ -272,5 +284,99 @@ mod tests {
         let item = summary.first.expect("归属者的那条仍应出现");
         assert_eq!(item.task_id, "owner", "这条只能算在 run 的真正归属任务上");
         assert_eq!(item.run_id, "r-owner");
+    }
+}
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+
+    fn source_for(agent: &str, seed: &str) -> Source {
+        Source {
+            agent_id: agent.into(),
+            session_id: seed.repeat(64 / seed.len()),
+            thread_id: None,
+        }
+    }
+    fn push(data: &mut Data, name: &str, status: RunStatus, kind: Option<AttentionKind>, time: i64, source: Option<Source>) {
+        data.tasks.push(Task {
+            id: format!("{name}-task"),
+            title: name.into(),
+            project_id: None,
+            source: source.clone(),
+            current_run_id: Some(format!("{name}-run")),
+            created_ms: time,
+            updated_ms: time,
+            archived_ms: None,
+            revision: 1,
+        });
+        data.runs.push(Run {
+            source: source.clone(),
+            id: format!("{name}-run"),
+            task_id: format!("{name}-task"),
+            status,
+            started_ms: time,
+            finished_ms: None,
+            revision: 1,
+        });
+        if let Some(kind) = kind {
+            data.attentions.push(Attention {
+                observed: true,
+                id: format!("{name}-attention"),
+                run_id: format!("{name}-run"),
+                kind,
+                state: AttentionState::Open,
+                artifact_id: None,
+                manual_resolution: false,
+            });
+        }
+    }
+
+    #[derive(serde::Serialize)]
+    struct Contract<'a> {
+        data: &'a Data,
+        summary: Summary,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份聚合结果，含跳转目标。
+    #[test]
+    fn attention_summary_json_is_the_wire_contract() {
+        let mut data = Data::default();
+        data.revision = 9;
+        let mut codex = source_for("codex", "b");
+        codex.thread_id = Some("9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d".into());
+        push(&mut data, "failed", RunStatus::Failed, None, 50, Some(codex.clone()));
+        push(
+            &mut data,
+            "review",
+            RunStatus::Ready,
+            Some(AttentionKind::ResultReview),
+            40,
+            Some(source_for("claude", "c")),
+        );
+        push(
+            &mut data,
+            "answer-old",
+            RunStatus::Waiting,
+            Some(AttentionKind::Answer),
+            10,
+            Some(source_for("claude", "d")),
+        );
+        push(
+            &mut data,
+            "answer-new",
+            RunStatus::Waiting,
+            Some(AttentionKind::Answer),
+            20,
+            Some(source_for("claude", "e")),
+        );
+        push(&mut data, "archived", RunStatus::Waiting, Some(AttentionKind::Answer), 5, None);
+        data.tasks.last_mut().unwrap().archived_ms = Some(6);
+        data.validate().expect("fixture must be valid");
+        let summary = summarize(&data);
+        let contract = Contract { data: &data, summary };
+        println!("ATTENTION_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("ATTENTION_JSON_END");
     }
 }

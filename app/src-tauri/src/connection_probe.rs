@@ -221,12 +221,15 @@ fn probe(
                                         raw_text: raw_text.clone(),
                                         plan,
                                     });
-                                    let plan_note = match &result.balance.as_ref().and_then(|b| b.plan.clone()) {
-                                        Some(plan) => format!("，套餐 {plan}"),
-                                        None => String::new(),
-                                    };
-                                    result.reason =
-                                        format!("服务状态可读；余额/用量已核实（{raw_text}{plan_note}）");
+                                    let plan_note =
+                                        match &result.balance.as_ref().and_then(|b| b.plan.clone())
+                                        {
+                                            Some(plan) => format!("，套餐 {plan}"),
+                                            None => String::new(),
+                                        };
+                                    result.reason = format!(
+                                        "服务状态可读；余额/用量已核实（{raw_text}{plan_note}）"
+                                    );
                                 } else {
                                     result.usage_verified = false;
                                     result.reason = format!(
@@ -237,7 +240,8 @@ fn probe(
                             }
                             Err(f) => {
                                 result.usage_verified = false;
-                                result.reason = format!("服务状态可读；但余额查询失败（{}）", f.reason());
+                                result.reason =
+                                    format!("服务状态可读；但余额查询失败（{}）", f.reason());
                             }
                         }
                     } else {
@@ -333,11 +337,13 @@ mod tests {
     /// ③声明了但网关没给 / 给的不是字符串 → 也没有，**不显示占位**。
     #[test]
     fn the_plan_is_taken_verbatim_and_never_invented() {
-        let payload: Value = serde_json::from_str(
-            r#"{"data":{"plan":"Team-Enterprise","tier":"pro"},"quota":42}"#,
-        )
-        .unwrap();
-        assert_eq!(extract_plan(&payload, "data.plan").as_deref(), Some("Team-Enterprise"));
+        let payload: Value =
+            serde_json::from_str(r#"{"data":{"plan":"Team-Enterprise","tier":"pro"},"quota":42}"#)
+                .unwrap();
+        assert_eq!(
+            extract_plan(&payload, "data.plan").as_deref(),
+            Some("Team-Enterprise")
+        );
         assert_eq!(extract_plan(&payload, "data.tier").as_deref(), Some("pro"));
         // 数字也能当套餐名（有些网关给序号），但仍按原样
         assert_eq!(extract_plan(&payload, "quota").as_deref(), Some("42"));
@@ -529,13 +535,19 @@ mod tests {
         // ① 网关给了 → 原样带上
         let result = probe(&c, 100, |url, _, _| {
             if url.path() == "/proxy/api/user/quota" {
-                Ok(serde_json::json!({"data": {"remain_quota": 500000.0, "plan": "Team-Enterprise"}}))
+                Ok(
+                    serde_json::json!({"data": {"remain_quota": 500000.0, "plan": "Team-Enterprise"}}),
+                )
             } else {
                 Ok(serde_json::json!({"status": "ok"}))
             }
         });
         let balance = result.balance.expect("balance info must exist");
-        assert_eq!(balance.plan.as_deref(), Some("Team-Enterprise"), "套餐名必须原样");
+        assert_eq!(
+            balance.plan.as_deref(),
+            Some("Team-Enterprise"),
+            "套餐名必须原样"
+        );
         assert!(
             result.reason.contains("Team-Enterprise"),
             "状态文案里要能看到套餐：{}",
@@ -568,7 +580,9 @@ mod tests {
         });
         let result = probe(&without, 100, |url, _, _| {
             if url.path() == "/proxy/api/user/quota" {
-                Ok(serde_json::json!({"data": {"remain_quota": 500000.0, "plan": "Team-Enterprise"}}))
+                Ok(
+                    serde_json::json!({"data": {"remain_quota": 500000.0, "plan": "Team-Enterprise"}}),
+                )
             } else {
                 Ok(serde_json::json!({"status": "ok"}))
             }

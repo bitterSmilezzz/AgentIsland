@@ -34,13 +34,9 @@ pub enum Outcome {
     /// （见 [`DeliveryState`]）。
     Accepted,
     /// 被策略挡下（总开关关、该类事件关、节流命中、静默时段）——不算失败，也不该记成功
-    Suppressed {
-        reason: String,
-    },
+    Suppressed { reason: String },
     /// 配置不完整（没填 key / 主机 / 收件人）
-    NotConfigured {
-        reason: String,
-    },
+    NotConfigured { reason: String },
     /// 限流：对端明确要求「过一会儿再来」（HTTP 429/503 带 `Retry-After`）。
     /// 与 [`Failed`] 分开是**行为**上的差别：限流不该计入故障升级，
     /// 也不该被当成「通道坏了」去排查配置。
@@ -53,10 +49,7 @@ pub enum Outcome {
     /// `permanent` = 对端**明确拒绝**（404 主题不存在、535 授权码错、550 拒绝中继）：
     /// 再试一次也是同一个结果。这一位既决定要不要重试，也决定界面怎么说——
     /// 把「配置就是错的」显示成「链路在抖」会把人引向完全错误的排查方向。
-    Failed {
-        reason: String,
-        permanent: bool,
-    },
+    Failed { reason: String, permanent: bool },
 }
 
 /// 交付状态三段：**受理 → 收到 → 已读**（NOT-05 要求「受理/收到/已读分开」）。
@@ -528,8 +521,7 @@ impl Notifier {
                 inner.escalated.remove(&key);
             }
             Outcome::Failed {
-                permanent: false,
-                ..
+                permanent: false, ..
             } => {
                 let streak = inner.failure_streak.entry(key.clone()).or_insert(0);
                 *streak += 1;
@@ -1289,10 +1281,7 @@ mod tests {
         }
     }
 
-    fn scripted(
-        script: Vec<Outcome>,
-        retry_attempts: i64,
-    ) -> (Notifier, Arc<Mutex<Vec<Request>>>) {
+    fn scripted(script: Vec<Outcome>, retry_attempts: i64) -> (Notifier, Arc<Mutex<Vec<Request>>>) {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let transport = ScriptedTransport {
             script: Mutex::new(script.into()),
@@ -1314,15 +1303,10 @@ mod tests {
     /// 三次**连续**临时失败 → 通道升级为故障（NOT-05「故障升级」）。
     #[test]
     fn three_consecutive_transient_failures_escalate_the_channel() {
-        let (mut notifier, _seen) = scripted(
-            vec![transient(), transient(), transient(), transient()],
-            0,
-        );
+        let (mut notifier, _seen) =
+            scripted(vec![transient(), transient(), transient(), transient()], 0);
         let policy = enabled();
-        assert!(
-            notifier.escalated_channels().is_empty(),
-            "起始不该有升级态"
-        );
+        assert!(notifier.escalated_channels().is_empty(), "起始不该有升级态");
         // 事件之间跨过默认节流窗口（90 秒）→ 用 100_000ms 间距。
         // 注意：失败路径本来就会撤掉节流占位（`if !outcome.is_accepted()` 里的 release），
         // 所以这个间距在**失败**用例里是冗余的；但升级用例的脚本里混有成功态，
@@ -1345,7 +1329,13 @@ mod tests {
         assert_eq!(notifier.escalated_channels(), vec!["ntfy".to_string()]);
         // 升级态不吞结果：第 4 次失败仍如实返回、升级态保持
         let last = run(&mut notifier, EventKind::Attention, &policy, 301_000);
-        assert!(matches!(last, Outcome::Failed { permanent: false, .. }));
+        assert!(matches!(
+            last,
+            Outcome::Failed {
+                permanent: false,
+                ..
+            }
+        ));
         assert_eq!(notifier.escalated_channels(), vec!["ntfy".to_string()]);
     }
 
@@ -1353,12 +1343,7 @@ mod tests {
     #[test]
     fn a_success_resets_the_escalation() {
         let (mut notifier, _seen) = scripted(
-            vec![
-                transient(),
-                transient(),
-                transient(),
-                Outcome::Accepted,
-            ],
+            vec![transient(), transient(), transient(), Outcome::Accepted],
             0,
         );
         let policy = enabled();
@@ -1514,10 +1499,13 @@ mod tests {
         // 3 次 attempt × 每次 2 发（初次 + 重试）= 6 个；第 7 个给「升级后只发一次」那轮。
         let (mut notifier, seen) = scripted(
             vec![
-                transient(), transient(), // #1 初次 + 重试
-                transient(), transient(), // #2 初次 + 重试
-                transient(), transient(), // #3 初次 + 重试 → 升级
-                transient(),              // #4 升级后：只发一次、不重试
+                transient(),
+                transient(), // #1 初次 + 重试
+                transient(),
+                transient(), // #2 初次 + 重试
+                transient(),
+                transient(), // #3 初次 + 重试 → 升级
+                transient(), // #4 升级后：只发一次、不重试
             ],
             1,
         );
@@ -1548,7 +1536,13 @@ mod tests {
             false,
         );
         assert!(
-            matches!(outcome, Outcome::Failed { permanent: false, .. }),
+            matches!(
+                outcome,
+                Outcome::Failed {
+                    permanent: false,
+                    ..
+                }
+            ),
             "升级不吞结果：仍如实返回失败，实际：{outcome:?}"
         );
         assert_eq!(
@@ -1593,10 +1587,7 @@ mod tests {
         );
 
         // 被策略挡下：闸门早退、不碰传输，连击保留 ⇒ 两次抖动 + 一次被挡 + 一次抖动 = 连续 3 次
-        let (mut notifier, _seen) = scripted(
-            vec![transient(), transient(), transient()],
-            0,
-        );
+        let (mut notifier, _seen) = scripted(vec![transient(), transient(), transient()], 0);
         let blocked_policy = Policy {
             send_attention: false,
             ..enabled()
@@ -1604,7 +1595,12 @@ mod tests {
         run(&mut notifier, EventKind::Attention, &policy, 1_000);
         run(&mut notifier, EventKind::Attention, &policy, 101_000);
         // 第三次被策略挡下（不消耗脚本，也不清零）
-        run(&mut notifier, EventKind::Attention, &blocked_policy, 201_000);
+        run(
+            &mut notifier,
+            EventKind::Attention,
+            &blocked_policy,
+            201_000,
+        );
         run(&mut notifier, EventKind::Attention, &policy, 301_000);
         assert_eq!(
             notifier.escalated_channels(),

@@ -296,9 +296,10 @@ mod tests {
         let target = sandbox.0.join("fixture.config.toml");
         fs::write(&target, "model = 'before'\n").unwrap();
         // 模拟崩溃残留：名字符合本模块的暂存规则，内容是「半截垃圾」
-        let residue = sandbox
-            .0
-            .join(format!(".fixture.config.toml.agentisland-{}-0.tmp", std::process::id()));
+        let residue = sandbox.0.join(format!(
+            ".fixture.config.toml.agentisland-{}-0.tmp",
+            std::process::id()
+        ));
         fs::write(&residue, "model = 'half-written-by-a-dead-process'\n").unwrap();
 
         atomic_replace_validated(&target, b"model = 'after'\n", |stage| {
@@ -383,20 +384,17 @@ mod tests {
         );
 
         // 原件逐字节不动；暂存无残留（守卫在错误路径上也要清理）。
-        assert_eq!(
-            fs::read(&target).unwrap(),
-            original,
-            "失败的写入不得碰原件"
-        );
+        assert_eq!(fs::read(&target).unwrap(), original, "失败的写入不得碰原件");
         only_target_remains(&sandbox.0, "settings.json");
 
         // 限额内的写入照常成功：证明上面的失败归因于限额本身，不是环境坏了。
         let small = vec![b'c'; 1024];
-        atomic_replace_validated(&target, &small, |stage| {
-            Ok(fs::metadata(stage).map(|_| ())?)
-        })
+        atomic_replace_validated(
+            &target,
+            &small,
+            |stage| Ok(fs::metadata(stage).map(|_| ())?),
+        )
         .expect("限额内写入应当成功");
         assert_eq!(fs::read(&target).unwrap(), small);
     }
-
 }

@@ -184,7 +184,10 @@ impl DeviceRegistry {
         if !kind.is_device_managed() {
             return Err(PushRefusal::ChannelMisrouted);
         }
-        let device = self.devices.get(device_id).ok_or(PushRefusal::DeviceNotFound)?;
+        let device = self
+            .devices
+            .get(device_id)
+            .ok_or(PushRefusal::DeviceNotFound)?;
         if device.revoked {
             return Err(PushRefusal::DeviceRevoked);
         }
@@ -242,7 +245,7 @@ mod tests {
     fn pairing_code_is_one_time_and_expires() {
         let mut reg = DeviceRegistry::new();
         reg.issue_pairing_code("123456", 1_000, 60_000); // 60s 有效
-        // 过期前配对成功
+                                                         // 过期前配对成功
         let registered = reg.register_with_code("123456", "dev-1", "ios", "token-a", 2_000);
         assert!(registered.is_ok());
         // 配对码是一次性的：同一码再用一次被拒
@@ -262,7 +265,8 @@ mod tests {
     fn revoked_device_refuses_sends_immediately() {
         let mut reg = DeviceRegistry::new();
         reg.issue_pairing_code("code-1", 1_000, 60_000);
-        reg.register_with_code("code-1", "dev-1", "ios", "token-a", 1_000).unwrap();
+        reg.register_with_code("code-1", "dev-1", "ios", "token-a", 1_000)
+            .unwrap();
         // 撤销前允许
         assert!(reg.precheck(PushKind::NativeApp, "dev-1").is_ok());
         // 撤销
@@ -272,21 +276,24 @@ mod tests {
             reg.precheck(PushKind::NativeApp, "dev-1"),
             Err(PushRefusal::DeviceRevoked)
         );
-        assert_eq!(
-            PushRefusal::DeviceRevoked.as_str(),
-            "device_revoked"
-        );
+        assert_eq!(PushRefusal::DeviceRevoked.as_str(), "device_revoked");
     }
 
     #[test]
     fn offline_compensation_is_bounded_and_drops_expired_entries() {
         let mut reg = DeviceRegistry::new();
         reg.issue_pairing_code("code-1", 1_000, 60_000);
-        reg.register_with_code("code-1", "dev-1", "ios", "token-a", 1_000).unwrap();
+        reg.register_with_code("code-1", "dev-1", "ios", "token-a", 1_000)
+            .unwrap();
 
         // 塞 25 条：上限 20 条，最旧 5 条被挤掉
         for i in 0..25 {
-            reg.enqueue_offline("dev-1", &format!("evt-{i}"), &format!("通知 {i}"), 2_000 + i);
+            reg.enqueue_offline(
+                "dev-1",
+                &format!("evt-{i}"),
+                &format!("通知 {i}"),
+                2_000 + i,
+            );
         }
         // 幂等：同一事件不重进
         reg.enqueue_offline("dev-1", "evt-24", "重放", 3_000);

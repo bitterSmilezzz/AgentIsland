@@ -467,8 +467,44 @@ _EXCERPT_REDACTIONS = [
 _EXCERPT_LIMIT = 160
 
 
+# cargo test 的失败块长这样（小写开头，通用规则抓不到）：
+#     ---- managed_run_history_segments::tests::foo stdout ----
+#     thread 'foo' panicked at src/x.rs:1:2:
+#     assertion failed: left == right
+# 只取「用例名 + 一句断言」，不搬原文。
+_RUST_CASE_LINE = re.compile(r"^---- (?P<name>\S+) stdout ----$")
+_ASSERTION_LINE = re.compile(r"^assertion(_eq|_ne)? failed\b")
+
+
+def _rust_failure_summary(text: str) -> str:
+    """把 cargo test 的失败块压成「哪几条用例 + 第一句断言」。
+
+    BUG-012 就是栽在这里：那次红灯只留了 `tail -3`，失败用例名永远找不回来。
+    补这条路不是放宽“不发布转录”，而是让**该留的那一行**真的留下来。
+    """
+    cases: list[str] = []
+    assertion = ""
+    for line in text.splitlines():
+        stripped = line.strip()
+        matched = _RUST_CASE_LINE.match(stripped)
+        if matched:
+            cases.append(matched.group("name"))
+        elif not assertion and _ASSERTION_LINE.match(stripped):
+            assertion = stripped
+    if not cases:
+        return ""
+    head = ", ".join(cases[:3])
+    if len(cases) > 3:
+        head += f" 等 {len(cases)} 条"
+    summary = f"cargo test 失败用例：{head}"
+    if assertion:
+        summary += f"；{assertion}"
+    return summary
+
+
 def _failure_excerpt(raw: bytes) -> str:
-    """取**最后一条异常行**的类型与消息，脱敏后截断；取不到就返回空串。
+    """取**一行**能定位的摘要（异常类型与消息 / cargo 失败用例名与断言），
+    脱敏后截断；取不到就返回空串。
 
     只回答「炸在哪一句」，不回答「全部输出是什么」：证据目录要进 CI 制品，
     转录永远不进去（`test_output_never_published_even_on_failure` 钉着这条）。
@@ -481,6 +517,8 @@ def _failure_excerpt(raw: bytes) -> str:
             "AssertionError"
         ):
             candidate = stripped
+    if not candidate:
+        candidate = _rust_failure_summary(text)
     if not candidate:
         return ""
     summary = "".join(char for char in candidate if char.isprintable())

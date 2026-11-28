@@ -119,6 +119,62 @@ def render(root: Path) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
+def version_key(text: str):
+    """严格的 SemVer 排序键：只到「预发布早于正式发布」这一层。
+
+    这里只回答一个问题——清单记的版本是否**旧于**工作树版本。再细的标识符
+    排序（alpha/beta/数字比较）用不上，写出来反而是在假装有更多确定性。
+    """
+    match = re.fullmatch(
+        r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?",
+        text.strip(),
+    )
+    if not match:
+        raise ValueError("version is not a SemVer string")
+    major, minor, patch, prerelease = match.groups()
+    return (int(major), int(minor), int(patch), 0 if prerelease else 1, prerelease or "")
+
+
+def check_manifest(output: Path, expected: str) -> None:
+    """把已发布清单与工作树构建比对。三种情况，只有中间那种是真漂移。
+
+    * **同版本**：逐字节相等。已发布清单必须精确描述刚构建的那个包。
+    * **清单更旧**：发版进行到一半的正常状态——上一次发布的版本仍是最新发布版，
+      而工作树已经提了版本号。release.sh 会在原生门禁之后、发布之前重新生成，
+      所以这里**不能判失败**，否则框架检查在每个开发周期里恒红。
+    * **清单更新**：有人抢在工作树前面发布过，或者本地回滚了版本。这种情况
+      永远不该出现，必须明确失败。
+    """
+    if not output.is_file():
+        raise ValueError("updater manifest missing or drifted; run render-update-manifest.py --write")
+    existing_text = output.read_text(encoding="utf-8")
+    try:
+        existing_version = json.loads(existing_text)["version"]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise ValueError(f"updater manifest drifted or unreadable: {error}") from error
+    if not isinstance(existing_version, str):
+        raise ValueError("updater manifest drifted: version must be a string")
+    expected_version = json.loads(expected)["version"]
+    try:
+        existing_key = version_key(existing_version)
+    except ValueError as error:
+        # 已发布清单里的版本读不懂，与「工作树版本写错」是两件事：
+        # 前者说明文件被人改过，报错要指向清单本身。
+        raise ValueError(f"updater manifest drifted or unreadable: {error}") from error
+    expected_key = version_key(expected_version)
+    if existing_key > expected_key:
+        raise ValueError(
+            "updater manifest is ahead of the working tree: "
+            f"manifest {existing_version} > source {expected_version}")
+    if existing_key < expected_key:
+        print(f"updater manifest describes released {existing_version}; "
+              f"working tree is {expected_version} (release.sh regenerates it before publishing)")
+        return
+    if existing_text != expected:
+        raise ValueError("updater manifest missing or drifted; run render-update-manifest.py --write")
+    print("updater manifest matches signed macOS bundle")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -148,9 +204,7 @@ def main() -> int:
             output.write_text(expected, encoding="utf-8")
             print("updater manifest regenerated: dist/latest.json")
             return 0
-        if not output.is_file() or output.read_text(encoding="utf-8") != expected:
-            raise ValueError("updater manifest missing or drifted; run render-update-manifest.py --write")
-        print("updater manifest matches signed macOS bundle")
+        check_manifest(output, expected)
         return 0
     except (OSError, ValueError, KeyError, tarfile.TarError, struct.error, plistlib.InvalidFileException) as error:
         print(f"updater manifest: {error}", file=sys.stderr)

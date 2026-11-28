@@ -29,7 +29,10 @@ pub enum Condition {
     Project(String),
     /// 本地时间窗，`start_minutes`/`end_minutes` 是从午夜起的分钟数；
     /// `start > end` 表示**跨午夜**（如 22:00–02:00）。
-    LocalTime { start_minutes: u16, end_minutes: u16 },
+    LocalTime {
+        start_minutes: u16,
+        end_minutes: u16,
+    },
     /// 上下文里有没有图片（本次请求带没带图）。
     HasImage(bool),
     /// 上下文里是否提到某个词（大小写不敏感）。
@@ -332,10 +335,7 @@ mod tests {
         let rules = vec![
             rule(
                 "项目且图片",
-                vec![
-                    Condition::Project("web".into()),
-                    Condition::HasImage(true),
-                ],
+                vec![Condition::Project("web".into()), Condition::HasImage(true)],
                 "both",
             ),
             rule("兜底", vec![], "fallback"),
@@ -379,7 +379,13 @@ mod tests {
             let mut facts = base_facts();
             facts.local_minutes = Some(minutes);
             let mut sticky = Sticky::default();
-            route(&rules, &facts, &Intent::Unavailable, minutes as u64, &mut sticky)
+            route(
+                &rules,
+                &facts,
+                &Intent::Unavailable,
+                minutes as u64,
+                &mut sticky,
+            )
         };
         // 23:30 在夜间窗内（跨午夜的后半段）
         assert!(
@@ -403,7 +409,11 @@ mod tests {
 
     #[test]
     fn an_unavailable_intent_degrades_to_the_rules_instead_of_failing() {
-        let rules = vec![rule("项目", vec![Condition::Project("web".into())], "web-target")];
+        let rules = vec![rule(
+            "项目",
+            vec![Condition::Project("web".into())],
+            "web-target",
+        )];
         let mut sticky = Sticky::default();
         // 意图不可用 ⇒ 降级到条件规则
         assert_eq!(
@@ -416,7 +426,13 @@ mod tests {
         // 意图可用 ⇒ 用意图目标（优先于规则）
         let mut sticky = Sticky::default();
         assert_eq!(
-            route(&rules, &base_facts(), &Intent::Resolved("intent-target".into()), 1, &mut sticky),
+            route(
+                &rules,
+                &base_facts(),
+                &Intent::Resolved("intent-target".into()),
+                1,
+                &mut sticky
+            ),
             Selection::Target {
                 target: "intent-target".into(),
                 source: "intent".into()
@@ -473,27 +489,58 @@ mod tests {
 
     #[test]
     fn strict_mode_does_not_fall_back_to_rules() {
-        let rules = vec![rule("项目", vec![Condition::Project("web".into())], "web-target")];
+        let rules = vec![rule(
+            "项目",
+            vec![Condition::Project("web".into())],
+            "web-target",
+        )];
         let mut sticky = Sticky::default();
 
         // Normal 模式：意图不可用 ⇒ 降级到条件规则
         assert_eq!(
-            route_with_mode(&rules, &base_facts(), &Intent::Unavailable, 1, &mut sticky, RoutingMode::Normal),
-            Selection::Target { target: "web-target".into(), source: "rule:项目".into() }
+            route_with_mode(
+                &rules,
+                &base_facts(),
+                &Intent::Unavailable,
+                1,
+                &mut sticky,
+                RoutingMode::Normal
+            ),
+            Selection::Target {
+                target: "web-target".into(),
+                source: "rule:项目".into()
+            }
         );
 
         // Strict 模式：意图不可用 ⇒ **直接 Unrouted**（Strict 不切，不猜）
         let mut sticky = Sticky::default();
         assert_eq!(
-            route_with_mode(&rules, &base_facts(), &Intent::Unavailable, 1, &mut sticky, RoutingMode::Strict),
+            route_with_mode(
+                &rules,
+                &base_facts(),
+                &Intent::Unavailable,
+                1,
+                &mut sticky,
+                RoutingMode::Strict
+            ),
             Selection::Unrouted,
             "Strict 模式下意图失败不许降级到条件规则"
         );
         // Strict 模式：意图命中正常走
         let mut sticky = Sticky::default();
         assert_eq!(
-            route_with_mode(&rules, &base_facts(), &Intent::Resolved("t1".into()), 1, &mut sticky, RoutingMode::Strict),
-            Selection::Target { target: "t1".into(), source: "intent".into() }
+            route_with_mode(
+                &rules,
+                &base_facts(),
+                &Intent::Resolved("t1".into()),
+                1,
+                &mut sticky,
+                RoutingMode::Strict
+            ),
+            Selection::Target {
+                target: "t1".into(),
+                source: "intent".into()
+            }
         );
     }
 
@@ -503,7 +550,10 @@ mod tests {
         cache.put("帮我写个登录页", "model-coding", 1_000);
 
         // 窗口内命中
-        assert_eq!(cache.get("帮我写个登录页", 1_000 + 60_000), Some("model-coding"));
+        assert_eq!(
+            cache.get("帮我写个登录页", 1_000 + 60_000),
+            Some("model-coding")
+        );
         // 超窗未命中（自动清除）
         assert_eq!(
             cache.get("帮我写个登录页", 1_000 + INTENT_CACHE_TTL_MS + 1),
@@ -514,7 +564,11 @@ mod tests {
         // 塞满容量淘汰最旧
         let mut small_cache = IntentCache::new();
         for i in 0..INTENT_CACHE_CAP {
-            small_cache.put(&format!("prompt-{i}"), &format!("target-{i}"), 1_000 + i as i64);
+            small_cache.put(
+                &format!("prompt-{i}"),
+                &format!("target-{i}"),
+                1_000 + i as i64,
+            );
         }
         assert_eq!(small_cache.entries.len(), INTENT_CACHE_CAP);
         // 塞第 1001 条：最旧的 prompt-0 被淘汰

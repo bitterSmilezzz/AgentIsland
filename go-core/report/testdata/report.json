@@ -1,0 +1,12 @@
+[
+  {
+    "content": "# AgentIsland Token 消费与用量分析报表\n- 导出时间：2026-06-15 10:00:00\n- 统计周期：最近 24 小时 (24h)\n- 周期内 Token 消耗：**2050** (2050 tokens)\n- 周期内费用估算：**<$0.01**\n- 累计历史总用量：9000 ($0.03)\n- 未计价来源：1 个（unknown-agent）——有用量但费率表里没有对应模型，上面那几行的 `$0.00` **不代表免费**\n\n\n---\n\n### 数据源与智能体分布\n\n| 智能体 (Agent) | Token 用量 | 预估/实际费用 | 状态 |\n| :--- | :--- | :--- | :--- |\n\n| `claude` | 1250 | <$0.01 | 已连接 |\n| `unknown-agent` | 800 | $0.00 | 未发现 |\n\n> 生成自 AgentIsland (macOS AI 智能体监控灵动岛)\n",
+    "filename": "AgentIsland_TokenReport_20260615_100000.md",
+    "kind": "markdown"
+  },
+  {
+    "content": "﻿报表时间,周期,Agent,Tokens,费用,状态\n2026-06-15 10:00:00,最近 24 小时 (24h),claude,1250,<$0.01,已连接\n2026-06-15 10:00:00,最近 24 小时 (24h),unknown-agent,800,$0.00,未发现\n",
+    "filename": "AgentIsland_TokenReport_20260615_100000.csv",
+    "kind": "csv"
+  }
+]

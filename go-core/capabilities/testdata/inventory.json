@@ -1,0 +1,33 @@
+{
+  "items": [
+    {
+      "name": "fixture",
+      "kind": "MCP",
+      "target": "Codex",
+      "source": "~/.codex/config.toml",
+      "status": "已配置 · 未验证连接"
+    },
+    {
+      "name": "disabled_one",
+      "kind": "MCP",
+      "target": "Codex",
+      "source": "~/.codex/config.toml",
+      "status": "配置为禁用"
+    },
+    {
+      "name": "sample",
+      "kind": "Skill",
+      "target": "Codex",
+      "source": "~/.codex/skills",
+      "status": "本地目录 · 未验证加载"
+    },
+    {
+      "name": "linked",
+      "kind": "Skill",
+      "target": "Claude Code",
+      "source": "~/.claude/skills",
+      "status": "缺少 SKILL.md"
+    }
+  ],
+  "notices": []
+}

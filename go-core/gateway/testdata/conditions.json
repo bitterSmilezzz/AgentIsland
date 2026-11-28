@@ -1,0 +1,247 @@
+[
+  {
+    "case": {
+      "label": "sequence",
+      "rules": [
+        {
+          "conditions": [
+            {
+              "expected": true,
+              "kind": "has_image"
+            }
+          ],
+          "name": "图片",
+          "target": "vision"
+        },
+        {
+          "conditions": [
+            {
+              "kind": "project",
+              "value": "web"
+            }
+          ],
+          "name": "项目",
+          "target": "web-target"
+        },
+        {
+          "conditions": [],
+          "name": "兜底",
+          "target": "fallback"
+        },
+        {
+          "conditions": [
+            {
+              "end_minutes": 120,
+              "kind": "local_time",
+              "start_minutes": 1320
+            }
+          ],
+          "name": "夜间",
+          "target": "night"
+        },
+        {
+          "conditions": [
+            {
+              "end_minutes": 1080,
+              "kind": "local_time",
+              "start_minutes": 540
+            }
+          ],
+          "name": "工作时段",
+          "target": "work-hours"
+        },
+        {
+          "conditions": [
+            {
+              "kind": "context_mentions",
+              "value": "apple"
+            }
+          ],
+          "name": "关键词",
+          "target": "keyword"
+        },
+        {
+          "conditions": [
+            {
+              "kind": "path_within",
+              "path": "/work/app/src/main.rs",
+              "root": "/work/app"
+            }
+          ],
+          "name": "路径",
+          "target": "inside"
+        },
+        {
+          "conditions": [
+            {
+              "kind": "context_depth",
+              "min_turns": 10
+            }
+          ],
+          "name": "深度",
+          "target": "deep"
+        }
+      ],
+      "steps": [
+        {
+          "facts": {
+            "context": "请修一下登录页的样式",
+            "context_turns": null,
+            "has_image": false,
+            "local_minutes": 540,
+            "project": "web",
+            "touched_path": null
+          },
+          "intent": {
+            "kind": "unavailable"
+          },
+          "mode": "normal",
+          "round": 1
+        },
+        {
+          "facts": {
+            "context": "请修一下登录页的样式",
+            "context_turns": null,
+            "has_image": false,
+            "local_minutes": 540,
+            "project": "web",
+            "touched_path": null
+          },
+          "intent": {
+            "kind": "resolved",
+            "target": "late-target"
+          },
+          "mode": "normal",
+          "round": 1
+        },
+        {
+          "facts": {
+            "context": "请修一下登录页的样式",
+            "context_turns": null,
+            "has_image": false,
+            "local_minutes": 540,
+            "project": "web",
+            "touched_path": null
+          },
+          "intent": {
+            "kind": "unavailable"
+          },
+          "mode": "normal",
+          "round": 2
+        },
+        {
+          "facts": {
+            "context": "请修一下登录页的样式",
+            "context_turns": null,
+            "has_image": false,
+            "local_minutes": 540,
+            "project": "web",
+            "touched_path": null
+          },
+          "intent": {
+            "kind": "unavailable"
+          },
+          "mode": "strict",
+          "round": 3
+        },
+        {
+          "facts": {
+            "context": "请修一下登录页的样式",
+            "context_turns": null,
+            "has_image": false,
+            "local_minutes": 540,
+            "project": "web",
+            "touched_path": null
+          },
+          "intent": {
+            "kind": "resolved",
+            "target": "intent-target"
+          },
+          "mode": "normal",
+          "round": 4
+        },
+        {
+          "facts": {
+            "context": "请修一下登录页的样式",
+            "context_turns": null,
+            "has_image": false,
+            "local_minutes": 540,
+            "project": "web",
+            "touched_path": null
+          },
+          "intent": {
+            "kind": "unavailable"
+          },
+          "mode": "normal",
+          "round": 4
+        }
+      ]
+    },
+    "result": {
+      "steps": [
+        {
+          "source": "rule:项目",
+          "target": "web-target",
+          "unrouted": false
+        },
+        {
+          "source": "rule:项目",
+          "target": "web-target",
+          "unrouted": false
+        },
+        {
+          "source": "rule:项目",
+          "target": "web-target",
+          "unrouted": false
+        },
+        {
+          "source": null,
+          "target": null,
+          "unrouted": true
+        },
+        {
+          "source": "intent",
+          "target": "intent-target",
+          "unrouted": false
+        },
+        {
+          "source": "intent",
+          "target": "intent-target",
+          "unrouted": false
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "label": "no_rules",
+      "rules": [],
+      "steps": [
+        {
+          "facts": {
+            "context": "请修一下登录页的样式",
+            "context_turns": null,
+            "has_image": false,
+            "local_minutes": 540,
+            "project": "web",
+            "touched_path": null
+          },
+          "intent": {
+            "kind": "unavailable"
+          },
+          "mode": "normal",
+          "round": 1
+        }
+      ]
+    },
+    "result": {
+      "steps": [
+        {
+          "source": null,
+          "target": null,
+          "unrouted": true
+        }
+      ]
+    }
+  }
+]

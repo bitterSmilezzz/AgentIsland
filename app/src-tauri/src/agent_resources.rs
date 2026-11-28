@@ -24,8 +24,8 @@
 //! 抬高 ⇒ 看起来满了其实没满。租约版本让「释放」必须自证是当前持有者。
 
 use crate::slot_lease::{LeaseRefusal, SlotRegistry};
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// 角色。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,9 +183,7 @@ impl ResourceRegistry {
         task_id: &str,
     ) -> Result<u64, ResourceRefusal> {
         if !self.runtimes.contains_key(runtime_name) {
-            return Err(ResourceRefusal::LeaseRefused(
-                LeaseRefusal::UnknownRuntime,
-            ));
+            return Err(ResourceRefusal::LeaseRefused(LeaseRefusal::UnknownRuntime));
         }
         self.slots
             .acquire(runtime_name, task_id)
@@ -332,7 +330,8 @@ mod tests {
             Err(ResourceRefusal::RuntimeBusy)
         );
         // 释放后可再取
-        reg.release_runtime_slot("mac-mini", "task-1", lease).unwrap();
+        reg.release_runtime_slot("mac-mini", "task-1", lease)
+            .unwrap();
         assert!(reg.acquire_runtime_slot("mac-mini", "task-2").is_ok());
     }
 
@@ -377,15 +376,11 @@ mod tests {
         let mut reg = registry();
         assert_eq!(
             reg.acquire_runtime_slot("nope", "task-1"),
-            Err(ResourceRefusal::LeaseRefused(
-                LeaseRefusal::UnknownRuntime
-            ))
+            Err(ResourceRefusal::LeaseRefused(LeaseRefusal::UnknownRuntime))
         );
         assert_eq!(
             reg.release_runtime_slot("nope", "task-1", 1),
-            Err(ResourceRefusal::LeaseRefused(
-                LeaseRefusal::UnknownRuntime
-            ))
+            Err(ResourceRefusal::LeaseRefused(LeaseRefusal::UnknownRuntime))
         );
     }
 }

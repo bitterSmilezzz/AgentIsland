@@ -13,12 +13,23 @@ mod tests {
 
     fn fetch(addr: std::net::SocketAddr, path: &str) -> Vec<u8> {
         let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        stream.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
-        write!(stream, "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        stream
+            .set_write_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        write!(
+            stream,
+            "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
         let mut bytes = Vec::new();
         stream.read_to_end(&mut bytes).unwrap();
-        let boundary = bytes.windows(4).position(|part| part == b"\r\n\r\n").unwrap();
+        let boundary = bytes
+            .windows(4)
+            .position(|part| part == b"\r\n\r\n")
+            .unwrap();
         let headers = std::str::from_utf8(&bytes[..boundary]).unwrap();
         assert!(headers.starts_with("HTTP/1.1 200 OK\r\n"));
         let body = bytes[boundary + 4..].to_vec();
@@ -38,25 +49,36 @@ mod tests {
                 "url": format!("http://{addr}/AgentIsland.app.tar.gz"),
                 "signature": "synthetic-transport-fixture"
             }}
-        })).unwrap();
+        }))
+        .unwrap();
         let expected_manifest = manifest.clone();
         let expected_archive = archive.clone();
         let server = thread::spawn(move || {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            for (expected_path, body) in [("/latest.json", manifest), ("/AgentIsland.app.tar.gz", archive)] {
+            for (expected_path, body) in [
+                ("/latest.json", manifest),
+                ("/AgentIsland.app.tar.gz", archive),
+            ] {
                 let mut stream = loop {
                     match listener.accept() {
                         Ok((stream, _)) => break stream,
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            assert!(std::time::Instant::now() < deadline, "missing fixture request");
+                            assert!(
+                                std::time::Instant::now() < deadline,
+                                "missing fixture request"
+                            );
                             thread::sleep(Duration::from_millis(5));
                         }
                         Err(error) => panic!("fixture accept failed: {error}"),
                     }
                 };
                 stream.set_nonblocking(false).unwrap();
-                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-                stream.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                stream
+                    .set_write_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
                 let mut request = Vec::new();
                 while !request.ends_with(b"\r\n\r\n") {
                     let mut byte = [0];
@@ -65,7 +87,12 @@ mod tests {
                     assert!(request.len() < 4096);
                 }
                 assert!(request.starts_with(format!("GET {expected_path} HTTP/1.1\r\n").as_bytes()));
-                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                )
+                .unwrap();
                 stream.write_all(&body).unwrap();
             }
         });

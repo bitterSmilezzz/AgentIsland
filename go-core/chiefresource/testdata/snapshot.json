@@ -1,0 +1,35 @@
+{
+  "snapshot": {
+    "schema_version": 1,
+    "revision": 3,
+    "profiles": [
+      {
+        "id": "11111111-1111-1111-1111-111111111111",
+        "name": "planner",
+        "role": {
+          "name": "planner",
+          "required_capabilities": [
+            "plan"
+          ],
+          "granted_scopes": [
+            "project"
+          ]
+        },
+        "runtime": {
+          "name": "local",
+          "capabilities": [
+            "plan"
+          ],
+          "max_concurrency": 4
+        },
+        "model": {
+          "name": "demo",
+          "capabilities": [
+            "plan"
+          ]
+        },
+        "memory_scope": "project"
+      }
+    ]
+  }
+}

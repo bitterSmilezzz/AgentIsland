@@ -1,5 +1,5 @@
-use crate::models::AgentTaskEvent;
 use crate::hook_event::{HookArrival, HookEvent};
+use crate::models::AgentTaskEvent;
 
 const HTTP_IO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 // 只在测试里直接对 TcpStream 调 Read 方法；生产路径读的是 trait object，不需要它。
@@ -223,11 +223,7 @@ impl LocalEventServer {
     /// 而 interval 是 2 秒（有活动）到 5 秒（全闲置）。于是 hook 事件最坏要等
     /// 2~5 秒才入队，而需求要求「进入服务 → 入队 p95 ≤1 秒」——那条指标在
     /// 这个调度下**结构上不可能达标**，不是测量问题。唤醒让入队不再等下一拍。
-    pub fn start(
-        tx: Sender<HookEvent>,
-        engine: crate::SharedEngine,
-        wake: SyncSender<()>,
-    ) -> Self {
+    pub fn start(tx: Sender<HookEvent>, engine: crate::SharedEngine, wake: SyncSender<()>) -> Self {
         let port = event_port();
         let server = match Self::bind_http(format!("127.0.0.1:{port}")) {
             Ok(s) => s,
@@ -262,8 +258,14 @@ impl LocalEventServer {
         Self::serve_bound(server, tx, engine, wake)
     }
 
-    pub(crate) fn bind_http(addr: impl std::net::ToSocketAddrs) -> Result<Server, Box<dyn std::error::Error + Send + Sync>> {
-        Server::from_listener_with_timeout(std::net::TcpListener::bind(addr)?, None, Some(HTTP_IO_TIMEOUT))
+    pub(crate) fn bind_http(
+        addr: impl std::net::ToSocketAddrs,
+    ) -> Result<Server, Box<dyn std::error::Error + Send + Sync>> {
+        Server::from_listener_with_timeout(
+            std::net::TcpListener::bind(addr)?,
+            None,
+            Some(HTTP_IO_TIMEOUT),
+        )
     }
 
     /// 接受循环本体：已绑定的 `server` + 事件通道 + 唤醒端。
@@ -288,7 +290,9 @@ impl LocalEventServer {
                 };
                 // tiny_http 在 accept/解析前保存的时钟，包含小 body 预读和内部排队。
                 let received_at = HookArrival::from(request.arrival());
-                if thread_stop.load(std::sync::atomic::Ordering::Acquire) { break; }
+                if thread_stop.load(std::sync::atomic::Ordering::Acquire) {
+                    break;
+                }
                 let method = request.method().clone();
                 let url = request.url().to_string();
                 let path = url.split('?').next().unwrap_or("/").to_string();
@@ -309,12 +313,18 @@ impl LocalEventServer {
                     .unwrap_or_default();
 
                 let mut body = String::new();
-                if method == Method::Post && request.as_reader().read_to_string(&mut body).is_err() {
+                if method == Method::Post && request.as_reader().read_to_string(&mut body).is_err()
+                {
                     // Never route a partial/invalid UTF-8 body, even when its prefix is valid JSON.
-                    let _ = request.respond(Response::from_string(r#"{"error":"incomplete request body"}"#).with_status_code(400));
+                    let _ = request.respond(
+                        Response::from_string(r#"{"error":"incomplete request body"}"#)
+                            .with_status_code(400),
+                    );
                     continue;
                 }
-                if thread_stop.load(std::sync::atomic::Ordering::Acquire) { break; }
+                if thread_stop.load(std::sync::atomic::Ordering::Acquire) {
+                    break;
+                }
 
                 // `/session` 要写引擎里的自报登记表；其余路由只用事件通道
                 let (status, text) = route(
@@ -375,7 +385,9 @@ fn route(
             // （Swift 同一条顾虑：macOS 13 的构建路径下端口对局域网可达）。
             if *method == Method::Post {
                 let (status, text) = notify_route(body, true, event_tx, wake, received_at);
-                if status == 400 { return (status, text.to_string()); }
+                if status == 400 {
+                    return (status, text.to_string());
+                }
             }
             return (401, r#"{"bound":false,"reason":"noToken"}"#.to_string());
         }
@@ -453,7 +465,9 @@ pub(crate) fn notify_route(
     };
     let client_id = match doc.get("id") {
         None => None,
-        Some(serde_json::Value::String(id)) if crate::notify_ledger::valid_id(id) => Some(id.clone()),
+        Some(serde_json::Value::String(id)) if crate::notify_ledger::valid_id(id) => {
+            Some(id.clone())
+        }
         Some(_) => return (400, r#"{"error":"invalid id"}"#),
     };
     // 自由文本在**入口**过唯一的清洗口：agent / message / detail 会流到 UI、
@@ -497,22 +511,26 @@ pub(crate) fn notify_route(
         // 而调用方靠这句话才知道自己能发什么（本轮就漂移过一次）。
         return (400, invalid_event_kind_body());
     };
-    if tx.send(HookEvent {
-        client_id,
-        received_at: received_at.instant,
-        event: AgentTaskEvent {
-        id: uuid_lite(),
-        agent_id: agent.to_string(),
-        agent_name: agent.to_string(),
-        event_type: event_type.to_string(),
-        // 到达墙钟用于事件展示，延迟使用 envelope 携带的单调时钟。
-        timestamp: received_at.timestamp_ms,
-        message,
-        detail,
-        // 外部事件没有「本次任务用时」这个概念：0 = 不适用（报告里印 —，而不是 0 秒）
-        duration: 0.0,
-        externally_delivered: true,
-    }}).is_err() {
+    if tx
+        .send(HookEvent {
+            client_id,
+            received_at: received_at.instant,
+            event: AgentTaskEvent {
+                id: uuid_lite(),
+                agent_id: agent.to_string(),
+                agent_name: agent.to_string(),
+                event_type: event_type.to_string(),
+                // 到达墙钟用于事件展示，延迟使用 envelope 携带的单调时钟。
+                timestamp: received_at.timestamp_ms,
+                message,
+                detail,
+                // 外部事件没有「本次任务用时」这个概念：0 = 不适用（报告里印 —，而不是 0 秒）
+                duration: 0.0,
+                externally_delivered: true,
+            },
+        })
+        .is_err()
+    {
         return (503, r#"{"error":"event consumer unavailable"}"#);
     }
     // 容量 1 的槽合并唤醒；Full 表示已有待处理信号，绝不阻塞 HTTP。
@@ -677,11 +695,22 @@ fn bind_self_report(
             .transpose()
             .map_err(|_| ())
     };
-    let detail = match sanitize_optional(json.get("detail").and_then(|v| v.as_str()).map(str::to_string)) {
+    let detail = match sanitize_optional(
+        json.get("detail")
+            .and_then(|v| v.as_str())
+            .map(str::to_string),
+    ) {
         Ok(value) => value,
-        Err(()) => return reject(400, Rejection::Malformed.reason(), "detail 含双向覆写控制符"),
+        Err(()) => {
+            return reject(
+                400,
+                Rejection::Malformed.reason(),
+                "detail 含双向覆写控制符",
+            )
+        }
     };
-    let ask = match sanitize_optional(json.get("ask").and_then(|v| v.as_str()).map(str::to_string)) {
+    let ask = match sanitize_optional(json.get("ask").and_then(|v| v.as_str()).map(str::to_string))
+    {
         Ok(value) => value,
         Err(()) => return reject(400, Rejection::Malformed.reason(), "ask 含双向覆写控制符"),
     };
@@ -912,9 +941,12 @@ mod session_tests {
         );
         assert_eq!(status, 400, "{body}");
         assert!(
-            !engine.lock().unwrap().self_reports.record("claude").is_some_and(
-                |record| record.session_id == "s-2"
-            ),
+            !engine
+                .lock()
+                .unwrap()
+                .self_reports
+                .record("claude")
+                .is_some_and(|record| record.session_id == "s-2"),
             "被拒的提交不得登记"
         );
     }
@@ -984,9 +1016,10 @@ mod session_tests {
     fn deliver(body: &str, path: &str, received_at: HookArrival) -> crate::SharedEngine {
         let (tx, rx) = mpsc::channel();
         let (wake_tx, wake_rx) = mpsc::sync_channel::<()>(1);
-        let engine: crate::SharedEngine = Arc::new(Mutex::new(
-            crate::engine::ActivityEngine::new(Settings::default(), rx),
-        ));
+        let engine: crate::SharedEngine = Arc::new(Mutex::new(crate::engine::ActivityEngine::new(
+            Settings::default(),
+            rx,
+        )));
         let (status, _) = route(
             path,
             &Method::Post,
@@ -1014,7 +1047,11 @@ mod session_tests {
         // 单调起点提前 40ms；真实调度可能增加耗时，因此只约束下界。
         // 精确统计公式由 `notify_latency` 的纯单测钉住。
         let received_at = HookArrival::before(40);
-        let engine = deliver(r#"{"agent":"dim","event":"completed"}"#, "/notify", received_at);
+        let engine = deliver(
+            r#"{"agent":"dim","event":"completed"}"#,
+            "/notify",
+            received_at,
+        );
         let guard = engine.lock().unwrap();
         let samples = guard.notify_latency.samples();
         assert_eq!(samples, 1, "hook 事件必须留下一个样本");
@@ -1064,7 +1101,10 @@ mod session_tests {
     #[test]
     fn bidirectional_overrides_in_notify_text_are_refused_wholesale() {
         for (path, body) in [
-            ("/notify", r#"{"agent":"dim","message":"允许\u202Ex\u202C"}"#),
+            (
+                "/notify",
+                r#"{"agent":"dim","message":"允许\u202Ex\u202C"}"#,
+            ),
             ("/event", r#"{"agent":"dim\u2066x\u2069"}"#),
             ("/notify", r#"{"agent":"dim","detail":"\u202Ahook"}"#),
         ] {
@@ -1098,9 +1138,7 @@ mod session_tests {
     #[test]
     fn oversized_notify_text_is_truncated_by_characters() {
         let long = "字".repeat(crate::text_guard::MESSAGE_LIMIT + 100);
-        let body = format!(
-            r#"{{"agent":"dim","event":"completed","message":"{long}"}}"#
-        );
+        let body = format!(r#"{{"agent":"dim","event":"completed","message":"{long}"}}"#);
         let engine = deliver(&body, "/notify", HookArrival::before(0));
         let guard = engine.lock().unwrap();
         let events = guard.recent_events();
@@ -1117,9 +1155,10 @@ mod session_tests {
     fn a_rejected_request_neither_sends_an_event_nor_records_a_sample() {
         let (tx, rx) = mpsc::channel();
         let (wake_tx, wake_rx) = mpsc::sync_channel::<()>(1);
-        let engine: crate::SharedEngine = Arc::new(Mutex::new(
-            crate::engine::ActivityEngine::new(Settings::default(), rx),
-        ));
+        let engine: crate::SharedEngine = Arc::new(Mutex::new(crate::engine::ActivityEngine::new(
+            Settings::default(),
+            rx,
+        )));
         let (status, _) = route(
             "/notify",
             &Method::Post,
@@ -1136,8 +1175,15 @@ mod session_tests {
         // 「先错误地发送事件、再返回 400」，引擎没消费事件也照样通过——
         // 那是个用错误理由通过的测试。
         assert!(
-            matches!(engine.lock().unwrap().event_rx.as_ref().map(|r| r.try_recv()),
-                     Some(Err(std::sync::mpsc::TryRecvError::Empty))),
+            matches!(
+                engine
+                    .lock()
+                    .unwrap()
+                    .event_rx
+                    .as_ref()
+                    .map(|r| r.try_recv()),
+                Some(Err(std::sync::mpsc::TryRecvError::Empty))
+            ),
             "被拒请求不得发送任何事件"
         );
         assert!(wake_rx.try_recv().is_err(), "没有事件就不该唤醒引擎");
@@ -1203,35 +1249,58 @@ mod session_tests {
                 }
             }
         })));
-        waiting_rx.recv_timeout(Duration::from_secs(2)).expect("consumer 已进入长等待");
+        waiting_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("consumer 已进入长等待");
         // 证明等待未占引擎锁；真实请求不需要用锁驱动 consumer。
         assert!(engine.try_lock().is_ok(), "所有阻塞等待必须在引擎锁外");
         let started = Instant::now();
         for index in 0..REQUESTS {
-            let body = format!(r#"{{"agent":"latency-fixture","event":"completed","message":"request-{index}"}}"#);
+            let body = format!(
+                r#"{{"agent":"latency-fixture","event":"completed","message":"request-{index}"}}"#
+            );
             let path = if index % 2 == 0 { "/notify" } else { "/event" };
             let request = format!(
                 "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
-            let mut stream = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(1)).expect("连接本地入口");
-            stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-            stream.set_write_timeout(Some(Duration::from_secs(1))).unwrap();
+            let mut stream = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(1))
+                .expect("连接本地入口");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(1)))
+                .unwrap();
+            stream
+                .set_write_timeout(Some(Duration::from_secs(1)))
+                .unwrap();
             stream.write_all(request.as_bytes()).expect("发送请求");
             let mut response = String::new();
             stream.read_to_string(&mut response).expect("读取响应");
-            assert!(response.starts_with("HTTP/1.1 200 "), "事件应被接受：{response}");
+            assert!(
+                response.starts_with("HTTP/1.1 200 "),
+                "事件应被接受：{response}"
+            );
         }
         // 请求必须在长等待的早期送完，反例才真正在验证等待延迟。
-        assert!(started.elapsed() < Duration::from_secs(1), "20 条本机请求应在 1s 内送完");
-        let state = done_rx.recv_timeout(Duration::from_secs(6)).expect("生产 consumer 自动入队");
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "20 条本机请求应在 1s 内送完"
+        );
+        let state = done_rx
+            .recv_timeout(Duration::from_secs(6))
+            .expect("生产 consumer 自动入队");
         drop(consumer); // join consumer
         drop(server); // 停止接受循环并 join server
         drop((wake_tx, unused_wake_rx));
         assert_eq!(state.notify_latency.samples, REQUESTS);
         assert_eq!(state.notify_latency.discarded, 0);
-        assert!(state.notify_latency.verdict_available, "至少 20 个样本才允许判定");
-        assert_eq!(state.pending_events + usize::from(state.latest_event.is_some()), REQUESTS);
+        assert!(
+            state.notify_latency.verdict_available,
+            "至少 20 个样本才允许判定"
+        );
+        assert_eq!(
+            state.pending_events + usize::from(state.latest_event.is_some()),
+            REQUESTS
+        );
         state
     }
 
@@ -1260,10 +1329,16 @@ mod session_tests {
         engine.disable_outbound();
         for index in 0..20 {
             let body = format!(r#"{{"agent":"fixture","id":"wake-{index}"}}"#);
-            assert_eq!(notify_route(&body, false, &tx, &wake_tx, HookArrival::before(0)).0, 200);
+            assert_eq!(
+                notify_route(&body, false, &tx, &wake_tx, HookArrival::before(0)).0,
+                200
+            );
         }
         assert!(wake_rx.try_recv().is_ok());
-        assert!(matches!(wake_rx.try_recv(), Err(mpsc::TryRecvError::Empty)), "20 次投递最多积存 1 枚唤醒");
+        assert!(
+            matches!(wake_rx.try_recv(), Err(mpsc::TryRecvError::Empty)),
+            "20 次投递最多积存 1 枚唤醒"
+        );
         assert_eq!(engine.consume_hook_events(), 20, "合并的是唤醒，不能丢事件");
         assert_eq!(engine.state().notify_latency.samples, 20);
     }
@@ -1272,7 +1347,10 @@ mod session_tests {
     fn empty_hook_wakes_preserve_the_full_sample_deadline() {
         use std::time::{Duration, Instant};
         let (_tx, rx) = mpsc::channel();
-        let engine = Arc::new(Mutex::new(crate::engine::ActivityEngine::new(Settings::default(), rx)));
+        let engine = Arc::new(Mutex::new(crate::engine::ActivityEngine::new(
+            Settings::default(),
+            rx,
+        )));
         let (wake_tx, wake_rx) = mpsc::sync_channel(1);
         wake_tx.try_send(()).unwrap();
         let scheduler = crate::engine::HookScheduler::new(wake_rx);
@@ -1290,7 +1368,10 @@ mod session_tests {
     fn disconnected_hook_wakes_wait_until_the_sample_deadline() {
         use std::time::{Duration, Instant};
         let (_tx, rx) = mpsc::channel();
-        let engine = Arc::new(Mutex::new(crate::engine::ActivityEngine::new(Settings::default(), rx)));
+        let engine = Arc::new(Mutex::new(crate::engine::ActivityEngine::new(
+            Settings::default(),
+            rx,
+        )));
         let (wake_tx, wake_rx) = mpsc::sync_channel(1);
         drop(wake_tx);
         let sample_at = Instant::now() + Duration::from_millis(80);
@@ -1305,7 +1386,17 @@ mod session_tests {
         let (tx, rx) = mpsc::channel();
         let (wake_tx, wake_rx) = mpsc::sync_channel(1);
         drop(rx);
-        assert_eq!(notify_route(r#"{"agent":"fixture"}"#, false, &tx, &wake_tx, HookArrival::before(0)).0, 503);
+        assert_eq!(
+            notify_route(
+                r#"{"agent":"fixture"}"#,
+                false,
+                &tx,
+                &wake_tx,
+                HookArrival::before(0)
+            )
+            .0,
+            503
+        );
         assert!(matches!(wake_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
     }
 
@@ -1319,9 +1410,10 @@ mod session_tests {
         // 若判据退化成 `if event.externally_delivered`，批量深链会灌进一批近零样本，
         // 把真实慢样本挤出 p95 —— 指标看起来达标，而那正是它要回答的问题。
         let (_tx, rx) = mpsc::channel();
-        let engine: crate::SharedEngine = Arc::new(Mutex::new(
-            crate::engine::ActivityEngine::new(Settings::default(), rx),
-        ));
+        let engine: crate::SharedEngine = Arc::new(Mutex::new(crate::engine::ActivityEngine::new(
+            Settings::default(),
+            rx,
+        )));
         {
             let mut guard = engine.lock().unwrap();
             // 深链形状：externally_delivered = true，timestamp 是当时的 now。
@@ -1370,8 +1462,6 @@ mod session_tests {
             assert_eq!(guard.latest_event.as_ref().unwrap().timestamp, timestamp_ms);
         }
     }
-
-
 }
 
 #[cfg(test)]

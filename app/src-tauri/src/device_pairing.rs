@@ -210,12 +210,11 @@ impl PairingManager {
     /// 第一次调用者获得归属；之后同一台设备可继续操作，**别的设备被拒**。
     pub fn claim(&mut self, claim_id: &str, device_id: &str) -> Result<(), PairingRefusal> {
         match self.claims.get(claim_id) {
-            Some(holder) if holder != device_id => {
-                Err(PairingRefusal::ClaimHeldByOtherDevice)
-            }
+            Some(holder) if holder != device_id => Err(PairingRefusal::ClaimHeldByOtherDevice),
             Some(_) => Ok(()),
             None => {
-                self.claims.insert(claim_id.to_string(), device_id.to_string());
+                self.claims
+                    .insert(claim_id.to_string(), device_id.to_string());
                 Ok(())
             }
         }
@@ -256,7 +255,12 @@ mod tests {
         let mut mgr2 = PairingManager::new();
         mgr2.issue_code("QR-OLD", 1_000, PAIRING_CODE_TTL_MS);
         assert_eq!(
-            mgr2.pair("QR-OLD", "phone-3", DeviceKind::Mobile, 1_000 + PAIRING_CODE_TTL_MS + 1),
+            mgr2.pair(
+                "QR-OLD",
+                "phone-3",
+                DeviceKind::Mobile,
+                1_000 + PAIRING_CODE_TTL_MS + 1
+            ),
             Err(PairingRefusal::CodeExpired)
         );
     }
@@ -268,7 +272,11 @@ mod tests {
         assert!(mobile.supports(Capability::Answer));
         assert!(!mobile.supports(Capability::TriggerRun));
         assert!(!mobile.supports(Capability::ManageMachines));
-        assert_eq!(mobile.unavailable.len(), 2, "不可用能力必须被明确列出而不是静默隐藏");
+        assert_eq!(
+            mobile.unavailable.len(),
+            2,
+            "不可用能力必须被明确列出而不是静默隐藏"
+        );
 
         // Web：无推送能力
         let web = capability_diff(DeviceKind::Web);
@@ -286,7 +294,8 @@ mod tests {
     fn a_paired_device_gets_only_its_own_capabilities() {
         let mut mgr = PairingManager::new();
         mgr.issue_code("QR-1", 1_000, PAIRING_CODE_TTL_MS);
-        mgr.pair("QR-1", "phone-1", DeviceKind::Mobile, 2_000).unwrap();
+        mgr.pair("QR-1", "phone-1", DeviceKind::Mobile, 2_000)
+            .unwrap();
 
         assert!(mgr.device_supports("phone-1", Capability::ReadPlan));
         assert!(!mgr.device_supports("phone-1", Capability::TriggerRun));

@@ -1,0 +1,826 @@
+[
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [
+          {
+            "expected": true,
+            "kind": "has_image"
+          }
+        ],
+        "name": "图片",
+        "target": "vision"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "project",
+            "value": "web"
+          }
+        ],
+        "name": "项目",
+        "target": "web-target"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [],
+        "name": "兜底",
+        "target": "fallback"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 120,
+            "kind": "local_time",
+            "start_minutes": 1320
+          }
+        ],
+        "name": "夜间",
+        "target": "night"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 1080,
+            "kind": "local_time",
+            "start_minutes": 540
+          }
+        ],
+        "name": "工作时段",
+        "target": "work-hours"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_mentions",
+            "value": "apple"
+          }
+        ],
+        "name": "关键词",
+        "target": "keyword"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "path_within",
+            "path": "/work/app/src/main.rs",
+            "root": "/work/app"
+          }
+        ],
+        "name": "路径",
+        "target": "inside"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 540,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "full",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_depth",
+            "min_turns": 10
+          }
+        ],
+        "name": "深度",
+        "target": "deep"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [
+          {
+            "expected": true,
+            "kind": "has_image"
+          }
+        ],
+        "name": "图片",
+        "target": "vision"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "project",
+            "value": "web"
+          }
+        ],
+        "name": "项目",
+        "target": "web-target"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [],
+        "name": "兜底",
+        "target": "fallback"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 120,
+            "kind": "local_time",
+            "start_minutes": 1320
+          }
+        ],
+        "name": "夜间",
+        "target": "night"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 1080,
+            "kind": "local_time",
+            "start_minutes": 540
+          }
+        ],
+        "name": "工作时段",
+        "target": "work-hours"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_mentions",
+            "value": "apple"
+          }
+        ],
+        "name": "关键词",
+        "target": "keyword"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "path_within",
+            "path": "/work/app/src/main.rs",
+            "root": "/work/app"
+          }
+        ],
+        "name": "路径",
+        "target": "inside"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": null,
+        "context_turns": null,
+        "has_image": null,
+        "local_minutes": null,
+        "project": null,
+        "touched_path": null
+      },
+      "label": "empty",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_depth",
+            "min_turns": 10
+          }
+        ],
+        "name": "深度",
+        "target": "deep"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [
+          {
+            "expected": true,
+            "kind": "has_image"
+          }
+        ],
+        "name": "图片",
+        "target": "vision"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "project",
+            "value": "web"
+          }
+        ],
+        "name": "项目",
+        "target": "web-target"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [],
+        "name": "兜底",
+        "target": "fallback"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 120,
+            "kind": "local_time",
+            "start_minutes": 1320
+          }
+        ],
+        "name": "夜间",
+        "target": "night"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 1080,
+            "kind": "local_time",
+            "start_minutes": 540
+          }
+        ],
+        "name": "工作时段",
+        "target": "work-hours"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_mentions",
+            "value": "apple"
+          }
+        ],
+        "name": "关键词",
+        "target": "keyword"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "path_within",
+            "path": "/work/app/src/main.rs",
+            "root": "/work/app"
+          }
+        ],
+        "name": "路径",
+        "target": "inside"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "看看 APPLE 的文档",
+        "context_turns": 12,
+        "has_image": true,
+        "local_minutes": 1380,
+        "project": "web",
+        "touched_path": "/work/app/src/main.rs"
+      },
+      "label": "with_path",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_depth",
+            "min_turns": 10
+          }
+        ],
+        "name": "深度",
+        "target": "deep"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [
+          {
+            "expected": true,
+            "kind": "has_image"
+          }
+        ],
+        "name": "图片",
+        "target": "vision"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "project",
+            "value": "web"
+          }
+        ],
+        "name": "项目",
+        "target": "web-target"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [],
+        "name": "兜底",
+        "target": "fallback"
+      }
+    },
+    "result": {
+      "matches": true
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 120,
+            "kind": "local_time",
+            "start_minutes": 1320
+          }
+        ],
+        "name": "夜间",
+        "target": "night"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [
+          {
+            "end_minutes": 1080,
+            "kind": "local_time",
+            "start_minutes": 540
+          }
+        ],
+        "name": "工作时段",
+        "target": "work-hours"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_mentions",
+            "value": "apple"
+          }
+        ],
+        "name": "关键词",
+        "target": "keyword"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "path_within",
+            "path": "/work/app/src/main.rs",
+            "root": "/work/app"
+          }
+        ],
+        "name": "路径",
+        "target": "inside"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  },
+  {
+    "case": {
+      "facts": {
+        "context": "请修一下登录页的样式",
+        "context_turns": null,
+        "has_image": false,
+        "local_minutes": 1080,
+        "project": "web",
+        "touched_path": null
+      },
+      "label": "work_end",
+      "rule": {
+        "conditions": [
+          {
+            "kind": "context_depth",
+            "min_turns": 10
+          }
+        ],
+        "name": "深度",
+        "target": "deep"
+      }
+    },
+    "result": {
+      "matches": false
+    }
+  }
+]

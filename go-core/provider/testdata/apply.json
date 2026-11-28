@@ -1,0 +1,44 @@
+[
+  {
+    "error": null,
+    "name": "root",
+    "source": "model = 'old'\nmodel_provider = 'old'  # keep\n\n[model_providers.fixture]\nname = 'Old'\nbase_url = 'https://old.invalid/v1'\nenv_key = 'OLD'\nwire_api = 'responses'\nrequest_max_retries = 4\n",
+    "updated": "model = \"fixture-model\"\nmodel_provider = \"fixture\"  # keep\n\n[model_providers.fixture]\nname = \"Fixture\"\nbase_url = \"https://fixture.invalid/v1\"\nenv_key = \"FIXTURE_KEY\"\nwire_api = \"responses\"\nrequest_max_retries = 4\n"
+  },
+  {
+    "error": null,
+    "name": "fresh",
+    "source": "",
+    "updated": "model = \"fixture-model\"\nmodel_provider = \"fixture\"\n\n[model_providers]\n\n[model_providers.fixture]\nname = \"Fixture\"\nbase_url = \"https://fixture.invalid/v1\"\nenv_key = \"FIXTURE_KEY\"\nwire_api = \"responses\"\n"
+  },
+  {
+    "error": null,
+    "name": "partial",
+    "source": "model = 'old'\n\n[model_providers.other]\nname = 'Other'\n",
+    "updated": "model = \"fixture-model\"\nmodel_provider = \"fixture\"\n\n[model_providers.other]\nname = 'Other'\n\n[model_providers.fixture]\nname = \"Fixture\"\nbase_url = \"https://fixture.invalid/v1\"\nenv_key = \"FIXTURE_KEY\"\nwire_api = \"responses\"\n"
+  },
+  {
+    "error": null,
+    "name": "effort",
+    "source": "model = 'old'\nmodel_reasoning_effort = 'low' # chosen\n",
+    "updated": "model = \"fixture-model\"\nmodel_reasoning_effort = \"high\" # chosen\nmodel_provider = \"fixture\"\n\n[model_providers]\n\n[model_providers.fixture]\nname = \"Fixture\"\nbase_url = \"https://fixture.invalid/v1\"\nenv_key = \"FIXTURE_KEY\"\nwire_api = \"responses\"\n"
+  },
+  {
+    "error": "Codex 正在使用原生 profile；请先在 Codex 中取消该选择，再切换本机档位",
+    "name": "native",
+    "source": "profile = 'native'\nmodel = 'old'\n",
+    "updated": ""
+  },
+  {
+    "error": "目标 Provider 含有特殊认证字段；本应用不能替换该登录方式，请使用独立 Provider 标识",
+    "name": "auth",
+    "source": "[model_providers.fixture]\nhttp_headers = { 'x' = 'y' }\n",
+    "updated": ""
+  },
+  {
+    "error": "当前 Codex 仅支持 Responses；旧 Chat 档位需核对接口并改为 Responses 后再保存和应用",
+    "name": "legacy",
+    "source": "model = 'old'\n",
+    "updated": ""
+  }
+]

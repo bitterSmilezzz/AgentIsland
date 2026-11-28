@@ -107,7 +107,9 @@ impl CodexProfile {
         }
         if let Some(catalog) = &self.catalog_id {
             if safe_label(Some(catalog.trim())).is_none() {
-                return Err("目录模型标识只允许字母、数字与 - _ . / : [ ] @，且不能包含密钥".into());
+                return Err(
+                    "目录模型标识只允许字母、数字与 - _ . / : [ ] @，且不能包含密钥".into(),
+                );
             }
         }
         if safe_label(Some(self.model.trim())).is_none() {
@@ -1381,10 +1383,21 @@ mod tests {
     fn applying_a_profile_preserves_comments_order_and_foreign_keys() {
         let original = "\n# 我的主力模型\nmodel = \"gpt-4o\"   # 行尾注释\nmodel_provider = \"old\"\n\n# 接口\n[model_providers.acme]\nname = \"Acme\"\nbase_url = \"https://api.example.invalid/v1\"\nenv_key = \"ACME_API_KEY\"\nwire_api = \"responses\"\nrequest_max_retries = 3\n";
         let planned = plan_codex_apply(original, &profile()).unwrap();
-        for kept in ["# 我的主力模型", "# 行尾注释", "# 接口", "request_max_retries = 3"] {
-            assert!(planned.contains(kept), "写入丢掉了用户内容：{kept}\n{planned}");
+        for kept in [
+            "# 我的主力模型",
+            "# 行尾注释",
+            "# 接口",
+            "request_max_retries = 3",
+        ] {
+            assert!(
+                planned.contains(kept),
+                "写入丢掉了用户内容：{kept}\n{planned}"
+            );
         }
-        assert!(planned.contains("model = \"gpt-5\""), "模型没被写入：{planned}");
+        assert!(
+            planned.contains("model = \"gpt-5\""),
+            "模型没被写入：{planned}"
+        );
         assert!(planned.contains("model_provider = \"acme\""));
         // 顺序：model 仍在 model_provider 之前（不在文件里重排用户的键）
         let model_at = planned.find("model = ").unwrap();
@@ -1406,10 +1419,15 @@ mod tests {
         // 别人改了文件
         let external = "model = \"gpt-4o\"\nmodel_provider = \"acme\"\n# 别人加的\n";
         std::fs::write(&target, external).unwrap();
-        let error = apply_codex_profile_checked(&target, &dir.join("backups"), &profile(), 1, Some(&stale))
-            .expect_err("过期 revision 必须被拒");
+        let error =
+            apply_codex_profile_checked(&target, &dir.join("backups"), &profile(), 1, Some(&stale))
+                .expect_err("过期 revision 必须被拒");
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), external, "被拒的写入不许改文件");
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            external,
+            "被拒的写入不许改文件"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1427,7 +1445,11 @@ mod tests {
         let first_bytes = std::fs::read(&first).unwrap();
         let second = apply_codex_profile(&target, &backups, &profile(), 1_700_000_000_000);
         assert!(second.is_err(), "同一毫秒的备份必须独占创建，不许覆盖");
-        assert_eq!(std::fs::read(&first).unwrap(), first_bytes, "第一份备份被改动了");
+        assert_eq!(
+            std::fs::read(&first).unwrap(),
+            first_bytes,
+            "第一份备份被改动了"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1450,7 +1472,10 @@ mod tests {
             .keys()
             .cloned()
             .collect();
-        assert!(keys.iter().any(|key| key == "limitations"), "结果必须带能力边界");
+        assert!(
+            keys.iter().any(|key| key == "limitations"),
+            "结果必须带能力边界"
+        );
         for key in &keys {
             let lowered = key.to_ascii_lowercase();
             assert!(
@@ -1496,7 +1521,10 @@ mod tests {
         blank.reasoning_effort = Some(String::new());
         blank.catalog_id = Some(String::new());
         let normalized = blank.normalized().expect("空串应被归一成未设置");
-        assert_eq!(normalized.reasoning_effort, None, "界面「不设置」送空串，不能当成非法档位");
+        assert_eq!(
+            normalized.reasoning_effort, None,
+            "界面「不设置」送空串，不能当成非法档位"
+        );
         assert_eq!(normalized.catalog_id, None);
         // 归一到未设置后，写入配置时不该出现推理档位键
         let planned = plan_codex_apply("model = \"gpt-5\"\n", &normalized).unwrap();
@@ -1511,7 +1539,10 @@ mod tests {
         // 写入配置的仍然是上游模型 ID，目录标识不落盘
         let planned = plan_codex_apply("model = \"gpt-5\"\n", &normalized).unwrap();
         assert!(planned.contains("model = \"gpt-5\""));
-        assert!(!planned.contains("claude-sonnet-4-5"), "目录标识只用于显示，不该写进配置");
+        assert!(
+            !planned.contains("claude-sonnet-4-5"),
+            "目录标识只用于显示，不该写进配置"
+        );
 
         for bad in ["模型 名字", "with space", "sk-secret-value"] {
             let mut invalid = profile();
@@ -1736,14 +1767,12 @@ mod tests {
             !as_text.contains("工作账号") && !as_text.contains("gpt-5"),
             "档位名与模型名也不该出现在密文里：{as_text}"
         );
-        assert!(
-            !as_text.contains("correct horse"),
-            "口令不许写进备份文件"
-        );
+        assert!(!as_text.contains("correct horse"), "口令不许写进备份文件");
 
         // 解开后与原文逐字相同：直接比解密出来的字节，而不是比预览的统计
         // （预览里的 added/skipped 是**相对当前库**算的，库里已有同一档位时它是 skipped）。
-        let plain = crate::backup_crypt::decrypt(&bytes, "correct horse").expect("正确口令应能解开");
+        let plain =
+            crate::backup_crypt::decrypt(&bytes, "correct horse").expect("正确口令应能解开");
         assert_eq!(
             String::from_utf8_lossy(&plain),
             exported,
@@ -1759,7 +1788,10 @@ mod tests {
             Err(error) => error,
             Ok(_) => panic!("错误口令必须被拒"),
         };
-        assert!(error.contains("口令不对") || error.contains("改动"), "错误提示要说清：{error}");
+        assert!(
+            error.contains("口令不对") || error.contains("改动"),
+            "错误提示要说清：{error}"
+        );
     }
 
     #[test]
@@ -2571,5 +2603,304 @@ mod mcp_backup_preview_tests {
         assert!(changes.iter().any(|change| change == "same · 还原条目内容"));
         assert!(!changes.join(" ").contains("PRIVATE_FIXTURE"));
         assert!(mcp_backup_changes(current, current).unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        profiles: Vec<CodexProfile>,
+        backups: Vec<BackupInfo>,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份清单。
+    #[test]
+    fn profile_list_json_is_the_wire_contract() {
+        let dir = std::env::temp_dir().join(format!("agentisland-provider-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let profiles = vec![
+            CodexProfile {
+                id: "openrouter".into(),
+                name: "  OpenRouter  ".into(),
+                model: "openai/gpt-4o-mini".into(),
+                provider_id: "openrouter".into(),
+                provider_name: "OpenRouter".into(),
+                base_url: "https://openrouter.ai/api/v1".into(),
+                env_key: "OPENROUTER_API_KEY".into(),
+                wire_api: "responses".into(),
+                catalog_id: None,
+                reasoning_effort: Some("".into()),
+            },
+            CodexProfile {
+                id: "local".into(),
+                name: "Local".into(),
+                model: "llama-3.1-70b".into(),
+                provider_id: "local".into(),
+                provider_name: "Local".into(),
+                base_url: "http://127.0.0.1:8080/v1".into(),
+                env_key: "LOCAL_KEY".into(),
+                wire_api: "chat".into(),
+                catalog_id: Some("display/id:1".into()),
+                reasoning_effort: Some("high".into()),
+            },
+        ];
+        std::fs::write(
+            dir.join("profiles.json"),
+            serde_json::to_string_pretty(&profiles).unwrap(),
+        )
+        .unwrap();
+        let listed = ProviderStore::new(dir.clone()).list_checked().unwrap();
+        let backups_dir = dir.join("backups");
+        std::fs::create_dir_all(&backups_dir).unwrap();
+        std::fs::write(backups_dir.join("config-2000.toml"), "a").unwrap();
+        std::fs::write(backups_dir.join("config-1000.toml"), "bb").unwrap();
+        std::fs::write(backups_dir.join("notes.txt"), "ignore me").unwrap();
+        let backups = list_backups(&backups_dir);
+        let contract = Contract {
+            profiles: listed,
+            backups,
+        };
+        println!("PROVIDER_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("PROVIDER_JSON_END");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod wire_contract_status {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        status: ProviderStatus,
+    }
+
+    fn tier(id: &str, model: &str, provider: &str, base: &str) -> CodexProfile {
+        CodexProfile {
+            id: id.into(),
+            name: id.into(),
+            model: model.into(),
+            provider_id: provider.into(),
+            provider_name: provider.into(),
+            base_url: base.into(),
+            env_key: "OPENROUTER_API_KEY".into(),
+            wire_api: "responses".into(),
+            catalog_id: None,
+            reasoning_effort: None,
+        }
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份状态。
+    #[test]
+    fn provider_status_json_is_the_wire_contract() {
+        let dir = std::env::temp_dir().join(format!("agentisland-status-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = dir.join("config.toml");
+        std::fs::write(
+            &config,
+            r#"model = "gpt-4o-mini"
+model_provider = "openrouter"
+model_reasoning_effort = "medium"
+
+[model_providers.openrouter]
+name = "OpenRouter"
+base_url = "https://openrouter.ai/api/v1"
+env_key = "OPENROUTER_API_KEY"
+wire_api = "responses"
+"#,
+        )
+        .unwrap();
+        let active = tier(
+            "openrouter",
+            "gpt-4o-mini",
+            "openrouter",
+            "https://openrouter.ai/api/v1",
+        );
+        let other = tier(
+            "local",
+            "llama-3.1-70b",
+            "local",
+            "http://127.0.0.1:8080/v1",
+        );
+        let profiles = vec![other.clone(), active.clone()];
+        let store = ProviderStore::new(dir.clone());
+        std::fs::write(
+            dir.join("applied.json"),
+            serde_json::to_string_pretty(&tier(
+                "stale",
+                "old-model",
+                "openrouter",
+                "https://openrouter.ai/api/v1",
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        let status = inspect_codex_config(Some(&config), &profiles, &store);
+        let contract = Contract { status };
+        println!("STATUS_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("STATUS_JSON_END");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod wire_contract_mutations {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        saved: CodexProfile,
+        file: String,
+        after_delete: Vec<CodexProfile>,
+    }
+
+    /// 迁移对拍锚点：保存与删除后的落盘字节必须逐字相同。
+    #[test]
+    fn profile_mutations_are_the_wire_contract() {
+        let dir =
+            std::env::temp_dir().join(format!("agentisland-mutations-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let seed = r#"[{"id":"old","name":"Old","model":"m0","provider_id":"p0","provider_name":"P0","base_url":"http://127.0.0.1:1/v1","env_key":"K","wire_api":"responses"}]"#;
+        std::fs::write(dir.join("profiles.json"), seed).unwrap();
+        let store = ProviderStore::new(dir.clone());
+        let candidate = CodexProfile {
+            catalog_id: None,
+            reasoning_effort: None,
+            id: "new".into(),
+            name: "  ".into(),
+            model: "  gpt-4o-mini  ".into(),
+            provider_id: "openrouter".into(),
+            provider_name: "  OpenRouter  ".into(),
+            base_url: "  https://openrouter.ai/api/v1/  ".into(),
+            env_key: "OPENROUTER_API_KEY".into(),
+            wire_api: "responses".into(),
+        };
+        let saved = store.save(candidate).unwrap();
+        let file = std::fs::read_to_string(dir.join("profiles.json")).unwrap();
+        store.delete("old").unwrap();
+        let after_delete = store.list_checked().unwrap();
+        let contract = Contract {
+            saved,
+            file,
+            after_delete,
+        };
+        println!("MUTATIONS_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("MUTATIONS_JSON_END");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod wire_contract_import {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        preview: ImportPreview,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份预览。
+    #[test]
+    fn import_preview_is_the_wire_contract() {
+        let dir = std::env::temp_dir().join(format!("agentisland-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let seed = r#"[{"id":"existing","name":"Existing","model":"m0","provider_id":"p0","provider_name":"P0","base_url":"http://127.0.0.1:1/v1","env_key":"K","wire_api":"responses"}]"#;
+        std::fs::write(dir.join("profiles.json"), seed).unwrap();
+        let store = ProviderStore::new(dir.clone());
+        let bundle = r#"{"schema_version":1,"profiles":[{"id":"existing","name":"Existing","model":"m0","provider_id":"p0","provider_name":"P0","base_url":"http://127.0.0.1:1/v1","env_key":"K","wire_api":"responses"},{"id":"fresh","name":"Fresh","model":"gpt-4o","provider_id":"fresh","provider_name":"Fresh","base_url":"https://fresh.invalid/v1","env_key":"FRESH_KEY","wire_api":"responses"}]}"#;
+        let preview = store.preview_import(bundle).unwrap();
+        let contract = Contract { preview };
+        println!("IMPORT_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("IMPORT_JSON_END");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod plan_apply_contract {
+    use super::*;
+
+    fn fixture_profile() -> CodexProfile {
+        CodexProfile {
+            id: "tier".into(),
+            name: "Fixture tier".into(),
+            model: "fixture-model".into(),
+            provider_id: "fixture".into(),
+            provider_name: "Fixture".into(),
+            base_url: "https://fixture.invalid/v1".into(),
+            env_key: "FIXTURE_KEY".into(),
+            wire_api: "responses".into(),
+            catalog_id: None,
+            reasoning_effort: None,
+        }
+    }
+
+    #[test]
+    fn plan_codex_apply_is_the_switch_contract() {
+        let profile = fixture_profile();
+        let effort = CodexProfile {
+            reasoning_effort: Some("high".into()),
+            ..profile.clone()
+        };
+        let legacy = CodexProfile {
+            wire_api: "chat".into(),
+            ..profile.clone()
+        };
+        let sources = [
+            (
+                "root",
+                "model = 'old'\nmodel_provider = 'old'  # keep\n\n[model_providers.fixture]\nname = 'Old'\nbase_url = 'https://old.invalid/v1'\nenv_key = 'OLD'\nwire_api = 'responses'\nrequest_max_retries = 4\n",
+            ),
+            ("fresh", ""),
+            ("partial", "model = 'old'\n\n[model_providers.other]\nname = 'Other'\n"),
+            (
+                "effort",
+                "model = 'old'\nmodel_reasoning_effort = 'low' # chosen\n",
+            ),
+            ("native", "profile = 'native'\nmodel = 'old'\n"),
+            ("auth", "[model_providers.fixture]\nhttp_headers = { 'x' = 'y' }\n"),
+            ("legacy", "model = 'old'\n"),
+        ];
+        let mut results = vec![];
+        for (name, source) in sources {
+            let chosen = match name {
+                "effort" => &effort,
+                "legacy" => &legacy,
+                _ => &profile,
+            };
+            let entry = match plan_codex_apply(source, chosen) {
+                Ok(updated) => serde_json::json!({
+                    "name": name,
+                    "source": source,
+                    "updated": updated,
+                    "error": serde_json::Value::Null
+                }),
+                Err(error) => serde_json::json!({
+                    "name": name,
+                    "source": source,
+                    "updated": "",
+                    "error": error.to_string()
+                }),
+            };
+            results.push(entry);
+        }
+        println!("PLAN_APPLY_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&results).unwrap());
+        println!("PLAN_APPLY_JSON_END");
     }
 }

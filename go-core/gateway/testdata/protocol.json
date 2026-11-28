@@ -1,0 +1,102 @@
+[
+  {
+    "capability": "streaming",
+    "protocol": "chat",
+    "support": "supported"
+  },
+  {
+    "capability": "tools",
+    "protocol": "chat",
+    "support": "supported"
+  },
+  {
+    "capability": "reasoning",
+    "protocol": "chat",
+    "support": "unsupported"
+  },
+  {
+    "capability": "usage",
+    "protocol": "chat",
+    "support": "supported"
+  },
+  {
+    "capability": "cancel",
+    "protocol": "chat",
+    "support": "supported"
+  },
+  {
+    "capability": "streaming",
+    "protocol": "responses",
+    "support": "supported"
+  },
+  {
+    "capability": "tools",
+    "protocol": "responses",
+    "support": "supported"
+  },
+  {
+    "capability": "reasoning",
+    "protocol": "responses",
+    "support": "supported"
+  },
+  {
+    "capability": "usage",
+    "protocol": "responses",
+    "support": "supported"
+  },
+  {
+    "capability": "cancel",
+    "protocol": "responses",
+    "support": "supported"
+  },
+  {
+    "capability": "streaming",
+    "protocol": "messages",
+    "support": "supported"
+  },
+  {
+    "capability": "tools",
+    "protocol": "messages",
+    "support": "supported"
+  },
+  {
+    "capability": "reasoning",
+    "protocol": "messages",
+    "support": "supported"
+  },
+  {
+    "capability": "usage",
+    "protocol": "messages",
+    "support": "supported"
+  },
+  {
+    "capability": "cancel",
+    "protocol": "messages",
+    "support": "supported"
+  },
+  {
+    "capability": "streaming",
+    "protocol": "gemini",
+    "support": "supported"
+  },
+  {
+    "capability": "tools",
+    "protocol": "gemini",
+    "support": "supported"
+  },
+  {
+    "capability": "reasoning",
+    "protocol": "gemini",
+    "support": "unknown"
+  },
+  {
+    "capability": "usage",
+    "protocol": "gemini",
+    "support": "supported"
+  },
+  {
+    "capability": "cancel",
+    "protocol": "gemini",
+    "support": "supported"
+  }
+]

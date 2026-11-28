@@ -158,7 +158,11 @@ pub fn resolve_cost(
 /// 「未计价来源」显式点出来——否则读者会把「没费率」读成「不花钱」，
 /// 合计看起来比实际便宜，而界面上没有任何线索。
 pub fn is_uncosted(actual: f64, model_id: Option<&str>, tokens: i64) -> bool {
-    actual <= 0.0 && tokens > 0 && model_id.and_then(|model| estimate_cost(model, tokens)).is_none()
+    actual <= 0.0
+        && tokens > 0
+        && model_id
+            .and_then(|model| estimate_cost(model, tokens))
+            .is_none()
 }
 
 #[cfg(test)]
@@ -295,5 +299,24 @@ mod tests {
 
         let (cost, text, estimated) = resolve_cost(0.0, None, None);
         assert_eq!((cost, text, estimated), (0.0, String::new(), false));
+    }
+
+    #[test]
+    fn go_cost_rates_fixture() {
+        let rows: Vec<serde_json::Value> = KNOWN_RATES
+            .iter()
+            .map(|(name, rate)| {
+                serde_json::json!({
+                    "pattern": name,
+                    "input": rate.input_per_million,
+                    "output": rate.output_per_million,
+                    "blended": rate.blended_per_token(),
+                    "cost": estimate_cost(name, 1_000_000),
+                })
+            })
+            .collect();
+        if let Some(path) = std::env::var_os("AGENTISLAND_COST_FIXTURE") {
+            std::fs::write(path, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+        }
     }
 }

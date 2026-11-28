@@ -385,4 +385,131 @@ mod tests {
         p[0].target.x = f64::NAN;
         assert!(build(&p, &c, &[Some((42, 1)); 2], &d, &[]).is_err());
     }
+    #[test]
+    fn go_layout_plan_fixture() {
+        let mut cases: Vec<serde_json::Value> = Vec::new();
+        let mut push = |placements: Vec<Placement>,
+                        candidates: Vec<WindowCandidate>,
+                        domains: Vec<Option<(i32, u64)>>,
+                        displays: Vec<DisplayArea>,
+                        obstacles: Vec<((i32, u64), Rect)>| {
+            let obstacle_json: Vec<serde_json::Value> = obstacles
+                .iter()
+                .map(|(domain, bounds)| {
+                    serde_json::json!({
+                        "domain": [domain.0, domain.1],
+                        "bounds": bounds
+                    })
+                })
+                .collect();
+            let input = serde_json::json!({
+                "candidates": &candidates,
+                "displays": &displays,
+                "domains": &domains,
+                "obstacles": obstacle_json,
+                "placements": &placements
+            });
+            let result = match build(&placements, &candidates, &domains, &displays, &obstacles) {
+                Ok(steps) => serde_json::json!({
+                    "steps": steps.iter().map(|step| serde_json::json!({
+                        "before": step.before,
+                        "index": step.index,
+                        "target": step.target,
+                        "temporary": step.temporary
+                    })).collect::<Vec<_>>()
+                }),
+                Err(error) => serde_json::json!({"error": error}),
+            };
+            cases.push(serde_json::json!({"case": input, "result": result}));
+        };
+        let (p, c, d) = pair(0.0);
+        push(
+            p.clone(),
+            c.clone(),
+            vec![Some((42, 1)); 2],
+            d.clone(),
+            vec![],
+        );
+        let (p, c, d) = pair(-1024.0);
+        push(
+            p.clone(),
+            c.clone(),
+            vec![Some((42, 1)); 2],
+            d.clone(),
+            vec![],
+        );
+        let (p, c, d) = pair(0.0);
+        push(
+            p.clone(),
+            c.clone(),
+            vec![Some((42, 1)), Some((42, 2))],
+            d.clone(),
+            vec![],
+        );
+        let (p, c, d) = pair(0.0);
+        let obstacle = Rect {
+            x: 4.0,
+            ..p[0].before
+        };
+        push(
+            p.clone(),
+            c.clone(),
+            vec![Some((42, 1)); 2],
+            d.clone(),
+            vec![((42, 1), obstacle)],
+        );
+        let (p, mut c, d) = pair(0.0);
+        c.iter_mut().for_each(|w| w.movable = false);
+        push(
+            p.clone(),
+            c.clone(),
+            vec![Some((42, 1)); 2],
+            d.clone(),
+            vec![],
+        );
+        let (p, c, _) = pair(0.0);
+        push(p.clone(), c.clone(), vec![Some((42, 1)); 2], vec![], vec![]);
+        let (_, mut c, mut d) = pair(0.0);
+        let rect = |i: usize| Rect {
+            x: i as f64 * 64.0,
+            y: 30.0,
+            width: 60.0,
+            height: 100.0,
+        };
+        let p: Vec<_> = (0..16)
+            .map(|i| Placement {
+                window_id: i.to_string(),
+                before: rect(i),
+                target: rect((i + 1) % 16),
+                restriction: None,
+            })
+            .collect();
+        c = (0..16)
+            .map(|i| WindowCandidate {
+                window_id: i.to_string(),
+                rect: rect(i),
+                ..c[0].clone()
+            })
+            .collect();
+        d[0].rect.height = 100.0;
+        push(p, c, vec![Some((42, 1)); 16], d, vec![]);
+        let (mut p, c, d) = pair(0.0);
+        p[1].target = p[0].target;
+        push(p, c, vec![Some((42, 1)); 2], d, vec![]);
+        let (mut p, c, d) = pair(0.0);
+        p[0].target.width = -1.0;
+        push(p, c, vec![Some((42, 1)); 2], d, vec![]);
+        let (p, mut c, d) = pair(0.0);
+        c.truncate(1);
+        push(p, c, vec![Some((42, 1)); 2], d, vec![]);
+        let (p, mut c, d) = pair(0.0);
+        c[1].rect.x += 2.0;
+        push(p, c, vec![Some((42, 1)); 2], d, vec![]);
+        let (p, mut c, d) = pair(0.0);
+        c[1].restriction = Some("原生限制".into());
+        push(p, c, vec![Some((42, 1)); 2], d, vec![]);
+        if let Some(path) = std::env::var_os("AGENTISLAND_LAYOUT_PLAN_FIXTURE") {
+            std::fs::write(path, serde_json::to_string_pretty(&cases).unwrap() + "\n").unwrap();
+        }
+    }
 }

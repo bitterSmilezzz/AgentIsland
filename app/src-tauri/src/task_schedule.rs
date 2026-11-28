@@ -24,7 +24,7 @@
 pub enum ScheduleSpec {
     /// 一次性：在指定时刻触发一次。
     Once { target_ms: i64 },
-    /// 每小时：在每小时的第 `minute` 分钟（0..=59）。
+    /// 每小时：在本地每小时的第 `minute` 分钟（0..=59）。
     Hourly { minute: u8 },
     /// 每天：在本地时间的 `hour:minute`（0..=23, 0..=59）。
     Daily { hour: u8, minute: u8 },
@@ -85,6 +85,8 @@ pub struct ScheduledTask {
     pub state: ScheduleState,
     /// 上一轮是否仍在执行中。
     pub is_running: bool,
+    /// 当前执行尝试的身份，由持久化服务在提交时分配。
+    pub(crate) run_id: Option<uuid::Uuid>,
     /// 排队的重叠触发次数（Queue 策略下使用）。
     pub queued_overlaps: usize,
     /// 累计错过的触发次数（可观察指标）。
@@ -107,6 +109,7 @@ impl ScheduledTask {
             overlap_policy,
             state: ScheduleState::Active,
             is_running: false,
+            run_id: None,
             queued_overlaps: 0,
             missed_count: 0,
             fire_count: 0,
@@ -166,6 +169,15 @@ impl ScheduledTask {
         self.apply_budget_state();
     }
 
+    /// 记录「这段空隙里错过的拍数」。
+    ///
+    /// 与 `on_schedule_tick` 里的 `missed_count += 1` 是两回事：那里记的是「这一拍因为
+    /// 上一轮还在跑而跳过」，这里记的是「设备睡着/应用挂起期间本该到点、但没人处理」的拍。
+    /// 两者都进同一个可观察计数，语义差异由 `task_schedule_runtime` 的报告区分。
+    pub fn note_missed(&mut self, count: u64) {
+        self.missed_count = self.missed_count.saturating_add(count);
+    }
+
     /// 触发拍到达时的判定。
     pub fn on_schedule_tick(&mut self) -> TriggerAction {
         match self.state {
@@ -211,9 +223,14 @@ impl ScheduledTask {
         }
     }
 
+    /// 清除本轮运行标记，保留触发计数和队列。
+    pub fn abandon_run(&mut self) {
+        self.is_running = false;
+    }
+
     /// 上一轮运行结束通知。
     ///
-    /// 若有排队的重叠触发，出队并立即触发下一次。返回是否启动了排队的运行。
+    /// 返回是否需要开始一次重试或执行下一条排队工作。
     pub fn on_run_finished(&mut self, success: bool) -> bool {
         self.is_running = false;
         if !success && self.retries_left > 0 {
@@ -236,9 +253,7 @@ impl ScheduledTask {
     ///
     /// **手动暂停优先于额度状态**：额度恢复/重置都不会解除它——暂停是人的决定。
     pub fn pause(&mut self) {
-        if self.state == ScheduleState::Active
-            || self.state == ScheduleState::BudgetExhausted
-        {
+        if self.state == ScheduleState::Active || self.state == ScheduleState::BudgetExhausted {
             self.state = ScheduleState::Paused;
         }
     }

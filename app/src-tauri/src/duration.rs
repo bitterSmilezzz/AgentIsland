@@ -302,3 +302,34 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod go_duration_fixture {
+    use super::*;
+
+    #[test]
+    fn go_duration_fixture() {
+        let totals: Vec<(f64, String)> = [0.0, 45.0, 192.0, 240.0, 3900.0, 7200.0]
+            .into_iter()
+            .map(|s| (s, formatted_total(s)))
+            .collect();
+        let averages: Vec<(f64, String)> = [0.0, 45.0, 192.0, 120.0]
+            .into_iter()
+            .map(|s| (s, formatted_average(s)))
+            .collect();
+        let mut tracker = TaskDurationTracker::new();
+        let now = 1_781_488_800_000i64;
+        tracker.record("agent", 10.0, now - 1_000);
+        tracker.record("agent", 20.0, now - 2_000);
+        tracker.record("agent", 999.0, now - DEFAULT_WINDOW_MS - 1);
+        let stats = tracker.stats("agent", DEFAULT_WINDOW_MS, now);
+        if let Some(path) = std::env::var_os("AGENTISLAND_DURATION_FIXTURE") {
+            let rows = serde_json::json!({
+                "totals": totals,
+                "averages": averages,
+                "stats": stats,
+            });
+            std::fs::write(path, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+        }
+    }
+}

@@ -77,7 +77,11 @@ fn derive_key(passphrase: &str, salt: &[u8]) -> Result<[u8; KEY_LEN], BackupErro
     Ok(key)
 }
 
-fn seal(key_bytes: &[u8; KEY_LEN], nonce_bytes: &[u8; NONCE_LEN], plaintext: &[u8]) -> Result<Vec<u8>, BackupError> {
+fn seal(
+    key_bytes: &[u8; KEY_LEN],
+    nonce_bytes: &[u8; NONCE_LEN],
+    plaintext: &[u8],
+) -> Result<Vec<u8>, BackupError> {
     let unbound = UnboundKey::new(&AES_256_GCM, key_bytes).map_err(|_| BackupError::Internal)?;
     let key = LessSafeKey::new(unbound);
     let nonce = Nonce::assume_unique_for_key(*nonce_bytes);
@@ -88,7 +92,11 @@ fn seal(key_bytes: &[u8; KEY_LEN], nonce_bytes: &[u8; NONCE_LEN], plaintext: &[u
     Ok(buffer)
 }
 
-fn open(key_bytes: &[u8; KEY_LEN], nonce_bytes: &[u8; NONCE_LEN], ciphertext: &[u8]) -> Result<Vec<u8>, BackupError> {
+fn open(
+    key_bytes: &[u8; KEY_LEN],
+    nonce_bytes: &[u8; NONCE_LEN],
+    ciphertext: &[u8],
+) -> Result<Vec<u8>, BackupError> {
     let unbound = UnboundKey::new(&AES_256_GCM, key_bytes).map_err(|_| BackupError::Internal)?;
     let key = LessSafeKey::new(unbound);
     let nonce = Nonce::assume_unique_for_key(*nonce_bytes);
@@ -114,7 +122,8 @@ pub fn encrypt(plaintext: &[u8], passphrase: &str) -> Result<Vec<u8>, BackupErro
     let mut salt = [0u8; SALT_LEN];
     let mut nonce_bytes = [0u8; NONCE_LEN];
     rng.fill(&mut salt).map_err(|_| BackupError::Internal)?;
-    rng.fill(&mut nonce_bytes).map_err(|_| BackupError::Internal)?;
+    rng.fill(&mut nonce_bytes)
+        .map_err(|_| BackupError::Internal)?;
     let key = derive_key(passphrase, &salt)?;
     let ciphertext = seal(&key, &nonce_bytes, plaintext)?;
     let mut out = Vec::with_capacity(HEADER_LEN + ciphertext.len());
@@ -153,7 +162,10 @@ mod tests {
     fn a_backup_round_trips_and_the_ciphertext_hides_the_plaintext() {
         let secret = "{\"profile\":\"acme\",\"env\":\"ACME_API_KEY\"}";
         let container = encrypt(secret.as_bytes(), "correct horse").unwrap();
-        assert!(!String::from_utf8_lossy(&container).contains("ACME_API_KEY"), "密文里不该出现明文");
+        assert!(
+            !String::from_utf8_lossy(&container).contains("ACME_API_KEY"),
+            "密文里不该出现明文"
+        );
         assert_eq!(&container[..4], MAGIC);
         let plain = decrypt(&container, "correct horse").unwrap();
         assert_eq!(String::from_utf8_lossy(&plain), secret);
@@ -172,7 +184,10 @@ mod tests {
         let mut container = encrypt(b"top secret payload", "right").unwrap();
         let last = container.len() - 1;
         container[last] ^= 0x01;
-        assert_eq!(decrypt(&container, "right").unwrap_err(), BackupError::DecryptFailed);
+        assert_eq!(
+            decrypt(&container, "right").unwrap_err(),
+            BackupError::DecryptFailed
+        );
     }
 
     #[test]
@@ -189,7 +204,33 @@ mod tests {
         let second = encrypt(b"same plaintext", "same passphrase").unwrap();
         assert_ne!(first, second, "同样的明文与口令不该产出同样的密文");
         // 但两者都能解开，且解出同样的明文
-        assert_eq!(decrypt(&first, "same passphrase").unwrap(), b"same plaintext");
-        assert_eq!(decrypt(&second, "same passphrase").unwrap(), b"same plaintext");
+        assert_eq!(
+            decrypt(&first, "same passphrase").unwrap(),
+            b"same plaintext"
+        );
+        assert_eq!(
+            decrypt(&second, "same passphrase").unwrap(),
+            b"same plaintext"
+        );
+    }
+}
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+
+    /// 迁移对拍锚点：Go 版必须能解开这份 Rust 生成的容器。
+    #[test]
+    fn container_is_the_wire_contract() {
+        let secret = r#"{"schema_version":1,"profiles":[]}"#;
+        let container = encrypt(secret.as_bytes(), "correct horse").unwrap();
+        println!("CONTAINER_HEX_BEGIN");
+        println!("{}", hex_encode(&container));
+        println!("CONTAINER_HEX_END");
+        assert_eq!(decrypt(&container, "correct horse").unwrap(), secret.as_bytes());
+    }
+
+    fn hex_encode(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{:02x}", b)).collect()
     }
 }

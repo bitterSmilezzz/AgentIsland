@@ -1,0 +1,48 @@
+[
+  {
+    "name": "sorted_unique",
+    "models": {
+      "Ok": {
+        "checked_at_ms": 123,
+        "models": [
+          "a",
+          "z"
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    }
+  },
+  {
+    "name": "with_secret",
+    "models": {
+      "Ok": {
+        "checked_at_ms": 456,
+        "models": [
+          "alpha",
+          "beta"
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    }
+  },
+  {
+    "name": "error_payload",
+    "models": {
+      "Err": "服务模型格式不受支持，未取得有效清单"
+    }
+  },
+  {
+    "name": "credential_shaped_id",
+    "models": {
+      "Err": "服务模型格式不受支持，未取得有效清单"
+    }
+  },
+  {
+    "name": "wrong_object",
+    "models": {
+      "Err": "服务模型格式不受支持，未取得有效清单"
+    }
+  }
+]

@@ -132,8 +132,8 @@ impl GrantTable {
     /// 判据顺序：未知工具 → 拒绝（不认识的名字不能被通配顺带放行）；
     /// 然后找匹配授权：被撤销 ⇒ 拒绝；已过期 ⇒ 拒绝；否则放行。
     pub fn check(&self, tool: &str, target: Option<&str>, now_ms: i64) -> Result<(), GrantRefusal> {
-        let known = self.wildcard_tools.contains(tool)
-            || self.grants.iter().any(|g| g.scope.tool == tool);
+        let known =
+            self.wildcard_tools.contains(tool) || self.grants.iter().any(|g| g.scope.tool == tool);
         if !known {
             return Err(GrantRefusal::UnknownTool);
         }
@@ -221,8 +221,7 @@ impl MemoryStore {
     /// 删除一条记忆（必须同 id 同来源；来源不符 ⇒ 拒绝，不误删别来源的条目）。
     pub fn delete(&mut self, id: &str, source: &str) -> bool {
         let before = self.items.len();
-        self.items
-            .retain(|m| !(m.id == id && m.source == source));
+        self.items.retain(|m| !(m.id == id && m.source == source));
         self.items.len() != before
     }
 
@@ -250,14 +249,22 @@ mod tests {
         );
 
         let mut table = table;
-        table.grant(GrantScope::new("fetch", Some("https://example.com")), "user", 1_000, None);
+        table.grant(
+            GrantScope::new("fetch", Some("https://example.com")),
+            "user",
+            1_000,
+            None,
+        );
         // 目标不匹配 ⇒ 未授权
         assert_eq!(
             table.check("fetch", Some("https://other.com"), 1_000),
             Err(GrantRefusal::NotGranted)
         );
         // 目标匹配 ⇒ 放行
-        assert_eq!(table.check("fetch", Some("https://example.com"), 1_000), Ok(()));
+        assert_eq!(
+            table.check("fetch", Some("https://example.com"), 1_000),
+            Ok(())
+        );
     }
 
     #[test]
@@ -270,7 +277,10 @@ mod tests {
             Some(60_000),
         );
         // 窗口内放行
-        assert_eq!(table.check("fetch", Some("https://example.com"), 30_000), Ok(()));
+        assert_eq!(
+            table.check("fetch", Some("https://example.com"), 30_000),
+            Ok(())
+        );
         // 过期后拒绝
         assert_eq!(
             table.check("fetch", Some("https://example.com"), 61_000),
@@ -282,7 +292,10 @@ mod tests {
         let mut table2 = GrantTable::new();
         let scope = GrantScope::new("fetch", Some("https://example.com"));
         table2.grant(scope.clone(), "user", 1_000, None);
-        assert_eq!(table2.check("fetch", Some("https://example.com"), 2_000), Ok(()));
+        assert_eq!(
+            table2.check("fetch", Some("https://example.com"), 2_000),
+            Ok(())
+        );
         assert!(table2.revoke(&scope));
         assert_eq!(
             table2.check("fetch", Some("https://example.com"), 3_000),
@@ -301,13 +314,21 @@ mod tests {
             "通配只是「这个工具可被授权」，不等于「这一次被授权了」"
         );
         table.grant(GrantScope::new("list", None), "user", 1_000, None);
-        assert_eq!(table.check("list", Some("https://example.com"), 1_000), Ok(()));
+        assert_eq!(
+            table.check("list", Some("https://example.com"), 1_000),
+            Ok(())
+        );
     }
 
     #[test]
     fn compaction_preserves_the_grant_set_verbatim() {
         let mut table = GrantTable::new();
-        table.grant(GrantScope::new("fetch", Some("https://example.com")), "user", 1_000, None);
+        table.grant(
+            GrantScope::new("fetch", Some("https://example.com")),
+            "user",
+            1_000,
+            None,
+        );
         table.grant(GrantScope::new("read", None), "user", 1_000, None);
         let before = table.grants.len();
         let grants_snapshot = table.grants.clone();

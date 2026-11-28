@@ -139,13 +139,20 @@ fn disk_rebuild_retains_identity_and_unacknowledged_queue_without_resending() {
             .iter()
             .map(|e| e.id.as_str())
             .collect::<Vec<_>>(),
-        [stored_internal_id(&event(1)), stored_internal_id(&event(2))].iter().map(String::as_str).collect::<Vec<_>>()
+        [stored_internal_id(&event(1)), stored_internal_id(&event(2))]
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
     );
     assert_eq!(second.notify_latency.samples(), 0);
     assert!(second.notifier.recent().is_empty());
     // 恢复条数是界面「本次启动恢复」那一格的唯一来源，且必须是**恢复到的条数**
     // 而不是「当前队列长度」：两者在恢复后立刻又收到新事件时就会分叉。
-    assert_eq!(second.state().notify_restored, 2, "两条未确认提醒应在重启后恢复");
+    assert_eq!(
+        second.state().notify_restored,
+        2,
+        "两条未确认提醒应在重启后恢复"
+    );
     hook(&mut second, event(1), Some("private-client-identity"));
     assert_eq!(second.recent_events().len(), 2);
     assert_eq!(second.state().notify_duplicates, 1);
@@ -172,7 +179,10 @@ fn acknowledged_events_do_not_revive_and_idempotency_survives_ack() {
     let mut second = engine();
     second.enable_notify_ledger_persistence(&path);
     assert_eq!(second.recent_events().len(), 1);
-    assert_eq!(second.latest_event.as_ref().unwrap().id, stored_internal_id(&event(2)));
+    assert_eq!(
+        second.latest_event.as_ref().unwrap().id,
+        stored_internal_id(&event(2))
+    );
     hook(&mut second, event(1), Some("client-a"));
     assert_eq!(second.recent_events().len(), 1);
     second.ack_latest_event();
@@ -596,10 +606,7 @@ fn real_http_same_id_different_not01_kinds_all_enqueue() {
     // 先 `flush()` 投递快照，再 `shutdown()` 等它落盘——两者是不同步骤：
     // `shutdown` 只等「已发布的 generation 被保存」，不会替你发布。
     // `server` 仍持 `shared` 引用，`Drop` 那一刻才会收尾，所以这里显式做。
-    assert!(
-        shared.lock().unwrap().notify_ledger.flush(),
-        "快照未能落盘"
-    );
+    assert!(shared.lock().unwrap().notify_ledger.flush(), "快照未能落盘");
     drop(server);
     let restored: Vec<String> = Ledger::open_at(&path)
         .restored_events()
@@ -687,7 +694,11 @@ fn an_evicted_body_stays_a_duplicate_until_its_identity_leaves_the_window() {
         duplicates_before + 1,
         "正文被淘汰不等于身份被遗忘：重放仍须判重"
     );
-    assert_eq!(engine.recent_events().len(), PENDING_CAP, "不得因重放而多出一条");
+    assert_eq!(
+        engine.recent_events().len(),
+        PENDING_CAP,
+        "不得因重放而多出一条"
+    );
     assert_eq!(engine.state().notify_evicted, 5, "判重不是淘汰，计数器不动");
     // `notify_unacked` 是界面「未确认」那一格的唯一来源：它必须**含队首那条**。
     // 若有人把它改写成 `pending_events.len()`（不含队首），界面会永远少报一条。
@@ -754,7 +765,6 @@ fn ack_removes_only_the_matching_identity_and_not_the_earlier_same_key_row() {
     ledger.ack(&observed);
     assert!(ledger.pending.is_empty());
 }
-
 
 /// Concurrency regression for two **different** ingress paths, deliberately in one test:
 /// - 32 threads send **real TCP** requests to the bound server, so framing, the accept
@@ -888,11 +898,17 @@ fn active_writer_lock_is_nonblocking_and_retryable_for_the_worker() {
     assert!(start.elapsed() < Duration::from_secs(1));
     let status = ledger.status();
     assert_eq!(status.error, Some(WRITE_ERROR));
-    assert!(!status.blocked, "lock contention must not permanently disable the worker");
+    assert!(
+        !status.blocked,
+        "lock contention must not permanently disable the worker"
+    );
     assert_eq!(status.saved_generation, 1);
     assert_eq!(status.attempted_generation, 2);
     assert_eq!(
-        crate::persistence_file::read_current(&path, MAX_BYTES, Some(&lock)).unwrap().unwrap().0,
+        crate::persistence_file::read_current(&path, MAX_BYTES, Some(&lock))
+            .unwrap()
+            .unwrap()
+            .0,
         original,
     );
     drop(lock);
@@ -915,8 +931,12 @@ fn identical_replacement_with_preserved_mtime_blocks_the_ledger_worker() {
     let modified = fs::metadata(&path).unwrap().modified().unwrap();
     let replacement = sandbox.0.join("replacement.json");
     fs::write(&replacement, &original).unwrap();
-    fs::OpenOptions::new().write(true).open(&replacement).unwrap()
-        .set_times(fs::FileTimes::new().set_modified(modified)).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&replacement)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(modified))
+        .unwrap();
     fs::rename(&replacement, &path).unwrap();
     assert!(ledger.accept(&event(2), Some("second")));
     assert!(!ledger.flush());

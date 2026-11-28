@@ -1,0 +1,108 @@
+[
+  {
+    "case": {
+      "edges": {
+        "a": [
+          "b"
+        ],
+        "b": [
+          "a"
+        ]
+      },
+      "label": "cycle",
+      "max_depth": 8,
+      "root": "a"
+    },
+    "result": {
+      "ok": false,
+      "reason": "cycle"
+    }
+  },
+  {
+    "case": {
+      "edges": {
+        "a": [
+          "a"
+        ]
+      },
+      "label": "self_loop",
+      "max_depth": 8,
+      "root": "a"
+    },
+    "result": {
+      "ok": false,
+      "reason": "cycle"
+    }
+  },
+  {
+    "case": {
+      "edges": {
+        "0": [
+          "1"
+        ],
+        "1": [
+          "2"
+        ],
+        "2": [
+          "3"
+        ],
+        "3": [
+          "4"
+        ],
+        "4": [
+          "5"
+        ],
+        "5": [
+          "6"
+        ],
+        "6": [
+          "7"
+        ],
+        "7": [
+          "8"
+        ],
+        "8": [
+          "9"
+        ]
+      },
+      "label": "deep",
+      "max_depth": 8,
+      "root": "0"
+    },
+    "result": {
+      "ok": false,
+      "reason": "depth_exceeded"
+    }
+  },
+  {
+    "case": {
+      "edges": {
+        "mid": [
+          "leaf"
+        ],
+        "root": [
+          "mid"
+        ]
+      },
+      "label": "shallow",
+      "max_depth": 8,
+      "root": "mid"
+    },
+    "result": {
+      "ok": true,
+      "reason": null
+    }
+  },
+  {
+    "case": {
+      "edges": {},
+      "label": "zero_depth",
+      "max_depth": 0,
+      "root": "root"
+    },
+    "result": {
+      "ok": false,
+      "reason": "depth_limit_zero"
+    }
+  }
+]

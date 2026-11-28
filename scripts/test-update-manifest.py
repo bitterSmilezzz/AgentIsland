@@ -117,6 +117,64 @@ class UpdateManifestTests(unittest.TestCase):
         self.archive.with_name("Other.app.tar.gz").write_bytes(b"fixture")
         self.assertNotEqual(self.run_generator().returncode, 0)
 
+    def test_older_published_manifest_is_mid_cycle_not_drift(self):
+        """工作树已提版本、上一次发布仍是最新发布版——这是每个开发周期的常态。
+
+        判它失败会让框架检查在整个周期里恒红，而真正该拦的是「清单比源码还新」。
+        """
+        self.assertEqual(self.run_generator().returncode, 0)
+        published = json.loads(self.output.read_text(encoding="utf-8"))
+        published["version"] = "1.2.2"
+        self.output.write_text(json.dumps(published, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+        checked = self.run_generator("--check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertIn("released 1.2.2", checked.stdout)
+        # 只读：不替人重写清单。
+        self.assertEqual(json.loads(self.output.read_text(encoding="utf-8"))["version"], "1.2.2")
+
+    def test_same_version_with_different_bytes_is_drift(self):
+        """同版本号不等于同清单：签名、pub_date 或 URL 变了都必须判漂移。
+
+        只比版本号会漏掉这一类——已发布清单描述的是**另一个包**。
+        """
+        self.assertEqual(self.run_generator().returncode, 0)
+        tampered = json.loads(self.output.read_text(encoding="utf-8"))
+        tampered["platforms"]["darwin-aarch64"]["signature"] = "different-signature"
+        self.output.write_text(json.dumps(tampered, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+        before = self.output.read_bytes()
+        result = self.run_generator("--check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("drifted", result.stderr)
+        # 只读：不替人修。
+        self.assertEqual(self.output.read_bytes(), before)
+
+    def test_manifest_ahead_of_source_is_rejected(self):
+        self.assertEqual(self.run_generator().returncode, 0)
+        ahead = json.loads(self.output.read_text(encoding="utf-8"))
+        ahead["version"] = "1.2.4"
+        self.output.write_text(json.dumps(ahead, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+        result = self.run_generator("--check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ahead of the working tree", result.stderr)
+
+    def test_unparsable_published_version_is_rejected(self):
+        self.assertEqual(self.run_generator().returncode, 0)
+        broken = json.loads(self.output.read_text(encoding="utf-8"))
+        broken["version"] = "not-a-version"
+        self.output.write_text(json.dumps(broken, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+        result = self.run_generator("--check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("drifted or unreadable", result.stderr)
+
+    def test_prerelease_sorts_before_the_release(self):
+        self.assertEqual(self.run_generator().returncode, 0)
+        published = json.loads(self.output.read_text(encoding="utf-8"))
+        published["version"] = "1.2.3-beta.1"
+        self.output.write_text(json.dumps(published, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+        checked = self.run_generator("--check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertIn("released 1.2.3-beta.1", checked.stdout)
+
     def test_universal_bundle_advertises_both_actual_architectures(self):
         self.make_archive(universal=True)
         result = self.run_generator()

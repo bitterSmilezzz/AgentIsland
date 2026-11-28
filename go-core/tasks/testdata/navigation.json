@@ -1,0 +1,26 @@
+[
+  [
+    "task",
+    {
+      "agent_id": "claude",
+      "session_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "thread_id": null
+    }
+  ],
+  [
+    "historical run",
+    {
+      "agent_id": "claude",
+      "session_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "thread_id": null
+    }
+  ],
+  [
+    "via artifact",
+    {
+      "agent_id": "claude",
+      "session_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "thread_id": null
+    }
+  ]
+]

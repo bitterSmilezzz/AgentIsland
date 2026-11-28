@@ -142,8 +142,10 @@ impl SoakJudge {
         //    （进程刚起时的一次性开销不是泄漏）。
         if self.samples_seen < COLD_SAMPLES {
             self.samples_seen += 1;
-            self.cold_peak =
-                Some(self.cold_peak.map_or(sample.rss_bytes, |p| p.max(sample.rss_bytes)));
+            self.cold_peak = Some(
+                self.cold_peak
+                    .map_or(sample.rss_bytes, |p| p.max(sample.rss_bytes)),
+            );
             self.phase = Phase::Cold;
             self.last = Some(sample);
             return SoakVerdict::Accepted;
@@ -162,8 +164,7 @@ impl SoakJudge {
             return SoakVerdict::Accepted;
         };
         // limit 是**绝对上限**（基线 + 允许漂移），比较的是采样值本身。
-        let limit =
-            baseline.saturating_add(baseline.saturating_mul(STEADY_DRIFT_PERCENT) / 100);
+        let limit = baseline.saturating_add(baseline.saturating_mul(STEADY_DRIFT_PERCENT) / 100);
         if sample.rss_bytes > limit {
             // 越界：报告事实（基线与上限），不下「泄漏」的结论
             self.last = Some(sample);
@@ -182,7 +183,9 @@ impl SoakJudge {
         }
 
         // ④ 单调增长检测（相对上一次采样）
-        let grew = self.last.is_some_and(|last| sample.rss_bytes > last.rss_bytes);
+        let grew = self
+            .last
+            .is_some_and(|last| sample.rss_bytes > last.rss_bytes);
         if grew {
             self.growth_streak += 1;
         } else {
@@ -208,15 +211,27 @@ mod tests {
     fn the_cold_peak_is_recorded_but_never_becomes_the_steady_baseline() {
         let mut j = judge();
         // 冷启动窗口：前 COLD_SAMPLES 个样本（一次性开销期）
-        j.observe(Sample { at_ms: 0, rss_bytes: 100_000 });
-        j.observe(Sample { at_ms: 1_000, rss_bytes: 180_000 });
-        j.observe(Sample { at_ms: 2_000, rss_bytes: 100_000 });
+        j.observe(Sample {
+            at_ms: 0,
+            rss_bytes: 100_000,
+        });
+        j.observe(Sample {
+            at_ms: 1_000,
+            rss_bytes: 180_000,
+        });
+        j.observe(Sample {
+            at_ms: 2_000,
+            rss_bytes: 100_000,
+        });
         assert_eq!(j.cold_peak(), Some(180_000), "冷启动峰值单列");
         assert_eq!(j.phase(), Phase::Cold, "窗口内属冷启动期");
 
         // 窗口结束后的稳定水平 ⇒ 稳态基线是回落后的水平，**不是**冷启动峰值
         for i in 3..6 {
-            j.observe(Sample { at_ms: i * 1_000, rss_bytes: 100_000 });
+            j.observe(Sample {
+                at_ms: i * 1_000,
+                rss_bytes: 100_000,
+            });
         }
         assert_eq!(j.phase(), Phase::Steady);
         assert_eq!(
@@ -231,16 +246,34 @@ mod tests {
         let mut j = judge();
         assert_eq!(j.phase(), Phase::Cold);
         // 冷启动窗口内
-        j.observe(Sample { at_ms: 0, rss_bytes: 100 });
+        j.observe(Sample {
+            at_ms: 0,
+            rss_bytes: 100,
+        });
         assert_eq!(j.phase(), Phase::Cold, "冷启动窗口内仍属 Cold");
         // 窗口结束 ⇒ 预热（基线刚建立，尚未连续稳定）
-        j.observe(Sample { at_ms: 1_000, rss_bytes: 100 });
-        j.observe(Sample { at_ms: 2_000, rss_bytes: 100 });
-        j.observe(Sample { at_ms: 3_000, rss_bytes: 100 });
+        j.observe(Sample {
+            at_ms: 1_000,
+            rss_bytes: 100,
+        });
+        j.observe(Sample {
+            at_ms: 2_000,
+            rss_bytes: 100,
+        });
+        j.observe(Sample {
+            at_ms: 3_000,
+            rss_bytes: 100,
+        });
         assert_eq!(j.phase(), Phase::Warm, "窗口结束但未连续稳定 ⇒ 预热");
         // 再连续两次稳定 ⇒ 稳态
-        j.observe(Sample { at_ms: 4_000, rss_bytes: 100 });
-        j.observe(Sample { at_ms: 5_000, rss_bytes: 100 });
+        j.observe(Sample {
+            at_ms: 4_000,
+            rss_bytes: 100,
+        });
+        j.observe(Sample {
+            at_ms: 5_000,
+            rss_bytes: 100,
+        });
         assert_eq!(j.phase(), Phase::Steady);
     }
 
@@ -249,10 +282,16 @@ mod tests {
         let mut j = judge();
         // 冷启动窗口 + 预热：建立基线 100_000
         for i in 0..4 {
-            j.observe(Sample { at_ms: i * 1_000, rss_bytes: 100_000 });
+            j.observe(Sample {
+                at_ms: i * 1_000,
+                rss_bytes: 100_000,
+            });
         }
         // 涨到 120% ⇒ 超过 110% 的允许漂移
-        let verdict = j.observe(Sample { at_ms: 4_000, rss_bytes: 120_000 });
+        let verdict = j.observe(Sample {
+            at_ms: 4_000,
+            rss_bytes: 120_000,
+        });
         match verdict {
             SoakVerdict::DriftExceeded { baseline, limit } => {
                 assert_eq!(baseline, 100_000);
@@ -267,12 +306,24 @@ mod tests {
         let mut j = judge();
         // 冷启动窗口 + 预热：建立基线
         for i in 0..4 {
-            j.observe(Sample { at_ms: i * 1_000, rss_bytes: 100_000 });
+            j.observe(Sample {
+                at_ms: i * 1_000,
+                rss_bytes: 100_000,
+            });
         }
         // 连续三次小幅增长（还没到 110% 的漂移上限）
-        let v1 = j.observe(Sample { at_ms: 4_000, rss_bytes: 101_000 });
-        let v2 = j.observe(Sample { at_ms: 5_000, rss_bytes: 102_000 });
-        let v3 = j.observe(Sample { at_ms: 6_000, rss_bytes: 103_000 });
+        let v1 = j.observe(Sample {
+            at_ms: 4_000,
+            rss_bytes: 101_000,
+        });
+        let v2 = j.observe(Sample {
+            at_ms: 5_000,
+            rss_bytes: 102_000,
+        });
+        let v3 = j.observe(Sample {
+            at_ms: 6_000,
+            rss_bytes: 103_000,
+        });
         assert_ne!(v1, SoakVerdict::GrowthSuspected, "第一次增长不算");
         assert_ne!(v2, SoakVerdict::GrowthSuspected, "第二次增长不算");
         assert_eq!(v3, SoakVerdict::GrowthSuspected, "第三次连续增长才判定");
@@ -281,18 +332,26 @@ mod tests {
     #[test]
     fn irregular_intervals_are_excluded_instead_of_being_read_as_growth() {
         let mut j = judge();
-        j.observe(Sample { at_ms: 0, rss_bytes: 100_000 });
+        j.observe(Sample {
+            at_ms: 0,
+            rss_bytes: 100_000,
+        });
         // 睡眠唤醒：间隔远超预期
         assert_eq!(
-            j.observe(Sample { at_ms: 60_000, rss_bytes: 500_000 }),
+            j.observe(Sample {
+                at_ms: 60_000,
+                rss_bytes: 500_000
+            }),
             SoakVerdict::IrregularInterval,
             "睡眠后的跳变不是泄漏"
         );
         // 时钟回拨：时刻变小（相对**最近观测**才算回拨）
         assert_eq!(
-            j.observe(Sample { at_ms: 500, rss_bytes: 600_000 }),
+            j.observe(Sample {
+                at_ms: 500,
+                rss_bytes: 600_000
+            }),
             SoakVerdict::IrregularInterval
         );
     }
 }
-

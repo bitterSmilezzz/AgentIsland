@@ -413,3 +413,74 @@ mod tests {
         assert_eq!(user_store.load().unwrap().profiles.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        snapshot: Snapshot,
+    }
+
+    fn fixture() -> (crate::testutil::Sandbox, Store) {
+        let dir = crate::testutil::Sandbox::new("chief-resources-wire");
+        let store = Store {
+            path: dir.path().join("resources.json"),
+            isolated: false,
+        };
+        let profile = Profile {
+            id: "11111111-1111-1111-1111-111111111111".into(),
+            name: "planner".into(),
+            role: RoleSpec {
+                name: "planner".into(),
+                required_capabilities: vec!["plan".into()],
+                granted_scopes: vec!["project".into()],
+            },
+            runtime: RuntimeSpec {
+                name: "local".into(),
+                capabilities: vec!["plan".into()],
+                max_concurrency: 4,
+            },
+            model: ModelSpec {
+                name: "demo".into(),
+                capabilities: vec!["plan".into()],
+            },
+            memory_scope: "project".into(),
+        };
+        let snapshot = Snapshot {
+            schema_version: 1,
+            revision: 3,
+            profiles: vec![profile],
+        };
+        store.write(&snapshot).unwrap();
+        (dir, store)
+    }
+
+    #[test]
+    fn chief_resources_snapshot_is_the_wire_contract() {
+        let (_dir, store) = fixture();
+        let contract = Contract {
+            snapshot: store.load().unwrap(),
+        };
+        println!("CHIEF_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("CHIEF_JSON_END");
+    }
+
+    #[test]
+    fn chief_resource_edits_are_the_wire_contract() {
+        let (_dir, store) = fixture();
+        let mut profile = store.load().unwrap().profiles.remove(0);
+        profile.name = "审查组 <R&D>".into();
+        store.save(profile.clone(), 3).unwrap();
+        println!("CHIEF_SAVE_BEGIN");
+        println!("{}", fs::read_to_string(&store.path).unwrap());
+        println!("CHIEF_SAVE_END");
+        store.delete(&profile.id, 4).unwrap();
+        println!("CHIEF_DELETE_BEGIN");
+        println!("{}", fs::read_to_string(&store.path).unwrap());
+        println!("CHIEF_DELETE_END");
+    }
+}

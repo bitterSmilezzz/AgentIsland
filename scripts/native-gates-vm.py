@@ -323,6 +323,22 @@ print(json.dumps({'stopped':len(stopped),'remaining':len(remaining),
               f'director{"y" if record["removed"] == 1 else "ies"}.', flush=True)
 
 
+def require_matching_builds(guest_build, guest_product, host_build, host_product):
+    """验收要求来宾与宿主同一系统 build。
+
+    判据本身不放宽；这里只把诊断做完整——原来的报错只说「不一致」，
+    排障的人还得自己跑到两边各查一次 sw_vers，才知道该升级哪一侧。
+    现在把两侧版本连同修复动作一起报出来。
+    """
+    if guest_build == host_build:
+        return
+    raise ValueError(
+        'Guest OS build differs from host; native acceptance requires matching builds: '
+        f'host macOS {host_product or "未知"} ({host_build}) vs guest macOS '
+        f'{guest_product or "未知"} ({guest_build or "未知"})'
+        '——升级来宾到同一 build 后重跑（来宾：系统设置 → 通用 → 软件更新）')
+
+
 def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -363,7 +379,7 @@ console=plistlib.loads(subprocess.check_output(['ioreg','-n','Root','-d1','-a'])
 print(json.dumps({'platform':subprocess.check_output(['uname','-s'],text=True).strip(),
 'virtualized':v.stdout.strip(),'console_uid':os.stat('/dev/console').st_uid,'uid':os.getuid(),
 'python_ready':True,'console_unlocked':console.get('IOConsoleLocked') is False,'home':str(Path.home()),'python':sys.executable,
-'os_build':subprocess.check_output(['sw_vers','-buildVersion'],text=True).strip()}))'''
+'os_build':subprocess.check_output(['sw_vers','-buildVersion'],text=True).strip(),'os_product':subprocess.check_output(['sw_vers','-productVersion'],text=True).strip()}))'''
     # Existing user runtimes only; system Python may trigger an interactive CLT install.
     probe_command = ('for p in "$HOME/miniconda3/bin/python3" "$HOME/miniconda/bin/python3"; do '
                      'if [ -x "$p" ]; then exec "$p" -c ' + shlex.quote(probe) + '; fi; done; exit 2')
@@ -381,8 +397,10 @@ print(json.dumps({'platform':subprocess.check_output(['uname','-s'],text=True).s
                            'python_ready 与 console_unlocked 需为 true）')
     python = shlex.quote(meta['python'])
     host_build = run(['sw_vers', '-buildVersion'], capture_output=True, text=True).stdout.strip()
-    if meta.get('os_build') != host_build:
-        raise ValueError('Guest OS build differs from host; native acceptance requires matching builds')
+    host_product = run(['sw_vers', '-productVersion'], capture_output=True,
+                       text=True).stdout.strip()
+    require_matching_builds(meta.get('os_build'), meta.get('os_product'),
+                            host_build, host_product)
     print('Verified macOS virtualized Aqua session and pinned SSH connection.', flush=True)
     if args.check_only:
         return

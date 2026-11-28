@@ -1,0 +1,38 @@
+{
+  "profiles": [
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "model": "openai/gpt-4o-mini",
+      "provider_id": "openrouter",
+      "provider_name": "OpenRouter",
+      "base_url": "https://openrouter.ai/api/v1",
+      "env_key": "OPENROUTER_API_KEY",
+      "wire_api": "responses"
+    },
+    {
+      "id": "local",
+      "name": "Local",
+      "model": "llama-3.1-70b",
+      "provider_id": "local",
+      "provider_name": "Local",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "env_key": "LOCAL_KEY",
+      "wire_api": "chat",
+      "catalog_id": "display/id:1",
+      "reasoning_effort": "high"
+    }
+  ],
+  "backups": [
+    {
+      "name": "config-2000.toml",
+      "created_ms": 2000,
+      "bytes": 1
+    },
+    {
+      "name": "config-1000.toml",
+      "created_ms": 1000,
+      "bytes": 2
+    }
+  ]
+}

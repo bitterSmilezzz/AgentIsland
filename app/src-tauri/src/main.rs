@@ -11,45 +11,62 @@ mod artifact_store;
 mod artifact_version;
 mod atomicfile;
 mod audit;
+mod backup_crypt;
 mod budget;
 mod capabilities;
+mod chief_orchestration;
+mod chief_resource_store;
 mod claude_hook_config;
 mod claude_plan_capture;
 mod claude_plan_receiver;
 mod claude_plan_runtime;
 mod cleaner;
-mod chief_orchestration;
-mod chief_resource_store;
 mod cli;
 mod connection_http;
 mod connection_probe;
 mod connections;
 mod cost;
-mod deeplink;
 mod dedup;
+mod deeplink;
 mod device_pairing;
 mod duration;
 mod engine;
+mod filemon;
+mod forecast;
+mod gateway_auth_probe;
 mod gateway_conditions;
 mod gateway_fallback;
 mod gateway_protocol;
 pub(crate) mod gateway_retry;
 mod gateway_routing;
 mod gateway_stream_failure;
-mod filemon;
-mod forecast;
+mod gateway_usage;
+// Go 对拍夹具出口：只在测试构建里编译，不进产品二进制。
+#[cfg(test)]
+mod gateway_fixture;
+mod git_names;
 mod headless;
-mod backup_crypt;
-mod ledger_guard;
-mod otlp;
 mod health;
+mod hook_event;
 mod im;
 mod installed;
 mod interface_models;
+mod ledger_guard;
 mod localclock;
 mod machine_node;
 mod managed_history_crypto;
 mod managed_history_key;
+mod managed_run_authorization;
+mod managed_run_authorization_store;
+mod managed_run_history_segments;
+mod managed_run_launch;
+mod managed_run_lease;
+mod managed_run_policy_anchor;
+mod managed_run_record;
+mod managed_run_recovery;
+mod managed_run_report;
+mod managed_run_runner_handshake;
+mod managed_run_supervise;
 mod mcp_config;
 mod mcp_grant;
 mod memory;
@@ -58,13 +75,12 @@ mod minimax;
 mod models;
 mod motion_probe;
 mod navigation;
+mod notifier;
 mod notify_latency;
 mod notify_ledger;
 mod notify_ledger_probe;
-mod gateway_auth_probe;
-mod remote_delivery_probe;
-mod notifier;
 mod observability;
+mod otlp;
 mod persistence_file;
 mod placement;
 mod power;
@@ -76,51 +92,59 @@ mod provider;
 mod push_guard;
 mod registry;
 mod remote;
+mod remote_delivery_probe;
 mod render;
 mod report;
 mod resilience;
 mod resource_diagnostics;
 mod review_quality;
 mod run_lifecycle;
-mod managed_run_authorization;
-mod managed_run_authorization_store;
-mod managed_run_policy_anchor;
 mod runtime_log;
+mod schedule_actions;
+mod schedule_daemon;
+mod schedule_executor;
+mod schedule_probe;
+mod schedule_runner;
+mod schedule_view;
 mod secret;
 mod security_audit;
 mod selfreport;
 mod selftest;
-mod sse_parser;
 mod session;
-mod sms_guard;
 mod session_catalog;
 mod session_navigation;
 mod settings;
 mod skill_files;
 mod skill_package_guard;
-mod soak_phases;
 mod skills_config;
 #[cfg(unix)]
 mod skills_package;
 mod skills_picker;
 mod slot_lease;
+mod sms_guard;
 mod smtp;
+mod soak_phases;
 mod sqlite;
+mod sse_parser;
 mod task_artifacts;
+mod task_attention;
 mod task_board_drag;
 #[cfg(test)]
 mod task_board_drag_store;
-mod task_attention;
-mod task_sources;
 mod task_schedule;
+mod task_schedule_runtime;
+mod task_scheduler_driver;
+mod task_service;
+mod task_sources;
+mod task_store;
+mod task_trigger;
 mod tasks;
 #[cfg(test)]
 mod testutil;
 mod text_guard;
 mod todos;
-mod gateway_usage;
-mod tool_call_aggregate;
 mod tokens;
+mod tool_call_aggregate;
 mod transport;
 mod trees;
 mod update;
@@ -128,7 +152,6 @@ mod update;
 mod update_e2e_tests;
 mod usage_context;
 mod usage_projection;
-mod hook_event;
 mod webhook;
 mod window_layout;
 mod window_layout_execution;
@@ -142,9 +165,16 @@ mod window_layout_service;
 mod window_lifecycle;
 mod window_smoke;
 mod window_visibility;
-mod worktree_guard;
 mod workspace_journal;
 mod workspaces;
+mod worktree_guard;
+mod worktree_lifecycle;
+mod worktree_merge;
+mod worktree_origin;
+mod worktree_pull_request;
+mod worktree_remote;
+mod worktree_session;
+mod worktree_summary;
 
 use engine::ActivityEngine;
 use models::DockEdge;
@@ -844,6 +874,66 @@ fn send_navigation(app: &AppHandle, action: &deeplink::Action) {
             log_line(&format!("[deeplink] 导航投递失败 {label}: {error}"));
         }
     }
+}
+
+/// 新增一条定时任务。
+///
+/// 路径同样由 Rust 侧解析——前端不传路径。所有校验（id 形状、排期范围、
+/// 重叠策略）都在落盘之前完成；存储读不懂时直接失败，绝不在坏文件上继续写。
+#[tauri::command]
+async fn schedule_add(
+    id: String,
+    spec: serde_json::Value,
+    overlap: Option<serde_json::Value>,
+) -> Result<(), String> {
+    let path = crate::schedule_view::default_store_path()
+        .ok_or_else(|| "用户数据目录不可用".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::schedule_actions::add(&path, crate::tokens::now_ms(), &id, &spec, overlap.as_ref())?;
+        wake_schedule_daemon();
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// 删除一条定时任务（幂等：不存在也算成功）。
+#[tauri::command]
+async fn schedule_remove(id: String) -> Result<(), String> {
+    let path = crate::schedule_view::default_store_path()
+        .ok_or_else(|| "用户数据目录不可用".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::schedule_actions::remove(&path, crate::tokens::now_ms(), &id)?;
+        wake_schedule_daemon();
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// 暂停或恢复一条定时任务。
+#[tauri::command]
+async fn schedule_set_paused(id: String, paused: bool) -> Result<(), String> {
+    let path = crate::schedule_view::default_store_path()
+        .ok_or_else(|| "用户数据目录不可用".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::schedule_actions::set_paused(&path, crate::tokens::now_ms(), &id, paused)?;
+        wake_schedule_daemon();
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// 定时任务只读快照（给界面用）。
+///
+/// 路径由 Rust 侧解析，**不接受前端传路径**——那等于把「读任意文件」开成命令。
+/// 只读：open 不落盘，这里也不 tick。
+#[tauri::command]
+fn schedule_snapshot() -> Result<serde_json::Value, String> {
+    let path = crate::schedule_view::default_store_path()
+        .ok_or_else(|| "用户数据目录不可用".to_string())?;
+    crate::schedule_view::render(&path, crate::tokens::now_ms())
 }
 
 #[tauri::command]
@@ -2458,6 +2548,14 @@ async fn provider_read_models(
 // Serialize our three config/record mutations across windows. Other tools are
 // protected by the observed revision check, never automatically overwritten.
 static PROVIDER_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+static SCHEDULE_DAEMON: Mutex<Option<schedule_daemon::Handle>> = Mutex::new(None);
+
+fn wake_schedule_daemon() {
+    if let Some(daemon) = SCHEDULE_DAEMON.lock().unwrap().as_ref() {
+        daemon.wake();
+    }
+}
 
 fn apply_provider_choice(
     profile: crate::provider::CodexProfile,
@@ -4101,6 +4199,7 @@ const EMBEDDED_ASSET_SAMPLE: &[&str] = &[
     "js/workspaces-page.js",
     "js/workspace-flow.js",
     "js/prompts-page.js",
+    "js/schedules-page.js",
     "js/quick-navigation.js",
     "js/window-layout-page.js",
     "js/models-page.js",
@@ -5149,6 +5248,42 @@ fn main() {
                     std::thread::sleep(std::time::Duration::from_secs(5));
                 });
             }
+            // 定时任务常驻定时器：只在常驻 GUI 里起，合成实例与 CLI 不碰用户任务表。
+            //
+            // 默认执行器报告未配置，运行器会释放本轮运行标记。
+            // 起不来不是致命问题——任务表还在，界面照常可读写。
+            {
+                if schedule_daemon::should_start(demo) {
+                    if let Some(store) = schedule_view::default_store_path() {
+                        use schedule_runner::ScheduleEvent;
+                        let mut daemon = SCHEDULE_DAEMON.lock().unwrap();
+                        *daemon = schedule_daemon::start(store, |event| match event {
+                            ScheduleEvent::Recovered(recovery) => log_line(&format!(
+                                "[schedule] 启动恢复：{} 次中断结果未知，{} 次排队触发记为错过",
+                                recovery.interrupted, recovery.discarded_queued
+                            )),
+                            ScheduleEvent::Tick(fired) => {
+                                for tick in fired {
+                                    use schedule_executor::ExecutionOutcome;
+                                    let status = match tick.outcome.as_ref() {
+                                        Some(ExecutionOutcome::Succeeded) => "执行成功",
+                                        Some(ExecutionOutcome::Failed(_)) => "执行失败",
+                                        Some(ExecutionOutcome::NotConfigured) => "执行器未配置",
+                                        None => "未发起执行",
+                                    };
+                                    // 动作也记出来：替换（ReplaceRunning）与普通触发
+                                    // 在计数上只差一次 fire_count，日志里要能分开。
+                                    log_line(&format!(
+                                        "[schedule] {:?} 到点（空隙内 {} 拍，错过 {}），{:?} {}（执行器调用 {} 次）",
+                                        tick.id, tick.due, tick.missed_by_gap, tick.action, status, tick.attempts
+                                    ));
+                                }
+                            }
+                            ScheduleEvent::Error(error) => log_line(&format!("[schedule] {error}")),
+                        });
+                    }
+                }
+            }
             // 深链：冷启动那条 URL 已经被 `get_current` 收走了，
             // 这里取出来消费掉——否则用户从 Raycast 冷启动应用时，
             // 岛会开起来但**什么都不发生**，而那正是他点进来的原因。
@@ -5343,6 +5478,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             motion_probe::motion_probe_frame,
+            schedule_snapshot,
+            schedule_add,
+            schedule_remove,
+            schedule_set_paused,
             motion_probe::motion_probe_finish,
             get_boot_args,
             connections_list,
@@ -5534,6 +5673,12 @@ fn main() {
             }
             // Terminal: close the worker and give the last snapshot its own budget.
             tauri::RunEvent::Exit => {
+                let daemon = SCHEDULE_DAEMON.lock().unwrap().take();
+                if let Some(daemon) = daemon {
+                    if !daemon.shutdown(std::time::Duration::from_secs(2)) {
+                        log_line("[schedule] shutdown did not finish within budget");
+                    }
+                }
                 let handle = notify_shutdown.lock().unwrap().take();
                 if let Some(handle) = handle {
                     if !handle.shutdown(std::time::Duration::from_secs(2)) {

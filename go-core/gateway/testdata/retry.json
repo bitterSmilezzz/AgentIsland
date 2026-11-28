@@ -1,0 +1,1682 @@
+[
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_address",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_address",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_address",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_address",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "insecure_transport",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "insecure_transport",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "insecure_transport",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "insecure_transport",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_credential",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_credential",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_credential",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_credential",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "credential_unavailable",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "credential_unavailable",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "credential_unavailable",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "credential_unavailable",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "configuration"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unavailable",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unavailable",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unavailable",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unavailable",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "timeout",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "timeout",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "timeout",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "timeout",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "tls",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "tls",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "tls",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "tls",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "redirect",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "redirect",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "redirect",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "redirect",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "auth_failed",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "auth_failed",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "auth_failed",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "auth_failed",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "refresh_failed",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "refresh_failed",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "refresh_failed",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "refresh_failed",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "forbidden",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "forbidden",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "forbidden",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "forbidden",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "rate_limited",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "rate_limited",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "rate_limited",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "rate_limited",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 400
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 400
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 400
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 400
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 401
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 401
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 401
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 401
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 403
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 403
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 403
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 403
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "credential"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 404
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 404
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 404
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 404
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 405
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 405
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 405
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 405
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 413
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 413
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 413
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 413
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 414
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 414
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 414
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 414
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 415
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 415
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 415
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 415
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 422
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 422
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 422
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 422
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 429
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 429
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 429
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 429
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "throttled"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 500
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 500
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 500
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 500
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 503
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 503
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 503
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 503
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 599
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 599
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": true,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 599
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 599
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": true,
+      "budget": false,
+      "eligibility": "transient"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 418
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 418
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 418
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 418
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 302
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 302
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 302
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "http_status",
+        "status": 302
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "too_large",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "too_large",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "too_large",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "too_large",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_json",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_json",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_json",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "invalid_json",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unsupported_encoding",
+        "status": 0
+      },
+      "prior_retries": 0
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unsupported_encoding",
+        "status": 0
+      },
+      "prior_retries": 1
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unsupported_encoding",
+        "status": 0
+      },
+      "prior_retries": 2
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  },
+  {
+    "case": {
+      "failure": {
+        "kind": "unsupported_encoding",
+        "status": 0
+      },
+      "prior_retries": 3
+    },
+    "result": {
+      "auto_retryable": false,
+      "budget": false,
+      "eligibility": "request"
+    }
+  }
+]

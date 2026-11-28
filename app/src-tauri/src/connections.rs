@@ -96,7 +96,6 @@ pub struct QuotaConfig {
     pub plan_path: Option<String>,
 }
 
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CredentialRef {
@@ -260,9 +259,7 @@ impl Store {
         }
         for entry in &data.items {
             if !plaintext_credential_allowed(entry) {
-                return Err(
-                    "会发送凭据的地址必须使用 HTTPS（本机回环地址除外），未保存".into(),
-                );
+                return Err("会发送凭据的地址必须使用 HTTPS（本机回环地址除外），未保存".into());
             }
         }
         data.revision = data.revision.checked_add(1).ok_or("连接配置版本已耗尽")?;
@@ -366,7 +363,8 @@ fn validate(data: &Snapshot) -> Result<(), String> {
                 return Err("声明了令牌刷新却没有认证方案".into());
             }
             let endpoint = normalize_url(&refresh.token_url)?;
-            let parsed = url::Url::parse(&endpoint).map_err(|_| "令牌端点地址格式无效".to_string())?;
+            let parsed =
+                url::Url::parse(&endpoint).map_err(|_| "令牌端点地址格式无效".to_string())?;
             // 与业务地址同一条策略：明文远端端点会在建连前被拒绝。
             crate::connection_http::transport_policy(&parsed)
                 .map_err(|_| "令牌端点必须使用 HTTPS（本机回环地址除外）".to_string())?;
@@ -398,7 +396,10 @@ fn validate(data: &Snapshot) -> Result<(), String> {
                 if quota.endpoint.starts_with('/')
                     || quota.endpoint.starts_with('\\')
                     || quota.endpoint.split('/').any(|part| part == "..")
-                    || !quota.endpoint.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '/' | '.' | '?' | '=' | '&'))
+                    || !quota.endpoint.chars().all(|c| {
+                        c.is_ascii_alphanumeric()
+                            || matches!(c, '_' | '-' | '/' | '.' | '?' | '=' | '&')
+                    })
                 {
                     return Err("余额相对路径格式无效，不得包含 .. 或非常规字符".into());
                 }
@@ -406,12 +407,19 @@ fn validate(data: &Snapshot) -> Result<(), String> {
             if quota.balance_path.is_empty()
                 || quota.balance_path.len() > 100
                 || contains_credential(&quota.balance_path)
-                || !quota.balance_path.split('.').all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                || !quota.balance_path.split('.').all(|seg| {
+                    !seg.is_empty() && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                })
             {
-                return Err("余额提取路径须为点分隔的属性名（如 data.quota），不能包含凭据值".into());
+                return Err(
+                    "余额提取路径须为点分隔的属性名（如 data.quota），不能包含凭据值".into(),
+                );
             }
             if let Some(unit) = &quota.unit {
-                if unit.chars().count() > 16 || unit.chars().any(char::is_control) || contains_credential(unit) {
+                if unit.chars().count() > 16
+                    || unit.chars().any(char::is_control)
+                    || contains_credential(unit)
+                {
                     return Err("余额单位不能超过 16 个字符，不能含控制字符或凭据值".into());
                 }
             }
@@ -420,13 +428,18 @@ fn validate(data: &Snapshot) -> Result<(), String> {
                 if plan.is_empty()
                     || plan.len() > 100
                     || contains_credential(plan)
-                    || !plan.split('.').all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                    || !plan.split('.').all(|seg| {
+                        !seg.is_empty()
+                            && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    })
                 {
-                    return Err("套餐提取路径须为点分隔的属性名（如 data.plan），不能包含凭据值".into());
+                    return Err(
+                        "套餐提取路径须为点分隔的属性名（如 data.plan），不能包含凭据值".into(),
+                    );
                 }
             }
         }
-                if !item.auth.is_none() && item.credential_ref.is_none() {
+        if !item.auth.is_none() && item.credential_ref.is_none() {
             return Err("该认证方案需要先指定凭据来源（环境变量名）".into());
         }
         if let AuthScheme::Header { name } = &item.auth {
@@ -474,6 +487,59 @@ pub(crate) fn plaintext_credential_allowed(item: &Connection) -> bool {
 }
 
 #[cfg(test)]
+mod wire_contract {
+    use super::*;
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份连接配置。
+    #[test]
+    fn connection_snapshot_json_is_the_wire_contract() {
+        let item = |id: &str, name: &str, kind: Kind, base: &str| Connection {
+            id: id.into(),
+            kind,
+            name: name.into(),
+            base_url: base.into(),
+            credential_ref: Some(CredentialRef::Environment {
+                name: "FIXTURE_AUTH".into(),
+            }),
+            auth: AuthScheme::Header {
+                name: "x-api-key".into(),
+            },
+            refresh: None,
+            quota: Some(QuotaConfig {
+                endpoint: "api/user/self".into(),
+                balance_path: "data.quota".into(),
+                unit: Some("点".into()),
+                plan_path: None,
+            }),
+            enabled: true,
+            created_ms: 1_700_000_000_000,
+            updated_ms: 1_700_000_000_000,
+        };
+        let data = Snapshot {
+            schema_version: 1,
+            revision: 3,
+            items: vec![
+                item(
+                    "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+                    "本地服务",
+                    Kind::CustomEndpoint,
+                    "http://localhost:8080/proxy/",
+                ),
+                item(
+                    "9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d",
+                    "远端服务",
+                    Kind::Magpie,
+                    "https://api.example.com/v1/",
+                ),
+            ],
+        };
+        let json = serde_json::to_string_pretty(&data).unwrap();
+        println!("CONNECTIONS_JSON_BEGIN");
+        println!("{json}");
+        println!("CONNECTIONS_JSON_END");
+    }
+}
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil::Sandbox;
@@ -511,7 +577,13 @@ mod tests {
         });
         assert!(s.save(good, 0, 100).is_ok(), "合法的套餐路径应被接受");
 
-        for bad in ["", "data..plan", "data.plan path", "..plan", "sk-ABCDEFGH12345"] {
+        for bad in [
+            "",
+            "data..plan",
+            "data.plan path",
+            "..plan",
+            "sk-ABCDEFGH12345",
+        ] {
             let mut d_bad = draft();
             d_bad.quota = Some(QuotaConfig {
                 endpoint: "api/user/quota".into(),
@@ -694,7 +766,9 @@ mod tests {
             let mut next = draft();
             next.id = Some(id.clone());
             next.kind = Kind::CustomEndpoint;
-            next.auth = AuthScheme::Header { name: bad.to_string() };
+            next.auth = AuthScheme::Header {
+                name: bad.to_string(),
+            };
             assert!(s.save(next, 1, 101).is_err(), "{bad:?}");
         }
         // 声明要发认证头却没有凭据来源：这是一个必然读不通的配置。
@@ -704,7 +778,10 @@ mod tests {
         orphan.auth = AuthScheme::Bearer;
         orphan.credential_ref = None;
         assert!(s.save(orphan, 1, 102).is_err());
-        assert_eq!(s.list().unwrap().items[0].base_url, "http://localhost:8080/proxy/");
+        assert_eq!(
+            s.list().unwrap().items[0].base_url,
+            "http://localhost:8080/proxy/"
+        );
     }
 
     #[test]
@@ -806,16 +883,28 @@ mod tests {
 
         // 明文远端令牌端点：拒绝（保存时）。
         assert!(s
-            .save(with("http://gateway.example/token", "FIXTURE_REFRESH"), created.revision, 2)
+            .save(
+                with("http://gateway.example/token", "FIXTURE_REFRESH"),
+                created.revision,
+                2
+            )
             .is_err());
         // 本机回环允许明文（本地模型网关的常见形态）。
         assert!(s
-            .save(with("http://127.0.0.1:9999/token", "FIXTURE_REFRESH"), created.revision, 3)
+            .save(
+                with("http://127.0.0.1:9999/token", "FIXTURE_REFRESH"),
+                created.revision,
+                3
+            )
             .is_ok());
         // 刷新令牌引用必须是大写环境变量名，不能直接填令牌值。
         let second = s.list().unwrap();
         assert!(s
-            .save(with("https://gateway.example/token", "not-an-env"), second.revision, 4)
+            .save(
+                with("https://gateway.example/token", "not-an-env"),
+                second.revision,
+                4
+            )
             .is_err());
         // 声明刷新却没有认证方案：必然读不通，尽早拒绝。
         let mut no_auth = with("https://gateway.example/token", "FIXTURE_REFRESH");
@@ -862,13 +951,33 @@ mod tests {
             enabled: true,
         };
 
-        assert!(s.save(with("../../etc/passwd", "data.quota"), created.revision, 2).is_err(),
-                "路径穿越必须拒绝");
-        assert!(s.save(with("api/user/quota", "data..quota"), created.revision, 3).is_err(),
-                "空段路径必须拒绝");
-        assert!(s.save(with("http://gateway.example/quota", "data.quota"), created.revision, 4).is_err(),
-                "明文远端余额端点必须拒绝");
-        assert!(s.save(with("api/user/quota", "data.remain_quota"), created.revision, 5).is_ok(),
-                "合法声明必须保存");
+        assert!(
+            s.save(with("../../etc/passwd", "data.quota"), created.revision, 2)
+                .is_err(),
+            "路径穿越必须拒绝"
+        );
+        assert!(
+            s.save(with("api/user/quota", "data..quota"), created.revision, 3)
+                .is_err(),
+            "空段路径必须拒绝"
+        );
+        assert!(
+            s.save(
+                with("http://gateway.example/quota", "data.quota"),
+                created.revision,
+                4
+            )
+            .is_err(),
+            "明文远端余额端点必须拒绝"
+        );
+        assert!(
+            s.save(
+                with("api/user/quota", "data.remain_quota"),
+                created.revision,
+                5
+            )
+            .is_ok(),
+            "合法声明必须保存"
+        );
     }
 }
