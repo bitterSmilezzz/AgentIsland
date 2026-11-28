@@ -1,0 +1,38 @@
+{
+  "status": {
+    "installed": true,
+    "config_path": "/var/folders/8w/gg2wytzs02l1tdrm1smph0y80000gn/T/agentisland-status-92162/config.toml",
+    "active_provider_id": "openrouter",
+    "active_profile_id": "openrouter",
+    "profile_count": 2,
+    "configured_model": "gpt-4o-mini",
+    "configured_provider": "openrouter",
+    "current_draft": {
+      "id": "current",
+      "name": "当前配置",
+      "model": "gpt-4o-mini",
+      "provider_id": "openrouter",
+      "provider_name": "OpenRouter",
+      "base_url": "https://openrouter.ai/api/v1",
+      "env_key": "OPENROUTER_API_KEY",
+      "wire_api": "responses",
+      "reasoning_effort": "medium"
+    },
+    "capture_notice": "",
+    "config_error": null,
+    "revision": "d7680eba61fc4313052ddde8f5348e8cb3f6a64e226550878c289f551f2a0a40",
+    "last_applied": {
+      "id": "stale",
+      "name": "stale",
+      "model": "old-model",
+      "provider_id": "openrouter",
+      "provider_name": "openrouter",
+      "base_url": "https://openrouter.ai/api/v1",
+      "env_key": "OPENROUTER_API_KEY",
+      "wire_api": "responses"
+    },
+    "drifted": true,
+    "record_error": null,
+    "limitations": "只修改本机 Codex 配置，不验证账号或模型可用性；目标接口需要兼容 Codex 的 API 协议。API key 不由本应用保存，档位只记环境变量名。配置目标不等于运行中的会话模型；切换后请开启新会话，必要时重启 Codex。原生 profile 的覆盖配置暂不支持切换。"
+  }
+}

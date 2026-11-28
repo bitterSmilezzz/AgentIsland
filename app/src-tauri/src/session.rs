@@ -3201,7 +3201,8 @@ mod status_index_tests {
         let path = sandbox.path().join("tasks-index.sqlite");
         std::fs::File::create(&path).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
-        let (probe, failure) = probe_status_index(&db(&path.to_string_lossy(), ZCODE_SQL), 0.0, FIXED_NOW_MS);
+        let (probe, failure) =
+            probe_status_index(&db(&path.to_string_lossy(), ZCODE_SQL), 0.0, FIXED_NOW_MS);
         assert!(probe.signal.is_none());
         assert!(
             matches!(failure, Some(SessionProbeFailure::UnreadableDatabase(_))),
@@ -3226,7 +3227,10 @@ mod status_index_tests {
         writer.execute("INSERT INTO tasks (workspace_key, workspace_path, task_id, title, task_status, created_at, updated_at) VALUES ('w','/p','t2','',?1,0,?2)", rusqlite::params!["running", FIXED_NOW_MS]).unwrap();
         // 未提交的 t2 对只读方不可见；已提交的 t1 照常可读。
         let (probe, failure) = probe_status_index(&db(&path, ZCODE_SQL), 0.0, FIXED_NOW_MS);
-        assert!(failure.is_none(), "WAL 下的只读探针不应被写方挡住：{failure:?}");
+        assert!(
+            failure.is_none(),
+            "WAL 下的只读探针不应被写方挡住：{failure:?}"
+        );
         match probe.signal {
             Some(Signal::Completed(fp)) => assert_eq!(fp, fingerprint(&path, "t1")),
             other => panic!("应当读到已提交的 completed，实际 {other:?}"),

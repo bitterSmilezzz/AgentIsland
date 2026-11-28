@@ -394,6 +394,18 @@ impl Store {
     }
 }
 #[cfg(test)]
+mod wire_contract {
+    use super::*;
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份默认提示词库。
+    #[test]
+    fn default_library_json_is_the_wire_contract() {
+        let json = serde_json::to_string_pretty(&List::default()).unwrap();
+        println!("PROMPTS_JSON_BEGIN\n{json}\nPROMPTS_JSON_END");
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     fn fixture() -> (crate::testutil::Sandbox, Store) {
@@ -768,5 +780,39 @@ mod tests {
         fn real_claude_client_loads_applied_and_restored_guidance() {
             exercise("claude");
         }
+    }
+}
+
+#[cfg(test)]
+mod wire_contract_backups {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        backups: Vec<Backup>,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份清单。
+    #[test]
+    fn backup_list_is_the_wire_contract() {
+        let dir = std::env::temp_dir().join("agentisland-prompt-backups-fixture");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store {
+            library: dir.join("prompts.v1.json"),
+            target: dir.join("AGENTS.md"),
+            backups: dir.clone(),
+        };
+        std::fs::write(dir.join("instructions-11111111-1111-1111-1111-111111111111.md"), "one").unwrap();
+        std::fs::write(dir.join("instructions-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.md"), "two").unwrap();
+        std::fs::write(dir.join("stray.md"), "no").unwrap();
+        std::fs::write(dir.join("instructions-not-a-uuid.md"), "no").unwrap();
+        let backups = store.backups().unwrap();
+        let contract = Contract { backups };
+        println!("PROMPT_BACKUPS_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("PROMPT_BACKUPS_JSON_END");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -33,7 +33,11 @@ pub fn sanitize_text(raw: &str, max_chars: usize) -> Result<String, TextGuardErr
     if raw.chars().any(is_bidirectional_override) {
         return Err(TextGuardError::BidirectionalOverride);
     }
-    Ok(raw.chars().filter(|c| !is_stripped(*c)).take(max_chars).collect())
+    Ok(raw
+        .chars()
+        .filter(|c| !is_stripped(*c))
+        .take(max_chars)
+        .collect())
 }
 
 fn is_bidirectional_override(c: char) -> bool {

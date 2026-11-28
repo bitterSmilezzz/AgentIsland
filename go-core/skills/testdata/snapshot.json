@@ -1,0 +1,15 @@
+{
+  "snapshot": {
+    "revision": "a5a26a25c6008d5ee47ae78822e17829c8be4957b82c23f7dc0ab06e275292c9",
+    "entries": [
+      {
+        "id": "7e0dd5af4ccf1c715ea39b7fe35404cfd26630dab0bd245d417adcddf210ef2a",
+        "name": "demo-skill",
+        "linked": true,
+        "enabled": false
+      }
+    ],
+    "writable": true,
+    "notice": "Codex 用户 Skills 配置；写入后重启客户端核对加载，不执行技能。"
+  }
+}

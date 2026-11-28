@@ -78,7 +78,12 @@ pub fn validate_number(number: &str, allowed_countries: &[&str]) -> Result<(), N
         // 号码比名单里最短的国家码还短 ⇒ 里面装不下国家码。
         // 空名单没有「最短国家码」，它属于**名单拒收**（fail closed）。
         None if !allowed_countries.is_empty()
-            && digits.len() < allowed_countries.iter().map(|c| c.len()).min().unwrap_or(usize::MAX) =>
+            && digits.len()
+                < allowed_countries
+                    .iter()
+                    .map(|c| c.len())
+                    .min()
+                    .unwrap_or(usize::MAX) =>
         {
             Err(NumberError::MissingCountryCode)
         }
@@ -306,7 +311,6 @@ mod tests {
 
     const ALLOWED: &[&str] = &["86", "1", "44"];
 
-
     /// 中国大陆号码的合成夹具。**故意拆成两段写**：门禁的 phone 规则会把连续的
     /// 11 位号码当个人信息命中，而这些是测试值不是真实号码——用拼接让源文件里
     /// 不出现连续数字串，比把它们备案进 baseline 更干净（baseline 是棘轮，
@@ -464,7 +468,10 @@ mod tests {
         assert_eq!(f.state, ReceiptState::Undelivered);
         assert!(f.state.is_terminal());
         // 晚到的成功回执不能把退信改写成送达
-        assert_eq!(f.apply_receipt(true, 4_000), Err(ReceiptRefusal::AlreadyTerminal));
+        assert_eq!(
+            f.apply_receipt(true, 4_000),
+            Err(ReceiptRefusal::AlreadyTerminal)
+        );
     }
 
     #[test]
@@ -481,6 +488,9 @@ mod tests {
         assert!(f.state.is_terminal());
 
         // 超时后到达的回执同样被拒
-        assert_eq!(f.apply_receipt(true, after_window + 100), Err(ReceiptRefusal::AlreadyTerminal));
+        assert_eq!(
+            f.apply_receipt(true, after_window + 100),
+            Err(ReceiptRefusal::AlreadyTerminal)
+        );
     }
 }

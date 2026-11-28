@@ -32,11 +32,17 @@ const MAX_CACHED_FILES: usize = 8000;
 /// A conservative policy charge for the table's capacity, including slack and
 /// control/alignment allowance. This is not an allocator or OS memory metric.
 fn table_charge<K, V>(capacity: usize) -> usize {
-    capacity.saturating_mul(std::mem::size_of::<(K, V)>() + std::mem::size_of::<usize>())
+    capacity
+        .saturating_mul(std::mem::size_of::<(K, V)>() + std::mem::size_of::<usize>())
         .saturating_mul(2)
 }
 
-fn add_model_amounts(models: &mut HashMap<String, (i64, f64)>, model: &str, tokens: i64, cost: f64) {
+fn add_model_amounts(
+    models: &mut HashMap<String, (i64, f64)>,
+    model: &str,
+    tokens: i64,
+    cost: f64,
+) {
     if let Some(value) = models.get_mut(model) {
         value.0 += tokens;
         value.1 += cost;
@@ -175,7 +181,10 @@ impl FileState {
     fn payload_charge(&self, path_bytes: usize) -> usize {
         let mut facts = HashSet::new();
         let mut models = HashSet::new();
-        let model_bytes: usize = self.entries.iter().map(|entry| &entry.model)
+        let model_bytes: usize = self
+            .entries
+            .iter()
+            .map(|entry| &entry.model)
             .chain(self.model_names.values())
             .filter(|model| models.insert(Arc::as_ptr(model) as *const ()))
             .map(|model| model.len() + 2 * std::mem::size_of::<usize>())
@@ -296,7 +305,11 @@ impl TokenUsageMonitor {
                 self.states.shrink_to_fit();
             }
         } else if let Some(key) = protected {
-            if self.states.get(key).is_some_and(|state| state.retained_charge > self.cache_budget) {
+            if self
+                .states
+                .get(key)
+                .is_some_and(|state| state.retained_charge > self.cache_budget)
+            {
                 self.transient_key = Some(key.to_owned());
                 return; // Do not flush the warm working set for one transient file.
             }
@@ -307,7 +320,9 @@ impl TokenUsageMonitor {
         // Batch eviction avoids repeatedly sorting a full cache at its boundary.
         let target_files = MAX_CACHED_FILES - MAX_CACHED_FILES / 8;
         let target_bytes = self.cache_budget - self.cache_budget / 8;
-        let mut oldest: Vec<_> = self.states.iter()
+        let mut oldest: Vec<_> = self
+            .states
+            .iter()
             .filter(|(key, _)| Some(key.as_str()) != protected)
             .map(|(key, state)| (state.last_used, key.clone()))
             .collect();
@@ -332,7 +347,11 @@ impl TokenUsageMonitor {
     /// 不随缓存折入而回退；`diagnostic_cache` 那套是内存口径，两者别混。
     pub fn attempt_ledger(&self) -> AttemptLedger {
         let records: u64 = self.states.values().map(|state| state.records_seen).sum();
-        let duplicates: u64 = self.states.values().map(|state| state.duplicates_skipped).sum();
+        let duplicates: u64 = self
+            .states
+            .values()
+            .map(|state| state.duplicates_skipped)
+            .sum();
         AttemptLedger {
             records,
             requests: records.saturating_sub(duplicates),
@@ -608,7 +627,10 @@ impl TokenUsageMonitor {
         if let Some(state) = self.states.get_mut(&key) {
             state.last_used = self.access_clock;
         }
-        let previous_charge = self.states.get(&key).map_or(0, |state| state.retained_charge);
+        let previous_charge = self
+            .states
+            .get(&key)
+            .map_or(0, |state| state.retained_charge);
         let now = now_ms();
         // stat 失败（文件消失 / 读不到）：保留上一轮的值——「没看到」不等于「没有」
         let Some(stamp) = stamp_of(path) else {
@@ -711,9 +733,15 @@ impl TokenUsageMonitor {
                             st.duplicates_skipped += 1;
                             continue;
                         }
-                        self.scan_index.insert(identity.clone(), ScanResponse {
-                            ts: u.ts_ms, tokens: u.tokens, context: u.context.clone(), retained: false,
-                        });
+                        self.scan_index.insert(
+                            identity.clone(),
+                            ScanResponse {
+                                ts: u.ts_ms,
+                                tokens: u.tokens,
+                                context: u.context.clone(),
+                                retained: false,
+                            },
+                        );
                     }
                 }
                 st.records_seen += 1;
@@ -730,8 +758,11 @@ impl TokenUsageMonitor {
                     continue;
                 }
                 st.seen_ids.insert(dedup, st.entries.len() + fresh.len());
-                let model = st.model_names.entry(u.model)
-                    .or_insert_with_key(|name| Arc::from(name.as_str())).clone();
+                let model = st
+                    .model_names
+                    .entry(u.model)
+                    .or_insert_with_key(|name| Arc::from(name.as_str()))
+                    .clone();
                 fresh.push(Entry {
                     ts: u.ts_ms,
                     model,
@@ -897,7 +928,15 @@ fn parse_usage_doc(doc: &Value, context: Option<&Cursor>) -> Option<UsageLine> {
             .map(|s| s.to_string());
         // Claude：`message.id` / 顶层 `id` / `uuid` 三级 fallback。本机无 `~/.claude/projects`
         // 语料，官方契约未取证，**不得**当调用级身份（`message.id` 与 `uuid` 还是两种东西）
-        (usage, model, "cache_read_input_tokens", id, true, true, false)
+        (
+            usage,
+            model,
+            "cache_read_input_tokens",
+            id,
+            true,
+            true,
+            false,
+        )
     } else if obj.get("type").and_then(|v| v.as_str()) == Some("token_usage_record") {
         let payload = obj.get("payload")?;
         let usage = payload.get("usage")?.clone();
@@ -1605,7 +1644,11 @@ mod tests {
         for file in 0..12 {
             let mut body = header.to_owned();
             for row in 0..50 {
-                let mut record: Value = serde_json::from_str(&budget_record(&format!("response-{file}-{row}"), &timestamp)).unwrap();
+                let mut record: Value = serde_json::from_str(&budget_record(
+                    &format!("response-{file}-{row}"),
+                    &timestamp,
+                ))
+                .unwrap();
                 record["payload"]["thread_id"] = "thread-one".into();
                 record["payload"]["session_id"] = "session-one".into();
                 record["payload"]["turn_id"] = "turn-one".into();
@@ -1618,20 +1661,48 @@ mod tests {
         monitor.cache_budget = 64 * 1024;
         for _ in 0..2 {
             let report = monitor.monitor(&profile);
-            assert_eq!((report.usage.tokens24h, report.usage.tokens_total), (90_000, 90_000));
+            assert_eq!(
+                (report.usage.tokens24h, report.usage.tokens_total),
+                (90_000, 90_000)
+            );
             assert_eq!(sum_hourly(&report), 90_000);
-            assert_eq!(report.models_total.iter().map(|m| m.tokens).sum::<i64>(), 90_000);
-            assert_eq!((report.context24h.matched_tokens, report.context24h.unmatched_tokens), (90_000, 0));
-            assert!(monitor.cache_charge() <= monitor.cache_budget,
-                "retained cache charge {} exceeds budget {}", monitor.cache_charge(), monitor.cache_budget);
-            assert!(monitor.states.len() < 12, "byte budget must apply below the file-count limit");
+            assert_eq!(
+                report.models_total.iter().map(|m| m.tokens).sum::<i64>(),
+                90_000
+            );
+            assert_eq!(
+                (
+                    report.context24h.matched_tokens,
+                    report.context24h.unmatched_tokens
+                ),
+                (90_000, 0)
+            );
+            assert!(
+                monitor.cache_charge() <= monitor.cache_budget,
+                "retained cache charge {} exceeds budget {}",
+                monitor.cache_charge(),
+                monitor.cache_budget
+            );
+            assert!(
+                monitor.states.len() < 12,
+                "byte budget must apply below the file-count limit"
+            );
         }
         use std::io::Write;
         let path = sandbox.path().join("0.jsonl");
         let mut append = fs::OpenOptions::new().append(true).open(path).unwrap();
-        write!(append, "{}{}", budget_record("response-0-0", &timestamp), budget_record("new-response", &timestamp)).unwrap();
+        write!(
+            append,
+            "{}{}",
+            budget_record("response-0-0", &timestamp),
+            budget_record("new-response", &timestamp)
+        )
+        .unwrap();
         let report = monitor.monitor(&profile);
-        assert_eq!((report.usage.tokens24h, report.usage.tokens_total), (90_150, 90_150));
+        assert_eq!(
+            (report.usage.tokens24h, report.usage.tokens_total),
+            (90_150, 90_150)
+        );
         assert_eq!(sum_hourly(&report), 90_150);
         assert!(monitor.cache_charge() <= monitor.cache_budget);
     }
@@ -1640,17 +1711,28 @@ mod tests {
     fn byte_budget_does_not_retain_an_oversized_file_after_reporting() {
         let sandbox = crate::testutil::Sandbox::new("token-oversized-cache");
         let timestamp = iso_utc_from_ms(now_ms() - 3_600_000);
-        let body: String = (0..4).map(|i| budget_record(&format!("{i}-{}", "x".repeat(32_768)), &timestamp)).collect();
+        let body: String = (0..4)
+            .map(|i| budget_record(&format!("{i}-{}", "x".repeat(32_768)), &timestamp))
+            .collect();
         fs::write(sandbox.path().join("large.jsonl"), body).unwrap();
         let profile = one_root_profile("oversized", &sandbox.path().to_string_lossy());
         let mut monitor = TokenUsageMonitor::new();
         monitor.cache_budget = 64 * 1024;
         for _ in 0..2 {
             let report = monitor.monitor(&profile);
-            assert_eq!((report.usage.tokens24h, report.usage.tokens_total), (600, 600));
+            assert_eq!(
+                (report.usage.tokens24h, report.usage.tokens_total),
+                (600, 600)
+            );
             assert_eq!(sum_hourly(&report), 600);
-            assert_eq!(report.models_total.iter().map(|m| m.tokens).sum::<i64>(), 600);
-            assert!(monitor.states.is_empty(), "a large in-flight file must not remain cached");
+            assert_eq!(
+                report.models_total.iter().map(|m| m.tokens).sum::<i64>(),
+                600
+            );
+            assert!(
+                monitor.states.is_empty(),
+                "a large in-flight file must not remain cached"
+            );
             assert_eq!(monitor.cache_charge(), 0);
             assert_eq!(monitor.range_totals(&profile, 86_400_000, now_ms()).0, 600);
             assert_eq!(monitor.cache_charge(), 0);
@@ -1661,15 +1743,23 @@ mod tests {
     fn byte_budget_lru_counts_unchanged_file_hits() {
         let sandbox = crate::testutil::Sandbox::new("token-cache-lru");
         let timestamp = iso_utc_from_ms(now_ms() - 3_600_000);
-        let paths: Vec<PathBuf> = ["a", "b", "c"].into_iter().map(|name| {
-            let path = sandbox.path().join(format!("{name}.jsonl"));
-            fs::write(&path, budget_record(&format!("{name}-{}", "x".repeat(8192)), &timestamp)).unwrap();
-            path
-        }).collect();
+        let paths: Vec<PathBuf> = ["a", "b", "c"]
+            .into_iter()
+            .map(|name| {
+                let path = sandbox.path().join(format!("{name}.jsonl"));
+                fs::write(
+                    &path,
+                    budget_record(&format!("{name}-{}", "x".repeat(8192)), &timestamp),
+                )
+                .unwrap();
+                path
+            })
+            .collect();
         let mut monitor = TokenUsageMonitor::new();
         monitor.parse_file(&paths[0], 0);
         monitor.parse_file(&paths[1], 0);
-        monitor.cache_budget = monitor.cache_charge() + monitor.states[paths[0].to_str().unwrap()].retained_charge / 2;
+        monitor.cache_budget =
+            monitor.cache_charge() + monitor.states[paths[0].to_str().unwrap()].retained_charge / 2;
         monitor.parse_file(&paths[0], 0); // Warm metadata hit is still a real cache access.
         monitor.parse_file(&paths[2], 0);
         assert!(monitor.states.contains_key(paths[0].to_str().unwrap()));
@@ -1682,20 +1772,32 @@ mod tests {
     fn folded_files_release_unused_dedup_capacity() {
         let sandbox = crate::testutil::Sandbox::new("token-folded-capacity");
         let path = sandbox.path().join("folded.jsonl");
-        let body: String = (0..4).map(|i| budget_record(&format!("old-{i}"), "2020-01-01T00:00:00.000Z")).collect();
+        let body: String = (0..4)
+            .map(|i| budget_record(&format!("old-{i}"), "2020-01-01T00:00:00.000Z"))
+            .collect();
         fs::write(&path, body).unwrap();
         let mut monitor = TokenUsageMonitor::new();
         assert_eq!(monitor.parse_file(&path, 0).2, 600);
         let cache = monitor.diagnostic_cache();
         assert_eq!((cache.entries, cache.dedup_keys), (0, 0));
-        assert_eq!(cache.dedup_capacity, 0, "folded files always rebuild; empty buckets have no cross-tick use");
+        assert_eq!(
+            cache.dedup_capacity, 0,
+            "folded files always rebuild; empty buckets have no cross-tick use"
+        );
         use std::io::Write;
-        write!(fs::OpenOptions::new().append(true).open(path).unwrap(), "{}{}",
+        write!(
+            fs::OpenOptions::new().append(true).open(path).unwrap(),
+            "{}{}",
             budget_record("old-0", "2020-01-01T00:00:00.000Z"),
-            budget_record("new", &iso_utc_from_ms(now_ms() - 60_000))).unwrap();
+            budget_record("new", &iso_utc_from_ms(now_ms() - 60_000))
+        )
+        .unwrap();
         let profile = one_root_profile("folded-capacity", &sandbox.path().to_string_lossy());
         let report = monitor.monitor(&profile);
-        assert_eq!((report.usage.tokens24h, report.usage.tokens_total), (150, 750));
+        assert_eq!(
+            (report.usage.tokens24h, report.usage.tokens_total),
+            (150, 750)
+        );
         assert_eq!(monitor.diagnostic_cache().dedup_capacity, 0);
     }
 
@@ -1708,14 +1810,22 @@ mod tests {
         for round in 0..3 {
             for file in 0..8 {
                 let path = sandbox.path().join(format!("{file}.jsonl"));
-                let body: String = (0..(file + round + 1)).map(|row| {
-                    budget_record(&format!("{file}-{row}-{}", "x".repeat(512)), &timestamp)
-                }).collect();
+                let body: String = (0..(file + round + 1))
+                    .map(|row| {
+                        budget_record(&format!("{file}-{row}-{}", "x".repeat(512)), &timestamp)
+                    })
+                    .collect();
                 fs::write(&path, body).unwrap();
                 monitor.parse_file(&path, 0);
                 monitor.trim_cache(None);
-                assert_eq!(monitor.charged_payload, monitor.states.iter()
-                    .map(|(key, state)| state.payload_charge(key.capacity())).sum::<usize>());
+                assert_eq!(
+                    monitor.charged_payload,
+                    monitor
+                        .states
+                        .iter()
+                        .map(|(key, state)| state.payload_charge(key.capacity()))
+                        .sum::<usize>()
+                );
                 assert!(monitor.cache_charge() <= monitor.cache_budget);
             }
         }
@@ -1723,14 +1833,37 @@ mod tests {
 
     #[test]
     fn byte_budget_charges_shared_context_once_per_file() {
-        let fact = Arc::new(Fact { provider: Some("fixture-provider".into()), requested_model: Some("fixture-model".into()) });
-        let entries = || (0..100).map(|_| Entry {
-            ts: 0, model: "fixture".into(), tokens: 1, cost: 0.0, context: None, identity: None,
-        }).collect::<Vec<_>>();
-        let plain = FileState { entries: entries(), ..Default::default() };
-        let mut shared = FileState { entries: entries(), ..Default::default() };
-        for entry in &mut shared.entries { entry.context = Some(fact.clone()); }
-        assert_eq!(shared.payload_charge(0) - plain.payload_charge(0), fact.cache_charge());
+        let fact = Arc::new(Fact {
+            provider: Some("fixture-provider".into()),
+            requested_model: Some("fixture-model".into()),
+        });
+        let entries = || {
+            (0..100)
+                .map(|_| Entry {
+                    ts: 0,
+                    model: "fixture".into(),
+                    tokens: 1,
+                    cost: 0.0,
+                    context: None,
+                    identity: None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let plain = FileState {
+            entries: entries(),
+            ..Default::default()
+        };
+        let mut shared = FileState {
+            entries: entries(),
+            ..Default::default()
+        };
+        for entry in &mut shared.entries {
+            entry.context = Some(fact.clone());
+        }
+        assert_eq!(
+            shared.payload_charge(0) - plain.payload_charge(0),
+            fact.cache_charge()
+        );
     }
 
     #[test]
@@ -1746,7 +1879,10 @@ mod tests {
         assert_eq!(monitor.parse_file(&small, 0).2, 150);
         assert_eq!(monitor.parse_file(&large, 0).2, 150);
         monitor.trim_cache(None);
-        assert!(monitor.states.contains_key(small.to_str().unwrap()), "a transient oversized file must not evict the warm working set");
+        assert!(
+            monitor.states.contains_key(small.to_str().unwrap()),
+            "a transient oversized file must not evict the warm working set"
+        );
         assert!(!monitor.states.contains_key(large.to_str().unwrap()));
         assert!(monitor.cache_charge() <= monitor.cache_budget);
     }
@@ -1757,23 +1893,37 @@ mod tests {
         let path = sandbox.path().join("session.jsonl");
         let timestamp = iso_utc_from_ms(now_ms() - 60_000);
         let model = format!("fixture-{}", "m".repeat(1024));
-        let claude = |id: &str| serde_json::json!({"timestamp": timestamp, "id": id,
-            "message": {"model": model, "usage": {"input_tokens": 110, "output_tokens": 40}}}).to_string();
+        let claude = |id: &str| {
+            serde_json::json!({"timestamp": timestamp, "id": id,
+            "message": {"model": model, "usage": {"input_tokens": 110, "output_tokens": 40}}})
+            .to_string()
+        };
         fs::write(&path, format!("{}\n{}\n", claude("a"), claude("b"))).unwrap();
         let mut monitor = TokenUsageMonitor::new();
         assert_eq!(monitor.parse_file(&path, 0).2, 300);
         let state = &monitor.states[path.to_str().unwrap()];
-        assert_eq!(state.entries[0].model.as_ptr(), state.entries[1].model.as_ptr(),
-            "the same model label needs one retained allocation per file");
+        assert_eq!(
+            state.entries[0].model.as_ptr(),
+            state.entries[1].model.as_ptr(),
+            "the same model label needs one retained allocation per file"
+        );
         let mut monitor = TokenUsageMonitor::new();
         fs::write(&path, budget_record("a", &timestamp)).unwrap();
         assert_eq!(monitor.parse_file(&path, 0).2, 150);
         use std::io::Write;
-        write!(fs::OpenOptions::new().append(true).open(&path).unwrap(), "{}", budget_record("b", &timestamp)).unwrap();
+        write!(
+            fs::OpenOptions::new().append(true).open(&path).unwrap(),
+            "{}",
+            budget_record("b", &timestamp)
+        )
+        .unwrap();
         assert_eq!(monitor.parse_file(&path, 0).2, 300);
         let state = &monitor.states[path.to_str().unwrap()];
-        assert_eq!(state.entries[0].model.as_ptr(), state.entries[1].model.as_ptr(),
-            "incremental append must reuse the retained model allocation too");
+        assert_eq!(
+            state.entries[0].model.as_ptr(),
+            state.entries[1].model.as_ptr(),
+            "incremental append must reuse the retained model allocation too"
+        );
     }
 
     #[test]
@@ -1782,7 +1932,9 @@ mod tests {
         let mut monitor = TokenUsageMonitor::new();
         for index in 0..8001 {
             let key = sandbox.path().join(format!("{index}.jsonl"));
-            monitor.states.insert(key.to_string_lossy().into_owned(), FileState::default());
+            monitor
+                .states
+                .insert(key.to_string_lossy().into_owned(), FileState::default());
         }
         // Choose the first eviction candidate from this exact map. Updating an
         // existing state does not change its bucket, making the old failure deterministic.
@@ -1790,13 +1942,30 @@ mod tests {
         let path = PathBuf::from(&key);
         fs::write(&path, format!("{}\n", claude_line("cache-pressure-model"))).unwrap();
         let first = monitor.parse_file(&path, 0);
-        assert_eq!((first.0, first.2), (4000, 4000), "cache eviction must not turn a parsed file into zero usage");
+        assert_eq!(
+            (first.0, first.2),
+            (4000, 4000),
+            "cache eviction must not turn a parsed file into zero usage"
+        );
         assert_eq!(first.4["cache-pressure-model"].0, 4000);
         assert!(monitor.states.len() <= 8000);
-        assert_eq!(monitor.parse_file(&path, 0).2, 4000, "the unchanged warm read must retain the same total");
+        assert_eq!(
+            monitor.parse_file(&path, 0).2,
+            4000,
+            "the unchanged warm read must retain the same total"
+        );
         use std::io::Write;
-        writeln!(fs::OpenOptions::new().append(true).open(&path).unwrap(), "{}", claude_line("cache-pressure-model")).unwrap();
-        assert_eq!(monitor.parse_file(&path, 0).2, 8000, "append must extend the retained state without losing or duplicating usage");
+        writeln!(
+            fs::OpenOptions::new().append(true).open(&path).unwrap(),
+            "{}",
+            claude_line("cache-pressure-model")
+        )
+        .unwrap();
+        assert_eq!(
+            monitor.parse_file(&path, 0).2,
+            8000,
+            "append must extend the retained state without losing or duplicating usage"
+        );
     }
 
     #[test]
@@ -1808,21 +1977,55 @@ mod tests {
             "{\"type\":\"turn_context\",\"payload\":{\"turn_id\":\"turn-one\",\"model\":\"fixture-model\"}}\n"
         );
         for index in 0..8001 {
-            let mut record: Value = serde_json::from_str(&codex_record_at(150, 0, 0, &format!("response-{index}"), &timestamp)).unwrap();
+            let mut record: Value = serde_json::from_str(&codex_record_at(
+                150,
+                0,
+                0,
+                &format!("response-{index}"),
+                &timestamp,
+            ))
+            .unwrap();
             record["payload"]["thread_id"] = "thread-one".into();
             record["payload"]["session_id"] = "session-one".into();
             record["payload"]["turn_id"] = "turn-one".into();
-            fs::write(sandbox.path().join(format!("{index}.jsonl")), format!("{header}{record}\n")).unwrap();
+            fs::write(
+                sandbox.path().join(format!("{index}.jsonl")),
+                format!("{header}{record}\n"),
+            )
+            .unwrap();
         }
         let profile = one_root_profile("cache-pressure", &sandbox.path().to_string_lossy());
         let mut monitor = TokenUsageMonitor::new();
         for _ in 0..2 {
             let report = monitor.monitor(&profile);
-            assert_eq!((report.usage.tokens24h, report.usage.tokens_total), (1_200_150, 1_200_150));
-            assert_eq!(report.models24h.iter().map(|m| m.tokens).sum::<i64>(), 1_200_150);
-            assert_eq!(report.models_total.iter().map(|m| m.tokens).sum::<i64>(), 1_200_150);
-            assert_eq!(report.hourly30d.iter().map(|(_, tokens)| tokens).sum::<i64>(), 1_200_150, "charts cannot depend on which files remain cached at the end of the scan");
-            assert_eq!((report.context24h.matched_tokens, report.context24h.unmatched_tokens), (1_200_150, 0));
+            assert_eq!(
+                (report.usage.tokens24h, report.usage.tokens_total),
+                (1_200_150, 1_200_150)
+            );
+            assert_eq!(
+                report.models24h.iter().map(|m| m.tokens).sum::<i64>(),
+                1_200_150
+            );
+            assert_eq!(
+                report.models_total.iter().map(|m| m.tokens).sum::<i64>(),
+                1_200_150
+            );
+            assert_eq!(
+                report
+                    .hourly30d
+                    .iter()
+                    .map(|(_, tokens)| tokens)
+                    .sum::<i64>(),
+                1_200_150,
+                "charts cannot depend on which files remain cached at the end of the scan"
+            );
+            assert_eq!(
+                (
+                    report.context24h.matched_tokens,
+                    report.context24h.unmatched_tokens
+                ),
+                (1_200_150, 0)
+            );
             assert!(monitor.states.len() <= 8000);
         }
     }
@@ -2126,7 +2329,10 @@ mod tests {
         let report = monitor.monitor(&profile);
         assert_eq!(report.usage.tokens24h, 350);
         let ledger = monitor.attempt_ledger();
-        assert_eq!((ledger.records, ledger.requests, ledger.duplicates), (2, 2, 0));
+        assert_eq!(
+            (ledger.records, ledger.requests, ledger.duplicates),
+            (2, 2, 0)
+        );
     }
 
     #[test]
@@ -2150,7 +2356,8 @@ mod tests {
         );
         // 索引只在**一轮完整扫描内**有意义，诊断报的是最近一次枚举的状态
         assert_eq!(
-            monitor.diagnostic_cache().cross_file_keys, 1,
+            monitor.diagnostic_cache().cross_file_keys,
+            1,
             "the merge index holds exactly the one merged response identity"
         );
         // 周期口径走另一条枚举路径，从空索引重扫，必须给出同一个数
@@ -2229,27 +2436,60 @@ mod tests {
     }
 
     fn assert_merged_report(report: &TokenReport, recent: i64, total: i64, matched: i64) {
-        assert_eq!((report.usage.tokens24h, report.usage.tokens_total), (recent, total));
+        assert_eq!(
+            (report.usage.tokens24h, report.usage.tokens_total),
+            (recent, total)
+        );
         assert_eq!(sum_hourly(report), recent);
-        assert_eq!(report.models24h.iter().map(|m| m.tokens).sum::<i64>(), recent);
-        assert_eq!(report.models_total.iter().map(|m| m.tokens).sum::<i64>(), total);
-        assert_eq!(report.models24h.iter().map(|m| m.cost).sum::<f64>(), report.usage.cost24h);
-        assert_eq!(report.models_total.iter().map(|m| m.cost).sum::<f64>(), report.usage.cost_total);
-        assert_eq!((report.context24h.matched_tokens, report.context24h.unmatched_tokens),
-            (matched, recent - matched));
-        assert_eq!(report.context24h.rows.iter().map(|row| row.tokens).sum::<i64>()
-            + report.context24h.other_matched_tokens, matched);
+        assert_eq!(
+            report.models24h.iter().map(|m| m.tokens).sum::<i64>(),
+            recent
+        );
+        assert_eq!(
+            report.models_total.iter().map(|m| m.tokens).sum::<i64>(),
+            total
+        );
+        assert_eq!(
+            report.models24h.iter().map(|m| m.cost).sum::<f64>(),
+            report.usage.cost24h
+        );
+        assert_eq!(
+            report.models_total.iter().map(|m| m.cost).sum::<f64>(),
+            report.usage.cost_total
+        );
+        assert_eq!(
+            (
+                report.context24h.matched_tokens,
+                report.context24h.unmatched_tokens
+            ),
+            (matched, recent - matched)
+        );
+        assert_eq!(
+            report
+                .context24h
+                .rows
+                .iter()
+                .map(|row| row.tokens)
+                .sum::<i64>()
+                + report.context24h.other_matched_tokens,
+            matched
+        );
     }
 
     fn two_copy_profile(sandbox: &crate::testutil::Sandbox) -> crate::models::AgentProfile {
-        for dir in ["a", "b"] { fs::create_dir_all(sandbox.path().join(dir)).unwrap(); }
+        for dir in ["a", "b"] {
+            fs::create_dir_all(sandbox.path().join(dir)).unwrap();
+        }
         let mut profile = one_root_profile("copies", &sandbox.path().join("a").to_string_lossy());
-        profile.token_roots.push(sandbox.path().join("b").to_string_lossy().into_owned());
+        profile
+            .token_roots
+            .push(sandbox.path().join("b").to_string_lossy().into_owned());
         profile
     }
 
     fn contextual_codex_record(id: &str, timestamp: &str, provider: &str) -> String {
-        let mut record: Value = serde_json::from_str(&codex_record_at(140, 30, 40, id, timestamp)).unwrap();
+        let mut record: Value =
+            serde_json::from_str(&codex_record_at(140, 30, 40, id, timestamp)).unwrap();
         record["payload"]["thread_id"] = "thread-one".into();
         record["payload"]["session_id"] = "session-one".into();
         record["payload"]["turn_id"] = "turn-one".into();
@@ -2265,8 +2505,11 @@ mod tests {
         let mut profile = two_copy_profile(&sandbox);
         let timestamp = iso_utc_from_ms(now_ms() - 3_600_000);
         for dir in ["a", "b"] {
-            fs::write(sandbox.path().join(dir).join("copy.jsonl"),
-                contextual_codex_record("shared", &timestamp, "fixture-provider")).unwrap();
+            fs::write(
+                sandbox.path().join(dir).join("copy.jsonl"),
+                contextual_codex_record("shared", &timestamp, "fixture-provider"),
+            )
+            .unwrap();
         }
         let mut monitor = TokenUsageMonitor::new();
         for root in &profile.token_roots {
@@ -2275,7 +2518,10 @@ mod tests {
         }
         for _ in 0..3 {
             assert_merged_report(&monitor.monitor(&profile), 150, 150, 150);
-            assert_eq!(monitor.range_totals(&profile, 86_400_000, now_ms()), (150, 0.0));
+            assert_eq!(
+                monitor.range_totals(&profile, 86_400_000, now_ms()),
+                (150, 0.0)
+            );
             profile.token_roots.reverse();
         }
     }
@@ -2296,11 +2542,19 @@ mod tests {
             monitor.cache_budget = budget;
             assert_merged_report(&monitor.monitor(&profile), 150, 150, 150);
             // 第二份之前可能完全被过滤；追加副本与新调用必须同时正确处理。
-            write!(fs::OpenOptions::new().append(true).open(&second).unwrap(), "{}{}",
-                body, contextual_codex_record("new", &timestamp, "fixture-provider")).unwrap();
+            write!(
+                fs::OpenOptions::new().append(true).open(&second).unwrap(),
+                "{}{}",
+                body,
+                contextual_codex_record("new", &timestamp, "fixture-provider")
+            )
+            .unwrap();
             for _ in 0..2 {
                 assert_merged_report(&monitor.monitor(&profile), 300, 300, 300);
-                assert_eq!(monitor.range_totals(&profile, 86_400_000, now_ms()), (300, 0.0));
+                assert_eq!(
+                    monitor.range_totals(&profile, 86_400_000, now_ms()),
+                    (300, 0.0)
+                );
                 profile.token_roots.reverse();
             }
             fs::remove_file(first).unwrap();
@@ -2315,13 +2569,20 @@ mod tests {
         let profile = two_copy_profile(&sandbox);
         let timestamp = iso_utc_from_ms(now_ms() - 3_600_000);
         for dir in ["a", "b"] {
-            fs::write(sandbox.path().join(dir).join("copy.jsonl"), budget_record("shared", &timestamp)).unwrap();
+            fs::write(
+                sandbox.path().join(dir).join("copy.jsonl"),
+                budget_record("shared", &timestamp),
+            )
+            .unwrap();
         }
         let mut monitor = TokenUsageMonitor::new();
         assert_merged_report(&monitor.monitor(&profile), 150, 150, 0);
         fs::remove_file(sandbox.path().join("a/copy.jsonl")).unwrap();
         assert_merged_report(&monitor.monitor(&profile), 150, 150, 0);
-        assert_eq!(monitor.range_totals(&profile, 86_400_000, now_ms()), (150, 0.0));
+        assert_eq!(
+            monitor.range_totals(&profile, 86_400_000, now_ms()),
+            (150, 0.0)
+        );
     }
 
     #[test]
@@ -2332,16 +2593,31 @@ mod tests {
         let old = iso_utc_from_ms(now_ms() - RETENTION_MS - 86_400_000);
         let recent = iso_utc_from_ms(now_ms() - 3_600_000);
         for dir in ["a", "b"] {
-            fs::write(sandbox.path().join(dir).join("copy.jsonl"), budget_record("old-shared", &old)).unwrap();
+            fs::write(
+                sandbox.path().join(dir).join("copy.jsonl"),
+                budget_record("old-shared", &old),
+            )
+            .unwrap();
         }
         let mut monitor = TokenUsageMonitor::new();
         assert_merged_report(&monitor.monitor(&profile), 0, 150, 0);
         // 已折入的身份也必须重放；副本的新尾段不能把它再次计入累计。
-        write!(fs::OpenOptions::new().append(true).open(sandbox.path().join("b/copy.jsonl")).unwrap(), "{}{}",
-            budget_record("old-shared", &old), budget_record("new", &recent)).unwrap();
+        write!(
+            fs::OpenOptions::new()
+                .append(true)
+                .open(sandbox.path().join("b/copy.jsonl"))
+                .unwrap(),
+            "{}{}",
+            budget_record("old-shared", &old),
+            budget_record("new", &recent)
+        )
+        .unwrap();
         for _ in 0..3 {
             assert_merged_report(&monitor.monitor(&profile), 150, 300, 0);
-            assert_eq!(monitor.range_totals(&profile, 86_400_000, now_ms()), (150, 0.0));
+            assert_eq!(
+                monitor.range_totals(&profile, 86_400_000, now_ms()),
+                (150, 0.0)
+            );
             profile.token_roots.reverse();
         }
     }
@@ -2351,10 +2627,16 @@ mod tests {
         let sandbox = crate::testutil::Sandbox::new("merge-context-conflict");
         let mut profile = two_copy_profile(&sandbox);
         let timestamp = iso_utc_from_ms(now_ms() - 3_600_000);
-        fs::write(sandbox.path().join("a/copy.jsonl"),
-            contextual_codex_record("shared", &timestamp, "provider-a")).unwrap();
-        fs::write(sandbox.path().join("b/copy.jsonl"),
-            contextual_codex_record("shared", &timestamp, "provider-b")).unwrap();
+        fs::write(
+            sandbox.path().join("a/copy.jsonl"),
+            contextual_codex_record("shared", &timestamp, "provider-a"),
+        )
+        .unwrap();
+        fs::write(
+            sandbox.path().join("b/copy.jsonl"),
+            contextual_codex_record("shared", &timestamp, "provider-b"),
+        )
+        .unwrap();
         let mut monitor = TokenUsageMonitor::new();
         monitor.cache_budget = 0;
         for _ in 0..2 {
@@ -2376,10 +2658,16 @@ mod tests {
         }});
         let zcode = serde_json::json!({"timestamp": timestamp, "requestId": "zcode-row",
             "response": {"usage": {"inputTokens": 140, "cacheReadTokens": 30, "outputTokens": 40}}});
-        let mut missing: Value = serde_json::from_str(&codex_record_at(140, 30, 40, "unused", &timestamp)).unwrap();
-        missing["payload"].as_object_mut().unwrap().remove("response_id");
-        let body = format!("{}{claude}\n{zcode}\n{missing}\n",
-            contextual_codex_record("shared", &timestamp, "fixture-provider"));
+        let mut missing: Value =
+            serde_json::from_str(&codex_record_at(140, 30, 40, "unused", &timestamp)).unwrap();
+        missing["payload"]
+            .as_object_mut()
+            .unwrap()
+            .remove("response_id");
+        let body = format!(
+            "{}{claude}\n{zcode}\n{missing}\n",
+            contextual_codex_record("shared", &timestamp, "fixture-provider")
+        );
         for dir in ["a", "b"] {
             fs::write(sandbox.path().join(dir).join("copy.jsonl"), &body).unwrap();
         }
@@ -2404,15 +2692,26 @@ mod tests {
         let sandbox = crate::testutil::Sandbox::new("merge-scan-lifetime");
         let profile = two_copy_profile(&sandbox);
         let timestamp = iso_utc_from_ms(now_ms() - 3_600_000);
-        fs::write(sandbox.path().join("a/copy.jsonl"), budget_record(&"x".repeat(131_072), &timestamp)).unwrap();
+        fs::write(
+            sandbox.path().join("a/copy.jsonl"),
+            budget_record(&"x".repeat(131_072), &timestamp),
+        )
+        .unwrap();
         let mut monitor = TokenUsageMonitor::new();
         monitor.cache_budget = 0;
         for _ in 0..2 {
             assert_merged_report(&monitor.monitor(&profile), 150, 150, 0);
             assert_eq!(monitor.diagnostic_cache().cross_file_keys, 1);
-            assert_eq!(monitor.scan_index.capacity(), 0, "scan buckets must not survive reporting");
+            assert_eq!(
+                monitor.scan_index.capacity(),
+                0,
+                "scan buckets must not survive reporting"
+            );
             assert_eq!(monitor.cache_charge(), 0);
-            assert_eq!(monitor.range_totals(&profile, 86_400_000, now_ms()), (150, 0.0));
+            assert_eq!(
+                monitor.range_totals(&profile, 86_400_000, now_ms()),
+                (150, 0.0)
+            );
             assert_eq!(monitor.scan_index.capacity(), 0);
         }
     }
@@ -3232,4 +3531,38 @@ mod context_tests;
 
 #[cfg(test)]
 #[path = "tokens_projection_tests.rs"]
-mod projection_tests;
+mod tokens_projection_tests;
+
+#[cfg(test)]
+mod go_usage_fixture {
+    use super::*;
+
+    #[test]
+    fn go_usage_line_fixture() {
+        let samples = vec![
+            r#"{"timestamp":"2026-06-15T02:00:00.000Z","message":{"id":"msg_1","model":"claude-sonnet-4-20250514","usage":{"input_tokens":1000,"output_tokens":200,"cache_read_input_tokens":300,"cache_creation_input_tokens":50}}}"#,
+            r#"{"type":"token_usage_record","timestamp":"2026-06-15T02:01:00.000Z","payload":{"response_id":"resp_1","usage":{"input_tokens":1200,"cached_input_tokens":500,"output_tokens":100}}}"#,
+            r#"{"timestamp":"2026-06-15T02:02:00.000Z","requestId":"req_1","model":{"modelId":"zcode-pro"},"response":{"usage":{"inputTokens":900,"outputTokens":80,"cacheReadTokens":200}}}"#,
+        ];
+        let rows: Vec<serde_json::Value> = samples
+            .into_iter()
+            .filter_map(|line| {
+                parse_usage_line(line).map(|parsed| {
+                    serde_json::json!({
+                        "line": line,
+                        "tokens": parsed.tokens,
+                        "cost": parsed.cost,
+                        "model": parsed.model,
+                        "id": parsed.id,
+                        "crossFile": parsed.cross_file,
+                        "revisable": parsed.revisable,
+                        "tsMs": parsed.ts_ms,
+                    })
+                })
+            })
+            .collect();
+        if let Some(path) = std::env::var_os("AGENTISLAND_USAGE_FIXTURE") {
+            std::fs::write(path, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+        }
+    }
+}

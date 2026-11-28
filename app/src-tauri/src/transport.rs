@@ -447,13 +447,11 @@ mod tests {
             json.len(),
             String::from_utf8_lossy(json)
         );
-        let (body, retry_after) =
-            provider_body(&mut std::io::Cursor::new(wire)).unwrap();
+        let (body, retry_after) = provider_body(&mut std::io::Cursor::new(wire)).unwrap();
         assert_eq!(body, json);
         assert_eq!(retry_after, None, "没有 Retry-After 头时不该编一个数");
         let wire = "Transfer-Encoding: chunked\r\n\r\nA\r\n{\"code\":0}\r\n0\r\n\r\n";
-        let (body, retry_after) =
-            provider_body(&mut std::io::Cursor::new(wire)).unwrap();
+        let (body, retry_after) = provider_body(&mut std::io::Cursor::new(wire)).unwrap();
         assert_eq!(body, json);
         assert_eq!(retry_after, None);
         for invalid in [
@@ -612,7 +610,8 @@ mod tests {
         assert!(is_permanent(400));
         assert!(is_permanent(403));
         assert!(is_permanent(404));
-        assert!(is_permanent(302));        assert!(!is_permanent(500));
+        assert!(is_permanent(302));
+        assert!(!is_permanent(500));
         assert!(!is_permanent(200));
     }
 

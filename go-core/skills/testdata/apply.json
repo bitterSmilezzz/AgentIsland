@@ -1,0 +1,10 @@
+[
+  {
+    "backup_name": "config-1700000000000.toml",
+    "revision": "REVISION",
+    "verified": true,
+    "notice": "Skills 配置已写入；请重启 Codex 核对加载，技能文件未改动。"
+  },
+  "# fixture\nmodel = 'existing'\n\n[[skills.config]]\npath = '<HOME>/.agents/skills/other/SKILL.md'\nenabled = false\n\n[[skills.config]] # selected\npath = '<HOME>/.agents/skills/sample/SKILL.md'\nenabled  =  true   # keep comment\npriority = 5\n\n[features]\nfixture = true\n",
+  "# fixture\nmodel = 'existing'\n\n[[skills.config]]\npath = '<HOME>/.agents/skills/other/SKILL.md'\nenabled = false\n\n[[skills.config]] # selected\npath = '<HOME>/.agents/skills/sample/SKILL.md'\nenabled  =  false   # keep comment\npriority = 5\n\n[features]\nfixture = true\n"
+]

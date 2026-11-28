@@ -1,0 +1,25 @@
+{
+  "saved": {
+    "id": "new",
+    "name": "new",
+    "model": "gpt-4o-mini",
+    "provider_id": "openrouter",
+    "provider_name": "OpenRouter",
+    "base_url": "https://openrouter.ai/api/v1/",
+    "env_key": "OPENROUTER_API_KEY",
+    "wire_api": "responses"
+  },
+  "file": "[\n  {\n    \"id\": \"old\",\n    \"name\": \"Old\",\n    \"model\": \"m0\",\n    \"provider_id\": \"p0\",\n    \"provider_name\": \"P0\",\n    \"base_url\": \"http://127.0.0.1:1/v1\",\n    \"env_key\": \"K\",\n    \"wire_api\": \"responses\"\n  },\n  {\n    \"id\": \"new\",\n    \"name\": \"new\",\n    \"model\": \"gpt-4o-mini\",\n    \"provider_id\": \"openrouter\",\n    \"provider_name\": \"OpenRouter\",\n    \"base_url\": \"https://openrouter.ai/api/v1/\",\n    \"env_key\": \"OPENROUTER_API_KEY\",\n    \"wire_api\": \"responses\"\n  }\n]",
+  "after_delete": [
+    {
+      "id": "new",
+      "name": "new",
+      "model": "gpt-4o-mini",
+      "provider_id": "openrouter",
+      "provider_name": "OpenRouter",
+      "base_url": "https://openrouter.ai/api/v1/",
+      "env_key": "OPENROUTER_API_KEY",
+      "wire_api": "responses"
+    }
+  ]
+}

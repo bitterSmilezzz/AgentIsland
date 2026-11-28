@@ -230,13 +230,18 @@ impl ActivityEngine {
 
     /// Isolated ingress diagnostics never enumerate processes or read settings/sessions.
     pub(crate) fn notification_probe(event_rx: Receiver<crate::hook_event::HookEvent>) -> Self {
-        let mut engine = Self::with_monitor(Settings::default(), event_rx, ProcessMonitor::unobserved());
+        let mut engine =
+            Self::with_monitor(Settings::default(), event_rx, ProcessMonitor::unobserved());
         engine.disable_outbound();
         engine.refresh_usage = false;
         engine
     }
 
-    fn with_monitor(settings: Settings, event_rx: Receiver<crate::hook_event::HookEvent>, monitor: ProcessMonitor) -> Self {
+    fn with_monitor(
+        settings: Settings,
+        event_rx: Receiver<crate::hook_event::HookEvent>,
+        monitor: ProcessMonitor,
+    ) -> Self {
         let profiles = crate::registry::builtin();
         let installed = InstalledApps::new(InstalledApps::cli_names_for(&profiles));
         ActivityEngine {
@@ -1063,11 +1068,13 @@ impl ActivityEngine {
     /// 从解析前的单调时钟计时，包含网络读取、tiny_http 内部队列与引擎等待。
     /// 墙钟 event.timestamp 只用于展示；系统校时不影响延迟样本。
     pub(crate) fn push_hook_event(&mut self, hook: crate::hook_event::HookEvent) {
-        if self.notify_ledger.accept(&hook.event, hook.client_id.as_deref()) {
+        if self
+            .notify_ledger
+            .accept(&hook.event, hook.client_id.as_deref())
+        {
             self.enqueue_event(hook.event);
-            self.notify_latency.record(
-                hook.received_at.elapsed().as_millis().min(i64::MAX as u128) as i64,
-            );
+            self.notify_latency
+                .record(hook.received_at.elapsed().as_millis().min(i64::MAX as u128) as i64);
         }
     }
 
@@ -1090,7 +1097,11 @@ impl ActivityEngine {
         // the visible head. Evict oldest so both retain exactly the latest events.
         if self.pending_events.len() + 1 >= crate::notify_ledger::PENDING_CAP {
             if let Some(discarded) = self.latest_event.take() {
-                remove_event_navigation(&mut self.event_navigation, &discarded.agent_id, &discarded.id);
+                remove_event_navigation(
+                    &mut self.event_navigation,
+                    &discarded.agent_id,
+                    &discarded.id,
+                );
             }
             self.latest_event = self.pending_events.pop_front();
         }
@@ -1842,7 +1853,11 @@ mod optimization_regressions {
             .into_iter()
             .find(|profile| profile.id == "codex")
             .unwrap();
-        profile.token_roots = vec![sandbox.path().join("missing").to_string_lossy().into_owned()];
+        profile.token_roots = vec![sandbox
+            .path()
+            .join("missing")
+            .to_string_lossy()
+            .into_owned()];
         profile.session_database = None;
         assert!(
             !has_usage_location(&profile),

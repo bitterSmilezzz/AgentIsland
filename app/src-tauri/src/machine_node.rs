@@ -138,15 +138,18 @@ impl NodeRegistry {
         now_ms: i64,
     ) {
         let caps: HashSet<String> = capabilities.iter().map(|s| s.to_string()).collect();
-        let node = self.nodes.entry(id.to_string()).or_insert_with(|| MachineNode {
-            id: id.to_string(),
-            label: label.to_string(),
-            capabilities: caps.clone(),
-            max_concurrency: max_concurrency.max(1),
-            active_tasks: 0,
-            last_heartbeat_ms: now_ms,
-            status: NodeStatus::Online,
-        });
+        let node = self
+            .nodes
+            .entry(id.to_string())
+            .or_insert_with(|| MachineNode {
+                id: id.to_string(),
+                label: label.to_string(),
+                capabilities: caps.clone(),
+                max_concurrency: max_concurrency.max(1),
+                active_tasks: 0,
+                last_heartbeat_ms: now_ms,
+                status: NodeStatus::Online,
+            });
         node.label = label.to_string();
         node.capabilities = caps;
         node.max_concurrency = max_concurrency.max(1);
@@ -252,7 +255,10 @@ impl NodeRegistry {
             node.active_tasks += 1;
         }
         let current_version = self.leases.get(task_id).map(|(_, v)| *v).unwrap_or(0);
-        self.leases.insert(task_id.to_string(), (machine_id.to_string(), current_version + 1));
+        self.leases.insert(
+            task_id.to_string(),
+            (machine_id.to_string(), current_version + 1),
+        );
     }
 
     /// 任务完成或在节点上终止，释放槽位。
@@ -521,9 +527,16 @@ mod tests {
         );
 
         // 账必须原样：m1 仍持有 t1，仍是满载
-        assert_eq!(reg.nodes["m1"].active_tasks, 1, "抢占失败不得减掉旧机器的占用");
+        assert_eq!(
+            reg.nodes["m1"].active_tasks, 1,
+            "抢占失败不得减掉旧机器的占用"
+        );
         assert_eq!(reg.nodes["m2"].active_tasks, 1);
-        assert_eq!(reg.nodes["m1"].idle_slots(), 0, "m1 实际在跑 t1，不得再接一个");
+        assert_eq!(
+            reg.nodes["m1"].idle_slots(),
+            0,
+            "m1 实际在跑 t1，不得再接一个"
+        );
         assert!(reg.verify_lease("t1", "m1", 1), "租约不得被失败的抢占改掉");
     }
 

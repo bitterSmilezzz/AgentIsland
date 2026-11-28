@@ -63,7 +63,11 @@ impl From<&AgentTaskEvent> for StoredEvent {
             agent_id: safe_agent_id(&event.agent_id).into(),
             event_type: normalized_kind(&event.event_type).into(),
             timestamp: event.timestamp,
-            duration: if event.duration.is_finite() { event.duration.max(0.0) } else { 0.0 },
+            duration: if event.duration.is_finite() {
+                event.duration.max(0.0)
+            } else {
+                0.0
+            },
             externally_delivered: event.externally_delivered,
         }
     }
@@ -105,7 +109,12 @@ pub(crate) fn valid_id(id: &str) -> bool {
 pub(crate) fn identity(event: &AgentTaskEvent, client_id: Option<&str>) -> String {
     let seconds = event.timestamp.div_euclid(1000).to_string();
     let parts = match client_id {
-        Some(id) => vec!["id", &event.agent_id, normalized_kind(&event.event_type), id],
+        Some(id) => vec![
+            "id",
+            &event.agent_id,
+            normalized_kind(&event.event_type),
+            id,
+        ],
         None => vec![
             event.agent_id.as_str(),
             normalized_kind(&event.event_type),
@@ -151,7 +160,9 @@ fn safe_agent_id(id: &str) -> &str {
     if id == "system" {
         "system"
     } else {
-        declared_agent(id).map(|profile| profile.id.as_str()).unwrap_or("external")
+        declared_agent(id)
+            .map(|profile| profile.id.as_str())
+            .unwrap_or("external")
     }
 }
 
@@ -169,7 +180,13 @@ fn declared_agent(id: &str) -> Option<&'static crate::models::AgentProfile> {
 fn safe_agent_name(id: &str) -> String {
     declared_agent(id)
         .map(|profile| profile.name.clone())
-        .unwrap_or_else(|| if id == "external" { "外部投递".into() } else { id.into() })
+        .unwrap_or_else(|| {
+            if id == "external" {
+                "外部投递".into()
+            } else {
+                id.into()
+            }
+        })
 }
 
 /// Payload identity for conflict detection, in the same length-prefixed SHA-256
@@ -192,7 +209,12 @@ fn payload_fingerprint(event: &AgentTaskEvent) -> String {
 }
 
 fn stored_internal_id(event: &AgentTaskEvent) -> String {
-    hash_parts(&["stored", &event.agent_id, normalized_kind(&event.event_type), &event.id])
+    hash_parts(&[
+        "stored",
+        &event.agent_id,
+        normalized_kind(&event.event_type),
+        &event.id,
+    ])
 }
 
 impl Ledger {
@@ -249,7 +271,12 @@ impl Ledger {
     pub(crate) fn accept_internal(&mut self, event: &AgentTaskEvent) -> bool {
         self.accept_hash(
             event,
-            hash_parts(&["internal", &event.agent_id, normalized_kind(&event.event_type), &event.id]),
+            hash_parts(&[
+                "internal",
+                &event.agent_id,
+                normalized_kind(&event.event_type),
+                &event.id,
+            ]),
         )
     }
 
@@ -312,7 +339,9 @@ impl Ledger {
         let agent = safe_agent_id(&acknowledged.agent_id);
         let kind = normalized_kind(&acknowledged.event_type);
         let scope = |event: &StoredEvent| {
-            event.agent_id == agent && event.event_type == kind && event.timestamp == acknowledged.timestamp
+            event.agent_id == agent
+                && event.event_type == kind
+                && event.timestamp == acknowledged.timestamp
         };
         let derived = stored_internal_id(acknowledged);
         let index = self
@@ -361,16 +390,21 @@ impl Ledger {
     }
 
     pub(crate) fn flush_handle(&self) -> Option<FlushHandle> {
-        self.writer.as_ref().map(|writer| FlushHandle(writer.mailbox.clone()))
+        self.writer
+            .as_ref()
+            .map(|writer| FlushHandle(writer.mailbox.clone()))
     }
 
     pub(crate) fn status(&self) -> PersistenceStatus {
-        self.flush_handle().map(|handle| handle.status()).unwrap_or_default()
+        self.flush_handle()
+            .map(|handle| handle.status())
+            .unwrap_or_default()
     }
 
     #[cfg(test)]
     fn flush(&self) -> bool {
-        self.flush_handle().is_none_or(|handle| handle.flush(std::time::Duration::from_secs(5)))
+        self.flush_handle()
+            .is_none_or(|handle| handle.flush(std::time::Duration::from_secs(5)))
     }
 }
 
@@ -393,20 +427,24 @@ pub(crate) struct PersistenceStatus {
 pub(crate) struct FlushHandle(Arc<(Mutex<Mailbox>, Condvar)>);
 impl FlushHandle {
     pub(crate) fn status(&self) -> PersistenceStatus {
-        self.0.0.lock().unwrap().status.clone()
+        self.0 .0.lock().unwrap().status.clone()
     }
     pub(crate) fn shutdown(&self, timeout: std::time::Duration) -> bool {
-        self.0.0.lock().unwrap().closed = true;
+        self.0 .0.lock().unwrap().closed = true;
         self.flush(timeout)
     }
     pub(crate) fn flush(&self, timeout: std::time::Duration) -> bool {
         let (lock, ready) = &*self.0;
         let state = lock.lock().unwrap();
         let target = state.status.generation;
-        let (state, _) = ready.wait_timeout_while(state, timeout, |state| {
-            state.status.attempted_generation < target && !state.status.blocked
-        }).unwrap();
-        !state.status.blocked && state.status.error.is_none() && state.status.saved_generation >= target
+        let (state, _) = ready
+            .wait_timeout_while(state, timeout, |state| {
+                state.status.attempted_generation < target && !state.status.blocked
+            })
+            .unwrap();
+        !state.status.blocked
+            && state.status.error.is_none()
+            && state.status.saved_generation >= target
     }
 }
 
@@ -423,17 +461,20 @@ struct Writer {
 }
 impl Writer {
     fn start(mut disk: Disk) -> Self {
-        let mailbox = Arc::new((Mutex::new(Mailbox {
-            latest: None,
-            closed: false,
-            status: PersistenceStatus {
-                enabled: true,
-                healthy: !disk.blocked,
-                blocked: disk.blocked,
-                error: disk.blocked.then_some(READ_ERROR),
-                ..Default::default()
-            },
-        }), Condvar::new()));
+        let mailbox = Arc::new((
+            Mutex::new(Mailbox {
+                latest: None,
+                closed: false,
+                status: PersistenceStatus {
+                    enabled: true,
+                    healthy: !disk.blocked,
+                    blocked: disk.blocked,
+                    error: disk.blocked.then_some(READ_ERROR),
+                    ..Default::default()
+                },
+            }),
+            Condvar::new(),
+        ));
         let worker_mailbox = mailbox.clone();
         let (wake, rx) = mpsc::sync_channel(1);
         let worker = std::thread::spawn(move || {
@@ -443,7 +484,9 @@ impl Writer {
                 let snapshot = worker_mailbox.0.lock().unwrap().latest.take();
                 if let Some((generation, payload)) = snapshot {
                     let result = disk.persist(&payload);
-                    if let Err(reason) = result { crate::log_line(reason); }
+                    if let Err(reason) = result {
+                        crate::log_line(reason);
+                    }
                     let mut state = worker_mailbox.0.lock().unwrap();
                     state.status.attempted_generation = generation;
                     state.status.blocked = disk.blocked;
@@ -468,7 +511,9 @@ impl Writer {
     }
     fn publish(&self, payload: Payload) {
         let mut state = self.mailbox.0.lock().unwrap();
-        if state.closed { return; }
+        if state.closed {
+            return;
+        }
         state.status.generation += 1;
         state.status.pending = true;
         state.status.saved = false;
@@ -565,7 +610,10 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid notify ledger")
 }
 pub(crate) fn is_hash(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 fn decode(bytes: &[u8]) -> io::Result<Payload> {
     let payload: Payload = serde_json::from_slice(bytes).map_err(|_| invalid())?;
@@ -612,8 +660,8 @@ fn revision_matches(path: &Path, expected: &Option<Revision>, locked: Option<&fs
 }
 
 #[cfg(test)]
-#[path = "notify_ledger_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "notify_ledger_privacy_tests.rs"]
 mod privacy_tests;
+#[cfg(test)]
+#[path = "notify_ledger_tests.rs"]
+mod tests;

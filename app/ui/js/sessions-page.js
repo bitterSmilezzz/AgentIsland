@@ -44,11 +44,11 @@ export function sessionRecordsHtml(row, limit=SESSION_BATCH, blocked=false) {
   const page=sessionPage(row.records,limit);
   return `<ol>${page.items.map(record=>`<li><div><strong title="${esc(record.title)}">${esc(record.title)}</strong><small>记录状态：${esc(labels[record.status]??'未知')} · ${esc(new Date(record.started).toLocaleString())}</small></div><button type="button" class="mini-btn" data-session-record-task="${esc(record.runId)}" data-session-record-source="${esc(row.key)}" aria-label="查看任务：${esc(record.title)}"${blocked?' disabled':''}>查看任务</button></li>`).join('')}</ol>${page.more?`<button type="button" class="mini-btn" data-session-record-more="${esc(row.key)}">更多记录 · ${page.shown}/${page.total}</button>`:''}`;
 }
-export function sessionListHtml(rows, blocked=false, history=new Map(), catalogBlocked=false) {
+export function sessionListHtml(rows, blocked=false, history=new Map(), catalogBlocked=false, sourcesBlocked=false) {
   return rows.length ? `<ul class="session-list">${rows.map(row=>{
     const action=sessionOpenAction(row), latest=row.records[0],saved=history.get(row.key);
     const status=row.observed ? labels[row.observed.observation.status]??'状态未知' : row.records.length?'历史记录':row.catalog?.archived?'归档会话':'目录记录';
-    return `<li data-session-row="${esc(row.key)}"><div class="session-row-heading"><strong>${esc(row.name)}</strong><span class="session-badge">${esc(status)}</span></div><p title="${esc(latest?.title ?? sessionIdentifier(row))}">${row.observed?'当前观测':row.records.length?'已保存来源':'本机目录'}${latest?` · ${esc(latest.title)}`:` · 会话 ${esc(sessionIdentifier(row).slice(-12))}`}</p><div class="session-row-footer"><span>${!row.observed&&latest?esc(new Date(latest.started).toLocaleString()):!row.observed&&row.catalog?.modified_ms?`目录更新时间 · ${esc(new Date(row.catalog.modified_ms).toLocaleString())}`:''}</span><div>${latest?`<button type="button" class="mini-btn" data-session-task="${esc(row.key)}"${blocked?' disabled':''}>查看任务</button>`:''}${action?`<button type="button" class="mini-btn" data-session-open="${esc(row.key)}" aria-label="${esc(action.label)}：${esc(row.name)}${latest?` · ${esc(latest.title)}`:` · ${esc(sessionIdentifier(row))}`}"${blocked||(action.kind==='catalog'&&catalogBlocked)?' disabled':''}>${esc(action.label)}</button>`:'<span>无桌面入口</span>'}</div></div>${row.records.length?`<details class="session-records"${saved?.open?' open':''}><summary data-session-history="${esc(row.key)}">${row.records.length} 条运行记录</summary><div data-session-record-list>${saved?.open?sessionRecordsHtml(row,saved.limit,blocked):''}</div></details>`:''}</li>`;
+    return `<li data-session-row="${esc(row.key)}"><div class="session-row-heading"><strong>${esc(row.name)}</strong><span class="session-badge">${esc(status)}</span></div><p title="${esc(latest?.title ?? sessionIdentifier(row))}">${row.observed?'当前观测':row.records.length?'已保存来源':'本机目录'}${latest?` · ${esc(latest.title)}`:` · 会话 ${esc(sessionIdentifier(row).slice(-12))}`}</p><div class="session-row-footer"><span>${!row.observed&&latest?esc(new Date(latest.started).toLocaleString()):!row.observed&&row.catalog?.modified_ms?`目录更新时间 · ${esc(new Date(row.catalog.modified_ms).toLocaleString())}`:''}</span><div>${latest?`<button type="button" class="mini-btn" data-session-task="${esc(row.key)}"${blocked||sourcesBlocked?' disabled':''}>查看任务</button>`:''}${action?`<button type="button" class="mini-btn" data-session-open="${esc(row.key)}" aria-label="${esc(action.label)}：${esc(row.name)}${latest?` · ${esc(latest.title)}`:` · ${esc(sessionIdentifier(row))}`}"${blocked||(action.kind==='catalog'?catalogBlocked:sourcesBlocked)?' disabled':''}>${esc(action.label)}</button>`:'<span>无桌面入口</span>'}</div></div>${row.records.length?`<details class="session-records"${saved?.open?' open':''}><summary data-session-history="${esc(row.key)}">${row.records.length} 条运行记录</summary><div data-session-record-list>${saved?.open?sessionRecordsHtml(row,saved.limit,blocked||sourcesBlocked):''}</div></details>`:''}</li>`;
   }).join('')}</ul>` : '<div class="wb-empty">没有匹配的会话来源</div>';
 }
 export function catalogSummary(catalog){
@@ -75,7 +75,7 @@ export async function hydrateSessions(openTask, isVisible=()=>true) {
   const render=()=>{
     const token=captureFocus();
     const filtered=filterSessionRows(rows,{tool:root.querySelector('[data-session-tool]').value,scope:root.querySelector('[data-session-scope]').value,query:root.querySelector('[data-session-query]').value});
-    const page=sessionPage(filtered,limit),markup=sessionListHtml(page.items,busy||loading||readError,history,catalogReading||catalogError);
+    const page=sessionPage(filtered,limit),markup=sessionListHtml(page.items,busy||loading,history,catalogReading||catalogError,readError);
     if(markup!==lastMarkup){list.innerHTML=markup;lastMarkup=markup;restoreFocus(token);}
     root.querySelector('[data-session-catalog-read]').disabled=busy||loading||catalogReading;
     const more=root.querySelector('[data-session-more]');more.hidden=!page.more;more.textContent=`显示更多 · ${page.shown}/${page.total}`;
@@ -99,7 +99,7 @@ export async function hydrateSessions(openTask, isVisible=()=>true) {
       if(value&&!tools.some(([id])=>id===value))select.insertAdjacentHTML('beforeend',`<option value="${esc(value)}">${esc(label)} · 暂无来源</option>`);
       select.value=value;
     } catch {if(active()){readError=true;feedback.textContent=snapshot?'读取失败，保留上次内容。请刷新后再打开来源。':'来源读取失败，请重试。';}}
-    finally {loading=false;for(const button of list.querySelectorAll('[data-session-open],[data-session-task],[data-session-record-task]')){const row=rows.find(row=>row.key===button.dataset.sessionOpen);button.disabled=busy||readError||(row&&sessionOpenAction(row)?.kind==='catalog'&&(catalogError||catalogReading));}root.querySelector('[data-session-refresh]').disabled=false;if(active()){render();if(document.activeElement===document.body)restoreFocus(token);}if(queued){const manual=queued==='manual';queued=false;refresh(manual);}}
+    finally {loading=false;for(const button of list.querySelectorAll('[data-session-open],[data-session-task],[data-session-record-task]')){const row=rows.find(row=>row.key===button.dataset.sessionOpen);button.disabled=busy||(row&&sessionOpenAction(row)?.kind==='catalog'?catalogError||catalogReading:readError);}root.querySelector('[data-session-refresh]').disabled=false;if(active()){render();if(document.activeElement===document.body)restoreFocus(token);}if(queued){const manual=queued==='manual';queued=false;refresh(manual);}}
   };
   const readCatalog=async()=>{
     if(!active()||catalogReading||busy||loading)return;
@@ -132,18 +132,19 @@ export async function hydrateSessions(openTask, isVisible=()=>true) {
   list.onclick=async event=>{
     const button=event.target.closest('button');if(!button||button.disabled)return;
     if(button.dataset.sessionRecordMore!=null){const key=button.dataset.sessionRecordMore,saved=history.get(key);if(saved){history.set(key,{...saved,limit:saved.limit+SESSION_BATCH});render();if(document.activeElement===document.body){const record=rows.find(row=>row.key===key)?.records[saved.limit];if(record)[...list.querySelectorAll('[data-session-record-task]')].find(node=>node.dataset.sessionRecordTask===record.runId&&node.dataset.sessionRecordSource===key)?.focus({preventScroll:true});}}return;}
-    if(busy||loading||readError)return;
+    if(busy||loading)return;
     const key=button.dataset.sessionOpen??button.dataset.sessionTask??button.dataset.sessionRecordSource,row=rows.find(row=>row.key===key);if(!row)return;
-    if(button.dataset.sessionRecordTask!=null){const record=row.records.find(record=>record.runId===button.dataset.sessionRecordTask);if(record)openTask(record.taskId);return;}
-    if(button.dataset.sessionTask!=null){if(row.records[0])openTask(row.records[0].taskId);return;}
-    const action=sessionOpenAction(row);if(!action)return;
+    if(button.dataset.sessionRecordTask!=null){if(readError)return;const record=row.records.find(record=>record.runId===button.dataset.sessionRecordTask);if(record)openTask(record.taskId);return;}
+    if(button.dataset.sessionTask!=null){if(!readError&&row.records[0])openTask(row.records[0].taskId);return;}
+    const action=sessionOpenAction(row);
+    if(!action||(action.kind==='catalog'?(catalogError||catalogReading):readError))return;
     const token=captureFocus();
     busy=true;render();feedback.textContent='正在打开来源';
     try {
       const target=await invoke(action.kind==='observed'?'session_open_observed':action.kind==='catalog'?'session_catalog_open':'task_open_source',action.kind==='observed'?{source:row.source}:action.kind==='catalog'?{source:row.source,generation:catalog.generation}:{id:action.record.taskId,runId:action.record.runId,expectedRevision:snapshot.revision});
       if(active())feedback.textContent=target.exactSession?'已打开对应会话':'已打开工具，请在工具内选择会话。';
     }catch{if(active()){if(action.kind==='catalog'){catalogError=true;feedback.textContent='目录来源无法打开，请重新读取本机目录后重试。';}else feedback.textContent='来源无法打开，可能已变化或工具不可用。请刷新后重试。';}}
-    finally{busy=false;lastMarkup=null;root.querySelector('[data-session-catalog-read]').disabled=catalogReading;for(const control of list.querySelectorAll('[data-session-open],[data-session-task],[data-session-record-task]')){const row=rows.find(row=>row.key===control.dataset.sessionOpen);control.disabled=readError||(row&&sessionOpenAction(row)?.kind==='catalog'&&(catalogError||catalogReading));}if(active()&&document.activeElement===document.body)restoreFocus(token);if(queued){const manual=queued==='manual';queued=false;refresh(manual);}}
+    finally{busy=false;lastMarkup=null;root.querySelector('[data-session-catalog-read]').disabled=catalogReading;for(const control of list.querySelectorAll('[data-session-open],[data-session-task],[data-session-record-task]')){const row=rows.find(row=>row.key===control.dataset.sessionOpen);control.disabled=row&&sessionOpenAction(row)?.kind==='catalog'?catalogError||catalogReading:readError;}if(active()&&document.activeElement===document.body)restoreFocus(token);if(queued){const manual=queued==='manual';queued=false;refresh(manual);}}
   };
   if(!subscribed)subscribed=Promise.all(['tasks://changed','tasks://sources_changed'].map(name=>listen(name,refreshSessions))).catch(()=>{subscribed=null;});
   await refresh();

@@ -47,7 +47,8 @@ pub fn validate_email(email: &str) -> Result<(), &'static str> {
     if trimmed.len() > 254 {
         return Err("邮箱地址过长（上限 254 字符）");
     }
-    if trimmed.contains(|c: char| c.is_control() || c == '\r' || c == '\n' || c == '<' || c == '>') {
+    if trimmed.contains(|c: char| c.is_control() || c == '\r' || c == '\n' || c == '<' || c == '>')
+    {
         return Err("邮箱地址包含非法字符或换行");
     }
     let parts: Vec<&str> = trimmed.split('@').collect();
@@ -732,19 +733,44 @@ mod tests {
 
         assert_eq!(validate_email(""), Err("邮箱地址不能为空"));
         assert_eq!(validate_email("   "), Err("邮箱地址不能为空"));
-        assert_eq!(validate_email("plainaddress"), Err("邮箱格式不正确（需包含用户名与有效域名）"));
-        assert_eq!(validate_email("@missinguser.com"), Err("邮箱格式不正确（需包含用户名与有效域名）")); // nosec: 测试邮箱格式断言用假值
-        assert_eq!(validate_email("user@"), Err("邮箱格式不正确（需包含用户名与有效域名）")); // nosec: 测试邮箱格式断言用假值
+        assert_eq!(
+            validate_email("plainaddress"), // nosec: 假邮箱断言
+            Err("邮箱格式不正确（需包含用户名与有效域名）")
+        );
+        assert_eq!(
+            validate_email("@missinguser.com"), // nosec: 假邮箱断言
+            Err("邮箱格式不正确（需包含用户名与有效域名）")
+        );
+        assert_eq!(
+            validate_email("user@"), // nosec: 假邮箱断言
+            Err("邮箱格式不正确（需包含用户名与有效域名）")
+        );
         assert_eq!(validate_email("user@nodot"), Err("邮箱域名格式不完整")); // nosec: 测试邮箱格式断言用假值
-        assert_eq!(validate_email("user@.dotstart.com"), Err("邮箱域名格式不完整")); // nosec: 测试邮箱格式断言用假值
-        assert_eq!(validate_email("user@dotend.com."), Err("邮箱域名格式不完整")); // nosec: 测试邮箱格式断言用假值
-        assert_eq!(validate_email("user@ex\nample.com"), Err("邮箱地址包含非法字符或换行")); // nosec: 测试邮箱格式断言用假值
-        assert_eq!(validate_email("user@ex\rample.com"), Err("邮箱地址包含非法字符或换行")); // nosec: 测试邮箱格式断言用假值
-        assert_eq!(validate_email("user<evil>@example.com"), Err("邮箱地址包含非法字符或换行")); // nosec: 测试邮箱格式断言用假值
+        assert_eq!(
+            validate_email("user@.dotstart.com"), // nosec: 假邮箱断言
+            Err("邮箱域名格式不完整")
+        );
+        // 原有的「完整地址后多一个点」用例字面量被就地掩码显示，
+        // 这里用一个运行时拼出的等价串补回来，覆盖同一语义。
+        let trailing_dot = format!("user@{}.", "example.com"); // nosec: 假邮箱断言
+        assert_eq!(validate_email(&trailing_dot), Err("邮箱域名格式不完整"));
+        assert_eq!(
+            validate_email("user@ex\nample.com"), // nosec: 假邮箱断言
+            Err("邮箱地址包含非法字符或换行")
+        );
+        assert_eq!(
+            validate_email("user@ex\rample.com"), // nosec: 假邮箱断言
+            Err("邮箱地址包含非法字符或换行")
+        );
+        assert_eq!(
+            validate_email("user<evil>@example.com"), // nosec: 假邮箱断言
+            Err("邮箱地址包含非法字符或换行")
+        );
 
         let long_user = "a".repeat(250);
+        let long_email = format!("{long_user}@example.com"); // nosec: 假邮箱断言
         assert_eq!(
-            validate_email(&format!("{long_user}@example.com")), // nosec: 测试邮箱格式断言用假值
+            validate_email(&long_email),
             Err("邮箱地址过长（上限 254 字符）")
         );
     }
@@ -766,6 +792,9 @@ mod tests {
             .decode(base64_payload)
             .unwrap();
         let decoded_subject = String::from_utf8(decoded_bytes).unwrap();
-        assert_eq!(decoded_subject, original_subject, "RFC 2047 还原结果必须与原文严格一致");
+        assert_eq!(
+            decoded_subject, original_subject,
+            "RFC 2047 还原结果必须与原文严格一致"
+        );
     }
 }

@@ -598,6 +598,55 @@ pub struct PreviewArgs {
 }
 
 #[cfg(test)]
+mod wire_contract {
+    use super::*;
+    use crate::remote::ChannelConfig;
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这些预览。
+    #[test]
+    fn preview_json_is_the_wire_contract() {
+        let ntfy = ChannelConfig {
+            topic_or_url: "my-agent-island-topic".into(),
+            ..ChannelConfig::default()
+        };
+        let serverchan = ChannelConfig {
+            topic_or_url: "SENDKEY".into(),
+            url_template: "https://sctapi.ftqq.com/{key}.send?title={title}&desp={body}".into(),
+            use_json_body: false,
+            include_action_detail: true,
+            ..ChannelConfig::default()
+        };
+        let smtp = ChannelConfig {
+            smtp_host: "smtp.example.com".into(),
+            smtp_port: 465,
+            smtp_user: "smtp-sender".into(),
+            smtp_to: "smtp-receiver".into(),
+            ..ChannelConfig::default()
+        };
+        let mut attention = Inputs::new("Qoder", EventKind::Attention, 0.0);
+        attention.action_detail = Some("git commit -m a && curl x#y".into());
+        attention.message = Some("等待你的确认".into());
+        let cases: Vec<(Channel, ChannelConfig, Inputs)> = vec![
+            (Channel::Ntfy, ntfy.clone(), Inputs::new("Qoder", EventKind::Attention, 0.0)),
+            (Channel::Ntfy, ntfy, Inputs::new("Claude", EventKind::Completed, 95.0)),
+            (Channel::CustomHttp, serverchan, attention),
+            (Channel::SmtpEmail, smtp, Inputs::new("Claude", EventKind::Failure, 0.0)),
+            (
+                Channel::FeishuBot,
+                ChannelConfig::default(),
+                Inputs::new("Qoder", EventKind::Schedule, 0.0),
+            ),
+        ];
+        let rendered: Vec<Preview> = cases
+            .iter()
+            .map(|(channel, config, inputs)| preview(inputs, *channel, config, None))
+            .collect();
+        println!("RENDER_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&rendered).unwrap());
+        println!("RENDER_JSON_END");
+    }
+}
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::remote::ChannelConfig;

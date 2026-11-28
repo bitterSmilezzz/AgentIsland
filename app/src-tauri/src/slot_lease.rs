@@ -264,7 +264,10 @@ mod tests {
         let mut reg = registry();
         reg.acquire("local", "task-1").unwrap();
         reg.acquire("local", "task-2").unwrap();
-        assert_eq!(reg.acquire("local", "task-3"), Err(LeaseRefusal::SlotExhausted));
+        assert_eq!(
+            reg.acquire("local", "task-3"),
+            Err(LeaseRefusal::SlotExhausted)
+        );
         assert_eq!(reg.used("local"), 2, "拒绝路径不得留下半个副作用");
         assert_eq!(reg.idle("local"), 0);
     }

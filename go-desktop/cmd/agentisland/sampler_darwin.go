@@ -1,0 +1,738 @@
+package main
+
+/*
+#cgo LDFLAGS: -framework Foundation
+#include <libproc.h>
+#include <sys/proc_info.h>
+#include <sys/sysctl.h>
+#include <sys/types.h>
+#include <stdlib.h>
+#include <string.h>
+
+
+static int processArgs(int pid, char *out, int outLen) {
+	int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
+	size_t size = 0;
+	if (sysctl(mib, 3, NULL, &size, NULL, 0) != 0 || size <= 0) { return -1; }
+	char *buffer = (char *)malloc(size);
+	if (!buffer) { return -1; }
+	if (sysctl(mib, 3, buffer, &size, NULL, 0) != 0) { free(buffer); return -1; }
+	int argc = *(int *)buffer;
+	char *cursor = buffer + sizeof(int);
+	char *end = buffer + size;
+	while (cursor < end && *cursor) { cursor++; }
+	while (cursor < end && !*cursor) { cursor++; }
+	int written = 0;
+	int count = 0;
+	while (cursor < end && count < argc) {
+		size_t length = strlen(cursor);
+		if (written + (int)length + 1 >= outLen) { break; }
+		memcpy(out + written, cursor, length);
+		out[written + (int)length] = '\n';
+		written += (int)length + 1;
+		count++;
+		cursor += length;
+		while (cursor < end && !*cursor) { cursor++; }
+	}
+	free(buffer);
+	return count;
+}
+
+static int sampleProcesses(int *pids, unsigned long long *cpuNs, unsigned long long *memory, unsigned int *parents, unsigned long long *starts, char *names, char *paths, int cap, int nameLen, int pathLen) {
+	int count = proc_listallpids(NULL, 0);
+	if (count <= 0) { return -1; }
+	int *buffer = (int *)malloc(sizeof(int) * (size_t)count);
+	if (!buffer) { return -1; }
+	count = proc_listallpids(buffer, sizeof(int) * (size_t)count);
+	int written = 0;
+	for (int i = 0; i < count && written < cap; i++) {
+		char name[64];
+		int got = proc_name(buffer[i], name, sizeof(name));
+		if (got <= 0) { continue; }
+		struct proc_taskinfo info;
+		if (proc_pidinfo(buffer[i], PROC_PIDTASKINFO, 0, &info, sizeof(info)) != sizeof(info)) { continue; }
+		struct proc_bsdinfo bsd;
+		if (proc_pidinfo(buffer[i], PROC_PIDTBSDINFO, 0, &bsd, sizeof(bsd)) == sizeof(bsd)) { parents[written] = bsd.pbi_ppid; starts[written] = bsd.pbi_start_tvsec; } else { parents[written] = 0; starts[written] = 0; }
+		char path[1024];
+		if (proc_pidpath(buffer[i], path, sizeof(path)) > 0) { strncpy(paths + (size_t)written * (size_t)pathLen, path, (size_t)pathLen - 1); } else { paths[(size_t)written * (size_t)pathLen] = 0; }
+		paths[(size_t)written * (size_t)pathLen + (size_t)pathLen - 1] = 0;
+		pids[written] = buffer[i];
+		cpuNs[written] = info.pti_total_user + info.pti_total_system;
+		memory[written] = info.pti_resident_size;
+		strncpy(names + (size_t)written * (size_t)nameLen, name, (size_t)nameLen - 1);
+		names[(size_t)written * (size_t)nameLen + (size_t)nameLen - 1] = 0;
+		written++;
+	}
+	free(buffer);
+	return written;
+}
+*/
+import "C"
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+
+	"agentisland.local/core/agents"
+	"agentisland.local/core/cleaner"
+	"agentisland.local/core/duration"
+	"agentisland.local/core/events"
+	"agentisland.local/core/installed"
+	"agentisland.local/core/report"
+	"agentisland.local/core/sessioncatalog"
+	"agentisland.local/core/sessionprobe"
+	"agentisland.local/core/settings"
+	"agentisland.local/core/tokens"
+	"agentisland.local/core/trees"
+	"agentisland.local/desktop/internal/engine"
+)
+
+type sampleMark struct {
+	start uint64
+	cpu   uint64
+}
+
+type processSample struct {
+	pid    int
+	ppid   uint32
+	start  uint64
+	name   string
+	path   string
+	cpuNs  uint64
+	memory uint64
+}
+
+type processSampler struct {
+	mu             sync.Mutex
+	last           map[int]sampleMark
+	lastTime       time.Time
+	profiles       []agents.AgentProfile
+	table          []trees.Hit
+	apps           *installed.Apps
+	cliNames       []string
+	codexHome      string
+	agentHome      string
+	catalog        sessioncatalog.Store
+	catalogAt      time.Time
+	lastWrite      map[string]int64
+	observed       map[string]time.Time
+	high           map[string]time.Time
+	tokenRoots     map[string][]string
+	usageDB        map[string]tokens.Database
+	disabledAgents []string
+	notifyOutbound func(events.Event)
+	tokenUsage     map[string]*engine.TokenUsage
+	tokenAt        time.Time
+	claudePath     string
+	claudeMod      int64
+	claudeProbe    sessionprobe.Probe
+	codexPath      string
+	codexMod       int64
+	codexProbe     sessionprobe.Probe
+	zcodePath      string
+	zcodeMod       int64
+	zcodeProbe     sessionprobe.Probe
+	zcodeAt        int64
+	clinePath      string
+	clineMod       int64
+	clineProbe     sessionprobe.Probe
+	rooPath        string
+	rooMod         int64
+	rooProbe       sessionprobe.Probe
+	qoder          qoderTranscript
+	dsh            dshTranscript
+	antigravity    antigravityTranscript
+	taskActivity   taskActivity
+}
+
+func newProcessSampler(codexHome, agentHome string) *processSampler {
+	profiles := agents.BuiltinProfiles()
+	processNames := make([][]string, 0, len(profiles))
+	for _, profile := range profiles {
+		processNames = append(processNames, profile.ProcessNames)
+	}
+	cliNames := installed.CLINames(processNames)
+	roots := map[string][]string{}
+	if codexHome != "" {
+		roots["codex"] = []string{filepath.Join(codexHome, "sessions")}
+	}
+	if agentHome != "" {
+		roots["claude"] = []string{filepath.Join(agentHome, ".claude", "projects"), filepath.Join(agentHome, ".claude", "sessions")}
+		roots["dim"] = []string{filepath.Join(agentHome, ".dimcode", "v2", "data", "sessions")}
+		roots["zcode"] = []string{filepath.Join(agentHome, ".zcode", "cli", "rollout")}
+		roots["workbuddy"] = []string{filepath.Join(agentHome, ".workbuddy", "projects")}
+		roots["workbuddy-ai"] = []string{filepath.Join(agentHome, ".workbuddy-ai", "projects")}
+		roots["opencode"] = nil
+		roots["mimocode"] = nil
+		roots["minimaxcode"] = nil
+	}
+	usageDB := map[string]tokens.Database{}
+	if agentHome != "" {
+		usageDB["dim"] = tokens.Database{Path: filepath.Join(agentHome, ".dimcode", "v2", "dimcode.sqlite"), Schema: "dim"}
+		usageDB["zcode"] = tokens.Database{Path: filepath.Join(agentHome, ".zcode", "cli", "db", "db.sqlite"), Schema: "zcode"}
+		usageDB["opencode"] = tokens.Database{Path: filepath.Join(agentHome, ".local", "share", "opencode", "opencode.db"), Schema: "opencode"}
+		usageDB["mimocode"] = tokens.Database{Path: filepath.Join(agentHome, ".local", "share", "mimocode", "mimocode.db"), Schema: "opencode"}
+		usageDB["minimaxcode"] = tokens.Database{Path: filepath.Join(agentHome, ".minimax", "v2", "sqlite", "runtime-state.sqlite"), Schema: "minimax"}
+	}
+	return &processSampler{
+		last: map[int]sampleMark{}, observed: map[string]time.Time{}, high: map[string]time.Time{},
+		profiles: profiles, cliNames: cliNames, apps: installed.New(cliNames),
+		tokenRoots: roots, usageDB: usageDB, tokenUsage: map[string]*engine.TokenUsage{},
+		codexHome: codexHome, agentHome: agentHome, lastWrite: map[string]int64{},
+		taskActivity: taskActivity{spans: map[string]workSpan{}, durations: duration.NewTracker()},
+	}
+}
+
+func (s *processSampler) bindEventQueue(queue *events.Queue) {
+	s.taskActivity.emit = func(event events.Event) {
+		// The sampler mutex keeps the source bound to the probe that emitted this event.
+		if profile, ok := agents.Find(event.AgentID); ok {
+			var source *string
+			if event.AgentID == "codex" && s.codexPath != "" {
+				source = &s.codexPath
+			}
+			event.Target = agents.Resolve(profile, source)
+		}
+		if err := queue.Push(event); err == nil && s.notifyOutbound != nil {
+			s.notifyOutbound(event)
+		}
+	}
+}
+
+func sampleCPU(previous sampleMark, sample processSample, delta float64, cpuCount float64) (float64, bool) {
+	if previous.start == 0 || previous.start != sample.start || delta <= 0 || cpuCount <= 0 || sample.cpuNs < previous.cpu {
+		return 0, false
+	}
+	return float64(sample.cpuNs-previous.cpu) / 1e9 / delta * 100 / cpuCount, true
+}
+
+func latestSessionFile(roots []string) (string, int64) {
+	bestPath := ""
+	var bestMod int64
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || !entry.Type().IsRegular() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".jsonl") {
+				return nil
+			}
+			info, statErr := entry.Info()
+			if statErr != nil {
+				return nil
+			}
+			if mod := info.ModTime().UnixMilli(); mod > bestMod {
+				bestMod = mod
+				bestPath = path
+			}
+			return nil
+		})
+	}
+	return bestPath, bestMod
+}
+
+func latestClaudeSession(agentHome string) (string, int64) {
+	if agentHome == "" {
+		return "", 0
+	}
+	return latestSessionFile([]string{filepath.Join(agentHome, ".claude", "projects"), filepath.Join(agentHome, ".claude", "sessions")})
+}
+
+func latestClineMessages(agentHome string) (string, int64) {
+	if agentHome == "" {
+		return "", 0
+	}
+	roots := []string{
+		filepath.Join(agentHome, "Library", "Application Support", "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "tasks"),
+		filepath.Join(agentHome, "Library", "Application Support", "Cursor", "User", "globalStorage", "saoudrizwan.claude-dev", "tasks"),
+	}
+	return latestTaskMessages(roots)
+}
+
+// latestRooMessages locates the Roo Code variant of the same task store.
+func latestRooMessages(agentHome string) (string, int64) {
+	if agentHome == "" {
+		return "", 0
+	}
+	roots := []string{
+		filepath.Join(agentHome, "Library", "Application Support", "Code", "User", "globalStorage", "rooveterinaryinc.roo-cline", "tasks"),
+		filepath.Join(agentHome, "Library", "Application Support", "Cursor", "User", "globalStorage", "rooveterinaryinc.roo-cline", "tasks"),
+	}
+	return latestTaskMessages(roots)
+}
+
+func latestTaskMessages(roots []string) (string, int64) {
+	bestPath := ""
+	var bestMod int64
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || entry.Name() != "ui_messages.json" {
+				return nil
+			}
+			info, statErr := entry.Info()
+			if statErr != nil {
+				return nil
+			}
+			if mod := info.ModTime().UnixMilli(); mod > bestMod {
+				bestMod = mod
+				bestPath = path
+			}
+			return nil
+		})
+	}
+	return bestPath, bestMod
+}
+
+func sessionModFresh(mod int64, window float64, now time.Time) bool {
+	return mod != 0 && float64(max(now.UnixMilli()-mod, 0))/1000 <= window
+}
+
+func readSmallFile(path string, maxBytes int64) ([]string, bool) {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() > maxBytes {
+		return nil, false
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	return []string{string(body)}, true
+}
+
+func readSessionTail(path string, maxBytes int64) []string {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil
+	}
+	start := int64(0)
+	if info.Size() > maxBytes {
+		start = info.Size() - maxBytes
+	}
+	buffer := make([]byte, info.Size()-start)
+	if _, err := file.ReadAt(buffer, start); err != nil && err.Error() != "EOF" {
+		return nil
+	}
+	text := string(buffer)
+	lines := strings.Split(text, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			kept = append(kept, trimmed)
+		}
+	}
+	lines = kept
+	if len(lines) > 400 {
+		lines = lines[len(lines)-400:]
+	}
+	return lines
+}
+
+func readProcessArgs(pid int) []string {
+	buffer := make([]C.char, 8192)
+	count := int(C.processArgs(C.int(pid), &buffer[0], C.int(len(buffer))))
+	if count <= 0 {
+		return nil
+	}
+	text := C.GoString(&buffer[0])
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
+
+func interpreterName(path string) string {
+	base := strings.ToLower(filepath.Base(path))
+	base = strings.TrimSuffix(base, ".exe")
+	if strings.HasPrefix(base, "python") {
+		rest := strings.TrimPrefix(base, "python")
+		for _, character := range rest {
+			if !(character >= '0' && character <= '9') && character != '.' {
+				return ""
+			}
+		}
+		return "python"
+	}
+	if base == "node" || base == "nodejs" || base == "bun" {
+		return base
+	}
+	return ""
+}
+
+func (s *processSampler) read() ([]processSample, time.Time) {
+	const capacity = 4096
+	const nameLen = 64
+	const pathLen = 1024
+	pids := make([]C.int, capacity)
+	cpu := make([]C.ulonglong, capacity)
+	memory := make([]C.ulonglong, capacity)
+	parents := make([]C.uint, capacity)
+	starts := make([]C.ulonglong, capacity)
+	names := make([]C.char, capacity*nameLen)
+	paths := make([]C.char, capacity*pathLen)
+	written := int(C.sampleProcesses(&pids[0], &cpu[0], &memory[0], &parents[0], &starts[0], &names[0], &paths[0], capacity, nameLen, pathLen))
+	if written < 0 {
+		return nil, time.Now()
+	}
+	samples := make([]processSample, 0, written)
+	for index := 0; index < written; index++ {
+		samples = append(samples, processSample{
+			pid:  int(pids[index]),
+			ppid: uint32(parents[index]), start: uint64(starts[index]), name: C.GoString((*C.char)(unsafe.Pointer(&names[index*nameLen]))),
+			path:  C.GoString((*C.char)(unsafe.Pointer(&paths[index*pathLen]))),
+			cpuNs: uint64(cpu[index]), memory: uint64(memory[index]),
+		})
+	}
+	return samples, time.Now()
+}
+
+func (s *processSampler) snapshotState(current settings.Settings) engine.State {
+	samples, now := s.read()
+	return s.snapshotSamples(samples, now, current)
+}
+
+func (s *processSampler) snapshotSamples(samples []processSample, now time.Time, current settings.Settings) engine.State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lastTime.IsZero() {
+		s.lastTime = now
+	}
+	delta := now.Sub(s.lastTime).Seconds()
+	if delta <= 0 {
+		delta = 1
+	}
+	n := float64(runtime.NumCPU())
+	next := map[int]sampleMark{}
+	values := map[int]float64{}
+	hits := make([]trees.Hit, 0, len(samples))
+	for _, sample := range samples {
+		var percent *float64
+		if previous, ok := s.last[sample.pid]; ok {
+			if value, valid := sampleCPU(previous, sample, delta, n); valid {
+				values[sample.pid] = value
+				percent = &value
+			}
+		}
+		hits = append(hits, trees.Hit{PID: uint32(sample.pid), PPID: sample.ppid, Name: sample.name, Path: sample.path, CPU: percent, Memory: sample.memory})
+	}
+	s.table = hits
+	s.apps.RefreshIfNeeded(s.cliNames, time.Minute)
+	if s.catalogAt.IsZero() || now.Sub(s.catalogAt) >= time.Minute {
+		if path, mod := latestClineMessages(s.agentHome); path != s.clinePath || mod != s.clineMod {
+			s.clinePath, s.clineMod = path, mod
+			s.clineProbe = sessionprobe.Probe{}
+			if path != "" {
+				if lines, ok := readSmallFile(path, 4*1024*1024); ok {
+					s.clineProbe = sessionprobe.ProbeCline(lines, path)
+				}
+			}
+		}
+		if path, mod := latestRooMessages(s.agentHome); path != s.rooPath || mod != s.rooMod {
+			s.rooPath, s.rooMod = path, mod
+			s.rooProbe = sessionprobe.Probe{}
+			if path != "" {
+				if lines, ok := readSmallFile(path, 4*1024*1024); ok {
+					s.rooProbe = sessionprobe.ProbeCline(lines, path)
+				}
+			}
+		}
+		catalog := s.catalog.Read(sessioncatalog.Roots(s.codexHome, s.agentHome))
+		for _, item := range catalog.Items {
+			if item.ModifiedMS == nil {
+				continue
+			}
+			if previous, ok := s.lastWrite[item.Source.AgentID]; !ok || *item.ModifiedMS > previous {
+				s.lastWrite[item.Source.AgentID] = *item.ModifiedMS
+			}
+		}
+		if path, mod := latestClaudeSession(s.agentHome); path != s.claudePath || mod != s.claudeMod {
+			s.claudePath, s.claudeMod = path, mod
+			s.claudeProbe = sessionprobe.Probe{}
+			if path != "" {
+				s.claudeProbe = sessionprobe.ProbeClaude(readSessionTail(path, 256*1024), path)
+			}
+		}
+		if s.codexHome != "" {
+			if path, mod := latestSessionFile([]string{filepath.Join(s.codexHome, "sessions")}); path != s.codexPath || mod != s.codexMod {
+				s.codexPath, s.codexMod = path, mod
+				s.codexProbe = sessionprobe.Probe{}
+				if path != "" {
+					s.codexProbe = sessionprobe.ProbeCodex(readSessionTail(path, 256*1024), path)
+				}
+			}
+		}
+		if s.agentHome != "" {
+			if path, mod := latestSessionFile([]string{filepath.Join(s.agentHome, ".zcode", "cli", "rollout")}); path != "" {
+				stale := now.Sub(time.UnixMilli(s.zcodeAt)) >= time.Minute
+				if path != s.zcodePath || mod != s.zcodeMod || (s.zcodeProbe.Signal != nil && stale) || s.zcodeAt == 0 {
+					s.zcodePath = path
+					s.zcodeMod = mod
+					s.zcodeProbe = sessionprobe.ProbeZCode(readSessionTail(path, 256*1024), path, now.UnixMilli())
+					s.zcodeAt = now.UnixMilli()
+				}
+			}
+		}
+		if s.agentHome != "" {
+			paths := qoderPaths(s.agentHome)
+			if !slices.Equal(paths, s.qoder.paths) {
+				s.qoder = qoderTranscript{paths: paths}
+			}
+			if path, _ := latestDSHFile(s.agentHome); path != s.dsh.path {
+				s.dsh = dshTranscript{path: path}
+			}
+			antiPaths := antigravityPaths(s.agentHome)
+			if !slices.Equal(antiPaths, s.antigravity.paths) {
+				s.antigravity = antigravityTranscript{paths: antiPaths}
+			}
+		}
+		s.catalogAt = now
+	}
+	if len(s.tokenRoots) > 0 && (s.tokenAt.IsZero() || now.Sub(s.tokenAt) >= time.Minute) {
+		for agent, roots := range s.tokenRoots {
+			report := tokens.ScanRoots(roots, now.UnixMilli())
+			if database, ok := s.usageDB[agent]; ok {
+				report = tokens.MergeReports(report, tokens.ScanDatabase(database.Path, database.Schema, now.UnixMilli()))
+			}
+			if report.TokensTotal > 0 {
+				s.tokenUsage[agent] = &engine.TokenUsage{Tokens24h: report.Tokens24h, TokensTotal: report.TokensTotal, Cost24h: report.Cost24h, CostTotal: report.CostTotal, CostEstimated: report.CostEstimated}
+			} else {
+				delete(s.tokenUsage, agent)
+			}
+		}
+		s.tokenAt = now
+	}
+	byName := map[string][]processSample{}
+	for _, sample := range samples {
+		next[sample.pid] = sampleMark{start: sample.start, cpu: sample.cpuNs}
+		lower := strings.ToLower(sample.name)
+		byName[lower] = append(byName[lower], sample)
+	}
+	snapshots := make([]engine.Snapshot, 0, 8)
+	seen := map[string]bool{}
+	for _, profile := range s.profiles {
+		if seen[profile.ID] {
+			continue
+		}
+		matched := false
+		var sample processSample
+		for _, process := range profile.ProcessNames {
+			for _, candidate := range byName[strings.ToLower(process)] {
+				if cleaner.ProfileMatches(profile, candidate.name, candidate.path) {
+					matched = true
+					sample = candidate
+					break
+				}
+			}
+			if matched {
+				break
+			}
+		}
+		if !matched && len(profile.CmdlineHints) > 0 {
+			for _, candidate := range samples {
+				if interpreterName(candidate.path) == "" {
+					continue
+				}
+				if cleaner.ProfileMatchesArgv(profile, candidate.name, candidate.path, readProcessArgs(candidate.pid)) {
+					matched = true
+					sample = candidate
+					break
+				}
+			}
+		}
+		if !matched {
+			// Editor-hosted agents have no process of their own; their session store
+			// is the only evidence, and only while it is fresh.
+			probe, sessionMod := s.sessionOnlyProbe(profile.ID)
+			if probe.Signal != nil && sessionModFresh(sessionMod, current.WorkingWindow, now) {
+				snapshot := engine.MakeOffline(profile, nil)
+				s.taskActivity.observe(&snapshot, processSample{}, probe, true, now, current.MinWorkingHold)
+				seen[profile.ID] = true
+				snapshot.WorkStats = s.taskActivity.stats(profile.ID, now)
+				snapshots = append(snapshots, snapshot)
+				continue
+			}
+		}
+		if !matched {
+			continue
+		}
+		seen[profile.ID] = true
+		cpu := values[sample.pid]
+		usage := s.tokenUsage[profile.ID]
+		if _, ok := s.observed[profile.ID]; !ok {
+			s.observed[profile.ID] = now
+		}
+		if cpu >= current.RunawayCPUThreshold {
+			if _, ok := s.high[profile.ID]; !ok {
+				s.high[profile.ID] = now
+			}
+		} else {
+			delete(s.high, profile.ID)
+		}
+		var highSince *time.Time
+		if value, ok := s.high[profile.ID]; ok {
+			highSince = &value
+		}
+		observed := s.observed[profile.ID]
+		hung := engine.IsHung(&observed, highSince, now, time.Duration(current.RunawayDurationThreshold*float64(time.Second)))
+		snapshot := engine.MakeSnapshot(profile, profile.Glyph, profile.Emoji, profile.CPUFloor, current.CPUThreshold, sample.pid, cpu, sample.memory, hung, usage)
+		var probe sessionprobe.Probe
+		var sessionMod int64
+		switch profile.ID {
+		case "zcode":
+			probe, sessionMod = s.zcodeProbe, s.zcodeMod
+			if dbProbe, dbMod := sampleStatusIndex(now, s.agentHome, profile.ID); dbMod != 0 {
+				if dbMod > sessionMod {
+					sessionMod = dbMod
+				}
+				if dbProbe.Signal != nil || dbProbe.Health != nil {
+					probe = dbProbe
+				}
+			}
+		case "codex":
+			probe, sessionMod = s.codexProbe, s.codexMod
+		case "claude":
+			probe, sessionMod = s.claudeProbe, s.claudeMod
+		case "qoder":
+			probe, sessionMod = s.qoder.sample(now)
+		case "dsh":
+			probe, sessionMod = s.dsh.sample(now)
+		case "antigravity":
+			probe, sessionMod = s.antigravity.sample(now)
+		case "dim":
+			probe, sessionMod = sampleDim(now, s.agentHome)
+		case "opencode", "mimocode":
+			probe, sessionMod = sampleOpenCode(now, s.agentHome, profile.ID)
+		case "minimaxcode":
+			probe, sessionMod = sampleMiniMax(now, s.agentHome)
+		case "workbuddy", "workbuddy-ai":
+			probe, sessionMod = sampleStatusIndex(now, s.agentHome, profile.ID)
+		}
+		if qoderHealthActive(now, probe.Health) {
+			snapshot.SessionProbeHealth = map[string]any{
+				"failure": probe.Health.Failure, "path": probe.Health.Path, "observed_at": probe.Health.ObservedAt,
+			}
+		}
+		lastWrite := s.lastWrite[profile.ID]
+		switch profile.ID {
+		case "zcode", "qoder", "dsh", "antigravity", "dim", "opencode", "mimocode", "minimaxcode", "workbuddy", "workbuddy-ai":
+			lastWrite = sessionMod
+		}
+		if lastWrite != 0 {
+			ago := float64(now.UnixMilli()-lastWrite) / 1000
+			snapshot.LastActivityText = engine.TimeAgoText(&ago)
+			if max(ago, 0) <= current.WorkingWindow {
+				snapshot.Level = "working"
+				snapshot.LevelLabel = "工作中"
+			}
+		}
+		recentWrite := sessionModFresh(sessionMod, current.WorkingWindow, now)
+		s.taskActivity.observe(&snapshot, sample, probe, recentWrite, now, current.MinWorkingHold)
+		snapshot.WorkStats = s.taskActivity.stats(profile.ID, now)
+		snapshots = append(snapshots, snapshot)
+	}
+	s.last = next
+	s.lastTime = now
+	for _, profile := range s.profiles {
+		if !seen[profile.ID] {
+			delete(s.observed, profile.ID)
+			delete(s.high, profile.ID)
+			delete(s.taskActivity.spans, profile.ID)
+			installedValue := s.apps.IsInstalled(profile.BundleIDs, profile.ProcessNames)
+			offline := engine.MakeOffline(profile, installedValue)
+			offline.TokenUsage = s.tokenUsage[profile.ID]
+			offline.WorkStats = s.taskActivity.stats(profile.ID, now)
+			snapshots = append(snapshots, offline)
+		}
+	}
+	return engine.BuildState(snapshots, current.DockEdge, current.ShellMode, current.SidebarEdge, current.Appearance)
+}
+
+// sessionOnlyProbe returns the session evidence for agents that run inside an
+// editor rather than as their own process.
+func (s *processSampler) sessionOnlyProbe(agentID string) (sessionprobe.Probe, int64) {
+	switch agentID {
+	case "cline":
+		return s.clineProbe, s.clineMod
+	case "roo-code":
+		return s.rooProbe, s.rooMod
+	default:
+		return sessionprobe.Probe{}, 0
+	}
+}
+
+func (s *processSampler) locate(pid int) (trees.Hit, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, hit := range s.table {
+		if int(hit.PID) == pid {
+			return hit, true
+		}
+	}
+	return trees.Hit{}, false
+}
+func (s *processSampler) tokenTimeline(rangeValue string) report.Timeline {
+	return report.BuildTimelineSources(s.tokenRoots, s.usageDB, rangeValue, time.Now())
+}
+
+// tokenReport renders the usage detail of one agent, or of every enabled agent
+// when the agent id is empty.
+func (s *processSampler) tokenReport(agentID string) tokens.AgentReport {
+	now := time.Now()
+	sources := s.usageSources()
+	if agentID != "" {
+		for _, source := range sources {
+			if source.ID == agentID {
+				return tokens.BuildAgentReport(source, now)
+			}
+		}
+		return tokens.AgentReport{}
+	}
+	reports := make([]tokens.AgentReport, 0, len(sources))
+	for _, source := range sources {
+		reports = append(reports, tokens.BuildAgentReport(source, now))
+	}
+	return tokens.MergeAgentReports(reports)
+}
+
+// usageSources lists the agents whose usage can be read, honouring the
+// disabled-agent setting the same way the report page does.
+func (s *processSampler) usageSources() []tokens.AgentSource {
+	disabled := map[string]bool{}
+	for _, id := range s.disabledAgents {
+		disabled[id] = true
+	}
+	sources := make([]tokens.AgentSource, 0, len(s.tokenRoots))
+	for _, profile := range s.profiles {
+		if disabled[profile.ID] {
+			continue
+		}
+		roots := s.tokenRoots[profile.ID]
+		database, hasDatabase := s.usageDB[profile.ID]
+		if len(roots) == 0 && !hasDatabase {
+			continue
+		}
+		source := tokens.AgentSource{ID: profile.ID, Name: profile.Name, Roots: roots}
+		if hasDatabase {
+			copy := database
+			source.Database = &copy
+		}
+		sources = append(sources, source)
+	}
+	return sources
+}
+
+func (s *processSampler) tree(pid uint32) trees.Report {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return trees.Build(pid, s.table)
+}
+
+var _ = fmt.Sprintf

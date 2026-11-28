@@ -1,0 +1,25 @@
+{
+  "applied": {
+    "id": "259b90e3-39e5-4ca1-ab44-a580973abff9",
+    "name": "fixture-skill",
+    "notice": "记录与保留包已移入废纸篓，目标技能及启停配置不变。可手动取回目录；应用内该条恢复已移除。"
+  },
+  "preview": {
+    "action": "trash",
+    "bytes": 200,
+    "change_count": 1,
+    "changes": [
+      {
+        "kind": "moved",
+        "path": "receipt.json"
+      }
+    ],
+    "expires_ms": 300005,
+    "files": 1,
+    "name": "fixture-skill",
+    "notice": "记录与保留包将移入废纸篓，已安装技能及启停配置不变。此条恢复将移除，可在废纸篓手动取回；转移不释放磁盘空间。",
+    "plan_id": "31575c77-c66b-495c-9ab8-52c1a627cb5e",
+    "source": null,
+    "target": null
+  }
+}

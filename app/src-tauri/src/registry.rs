@@ -804,9 +804,17 @@ mod parity {
                 "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT",
                 &[][..],
             ),
-            ("Codex", "/Applications/Codex.app/Contents/MacOS/Codex", &[][..]),
+            (
+                "Codex",
+                "/Applications/Codex.app/Contents/MacOS/Codex",
+                &[][..],
+            ),
             ("codex.exe", "C:/Tools/codex.exe", &[][..]),
-            ("node", "/usr/bin/node", &["node", "/tools/codex/bin/codex.js"][..]),
+            (
+                "node",
+                "/usr/bin/node",
+                &["node", "/tools/codex/bin/codex.js"][..],
+            ),
         ] {
             let owners: Vec<_> = builtin()
                 .into_iter()
@@ -1130,5 +1138,29 @@ mod session_coverage_sentinel {
             !KNOWN_UNCOVERED.is_empty() && KNOWN_UNCOVERED.len() < builtin().len(),
             "缺口清单要么是空的（= 有缺陷被藏起来），要么大到没意义"
         );
+    }
+    #[test]
+    fn go_agent_profiles_fixture() {
+        let rows: Vec<serde_json::Value> = super::builtin()
+            .iter()
+            .map(|profile| {
+                serde_json::json!({
+                    "bundle_ids": profile.bundle_ids,
+                    "cmdline_hints": profile.cmdline_hints,
+                    "id": profile.id,
+                    "name": profile.name,
+                    "path_contains": profile.path_contains,
+                    "path_excludes": profile.path_excludes,
+                    "process_names": profile.process_names,
+                    "glyph": profile.glyph,
+                    "emoji": profile.emoji,
+                    "cpu_floor": profile.cpu_floor,
+                    "category": profile.category
+                })
+            })
+            .collect();
+        if let Some(path) = std::env::var_os("AGENTISLAND_AGENT_PROFILES_FIXTURE") {
+            std::fs::write(path, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+        }
     }
 }

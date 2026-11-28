@@ -71,6 +71,26 @@ def command_sha256(command):
         separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
 
 
+TMP_PREFIX_ENV = "AGENTISLAND_BREAK_TMP_PREFIX"
+_DEFAULT_TMP_PREFIX = "automation-break-"
+
+
+def _tmp_prefix() -> str:
+    """隔离运行使用的临时目录前缀。
+
+    默认值仍是 automation-break-：既有断言与人工排查都按这个名字找目录。
+    并行套件可以用 AGENTISLAND_BREAK_TMP_PREFIX 给一个**专属**前缀——
+    ci profile 会同时跑 automation.break / break-artifact / break-snapshot，
+    它们共用一个临时目录根：前缀相同就意味着「我这套件的前后快照」会看到
+    别人刚建或刚删的目录，红成「本测试泄漏」。那是断言的范围问题，不是被测代码的问题。
+    """
+    raw = os.environ.get(TMP_PREFIX_ENV, _DEFAULT_TMP_PREFIX)
+    allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+    if not raw or any(ch not in allowed for ch in raw):
+        # 坏前缀退回默认值：环境变量是调用方给的，不能让它把临时目录写到界外。
+        return _DEFAULT_TMP_PREFIX
+    return raw
+
 def _unique(pairs):
     result = {}
     for key, value in pairs:
@@ -441,7 +461,7 @@ def run_isolated_check(check_id, source_root, *, registry_path=None, timeout=30,
         if after != frozen_digest:
             raise BreakError("snapshot_source_drift")
         # Resolve the default temp base (e.g. /var -> /private/var on macOS).
-        temporary = tempfile.TemporaryDirectory(prefix="automation-break-",
+        temporary = tempfile.TemporaryDirectory(prefix=_tmp_prefix(),
             dir=str(Path(tempfile.gettempdir()).resolve(strict=True)))
         execution_root = Path(temporary.name).resolve(strict=True)
         isolation["execution_root"] = str(execution_root)

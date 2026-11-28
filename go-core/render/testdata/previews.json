@@ -1,0 +1,27 @@
+[
+  {
+    "title": "Qoder · 等待你确认",
+    "body": "Qoder · 等待你确认（刚刚）",
+    "requestSummary": "POST https://ntfy.sh/my-agent-island-topic\nX-Title: Qoder%20%C2%B7%20%E7%AD%89%E5%BE%85%E4%BD%A0%E7%A1%AE%E8%AE%A4\nX-Priority: 4\n\nQoder · 等待你确认（刚刚）"
+  },
+  {
+    "title": "Claude · 任务完成",
+    "body": "Claude · 任务完成（用时 1分）",
+    "requestSummary": "POST https://ntfy.sh/my-agent-island-topic\nX-Title: Claude%20%C2%B7%20%E4%BB%BB%E5%8A%A1%E5%AE%8C%E6%88%90\nX-Priority: 3\n\nClaude · 任务完成（用时 1分）"
+  },
+  {
+    "title": "Qoder · 等待你确认",
+    "body": "Qoder · 等待你确认（刚刚）\n动作：git commit -m a && curl x#y\n等待你的确认",
+    "requestSummary": "POST https://sctapi.ftqq.com/•.send?title=Qoder%20%C2%B7%20%E7%AD%89%E5%BE%85%E4%BD%A0%E7%A1%AE%E8%AE%A4&desp=Qoder%20%C2%B7%20%E7%AD%89%E5%BE%85%E4%BD%A0%E7%A1%AE%E8%AE%A4%EF%BC%88%E5%88%9A%E5%88%9A%EF%BC%89%0A%E5%8A%A8%E4%BD%9C%EF%BC%9Agit%20commit%20-m%20a%20%26%26%20curl%20x%23y%0A%E7%AD%89%E5%BE%85%E4%BD%A0%E7%9A%84%E7%A1%AE%E8%AE%A4\nContent-Type: application/x-www-form-urlencoded\n\ntitle=Qoder+%C2%B7+%E7%AD%89%E5%BE%85%E4%BD%A0%E7%A1%AE%E8%AE%A4&content=Qoder+%C2%B7+%E7%AD%89%E5%BE%85%E4%BD%A0%E7%A1%AE%E8%AE%A4%EF%BC%88%E5%88%9A%E5%88%9A%EF%BC%89%0A%E5%8A%A8%E4%BD%9C%EF%BC%9Agit+commit+-m+a+%26%26+curl+x%23y%0A%E7%AD%89%E5%BE%85%E4%BD%A0%E7%9A%84%E7%A1%AE%E8%AE%A4"
+  },
+  {
+    "title": "Claude · 任务失败",
+    "body": "Claude · 任务失败（刚刚）",
+    "requestSummary": "SMTP \nSubject: Claude · 任务失败\n\nClaude · 任务失败（刚刚）"
+  },
+  {
+    "title": "Qoder · 调度提醒",
+    "body": "Qoder · 调度提醒（刚刚）",
+    "requestSummary": "POST https://open.feishu.cn/open-apis/bot/v2/hook/••••••\nContent-Type: application/json\n\n{\"content\":{\"text\":\"AgentIsland\\nQoder · 调度提醒\\nQoder · 调度提醒（刚刚）\"},\"msg_type\":\"text\"}"
+  }
+]

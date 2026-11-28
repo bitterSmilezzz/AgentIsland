@@ -36,6 +36,22 @@ class IsolationTests(unittest.TestCase):
             self.assertFalse(vm.guest_verified(dict(meta, **change)))
         self.assertFalse(vm.guest_verified({}))
 
+    def test_build_mismatch_reports_both_sides_and_the_fix(self):
+        # 判据不放宽：不同 build 必须拒。
+        with self.assertRaises(ValueError) as caught:
+            vm.require_matching_builds('26A434', '27.0.1', '26B131', '27.2.1')
+        message = str(caught.exception)
+        self.assertIn('26A434', message, '必须报出来宾 build，否则排障还得自己去查')
+        self.assertIn('26B131', message, '必须报出宿主 build')
+        self.assertIn('27.0.1', message)
+        self.assertIn('27.2.1', message)
+        self.assertIn('软件更新', message, '必须给出可执行的修复动作')
+        # 相同 build 放行。
+        self.assertIsNone(vm.require_matching_builds('26B131', '27.2.1', '26B131', '27.2.1'))
+        # 未知一侧时仍要拒绝，并且不因缺字段而崩掉。
+        with self.assertRaises(ValueError) as caught:
+            vm.require_matching_builds(None, None, '26B131', '27.2.1')
+        self.assertIn('未知', str(caught.exception))
     @patch.object(vm.subprocess, 'run')
     def test_arp_fallback_after_missing_dhcp(self, run):
         run.side_effect = [subprocess.CompletedProcess([], 1, stdout=''),

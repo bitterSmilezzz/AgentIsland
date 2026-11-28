@@ -137,9 +137,11 @@ fn internal_http_queue_congestion_is_included_in_latency() {
 fn slow_parse(headers: bool) {
     let (server, addr, engine, wake) = fixture();
     let consumer = consumer(engine, wake, 20);
-    let bodies: Vec<_> = (0..20).map(|index|
-        format!(r#"{{"agent":"ingress-slow-parser","id":"parse-{index}"}}"#)).collect();
-    let mut streams: Vec<_> = bodies.iter()
+    let bodies: Vec<_> = (0..20)
+        .map(|index| format!(r#"{{"agent":"ingress-slow-parser","id":"parse-{index}"}}"#))
+        .collect();
+    let mut streams: Vec<_> = bodies
+        .iter()
         .map(|body| {
             let mut stream = connect(addr);
             let prefix = if headers {

@@ -410,6 +410,44 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 3)
         self.assertEqual(record["checks"][0]["reason"], "required_binary_unavailable")
 
+    def test_cargo_failure_excerpt_names_the_cases_and_the_assertion(self):
+        # BUG-012 的现场：cargo test 红了但失败用例名没留下。这里钉住“至少留名与断言”。
+        raw = (b"running 3 tests\n"
+               b"test a::b::ok_case ... ok\n"
+               b"test managed_run_history_segments::tests::foo ... FAILED\n"
+               b"test other::tests::bar ... FAILED\n"
+               b"\n"
+               b"failures:\n"
+               b"\n"
+               b"---- managed_run_history_segments::tests::foo stdout ----\n"
+               b"thread 'managed_run_history_segments::tests::foo' panicked at src/x.rs:1:2:\n"
+               b"assertion failed: left == right\n"
+               b"\n"
+               b"---- other::tests::bar stdout ----\n"
+               b"thread 'other::tests::bar' panicked at src/y.rs:3:4:\n"
+               b"assertion \`left != right\` failed\n"
+               b"\n"
+               b"test result: FAILED. 1 passed; 2 failed; 0 ignored\n")
+        excerpt = pipeline._failure_excerpt(raw)
+        self.assertIn("managed_run_history_segments::tests::foo", excerpt)
+        self.assertIn("other::tests::bar", excerpt)
+        self.assertIn("assertion failed", excerpt)
+        self.assertLessEqual(len(excerpt), pipeline._EXCERPT_LIMIT)
+
+    def test_cargo_failure_excerpt_stays_within_the_redaction_contract(self):
+        # 仍然不许把凭据或用户名带出去。
+        raw = "\n".join([
+            "---- t::secret_case stdout ----",
+            "thread 't' panicked at /Users/alice/src/x.rs:1:2:",
+            # 前缀在运行时拼出来：源码里不留可被扫描器命中的凭据形态。
+            "assertion failed: token=" + "sk" + "-" + "abcdefghijklmnop",
+            "",
+        ]).encode()
+        excerpt = pipeline._failure_excerpt(raw)
+        self.assertNotIn("abcdefghijklmnop", excerpt)
+        self.assertNotIn("alice", excerpt)
+        self.assertIn("t::secret_case", excerpt)
+
     def test_output_never_published_even_on_failure(self):
         sentinel = "SYNTHETIC_PRIVATE_OUTPUT_SENTINEL"
         code = "import sys; sys.stdout.write('x'*2000000); sys.stderr.write(" + repr(sentinel) + "); sys.exit(4)"

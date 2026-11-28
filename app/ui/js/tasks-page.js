@@ -144,6 +144,7 @@ export async function hydrateTasks(isVisible = () => true) {
   const current = pageRequest(root);
   const message = root.querySelector('[data-task-feedback]');
   let data, selected = null, busy = false, sources = [], refreshQueued = false, readerLifetime=null, detailRevision=null, projectEditorId=null;
+  let sourceNotice = null;
   let projectAuthorization = null, authorizationDraft = null, authorizationRequest = 0;
   let activeDrag = null, suppressTaskClick = null, pendingRefreshNotice = null, pendingStatusDrop = null;
   subscribeTasks();
@@ -596,7 +597,7 @@ export async function hydrateTasks(isVisible = () => true) {
     box.innerHTML = `<div class="task-detail-heading"><h2>任务详情</h2><button class="mini-btn" type="button" data-task-close>收起</button></div>
       <form data-task-edit><label>名称<input name="title" value="${esc(task.title)}" maxlength="500" required></label><label>项目<select name="projectId">${projectOptions('未分组')}</select></label>${draftActions('保存')}</form>
       <div class="task-source"><span>${task.source ? `已关联 ${esc(task.source.agent_id)}` : '尚未关联会话'}</span>${task.source ? `<button type="button" class="mini-btn" data-task-open>${task.source.thread_id && task.source.agent_id === 'codex' ? '打开会话' : '打开工具'}</button>` : ''}</div>
-      ${!task.source && availableSources.length ? `<form data-task-link><label>关联来源<select name="source">${availableSources.map((c, index) => `<option value="${index}">${esc(c.name)} · ${esc(statuses[c.observation.status])}${c.target?.exactSession ? ' · 会话' : c.target ? ' · 仅打开工具' : ' · 无桌面跳转'}</option>`).join('')}</select></label>${draftActions('关联')}</form>` : !task.source ? '<p class="task-note">暂未观测到可关联的会话。工具产生明确执行状态后，刷新查看。</p>' : ''}
+      ${!task.source && availableSources.length ? `<form data-task-link><label>关联来源<select name="source">${availableSources.map((c, index) => `<option value="${index}">${esc(c.name)} · ${esc(statuses[c.observation.status])}${c.target?.exactSession ? ' · 会话' : c.target ? ' · 仅打开工具' : ' · 无桌面跳转'}</option>`).join('')}</select></label>${draftActions('关联')}</form>` : !task.source ? `<p class="task-note">${esc(sourceNotice ?? '暂未观测到可关联的会话。工具产生明确执行状态后，刷新查看。')}</p>` : ''}
       ${open.map(a => `<div class="task-gate"><div><strong>${esc(kinds[a.kind])}</strong><p>${esc(data.artifacts.find(x => x.id === a.artifact_id)?.title ?? taskGateNotice(a))}</p>${artifactReadButton(data.artifacts.find(x=>x.id===a.artifact_id),run.id)}</div><button class="mini-btn" type="button" data-task-handle="${esc(a.id)}">本地已处理</button></div>`).join('')}
       <section class="task-artifact-view" data-task-artifact-view hidden aria-label="产出内容"><div class="task-detail-heading"><strong data-artifact-title>产出内容</strong><button class="mini-btn" type="button" data-artifact-close>关闭</button></div><p data-artifact-notice role="status" aria-live="polite"></p><pre data-artifact-text tabindex="0" hidden></pre></section>
       ${task.archived_ms == null ? `<form class="task-progress" data-task-progress><label>记录进度<select name="progress"><option value="running">执行中</option><option value="answer">待回答</option><option value="plan_approval">确认方案</option><option value="result_review">验收结果</option><option value="ready">结果就绪</option><option value="failed">执行失败</option><option value="cancelled">已取消</option></select></label><label>产出名称（填写正文时必填）<input name="artifactTitle" placeholder="简短说明（可选）" maxlength="500"></label><label>产出正文（可选）<textarea name="artifactContent" rows="4" placeholder="最多 64 KiB；可识别的凭据内容不会保存"></textarea></label>${draftActions('记录')}</form>` : ''}
@@ -781,9 +782,13 @@ export async function hydrateTasks(isVisible = () => true) {
     if (busy) { refreshQueued = true; return; }
     busy = true;
     try {
-      const [next, choices] = await Promise.all([invoke('tasks_snapshot'), invoke('task_sources')]);
+      const sourceRequest = invoke('task_sources').then(choices => ({ choices, notice: null })).catch(error => {
+        if (error.code !== 'observations_unavailable') throw error;
+        return { choices: [], notice: error.message };
+      });
+      const [next, results] = await Promise.all([invoke('tasks_snapshot'), sourceRequest]);
       if (!current()) return;
-      data = next; sources = choices;
+      data = next; sources = results.choices; sourceNotice = results.notice;
       if(requestedProject && !detailDirty()) {
         const id=requestedProject;requestedProject=null;
         if(data.projects.some(p=>p.id===id)) {

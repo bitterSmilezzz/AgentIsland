@@ -1,0 +1,1727 @@
+[
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 12.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -750.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          }
+        ],
+        "screen_id": "left",
+        "template": "side_by_side"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 0.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 0.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 756.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 756.0,
+              "x": -756.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          }
+        ],
+        "screen_id": "left",
+        "template": "side_by_side"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 64.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 64.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 724.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 724.0,
+              "x": -724.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          }
+        ],
+        "screen_id": "left",
+        "template": "side_by_side"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "main_and_two",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-2"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 12.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 900.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 600.0,
+              "x": -600.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 600.0,
+              "x": -600.0,
+              "y": 478.5
+            },
+            "window_id": "opaque-2"
+          }
+        ],
+        "screen_id": "left",
+        "template": "main_and_two"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "grid",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-2"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-3"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 12.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 496.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 496.0,
+              "x": -1004.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 496.0,
+              "x": -496.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-2"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 1512.0,
+              "x": -1512.0,
+              "y": 478.5
+            },
+            "window_id": "opaque-3"
+          }
+        ],
+        "screen_id": "left",
+        "template": "grid"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "grid",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-2"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-3"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-4"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 12.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 496.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 496.0,
+              "x": -1004.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 496.0,
+              "x": -496.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-2"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 750.0,
+              "x": -1512.0,
+              "y": 478.5
+            },
+            "window_id": "opaque-3"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 441.5,
+              "width": 750.0,
+              "x": -750.0,
+              "y": 478.5
+            },
+            "window_id": "opaque-4"
+          }
+        ],
+        "screen_id": "left",
+        "template": "grid"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 0.0,
+      "template": "grid",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 0.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 1512.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          }
+        ],
+        "screen_id": "left",
+        "template": "grid"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 65.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口间距应在 0–64 点之间"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": -1.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口间距应在 0–64 点之间"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        }
+      ]
+    },
+    "result": {
+      "error": "左右并排需要 2 个窗口"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "main_and_two",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "error": "主窗与辅窗需要 3 个窗口"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 0.0,
+      "template": "grid",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        }
+      ]
+    },
+    "result": {
+      "error": "窗口信息已失效，请重新选择"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 0.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "error": "屏幕工作区无效，请重新读取屏幕"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": ""
+      },
+      "gap": 12.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "error": "屏幕工作区无效，请重新读取屏幕"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 20.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 64.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "error": "屏幕空间不足，请减小间距"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 30.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 64.0,
+      "template": "main_and_two",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-2"
+        }
+      ]
+    },
+    "result": {
+      "error": "屏幕空间不足，请减小间距"
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": false,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": false,
+        "gap": 12.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": "此窗口不能移动",
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -750.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          }
+        ],
+        "screen_id": "left",
+        "template": "side_by_side"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": false,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": false,
+        "gap": 12.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": "此窗口不能调整大小",
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -750.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          }
+        ],
+        "screen_id": "left",
+        "template": "side_by_side"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 12.0,
+      "template": "side_by_side",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": [
+            2000.0,
+            2000.0
+          ],
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        },
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-1"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": false,
+        "gap": 12.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": "目标区域小于窗口最小尺寸",
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          },
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 750.0,
+              "x": -750.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-1"
+          }
+        ],
+        "screen_id": "left",
+        "template": "side_by_side"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 0.0,
+      "template": "grid",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": true,
+          "rect": {
+            "height": 400.0,
+            "width": 600.0,
+            "x": 20.0,
+            "y": 50.0
+          },
+          "resizable": true,
+          "restriction": "原生限制",
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": false,
+        "gap": 0.0,
+        "placements": [
+          {
+            "before": {
+              "height": 400.0,
+              "width": 600.0,
+              "x": 20.0,
+              "y": 50.0
+            },
+            "restriction": "原生限制",
+            "target": {
+              "height": 895.0,
+              "width": 1512.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          }
+        ],
+        "screen_id": "left",
+        "template": "grid"
+      }
+    }
+  },
+  {
+    "case": {
+      "display": {
+        "rect": {
+          "height": 895.0,
+          "width": 1512.0,
+          "x": -1512.0,
+          "y": 25.0
+        },
+        "scale": 2.0,
+        "screen_id": "left"
+      },
+      "gap": 0.0,
+      "template": "grid",
+      "windows": [
+        {
+          "agent_id": "fixture",
+          "application": "Tool",
+          "minimum_size": null,
+          "movable": false,
+          "rect": {
+            "height": 895.0,
+            "width": 1512.0,
+            "x": -1512.0,
+            "y": 25.0
+          },
+          "resizable": false,
+          "restriction": null,
+          "screen_id": null,
+          "title": "same title",
+          "window_id": "opaque-0"
+        }
+      ]
+    },
+    "result": {
+      "geometry": {
+        "applicable": true,
+        "gap": 0.0,
+        "placements": [
+          {
+            "before": {
+              "height": 895.0,
+              "width": 1512.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "restriction": null,
+            "target": {
+              "height": 895.0,
+              "width": 1512.0,
+              "x": -1512.0,
+              "y": 25.0
+            },
+            "window_id": "opaque-0"
+          }
+        ],
+        "screen_id": "left",
+        "template": "grid"
+      }
+    }
+  }
+]

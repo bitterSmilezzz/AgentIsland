@@ -481,8 +481,10 @@ pub struct EngineState {
     pub session_navigation: std::collections::HashMap<String, crate::session_navigation::Target>,
     /// 按 agent 分域的事件导航目标：`[agent_id][event_id]`。
     /// 不分域时两个 agent 的同名事件会互相覆盖（BUG-008）。
-    pub event_navigation:
-        std::collections::HashMap<String, std::collections::HashMap<String, crate::session_navigation::Target>>,
+    pub event_navigation: std::collections::HashMap<
+        String,
+        std::collections::HashMap<String, crate::session_navigation::Target>,
+    >,
     pub snapshots: Vec<AgentSnapshot>,
     pub latest_event: Option<AgentTaskEvent>,
     /// 已发出但还没确认的事件条数（不含 `latest_event` 那条）。
@@ -591,12 +593,13 @@ mod tests {
         let (_, rx) = std::sync::mpsc::channel();
         let engine = crate::engine::ActivityEngine::new(crate::settings::Settings::default(), rx);
         let json = serde_json::to_value(engine.state()).expect("EngineState 必须可序列化");
-        let contract: serde_json::Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/contracts/notify-keys.json"
-        ))
-        .expect("契约夹具必须是合法 JSON");
+        let contract: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/contracts/notify-keys.json"))
+                .expect("契约夹具必须是合法 JSON");
 
-        let engine_keys = contract["engine_state"].as_array().expect("engine_state 必须是数组");
+        let engine_keys = contract["engine_state"]
+            .as_array()
+            .expect("engine_state 必须是数组");
         for key in engine_keys {
             let key = key.as_str().expect("键名必须是字符串");
             assert!(
@@ -605,27 +608,49 @@ mod tests {
             );
         }
         // 反向断言：出现 camelCase 变体就说明有人加了 rename_all，而那会让界面静默降级。
-        for wrong in ["notifyUnacked", "notifyEvicted", "notifyDuplicates", "notifyPersistence"] {
+        for wrong in [
+            "notifyUnacked",
+            "notifyEvicted",
+            "notifyDuplicates",
+            "notifyPersistence",
+        ] {
             assert!(json.get(wrong).is_none(), "不得改名为 {wrong}");
         }
         // 持久化摘要的出口字段同样是契约：界面据此区分未启用/待保存/已保存/失败/停写。
         let status = json.get("notify_persistence").expect("持久化摘要必须在");
-        for key in contract["notify_persistence"].as_array().expect("notify_persistence 必须是数组") {
+        for key in contract["notify_persistence"]
+            .as_array()
+            .expect("notify_persistence 必须是数组")
+        {
             let key = key.as_str().expect("键名必须是字符串");
-            assert!(status.get(key).is_some(), "持久化摘要缺 {key}，界面会误判写盘状态");
+            assert!(
+                status.get(key).is_some(),
+                "持久化摘要缺 {key}，界面会误判写盘状态"
+            );
         }
         // 延迟摘要同理：漏一个字段，通知页那一行就会退化成「读不到入队统计」。
         let latency = json.get("notify_latency").expect("延迟摘要必须在");
-        for key in contract["notify_latency"].as_array().expect("notify_latency 必须是数组") {
+        for key in contract["notify_latency"]
+            .as_array()
+            .expect("notify_latency 必须是数组")
+        {
             let key = key.as_str().expect("键名必须是字符串");
-            assert!(latency.get(key).is_some(), "延迟摘要缺 {key}，界面会读不到统计");
+            assert!(
+                latency.get(key).is_some(),
+                "延迟摘要缺 {key}，界面会读不到统计"
+            );
         }
         // 事件类型清单也是契约：Rust 的 `EventKind::ALL`、外发开关键、界面文案
         // 三者必须对着**同一份**清单。任一侧漏一个新类型，就会出现
         // 「HTTP 收下了这条事件，界面却按兜底文案显示成任务完成」。
-        let kinds = contract["event_kinds"].as_array().expect("event_kinds 必须是数组");
+        let kinds = contract["event_kinds"]
+            .as_array()
+            .expect("event_kinds 必须是数组");
         let contract_kinds: Vec<&str> = kinds.iter().map(|k| k.as_str().unwrap()).collect();
-        let rust_kinds: Vec<&str> = crate::remote::EventKind::ALL.iter().map(|k| k.as_str()).collect();
+        let rust_kinds: Vec<&str> = crate::remote::EventKind::ALL
+            .iter()
+            .map(|k| k.as_str())
+            .collect();
         assert_eq!(
             contract_kinds, rust_kinds,
             "夹具的事件类型清单与 EventKind::ALL 不一致"
@@ -704,7 +729,10 @@ mod tests {
             delivery_label: crate::notifier::DeliveryState::Accepted.label(),
         };
         let recent_json = serde_json::to_value(&recent).expect("Recent 必须可序列化");
-        for key in contract["recent_fields"].as_array().expect("recent_fields 必须是数组") {
+        for key in contract["recent_fields"]
+            .as_array()
+            .expect("recent_fields 必须是数组")
+        {
             let key = key.as_str().expect("字段名必须是字符串");
             assert!(
                 recent_json.get(key).is_some(),
@@ -728,11 +756,7 @@ mod tests {
             );
             for other in crate::remote::EventKind::ALL {
                 if other != parsed {
-                    assert!(
-                        policy.allows(other),
-                        "{key} 误关了 {}",
-                        other.as_str()
-                    );
+                    assert!(policy.allows(other), "{key} 误关了 {}", other.as_str());
                 }
             }
         }

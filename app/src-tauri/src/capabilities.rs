@@ -189,3 +189,39 @@ mod tests {
         assert_eq!(inventory_at(home.path()).notices.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份清单。
+    #[test]
+    fn capability_inventory_json_is_the_wire_contract() {
+        let home = crate::testutil::Sandbox::new("capability-contract");
+        fs::create_dir_all(home.path().join(".codex/skills/sample")).unwrap();
+        fs::create_dir_all(home.path().join(".claude/skills/linked")).unwrap();
+        fs::create_dir_all(home.path().join(".agents/skills")).unwrap();
+        fs::write(
+            home.path().join(".codex/skills/sample/SKILL.md"),
+            "private skill content",
+        )
+        .unwrap();
+        let config = home.path().join(".codex/config.toml");
+        fs::write(
+            &config, r#"
+            [mcp_servers.fixture]
+            command='private-command'
+            [mcp_servers.fixture.env]
+            TOKEN='private-value'
+            [mcp_servers.disabled_one]
+            url='https://example.invalid/mcp'
+            enabled=false
+            "#,
+        )
+        .unwrap();
+        let result = inventory_at(home.path());
+        println!("CAPABILITY_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&result).unwrap());
+        println!("CAPABILITY_JSON_END");
+    }
+}

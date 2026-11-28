@@ -126,7 +126,11 @@ impl Peer {
     }
 }
 
-fn serve_one(mut stream: TcpStream, code: u16, seen: &Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
+fn serve_one(
+    mut stream: TcpStream,
+    code: u16,
+    seen: &Arc<Mutex<Vec<String>>>,
+) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut content_length = 0usize;
@@ -207,10 +211,9 @@ fn attempt(notifier: &Notifier, config: &ChannelConfig, at_ms: i64) -> Outcome {
 
 /// 从契约夹具取四态文案——**唯一来源**，探针不自建一份。
 fn contract_label(state: &str) -> Result<String, String> {
-    let contract: serde_json::Value = serde_json::from_str(include_str!(
-        "../tests/fixtures/contracts/notify-keys.json"
-    ))
-    .map_err(|e| format!("契约夹具不是合法 JSON：{e}"))?;
+    let contract: serde_json::Value =
+        serde_json::from_str(include_str!("../tests/fixtures/contracts/notify-keys.json"))
+            .map_err(|e| format!("契约夹具不是合法 JSON：{e}"))?;
     contract["delivery_labels"][state]
         .as_str()
         .map(str::to_string)
@@ -226,7 +229,10 @@ fn run() -> Result<serde_json::Value, String> {
         let recent = notifier.recent_view();
         let state = recent.first().map(|entry| entry.delivery.clone());
         let label = recent.first().map(|entry| entry.delivery_label.to_string());
-        let text = recent.first().map(|entry| entry.text.clone()).unwrap_or_default();
+        let text = recent
+            .first()
+            .map(|entry| entry.text.clone())
+            .unwrap_or_default();
         if !matches!(outcome, Outcome::Throttled { .. }) {
             return Err(format!("429 应判为 Throttled，实际 {outcome:?}"));
         }
@@ -236,7 +242,9 @@ fn run() -> Result<serde_json::Value, String> {
         let unknown_label = contract_label("unknown")?;
         if state != Some(DeliveryState::Unknown) || label.as_deref() != Some(unknown_label.as_str())
         {
-            return Err(format!("限流不能冒充任何一段交付态，实际 {state:?}/{label:?}"));
+            return Err(format!(
+                "限流不能冒充任何一段交付态，实际 {state:?}/{label:?}"
+            ));
         }
         serde_json::json!({"outcome": "throttled", "text": text, "deliveryLabel": label})
     };
@@ -273,7 +281,13 @@ fn run() -> Result<serde_json::Value, String> {
         // 升级后再发一次：必须**只发一次**（不再重试），且如实返回失败
         let outcome = attempt(&notifier, &config, 401_000);
         let after_fourth = failing.wait_for_requests(after_three + 1, 1000);
-        if !matches!(outcome, Outcome::Failed { permanent: false, .. }) {
+        if !matches!(
+            outcome,
+            Outcome::Failed {
+                permanent: false,
+                ..
+            }
+        ) {
             return Err(format!("升级不吞结果：应如实返回失败，实际 {outcome:?}"));
         }
         if after_fourth != after_three + 1 {

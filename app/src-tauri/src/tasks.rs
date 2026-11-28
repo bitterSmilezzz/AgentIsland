@@ -4052,3 +4052,127 @@ mod tests {
         assert_eq!(local.code, "invalid_input");
     }
 }
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+    use crate::artifact_version::{CheckItem, CheckStatus, Checklist};
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份文档。
+    #[test]
+    fn task_document_json_is_the_wire_contract() {
+        let source = Source {
+            agent_id: "claude".into(),
+            session_id: "a".repeat(64),
+            thread_id: None,
+        };
+        let mut data = Data::default();
+        data.revision = 7;
+        data.projects.push(Project {
+            id: "6ba7b810-9dad-11d1-80b4-00c04fd430c8".into(),
+            name: "产品".into(),
+            dependencies: vec![],
+        });
+        data.projects.push(Project {
+            id: "9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d".into(),
+            name: "前端".into(),
+            dependencies: vec!["6ba7b810-9dad-11d1-80b4-00c04fd430c8".into()],
+        });
+        data.tasks.push(Task {
+            id: "11111111-1111-4111-8111-111111111111".into(),
+            title: "整理发布清单".into(),
+            project_id: Some("9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d".into()),
+            source: Some(source.clone()),
+            current_run_id: Some("22222222-2222-4222-8222-222222222222".into()),
+            created_ms: 1_700_000_000_000,
+            updated_ms: 1_700_000_100_000,
+            archived_ms: None,
+            revision: 3,
+        });
+        data.runs.push(Run {
+            source: Some(source.clone()),
+            id: "22222222-2222-4222-8222-222222222222".into(),
+            task_id: "11111111-1111-4111-8111-111111111111".into(),
+            status: RunStatus::Ready,
+            started_ms: 1_700_000_000_000,
+            finished_ms: Some(1_700_000_100_000),
+            revision: 2,
+        });
+        data.attentions.push(Attention {
+            observed: true,
+            id: "33333333-3333-4333-8333-333333333333".into(),
+            run_id: "22222222-2222-4222-8222-222222222222".into(),
+            kind: AttentionKind::ResultReview,
+            state: AttentionState::Resolved,
+            artifact_id: Some("44444444-4444-4444-8444-444444444444".into()),
+            manual_resolution: true,
+        });
+        data.artifacts.push(Artifact {
+            event_ref: None,
+            id: "44444444-4444-4444-8444-444444444444".into(),
+            logical_id: Some("44444444-4444-4444-8444-444444444444".into()),
+            run_id: "22222222-2222-4222-8222-222222222222".into(),
+            title: "发布清单".into(),
+            revision: 1,
+            kind: AttentionKind::ResultReview,
+            local_content: Some(LocalArtifactContentRef {
+                sha256: "b".repeat(64),
+                bytes: 128,
+            }),
+            checklist: Checklist {
+                items: vec![
+                    CheckItem {
+                        id: "55555555-5555-4555-8555-555555555555".into(),
+                        title: "冒烟通过".into(),
+                        status: CheckStatus::Passed,
+                        note: Some("本机实测".into()),
+                    },
+                    CheckItem {
+                        id: "66666666-6666-4666-8666-666666666666".into(),
+                        title: "回滚脚本".into(),
+                        status: CheckStatus::Pending,
+                        note: None,
+                    },
+                ],
+            },
+        });
+        data.event_receipts.push(Receipt {
+            source,
+            fingerprint: "fp-1".into(),
+            run_id: "22222222-2222-4222-8222-222222222222".into(),
+        });
+        data.validate().expect("fixture must be valid");
+        let task = &data.tasks[0];
+        let historical = &data.runs[0];
+        let artifact = &data.artifacts[0];
+        let selections = vec![
+            ("task", data.navigation_source(&task.id, None, None, data.revision).unwrap().clone()),
+            ("historical run", data.navigation_source(&task.id, Some(&historical.id), None, data.revision).unwrap().clone()),
+            ("via artifact", data.navigation_source(&task.id, None, Some(&artifact.id), data.revision).unwrap().clone()),
+        ];
+        println!("TASK_NAVIGATION_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&selections).unwrap());
+        println!("TASK_NAVIGATION_JSON_END");
+        let history = Run {
+            source: Some(Source {
+                agent_id: "claude".into(),
+                session_id: "b".repeat(64),
+                thread_id: None,
+            }),
+            id: "77777777-7777-4777-8777-777777777777".into(),
+            task_id: task.id.clone(),
+            status: RunStatus::Ready,
+            started_ms: 1_700_000_200_000,
+            finished_ms: None,
+            revision: 1,
+        };
+        data.runs.push(history);
+        data.validate().expect("historical run must be valid");
+        let resolved = data.navigation_source(&task.id, Some(&data.runs[1].id), None, data.revision);
+        let historical = resolved.expect("historical run keeps its own source");
+        assert_ne!(historical.session_id, data.tasks[0].source.as_ref().unwrap().session_id);
+        println!("TASKS_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&data).unwrap());
+        println!("TASKS_JSON_END");
+    }
+}

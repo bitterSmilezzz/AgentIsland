@@ -159,10 +159,14 @@
         "sup05.deeplink.workbench",
         "sup05.deeplink.cold",
         "sup05.reducedmotion",
-        "sup05.keyboard"
+        "sup05.keyboard",
+        "sup05.hitarea",
+        "sup05.contrast",
+        "sup05.focusring",
+        "sup05.overflow"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 深链/动效/焦点/几何/四边原生/壳变体已有；减少动态（sup05.reducedmotion）已有；**键盘导航专项**（sup05.keyboard，2026-10-24）：主流程不依赖鼠标——Tab 到达主导航（原生可聚焦控件，div 冒充会被抓住）、Enter 真实切页、⌘K 快速导航全键盘（ArrowDown/Enter）、Escape 关闭并还焦点给触发器；两种动效模式各验一遍；变异（按钮退化为 div）被拒。缺：多屏/DPI（需真实多屏环境，属原生档）、热区≠视觉（命中面积专项）。",
+      "coverage_note": "partial — 深链/动效/焦点/几何/四边原生/壳变体已有；减少动态（sup05.reducedmotion）已有；**键盘导航专项**（sup05.keyboard，2026-10-24）：主流程不依赖鼠标——Tab 到达主导航（原生可聚焦控件，div 冒充会被抓住）、Enter 真实切页、⌘K 快速导航全键盘（ArrowDown/Enter）、Escape 关闭并还焦点给触发器；两种动效模式各验一遍；变异（按钮退化为 div）被拒。缺：多屏/DPI（需真实多屏环境，属原生档）、热区≠视觉（命中面积专项）。 热区≠视觉专项（2026-11-19，test-hit-areas.mjs）：真浏览器 elementFromPoint 命中测试，中心+四边中点都必须命中控件自身，可点区域互不重叠；反例（关掉命中）必须报失败。仍缺多屏/DPI（需真实多屏环境）。 文字对比度专项（2026-11-19，test-text-contrast.mjs）：WCAG AA 阈值、computed style、最近不透明祖先背景、禁用文字豁免；反例必须报失败。工作台 41 段文字达标。仍缺多屏/DPI（需真实多屏环境）。 焦点可见专项（2026-11-19，test-focus-visibility.mjs）：真实 Tab 驱动、:focus-visible 生效、outline 或带长度的 box-shadow 才算环、焦点须在视口内；反例必须报失败。仍缺多屏/DPI（需真实多屏环境）。 布局溢出专项（2026-11-19，test-layout-overflow.mjs）：三档窗口无横向滚动、文字不被推出视口或被裁；反例必须报。仍缺多屏/DPI（需真实多屏环境）。",
       "status": "partial"
     },
     "TASK-01": {
@@ -414,9 +418,16 @@
         "rust.default",
         "task03.lifecycle",
         "task03.authorization",
-        "task03.authorizationui"
+        "task03.authorizationui",
+        "task03.runner_handshake",
+        "task03.runlaunch",
+        "task03.runsupervise",
+        "task03.runreport",
+        "task03.runrecovery",
+        "task03.runlease",
+        "task03.runrecord"
       ],
-      "coverage_note": "partial — 首片（v0.0.380）：执行生命周期状态机判据（run_lifecycle.rs，八阶段/合法转移表/计划先行/规划≠执行/终态不可复活/重跑新轮；8 条用例）；真实状态机接线与 Accepted 证据（v0.0.382：可信来源事件可受理、已受理运行不得被迟到结果改写回未完成）；**取消与关闭对外区别 + 机器掉线重新认领**（2026-10-26）：①**对外区别** `TerminationReason`（用户执行中取消 CancelledByUser 为取消语义，操作者作废 ClosedByOperator 为关闭语义，文案与审计分清）；②**机器掉线重新认领**：掉线后 reclaim_after_disconnect 递增 claim_version 并指派新机器，旧机器恢复后汇报结果被拒以 StaleExecutionClaim（防两台机器执行同一任务）；2 条新用例 + 变异被拒。全量 1299 passed，脱敏 0 命中。新增设计片（2026-11-01，ADR 0042）：明确外部来源 `tasks::Run` 与自有 ManagedRun 分离，受管理正文按顺序事件批量封入 AEAD 密文段；执行授权与生产执行器仍未接入。缺：Run now 与计划的分工细则（用户操作流）、端到端验收。 新增受管理运行项目授权判据（v0.0.434，ADR 0043）：项目授权与历史采集默认关闭；planning/execution/review 分权；run 快照固定 project/task/run、grant/history-policy 版本、runner 进程代次和 claim version；权限或 runner 变化拒绝旧快照，history opt-in 与执行权分离。7 条拒绝矩阵用例；没有用户授权签发、runner 启动器、持久化、Tauri 命令或生产写路径。新增本地策略存储与项目根身份绑定（v0.0.435）：版本化独立策略文件、严格拒绝坏格式/未来格式、原子写入、Unix 权限约束、Windows 文件 ID/卷身份、移动或替换根目录时拒绝旧授权；定向用例 17 条（含多 Store handle 并发 revision 冲突），目录替换变异被拒。当前只完成存储核心和 `confirm_project` 存储入口，没有 Tauri 用户确认界面/命令、抗回滚或恢复策略、可信 runner 握手/停止与真实 Run now 接线，因此 TASK-03 继续 partial，生产执行与 TASK-05 历史写入仍关闭。 新增用户授权确认（v0.0.436）：TASK-03 接入系统目录选择与本地授权摘要；5 分钟一次性候选绑定所选目录身份、项目与策略 revision，取消不写盘；角色显式勾选、历史采集默认关闭，撤销需确认且并发确认 revision 冲突拒绝；已授权项目撤销前不允许删除。没有可信单调信任锚：不提供策略导入/恢复，手工替换为有效旧策略仍无法从本机文件自身识别回滚，列 BUG-019/ISSUE-06；runner/Run now/TASK-05 历史写入仍关闭。 新增授权策略锚（v0.0.437，ADR 0044）：v2 策略固定 epoch；macOS Keychain 绑定完整策略摘要，OS 文件锁串行更新并用 pending 日志恢复；旧策略/单侧锚回放、文件删除、凭据损坏或不可读均拒绝。v1 升级或锚缺失时界面隐藏所有旧授权详情，显式重选目录后清空未锚 grant 并逐项目重授；30 条定向 Rust 用例与隔离 macOS VM 打包应用 L5（真实 Keychain 创建/读回/更新/删除）通过，回执 `.build/vm/acceptance-a95f156f1abf4a5cbb20a8470cb992a7/receipt.json`。Windows/Linux 的项目授权保持关闭。BUG-019 关闭；生产 runner、Run now、真实执行接线与 TASK-05 历史写入仍关闭。 v0.0.437 已发布（tag `v0.0.437`，提交 `8c7cda0`）：release CI 134/134、package 7/7；发布产物在隔离 VM 上重跑六项门禁通过，回执 `.build/vm/acceptance-8850e3f748bb40988a0428cf2a7535e0/receipt.json`。",
+      "coverage_note": "partial — 首片（v0.0.380）：执行生命周期状态机判据（run_lifecycle.rs，八阶段/合法转移表/计划先行/规划≠执行/终态不可复活/重跑新轮；8 条用例）；真实状态机接线与 Accepted 证据（v0.0.382：可信来源事件可受理、已受理运行不得被迟到结果改写回未完成）；**取消与关闭对外区别 + 机器掉线重新认领**（2026-10-26）：①**对外区别** `TerminationReason`（用户执行中取消 CancelledByUser 为取消语义，操作者作废 ClosedByOperator 为关闭语义，文案与审计分清）；②**机器掉线重新认领**：掉线后 reclaim_after_disconnect 递增 claim_version 并指派新机器，旧机器恢复后汇报结果被拒以 StaleExecutionClaim（防两台机器执行同一任务）；2 条新用例 + 变异被拒。全量 1299 passed，脱敏 0 命中。新增设计片（2026-11-01，ADR 0042）：明确外部来源 `tasks::Run` 与自有 ManagedRun 分离，受管理正文按顺序事件批量封入 AEAD 密文段；执行授权与生产执行器仍未接入。缺：Run now 与计划的分工细则（用户操作流）、端到端验收。 新增受管理运行项目授权判据（v0.0.434，ADR 0043）：项目授权与历史采集默认关闭；planning/execution/review 分权；run 快照固定 project/task/run、grant/history-policy 版本、runner 进程代次和 claim version；权限或 runner 变化拒绝旧快照，history opt-in 与执行权分离。7 条拒绝矩阵用例；没有用户授权签发、runner 启动器、持久化、Tauri 命令或生产写路径。新增本地策略存储与项目根身份绑定（v0.0.435）：版本化独立策略文件、严格拒绝坏格式/未来格式、原子写入、Unix 权限约束、Windows 文件 ID/卷身份、移动或替换根目录时拒绝旧授权；定向用例 17 条（含多 Store handle 并发 revision 冲突），目录替换变异被拒。当前只完成存储核心和 `confirm_project` 存储入口，没有 Tauri 用户确认界面/命令、抗回滚或恢复策略、可信 runner 握手/停止与真实 Run now 接线，因此 TASK-03 继续 partial，生产执行与 TASK-05 历史写入仍关闭。 新增用户授权确认（v0.0.436）：TASK-03 接入系统目录选择与本地授权摘要；5 分钟一次性候选绑定所选目录身份、项目与策略 revision，取消不写盘；角色显式勾选、历史采集默认关闭，撤销需确认且并发确认 revision 冲突拒绝；已授权项目撤销前不允许删除。没有可信单调信任锚：不提供策略导入/恢复，手工替换为有效旧策略仍无法从本机文件自身识别回滚，列 BUG-019/ISSUE-06；runner/Run now/TASK-05 历史写入仍关闭。 新增授权策略锚（v0.0.437，ADR 0044）：v2 策略固定 epoch；macOS Keychain 绑定完整策略摘要，OS 文件锁串行更新并用 pending 日志恢复；旧策略/单侧锚回放、文件删除、凭据损坏或不可读均拒绝。v1 升级或锚缺失时界面隐藏所有旧授权详情，显式重选目录后清空未锚 grant 并逐项目重授；30 条定向 Rust 用例与隔离 macOS VM 打包应用 L5（真实 Keychain 创建/读回/更新/删除）通过，回执 `.build/vm/acceptance-a95f156f1abf4a5cbb20a8470cb992a7/receipt.json`。Windows/Linux 的项目授权保持关闭。BUG-019 关闭；生产 runner、Run now、真实执行接线与 TASK-05 历史写入仍关闭。 v0.0.437 已发布（tag `v0.0.437`，提交 `8c7cda0`）：release CI 134/134、package 7/7；发布产物在隔离 VM 上重跑六项门禁通过，回执 `.build/vm/acceptance-8850e3f748bb40988a0428cf2a7535e0/receipt.json`。 新增历史写入凭据（2026-11-19，接线 TASK-05）：RunAuthorization::grant_history_write 在跑完 StoreAction 判定后发出不可伪造的 HistoryWriteGrant（字段全私有、无公开构造器），密文段存储新增 append_under_grant 只接受该凭据；采集关闭不发凭据、旧 runner 代次/claim/目标分别拒绝、撤销 runner 立即失效；3 条定向用例 + 1 条存储侧用例，去掉判定即三条变红。这不等于执行授权已完成：runner 启动器、真实 Run now 与 Tauri 命令仍缺。 新增 runner 身份握手（2026-11-19）：启动器签发 32 字节一次性口令经标准输入递给子进程，子进程回写后，用启动器自己从 Child::id() 拿到的 pid 兑现票据，两条判据都成立才换出 VerifiedRunner；口令走常量时间比较，票据消费即失效，Debug 只输出 redacted。读回写有界长度 + 有界等待（超时即 kill + wait，不留不肯说话的进程）。18 条定向用例（含七条真起子进程的端到端用例），九处变异（去掉 pid 比对、口令比较恒真、口令不随机、忽略调用方给的时限、默认时限改成 Duration::MAX、超时不 kill 子进程、不先发 SIGTERM、不等宽限期、宽限期到点不 SIGKILL）各自让对应用例失败。停止先礼后兵：SIGTERM → 宽限期 → SIGKILL，Exited/Forced 分开报；SIGKILL 之后仍有硬上限，避免 wait 永久挂死。这仍不是完整执行授权：Run now 接线与 Tauri 命令仍缺；停止只到直接子进程，不越过这一层。 新增运行监督（2026-11-19，managed_run_supervise.rs）：把真实进程接到阶段机——计划未确认不起进程、进程退出后阶段跟着走（0→待审查 / 非 0→失败带退出码）、取消同时落阶段与进程、退出只报一次。10 条定向用例含 7 条真起子进程，三处变异被拒。Tauri 命令与 UI 仍未接。 新增 runner 汇报协议（2026-11-19）：HB / RESULT ok / RESULT failed 三种句子，不认识就整行作废；认领版本先比（挡被接管后仍在说话的旧机器）、晚到结果不复活已结束运行、阶段不对拒绝。管道读端在握手后保留（此前读完就丢，监督层只剩退出码可看），超时改用 poll。 新增重启后回收孤儿运行（2026-11-19，managed_run_recovery.rs）：判据是租约不是 pid（pid 复用会让死运行看起来活着），过期转失败并分类写原因，终态/非执行中不动作，不认识阶段不猜；时钟回拨刻意保留而非判死。12 条定向用例，四处变异被拒。 新增运行租约（2026-11-19，managed_run_lease.rs + 监督层 heartbeat）：上一轮的回收判据没有驱动，真实崩溃路径上永远不会触发、反而误杀活运行。现在续租是监督者的心跳；TTL 必须容得下三次续租；续租单调；键是 run_id 不是 runner_id。租约已落盘（LeaseStore）：有/没有/读不出来三种读结果严格分开，「读不出来」绝不当作过期；run_id 过文件名安全过滤；文件名与内容须为同一运行；损坏文件保留现场。18 条租约用例 + 7 条接线用例，七处变异被拒。启动扫描（scan/sweep）：只认 *.lease.json、目录打不开是错误不是零条、读不出来与阶段不认识进 unknown 不回收、每条按自己的 TTL 判、只读且顺序确定；25 条租约用例，十一处变异被拒。 新增运行记录与恢复计划（2026-11-19，managed_run_record.rs）：记录缺失/身份不符/阶段不认识一律进不确定；终态记录压过残留租约；保留与不动两类不读记录。记录已落盘（RecordStore）：原子替换 + 回读校验、run_id 白名单、三种读结果分开；apply_recovery 只写 reclaimed 且保住认领版本，计划与落笔之间记录消失时停手报错。恢复入口 recover_on_startup：顺序为扫租约→读记录→规划→落笔→清残留租约，清理必须在落笔之后（否则写失败会让孤儿静默消失），unknown 的租约一个不清，扫不了就连记录都不碰。28 条定向用例，十二处变异被拒。",
       "status": "partial"
     },
     "TASK-05": {
@@ -428,9 +439,10 @@
         "task05.historycrypto",
         "task05.localcontent",
         "task05.localcontentui",
+        "task05.segments",
         "task05.versioning"
       ],
-      "coverage_note": "partial — 第一片（v0.0.371）：产出有界留存（MAX_ARTIFACTS=2000，未引用行先淘汰，引用行永不淘汰，evicted_artifacts 对界面可见）；第二片（v0.0.384）：产出版本演进、两两比较与历史恢复判据（向后追加不覆盖、外部只读源不伪造历史、恢复产出新 revision）；第三片（v0.0.391）：验证清单模型与判据（空清单不得通过、全 Passed 才算通过、条目不可匿名）；第四片（2026-10-27）：版本内容寻址判据，保留摘要、长度、上限、拒收私密正文和错版拒读；第五片（v0.0.427）：本地用户填写的任务产出正文接入 tasks，正文按 SHA-256 文件原子保存，任务 JSON 只留摘要和长度；任务页支持记录、撤销草稿、查看和关闭即清除。第六片（v0.0.428）：本地产出显式加入稳定逻辑 ID 和单调版本号；旧版本不可覆盖且不被容量淘汰；任意两版可比较本地正文差异、标题和运行上下文；恢复任意历史版会复制其名称与正文，追加当前最高 revision+1。任务页提供版本列表、新版记录、比较和恢复；旧/过期 revision、归档任务、外部事件、跨任务和跨逻辑产物请求明确拒绝；读取/比较仍检查任务、运行、产物与当前 revision。来源事件正文继续走原瞬时读取，不落入任务文件或本地版本链。第七片（v0.0.429）：验证项绑定具体本地产出物理版本；追加和恢复版本自动从空清单开始；空清单不通过，待验/失败/全通过状态在任务页可见并可修改；旧任务文件缺清单字段按空清单读取；来源事件、无正文、跨任务、归档和过期 revision 写入被拒；清单有条目数、标题长度和私密文本边界。第八片（2026-11-01）：自有执行历史数据策略由 ADR 0041 定案；新增身份绑定 AES-256-GCM 封套（随机 nonce，AAD 绑定 project/run/artifact/version）、零化数据密钥及 macOS 专用钥匙串 create-only 项目密钥接口；错密钥、密文篡改、跨项目/运行/产物/版本、未知格式和截断拒绝返回正文，非 macOS 拒写。本轮定向用例覆盖 9 个边界。加解密改为原地处理，解密缓冲区使用 Zeroizing<Vec<u8>>；opt-in 合成容量微基准记录 AEAD 固定开销、文件块分配与原子发布耗时，不进入常规 CI 且不读真实历史。当前仍未接任务正文、UI 或受管理运行写入口。新增设计片（2026-11-01，ADR 0042）：已定义受管理运行事件与密文段边界；64 KiB/256 KiB/1 MiB 仍只是压力测量候选，不是容量或期限数值。缺：按 TASK-03 运行分段完善容量/期限预算、密文文件存储、精确删除、备份恢复、TASK-03 授权接线及平台原生验收。",
+      "coverage_note": "partial — 第一片（v0.0.371）：产出有界留存（MAX_ARTIFACTS=2000，未引用行先淘汰，引用行永不淘汰，evicted_artifacts 对界面可见）；第二片（v0.0.384）：产出版本演进、两两比较与历史恢复判据（向后追加不覆盖、外部只读源不伪造历史、恢复产出新 revision）；第三片（v0.0.391）：验证清单模型与判据（空清单不得通过、全 Passed 才算通过、条目不可匿名）；第四片（2026-10-27）：版本内容寻址判据，保留摘要、长度、上限、拒收私密正文和错版拒读；第五片（v0.0.427）：本地用户填写的任务产出正文接入 tasks，正文按 SHA-256 文件原子保存，任务 JSON 只留摘要和长度；任务页支持记录、撤销草稿、查看和关闭即清除。第六片（v0.0.428）：本地产出显式加入稳定逻辑 ID 和单调版本号；旧版本不可覆盖且不被容量淘汰；任意两版可比较本地正文差异、标题和运行上下文；恢复任意历史版会复制其名称与正文，追加当前最高 revision+1。任务页提供版本列表、新版记录、比较和恢复；旧/过期 revision、归档任务、外部事件、跨任务和跨逻辑产物请求明确拒绝；读取/比较仍检查任务、运行、产物与当前 revision。来源事件正文继续走原瞬时读取，不落入任务文件或本地版本链。第七片（v0.0.429）：验证项绑定具体本地产出物理版本；追加和恢复版本自动从空清单开始；空清单不通过，待验/失败/全通过状态在任务页可见并可修改；旧任务文件缺清单字段按空清单读取；来源事件、无正文、跨任务、归档和过期 revision 写入被拒；清单有条目数、标题长度和私密文本边界。第八片（2026-11-01）：自有执行历史数据策略由 ADR 0041 定案；新增身份绑定 AES-256-GCM 封套（随机 nonce，AAD 绑定 project/run/artifact/version）、零化数据密钥及 macOS 专用钥匙串 create-only 项目密钥接口；错密钥、密文篡改、跨项目/运行/产物/版本、未知格式和截断拒绝返回正文，非 macOS 拒写。本轮定向用例覆盖 9 个边界。加解密改为原地处理，解密缓冲区使用 Zeroizing<Vec<u8>>；opt-in 合成容量微基准记录 AEAD 固定开销、文件块分配与原子发布耗时，不进入常规 CI 且不读真实历史。当前仍未接任务正文、UI 或受管理运行写入口。新增设计片（2026-11-01，ADR 0042）：已定义受管理运行事件与密文段边界；64 KiB/256 KiB/1 MiB 仍只是压力测量候选，不是容量或期限数值。第九片（v0.0.438，ADR 0045，检查项 task05.segments）：隔离存储层实现段封套 AIHS（长度前缀 AAD 绑定项目/运行/段 ID/幂等 ID/序号区间/授权与策略版本，事件 ID 与产物/内容版本、分片序号在密文内）、写意图→create-only 发布段→原子替换聚合索引→删意图的提交顺序、以索引为唯一权威的四分支恢复（清残留意图/前滚/隔离损坏段/隔离孤儿段）、幂等与序号对账、版本固定与单调轮换、按项目累计已提交密文的容量拒写、精确删除执行（索引写墓碑是提交点、删文件可重试；部分覆盖整段保留；提交点前后崩溃都可结算）与只含已提交段的备份清单；整包导出（清单+密文段+索引原文，逐段验摘要）与导入（先全量校验、后写入，失败整体回滚，不覆盖已有运行）；整包文件格式 AIHP（自描述头 + 清单 + 段区）与口令层（复用 backup_crypt，未知格式/口令错/截断/内容被改分别报错）。49 条定向用例与十处源码变异（放行序号缺口、孤儿段静默删除、恢复不按序号排序、不写删除墓碑、删除顺序反转、导入不校验段摘要、导入不回滚、魔数不符报成截断、放过尾部多余字节、口令错报成格式错）均被拒绝；大事件正文分片（确定性切分 1 MiB 一片、片数上限 64 且分配前拒绝、锁内切分保证片序号对齐、读回路径校验片的邻接/序号连续/产物版本一致/片数齐全，缺片一律失败关闭）；58 条定向用例与十二处源码变异（新增：放行缺片、放行重复片号）均被拒绝；并发序号分配协议（序号由存储层在锁内分配，调用方填的 event_seq 被忽略；幂等先判且重放不占序号；不覆盖已发布序号；8 个并发调用拿到互不重叠的连续区间；进程闸门改为按存储根共享而非按实例）；63 条定向用例与十三处源码变异（新增：分配无视索引序号）均被拒绝；跨进程并发（父进程持锁期间子进程必须完成不了、放锁后必须完成；4 个独立进程拿到互不重叠序号）；65 条定向用例与十四处源码变异（新增：去掉跨进程锁）均被拒绝——注意只有确定性互斥用例会因此变红，概率性并发用例仍绿，这一点已写进实现文档；TASK-03 授权接线（不可伪造的 HistoryWriteGrant：字段全私有、只能由 RunAuthorization::grant_history_write 在 StoreHistory 判定后产生；存储层新增 append_under_grant，项目/运行/两版本全部来自凭据，中途换版本被索引拒绝）；66 条定向用例与十五处源码变异（新增：凭据不看授权）均被拒绝；写入前按当前策略复查（HistoryWriteGrant::ensure_current；关掉采集后即便索引仍与旧凭据一致也停写）；67 条定向用例与十六处源码变异（新增：不复查当前策略）均被拒绝；opt-in 合成测量记录 64 KiB/256 KiB/1 MiB 三档文件数、分配字节、追加/读取/备份耗时与 RSS，不据此宣布配额；索引写放大实测 index_write_scaling：16/32/64/128 段对应 0.057/0.106/0.205/0.402，段数翻倍放大比翻倍，外推 1.0 约在 320 段；ADR 0045 据此定案「现在不做分片或增量索引」，触发条件 320 段，届时优先增大段尺寸。缺：备份文件的 Tauri 命令与 UI、平台原生验收；产品正文写入口仍未打开（ADR 0045 明确 TASK-03 的 runner 握手与原生验收完成前不接 Tauri 命令）。",
       "status": "partial"
     },
     "TASK-06": {
@@ -447,9 +459,17 @@
       "title": "Git 仓库与并行隔离",
       "checks": [
         "rust.default",
-        "task07.worktree"
+        "task07.worktree",
+        "task07.worktreelifecycle",
+        "task07.worktreemerge",
+        "task07.worktreeremote",
+        "task07.worktreesession",
+        "task07.worktreesummary",
+        "task07.worktreeorigin",
+        "task07.worktreepullrequest",
+        "task07.gitnames"
       ],
-      "coverage_note": "partial — 首片（2026-10-25）：**Git 工作区并行隔离与基线漂移判据**（worktree_guard.rs 纯函数）。独立分支分配不碰撞、脏工作树保护（未提交不派新 worktree）、合并前基线漂移检测（目标 HEAD 变动即拒以 BaseDrifted）、修改路径重叠预警（交集定位潜在冲突，正交改动安全放行）；5 条用例 + 变异（忽略基线漂移）被拒。全量 1272 passed，脱敏 0 命中。缺：真实 git worktree 系统命令与磁盘目录生命周期管理（pipeline.py 已有 Python 版，Rust 侧尚未接入）、PR/其他 Git 服务（GitLab/自托管）的远程交互、真实合并冲突解决与回退操作。",
+      "coverage_note": "partial — 首片（2026-10-25）：**Git 工作区并行隔离与基线漂移判据**（worktree_guard.rs 纯函数）。独立分支分配不碰撞、脏工作树保护（未提交不派新 worktree）、合并前基线漂移检测（目标 HEAD 变动即拒以 BaseDrifted）、修改路径重叠预警（交集定位潜在冲突，正交改动安全放行）；5 条用例 + 变异（忽略基线漂移）被拒。全量 1272 passed，脱敏 0 命中。缺：真实 git worktree 系统命令与磁盘目录生命周期管理（pipeline.py 已有 Python 版，Rust 侧尚未接入）、PR/其他 Git 服务（GitLab/自托管）的远程交互、真实合并冲突解决与回退操作。 新增真实 git worktree 生命周期（2026-11-19，worktree_lifecycle.rs）：不覆盖已有路径、task id 白名单、源仓库脏拒绝、清理独立复核目录与注册项、未提交改动的 worktree 默认不删。11 条定向用例全真起 git，四处变异被拒；另一处（去掉清理复核）构造不可达，已如实标注。 新增真实合并与回退（2026-11-19，worktree_merge.rs）：合并前用 merge-tree 试算不碰工作区、目标脏拒绝、冲突 abort 并独立复核、回退只信显式 commit 且默认拒绝脏工作区。11 条定向用例全真起 git，五处变异被拒。语义澄清：reset --hard 不删未跟踪文件，force 只丢已跟踪改动，已在函数文档与用例里写明。 新增推送（2026-11-19，worktree_remote.rs）：只推允许清单内远端、永不 force、推送前工作区必须干净、推送后读回远端 ref 复核、拒绝受保护分支名。8 条定向用例全真起 git（本地 bare 远端），五处变异被拒。 新增任务工作区会话（2026-11-19，worktree_session.rs）：把「建→合→推→清」串成一条可恢复的流程，清理排在交付之后、每步幂等、resume 只从 git 事实恢复。9 条定向用例全真起 git，四处变异被拒。 新增分支改动摘要（2026-11-19，worktree_summary.rs）：超限拒绝而不截断、二进制单独计数、顺序确定、base 必须是 head 祖先。8 条定向用例全真起 git，四处变异被拒。 新增远端地址解析与脱敏（2026-11-19，worktree_origin.rs）：解析结果不含用户信息、公共托管与自托管分开、认不出就拒；凭据判据按 scheme 分。7 条定向用例，四处变异被拒。 新增合并请求载荷（2026-11-19，worktree_pull_request.rs）：head 未推送/本地远端/无改动/正文超限四种情况拒绝而不生成载荷，标题是唯一允许截断的字段。9 条定向用例，四处变异被拒。并修掉一个真 bug：remote get-url 会应用 insteadOf 重写，导致托管类型判错，改用 config --get。 Git 名字判据收成一份（2026-11-19，git_names.rs）：此前五处各写 safe_branch/safe_ref/safe_task_id 且规则不同，导致「能推上去却造不出 PR 载荷」这类分叉；现三档判据 branch/ref/task_id 单点定义。第39轮补齐点开头/.lock结尾的分支路径段与HEAD拒绝、ref范围拒绝；名字8条、worktree_全组70条回归通过，另有两份可编译隔离变异被新增回归拒绝。TASK-07仍缺产品完整执行链、托管服务真实PR创建和原生端到端验收。",
       "status": "partial"
     },
     "TASK-08": {
@@ -458,9 +478,24 @@
         "rust.default",
         "task08.schedule",
         "task08.dst",
-        "task08.budget"
+        "task08.budget",
+        "task08.scheduleruntime",
+        "task08.trigger",
+        "task08.driver",
+        "task08.store",
+        "task08.service",
+        "task08.probe",
+        "task08.go_snapshot",
+        "task08.go_desktop",
+        "task08.view",
+        "task08.pagerender",
+        "task08.page",
+        "task08.actions",
+        "task08.runner",
+        "task08.daemon",
+        "task08.executor"
       ],
-      "coverage_note": "partial — 首片（v0.0.394）：定时与触发的调度判据（四类规格、三重叠策略、失败严格重试一次、暂停/取消）；第二片（v0.0.404）：本地墙钟 → UTC 的反向解析与 DST 边界（mktime + 读回校验 + 依赖注入）；**第三片（2026-10-27）：额度熔断与手动暂停的优先级**（task_schedule.rs 扩展）。额度耗尽熔断触发、**不打断在跑的那次**；额度恢复/周期重置自动解冻；**手动暂停优先且不被额度状态覆盖**（暂停是人的决定，只有人能解除）；2 条新用例 + 变异（额度重置解除手动暂停）被拒。全量 1338 passed，脱敏 0 命中。缺：真实定时器运行时（tokio/LaunchAgent）、离线恢复语义、端到端验收。",
+      "coverage_note": "partial — 首片（v0.0.394）：定时与触发的调度判据（四类规格、三重叠策略、失败严格重试一次、暂停/取消）；第二片（v0.0.404）：本地墙钟 → UTC 的反向解析与 DST 边界（mktime + 读回校验 + 依赖注入）；**第三片（2026-10-27）：额度熔断与手动暂停的优先级**（task_schedule.rs 扩展）。额度耗尽熔断触发、**不打断在跑的那次**；额度恢复/周期重置自动解冻；**手动暂停优先且不被额度状态覆盖**（暂停是人的决定，只有人能解除）；2 条新用例 + 变异（额度重置解除手动暂停）被拒。全量 1338 passed，脱敏 0 命中。缺：真实定时器运行时（tokio/LaunchAgent）、离线恢复语义、端到端验收。 新增调度运行时（2026-11-19，task_schedule_runtime.rs）：空隙只补最近一拍、暂停期间不记账、时钟回拨不重放、区间左开右闭、枚举有上限并标 truncated、越界规格产出空集。11 条定向用例，四处变异被拒。TASK-08 仍缺真实定时器运行时（tokio/LaunchAgent）与端到端验收。 新增事件触发器（2026-11-19，task_trigger.rs）：去重键为 (任务, 来源, 上游 id)、来源 id 空间互不相通、表有界且报淘汰数、不合格的投递不占去重位。10 条定向用例，四处变异被拒。写时用用例纠正「键不含任务 id 会让第二个任务永不触发」的设计错误。TASK-08 仍缺真实定时器运行时（tokio/LaunchAgent）、真实投递源接线与端到端验收。 新增定时器驱动（2026-11-19，task_scheduler_driver.rs）：睡到最近到点时刻、闲置兜底 60s、时钟与等待可注入、触发报告交给调用方立刻处理；生产路径 tokio + watch 控制通道。9 条定向用例，三处变异被拒。TASK-08 仍缺 LaunchAgent 形态与端到端验收。 新增调度任务持久化（2026-11-19，task_store.rs）：损坏/未知 schema/未知规格一律拒读且保留原字节、id 唯一、原子发布并校验落盘字节可读回。10 条定向用例，三处变异被拒。TASK-08 仍缺 LaunchAgent 形态与端到端验收。 新增调度服务装配层（2026-11-19，task_service.rs）：open 读不懂就拒绝启动、tick 有变化才落盘、add 拒绝重复 id、snapshot 提供界面视图。10 条定向用例；三处变异中两处第一次未被抓住（字节比对看不出重写、存储层掩盖了服务层检查），已补强断言。TASK-08 仍缺 LaunchAgent 形态、Tauri 命令与端到端验收。 新增调度只读探针（2026-11-19，schedule_probe.rs）：--schedule-snapshot 走无头分派，只读、必须显式路径、坏 store 非零退出且不修。7 条定向用例，三处变异被拒。TASK-08 仍缺 Tauri 命令与界面接线、LaunchAgent 形态、端到端验收。 调度只读视图与 Tauri 命令（2026-11-19，schedule_view.rs + schedule_snapshot）：探针/命令共用渲染、只读、坏 store 报错不修、命令不接受前端路径。4 条定向用例 + 一处变异；命令外壳与前端接线仍未验。TASK-08 仍缺 LaunchAgent 形态与端到端验收。 定时任务页接线（2026-11-19，schedules-page.js + 两条检查）：导航新增「定时任务」，页面调 schedule_snapshot 渲染规格/状态/计数/下次触发；坏 store 报「读不出来」不退化成空列表；空态写明只读；id 与规格全部转义。纯函数用例 + 真浏览器三场景。仍缺增删改入口（本页只读）、LaunchAgent 形态与端到端验收。 定时任务写入（2026-11-19，schedule_actions.rs + 三条命令 + 界面表单/暂停/删除）：先校验再写、读不懂就不写、动作幂等；排期解析与存储解析有对拍用例。9 条定向用例 + 两处变异；浏览器用例真点按钮验证命令与参数。仍缺真实定时器执行（tick 尚无产品调用方）、LaunchAgent 形态与端到端验收。 定时器运行器（2026-11-19，schedule_runner.rs）：按下一拍睡、触发后立刻收尾（无执行器）、时钟可注入。**修掉两个真实缺陷**：基线未持久化（重启后第一拍永不触发）、is_running 未持久化（重叠策略失效）。7 条定向用例 + 两处变异。仍缺真执行器（触发后立刻记完成）、LaunchAgent 形态与端到端验收。 常驻定时器接线（2026-11-19，schedule_daemon.rs）：只让常驻 GUI 启动、Once 保证单例、退出事件置停、睡眠切段（纯函数可测）。3 条定向用例 + 两处变异。**两处自我更正**：睡眠切段用例第一版自己重写逻辑（假测试）、算与睡混在一起导致测试真睡 60 秒。仍缺真执行器与端到端验收。 执行器契约（2026-11-19）：默认执行器返回 NotConfigured，释放运行标记，日志记录结果和调用次数。失败时实际重试一次，两次失败后可继续下一拍。产品执行目标、LaunchAgent 形态与原生端到端验收待接入。 调度写入（2026-11-19）：定时器与界面写命令在同一个相邻文件锁下读取及保存，回归用例验证并发新增和定时结算都保留。 运行结算（2026-11-19）：执行器在两次写事务之间调用，按持久化运行 ID 隔离同名新任务和重试。覆盖执行期间编辑、待执行项删除与旧结果拒绝。 启动恢复（2026-11-19）：运行器持有独立的文件锁，启动清理中断运行和旧队列，触发计数及游标保留。用例验证恢复事件、下一拍和运行器并发互斥。 唤醒与退出（2026-11-19）：保存后唤醒并重算排期，退出中断等待并有界等候释放运行器锁。实例用例覆盖空闲唤醒、保存后触发和退出。 本地日历排期（2026-11-19）：每日与每周排期的唤醒、到点和预览共用本地日历，纽约时区用例覆盖春季不存在的时刻与秋季重复时刻。每小时也按本地分钟对齐，独立用例覆盖半小时与四十五分钟偏移以及半小时夏令时跳变。常驻等待以 15 分钟为上限重算日历，错误路径仍 60 秒退避 替换拍派发与身份隔离见 task08.service / task08.runner。 定时任务表单（2026-11-19）：一次性任务改用 datetime-local 输入，缺省/非法/已过去在前后端都拒绝，此前是静默写死「一分钟后」。浏览器用例真填时间后断言命令参数。",
       "status": "partial"
     },
     "TASK-09": {
@@ -1111,7 +1146,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14；2026-10-27 修正夹具缺陷：复位用的解释器路径未转义就拼进 shell 命令串，本机 python 位于 `.../Application Support/...`（含空格）⇒ 命令被切开 ⇒ 夹具恒红。现与生产同口径（先 `shlex.quote` 再传），并用 `shlex.split` 避免二次解析。 2026-11-01 scratch cleanup isolation: `test_scratch_directory_exists_on_a_clean_checkout` copies and reloads the gate in a disposable checkout; it does not delete the shared `.build/` tree or native acceptance evidence.",
+      "source": "existing asset, assertions audited 2026-10-14；2026-10-27 修正夹具缺陷：复位用的解释器路径未转义就拼进 shell 命令串，本机 python 位于 `.../Application Support/...`（含空格）⇒ 命令被切开 ⇒ 夹具恒红。现与生产同口径（先 `shlex.quote` 再传），并用 `shlex.split` 避免二次解析。 2026-11-01 scratch cleanup isolation: `test_scratch_directory_exists_on_a_clean_checkout` copies and reloads the gate in a disposable checkout; it does not delete the shared `.build/` tree or native acceptance evidence. 2026-11-19 补两处：宿主与来宾系统 build 不一致时的报错原来只说「不一致」，排障还得自己两边各查一次 sw_vers；现在把两侧 productVersion 与 build 一起报出来并给出修复动作，判据未放宽（仍要求同一 build），并把该判断抽成纯函数 require_matching_builds 以便单测钉住。",
       "test_files": [
         "scripts/test-native-gates-vm.py"
       ]
@@ -1618,7 +1653,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-automation-runner.py"
-      ]
+      ],
+      "source": "2026-11-19 补：失败摘要原来只认「以 Error/Exception/Failure 开头的行」，cargo test 的失败块（---- <用例名> stdout ---- 加 assertion failed:）一条都不匹配，于是 BUG-012 那次红灯只留下计数、失败用例名永远找不回来。现补一条 cargo 专用提取路（用例名加第一句断言），仍受既有脱敏与 160 字上限约束，不发布转录。"
     },
     "automation.registry": {
       "command": [
@@ -1717,7 +1753,7 @@
           "scripts/test-automation-artifact.py",
           "--ablation-experiments"
         ],
-        "reason": "Ablations drop the source/artifact content comparison in an isolated copy; the receipt must then reject, which proves the check can fail rather than always reporting ok."
+        "reason": "Ablations drop the source/artifact content comparison in an isolated copy; the receipt must then reject, which proves the check can fail rather than always reporting ok. A second discriminating pair covers the DMG fallback: with the headless (CI=true) retry removed, the fixture whose GUI path fails must break the packaging shell, and the fixture that never produces a DMG must still exit non-zero."
       }
     },
     "automation.development": {
@@ -1878,7 +1914,7 @@
         "scripts/test-automation-break.py",
         "scripts/automation/break_check.py"
       ],
-      "note": "Break protocol unit tests: strict structured-evidence validation, containment, and the isolated CLI. The two break-* gates below are covered by the same suite; an empty test_files there is deliberate — listing one file under two check ids without command_env would trip the duplicate-owner guard, and it is that guard, not a per-gate file, that keeps the gates from drifting apart."
+      "note": "Break protocol unit tests: strict structured-evidence validation, containment, and the isolated CLI. The two break-* gates below are covered by the same suite; an empty test_files there is deliberate — listing one file under two check ids without command_env would trip the duplicate-owner guard, and it is that guard, not a per-gate file, that keeps the gates from drifting apart. 2026-11-19 第43轮修正 flake：所有隔离用例原本共用 automation-break- 前缀，ci profile 里 break / break-artifact / break-snapshot 同时跑、共用一个临时目录根，于是「我这套件的前后快照」会看到别人刚建的目录，红成「本测试泄漏」（.scratch/automation-break-failures.jsonl 里那条既有 flake 就是这个机制）。现给每轮用例一个专属前缀（经 AGENTISLAND_BREAK_TMP_PREFIX 传给 break_check），temp_entries 只看本前缀。证据：旧实现 8 份并发 8/8 失败；新实现 6 份并发 6/6 通过；变异「快照退回全局 glob」被新回归用例拒绝。"
     },
     "automation.break-artifact": {
       "command": [
@@ -1982,7 +2018,7 @@
       "requires_live_service": false,
       "requires_spending": false,
       "requires_python": "3.11",
-      "source": "隔离 macOS 更新归档夹具：字段、架构与版本匹配、缺产物/签名拒绝、只读漂移校验；不代表真实发布或客户端安装验收。",
+      "source": "隔离 macOS 更新归档夹具：字段、架构与版本匹配、缺产物/签名拒绝、只读漂移校验；不代表真实发布或客户端安装验收。 2026-11-19 第40轮修正：--check 原先要求 dist/latest.json 与工作树构建逐字节相等，把「已提版本、已有新签名包、清单仍是上次发布版」这个正常中间态判成漂移，导致 verify-framework 恒红。现分三种：同版本逐字节比对（签名/pub_date/URL 变了就是漂移）；清单更旧放行并打印它描述的已发布版本；清单更新失败；清单版本读不懂时错误指向清单本身。SemVer 排序只到「预发布 < 正式发布」。用例 7 → 12；三处隔离变异（更旧判漂移、更新放行、同版本不比字节）用真实套件跑在临时副本上均被拒绝——其中「同版本不比字节」第一次没被抓住，因为套件缺「版本相同、内容不同」的用例。",
       "test_files": [
         "scripts/test-update-manifest.py"
       ]
@@ -2898,7 +2934,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "TASK-08 第二片：本地墙钟 → UTC 时刻的**反向解析与 DST 边界**（localclock.rs）。正向（时刻→本地日历）此前已有，反向才是定时任务的难点——「每天 09:00」要换算成下一次触发的 UTC 时刻，而夏令时会让同一本地时刻对应两个 UTC 时刻（秋季回拨）或**不存在**（春季跳变）。判据：①用系统 mktime（tm_isdst=-1，**我们不自己判断 DST**——那是时区数据库的事，自研一套必然与系统规则漂移）；②**读回校验**：mktime 会把不存在的本地时刻规范化到相邻时刻，读回日历对不上即判 Nonexistent（如实说它不存在，而不是把规范化后的时刻当成用户要的时间）；③判定逻辑**依赖注入**（resolve_by_read_back），使 DST 分支在任何时区下可测——本机 UTC+8 无夏令时，否则摘掉校验后测试仍全绿。6 条用例 + 变异（读回判定恒真）被拒。全量 1309 passed，脱敏 0 命中。（test_files 不重复登记：localclock.rs 归 rust.default；本检查是它的定向过滤。）"
+      "source": "TASK-08 本地墙钟反向解析。解析使用系统 mktime 枚举常规和 DST 候选，读回验证精确时刻，重复时刻取较早的 UTC 候选。localclock.rs 由 rust.default 登记，此项定向运行墙钟用例。"
     },
     "task01.deps": {
       "command": [
@@ -3257,6 +3293,25 @@
         "app/src-tauri/src/managed_history_key.rs"
       ]
     },
+    "task05.segments": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_history_segments"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-05 密文段与聚合索引事务：段封套 AIHS 用长度前缀 AAD 绑定 project/run/段 ID/幂等 ID/序号区间/授权与策略版本，事件 ID、artifact/content 版本与分片序号在密文内；先写意图、create-only 发布不可变段（回读验证）、再原子替换唯一权威索引、最后删意图；同幂等 ID 同内容不重复计数、同 ID 不同内容冲突、乱序缺口拒绝、授权撤销与策略替换失败关闭、段篡改与索引损坏保留原字节且不返回正文、未提交段永不返回（前滚或隔离并报告）、恢复幂等、容量满拒写不驱逐、删除只出预览不执行、备份清单只含已提交段。物理段不可变且无静默淘汰；不接 Tauri 命令、不打开产品正文写入口。合成测量为 opt-in，不纳入常规 CI。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_history_segments.rs"
+      ]
+    },
     "task03.authorizationui": {
       "command": [
         "node",
@@ -3274,6 +3329,971 @@
       "source": "TASK-03 用户授权确认界面：原生目录选择取消不写入；预览显示规范路径和独立角色选项；历史采集默认关闭；确认使用一次性候选令牌；历史启用与撤销均需显式确认；UI 不触发执行器。",
       "test_files": [
         "scripts/test-task-project-authorization.mjs"
+      ]
+    },
+    "task03.runner_handshake": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_runner_handshake"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-03 runner 身份握手（managed_run_runner_handshake.rs）：启动器签发 32 字节一次性口令经标准输入递给子进程，子进程回写后，用启动器自己从 Child::id() 拿到的 pid 兑现票据，口令与 pid 两条判据都成立才换出 VerifiedRunner。口令走 ring 常量时间比较、先比口令再比 pid（口令错时连 pid 对不对都不告诉对方）；票据消费即失效；Debug 只输出 redacted，口令与期望 pid 不进日志。18 条定向用例（含七条真起子进程走真管道的端到端用例：回写正确即验证通过、回写他物被拒、不读不写直接退出被拒、既不写也不退在时限内判否、配合者收到 SIGTERM 即退出、忽略 SIGTERM 者在宽限期后被强杀、两条停止路径都不留存活进程）。停止先礼后兵：SIGTERM → 宽限期 → SIGKILL，返回值区分 Exited/Forced；SIGKILL 之后仍有 5 秒硬上限，到点报 TimedOut 而不是 wait 挂死。读回写有界长度 + 有界等待：读放在独立线程、主线程 recv_timeout 等，超时即 TimedOut 并当场 kill + wait，不留不肯说话的进程；默认时限 10 秒且常量本身有断言。拒绝原因字符串有唯一性用例钉着。六处变异（去掉 pid 比对、口令比较恒真、口令不随机、忽略调用方给的时限、默认时限改成 Duration::MAX、超时不 kill 子进程）各自让对应用例失败。这不等于完整执行授权：Run now 接线、停止语义与 Tauri 命令仍缺，产品正文写入口仍关闭。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_runner_handshake.rs"
+      ]
+    },
+    "task03.runlaunch": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_launch"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-03 Run now 接线（managed_run_launch.rs）：把授权、握手、历史凭据按固定顺序连起来。顺序本身是安全属性——先授权再 spawn（未授权项目一个进程都不起，用例用「会写标记文件的命令」证明它没被执行过）；握手失败必须收掉进程（用例让子进程写下自己的 pid，拒绝之后核对 kill(pid,0) 已失败）；采集关闭不发写历史凭据但运行照跑。拒绝分三类（NotAuthorized/Handshake/Spawn），其中只有授权类声称「发生在 spawn 之前」。11 条定向用例含 8 条真起子进程；三处变异（先 spawn 再授权、握手失败不杀、超时后不杀）各自让对应用例失败。仍不接 Tauri 命令与 UI。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_launch.rs"
+      ]
+    },
+    "task03.runsupervise": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_supervise"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-03 运行监督（managed_run_supervise.rs）：把真实进程接到运行阶段机上。三条不变量——①计划未就绪/未确认时一个进程都不起（前置条件先于 spawn）；②进程退出后阶段必须跟着走（0 → 待审查，非 0 → 失败并带退出码），不允许「看着在跑其实没在跑」；③取消要同时落到阶段与进程上（先记阶段再停进程），且退出只报一次、重复取消被拒。10 条定向用例含 7 条真起子进程；三处变异（不查确认就起进程、取消只改阶段不停进程、退出后阶段不动）各自让对应用例失败。_is_inconsistent 把「有进程但没有执行中」与「执行中但没有进程」显式暴露出来，用例对着它断言。 2026-11-19 追加：accept_report_line / read_and_accept_report 把解析结果应用到阶段机——认领版本先比（挡被接管后仍在说话的旧机器）、晚到结果不许复活已结束运行、阶段不对拒绝；管道读端在握手后保留（此前读完即丢，监督层只剩退出码可看），超时改用 poll 而非线程。真实管道端到端用例：读回写成功后读 RESULT/HB、垃圾行被拒、进程已退时报 runner_already_exited。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_supervise.rs"
+      ]
+    },
+    "task03.runreport": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_report"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-03 runner 汇报协议解析（managed_run_report.rs）：刻意贫瘠的行协议 HB <claim> / RESULT <claim> ok / RESULT <claim> failed <detail>，不认识就整行作废，绝不尽力而为；认领版本必须是正十进制、拒绝前导零（03 与 3 是同一个数、两种写法意味两个发送方）；单行有 8 KiB 上限。5 条定向用例；两处变异（不认识的行退化成心跳、放过空白行）被拒。协议在监督层的应用（认领版本先比、晚到结果不复活、读端保留、poll 超时）由 task03.runsupervise 覆盖。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_report.rs"
+      ]
+    },
+    "task03.runrecovery": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_recovery"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-03 重启后回收孤儿运行（managed_run_recovery.rs）：应用崩溃会留下「执行中」但没有进程的运行。判据是**租约**而不是 pid——pid 会被复用，kill(pid,0) 成功不等于那条运行还活着，只看 pid 会把死掉的运行永远留在执行中。租约新鲜则保留；过期则判孤儿转失败并写原因（无 pid / 租约过期两种分开报）；终态不动作；非执行中不动作；阶段字符串不认识就说不知道、不猜。时钟回拨的取舍写在明处：宁可保留一条可能已死的运行，也不把正在跑的判死。apply_reclaim 是唯一改状态的地方，且不重复实现终态判据、交给阶段机拒绝。12 条定向用例；四处变异（用 pid 当判据、边界改成严格小于、不认识的阶段当执行中、绕过阶段机直接改字段）各自让对应用例失败。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_recovery.rs"
+      ]
+    },
+    "task03.runlease": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_lease"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-03 运行租约（managed_run_lease.rs + 监督层 heartbeat）：上一轮的回收判据是「租约过期 ⇒ 孤儿」，但没有任何东西在续租——判据在真实崩溃路径上永远不成立，反而会把活运行判死。判据与驱动必须成对。三条规矩：续租是**监督者**的心跳不是 runner 的（runner 死了监督者还活着，运行仍有人管）；TTL 必须容得下至少三次续租（等宽配置一次抖动就误杀，写成可判定校验）；续租单调（时钟回拨不倒退，但次数照计）。租约键是 **run_id 不是 runner_id**——同一 runner 的两条运行否则会互相顶掉。坏策略拒绝开租约并收掉已起的进程。9 条租约用例 + 7 条接线用例（含真进程）；四处变异（heartbeat 不续租、键用 runner id、续租允许回拨、坏策略照开）各自让对应用例失败。 2026-11-19 追加租约落盘（LeaseStore）：内存里的租约跨不过进程退出，重启后回收判据读不到它。三种读结果严格分开——有 / 没有 / 读不出来；「读不出来」绝不能当成过期，那是在信息缺失时判死可能正在跑的运行。写盘原子替换并回读校验；run_id 必须先过文件名安全过滤（否则 ../escape 能写到目录外）；文件名与内容必须是同一条运行（拿 A 的租约冒充 B 被拒）；损坏文件不删，现场留着。18 条定向用例；三处变异（读不出来当没有、不校验身份一致、run_id 不过滤路径字符）各自让对应用例失败。 2026-11-19 追加启动扫描（scan/sweep）：只认 *.lease.json（原子写留下的暂存文件必须忽略，否则读到半截内容会误判正在写的运行）；目录打不开是**错误**不是「零条」（后者让人误以为一切正常）；读不出来与阶段不认识都进 unknown，绝不变 orphaned；每条租约按**自己**的 ttl_ms 判（拿全局值会误判间隔长的运行）；扫描只读不改、顺序确定（结果要进日志与回执）。7 条扫描用例；四处变异（读不出来进 orphaned、目录打不开返回空、统一 TTL、不过滤后缀）各自让对应用例失败。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_lease.rs"
+      ]
+    },
+    "task03.runrecord": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "managed_run_record"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-03 运行记录与恢复计划（managed_run_record.rs）：上一轮判出孤儿之后无处落笔——没有任何持久记录说「这条运行现在是什么阶段」。本模块补上记录并把租约扫描 + 记录 + 时钟接成恢复报告。三条纪律：决定与执行分开（plan_recovery 只算不写）；读不出记录就不做决定；报告分四类（回收/保留/不动/不确定），混成两类就会把「不确定」当成「没事」。记录缺失、记录与文件名不符、记录阶段不认识，一律进不确定。保留与不动两类**不读记录**（读了不但浪费还可能误判）。11 条定向用例；四处变异各自让对应用例失败。 2026-11-19 追加 RecordStore：记录落盘（原子替换 + 回读校验）、run_id 先过文件名白名单、三种读结果分开；apply_recovery 只写 reclaimed 这一类，且**保住认领版本**（重置会让「谁接管过」的历史消失）；计划与落笔之间记录消失时停手报错，不编一个版本号写下去。20 条定向用例；另有四处变异（读不出来当缺失、编版本号、重置认领版本、顺手写 untouched）各自让对应用例失败。 2026-11-19 追加 recover_on_startup：把扫租约 → 读记录 → 规划 → 落笔 → 清残留租约串成一个入口，顺序钉死。清理排在落笔之后：反过来一次写失败就会让孤儿失去唯一线索，下次既不回收也不再被看见——静默消失比报错糟。只清 reclaimed 与 untouched 的租约，unknown 的一个都不清（那本来就是说不清，清了等于抹证据）。租约目录扫不了就**连记录都不碰**；落笔失败保留已写部分并报错（重跑幂等补齐）。28 条定向用例；新增四处变异（先清租约再落笔、unknown 也清、扫不了照做、落笔失败当成功）各自让对应用例失败。",
+      "test_files": [
+        "app/src-tauri/src/managed_run_record.rs"
+      ]
+    },
+    "task07.worktreelifecycle": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "worktree_lifecycle"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 真实 git worktree 生命周期（worktree_lifecycle.rs）：此前只有 worktree_guard.rs 的纯函数判据与 pipeline.py 的 Python 版，Rust 侧没有创建/清理能力。五条不变量——不覆盖已有路径；task id 先过安全目录名；源仓库脏就拒绝；清理要**独立复核**目录与注册项都没了；有未提交改动的 worktree 默认不删（要删显式 force）。11 条定向用例，全部真起 git（临时仓库 + 真 worktree）；四处变异（不查已存在路径、源仓库脏也照建、不查 worktree 脏就删、task id 不过滤）各自让对应用例失败。诚实标注：把 remove 里的复核调用去掉这一处变异**用自然手段造不出来**（git 成功时两条都成立），所以那条防线是构造不可达的兜底，只有直接调用 verify_removed 的用例能验证它本身没写错。",
+      "test_files": [
+        "app/src-tauri/src/worktree_lifecycle.rs"
+      ]
+    },
+    "task07.worktreemerge": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "worktree_merge"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 真实合并与回退（worktree_merge.rs）：补齐缺口原文里的「真实合并冲突解决与回退操作」。四条不变量——冲突不能在目标工作区留痕迹（合并前先用 merge-tree 在对象库里试算，不碰工作区与索引）；合并前目标必须干净；回退的目标 commit 必须由调用方显式给出（不猜 ORIG_HEAD）；回退默认拒绝有未提交改动的工作区。11 条定向用例全部真起 git。五处变异（不试算直接合、abort 什么都不做、abort 后不复核、合并前不查目标干净、回退不 force 也照做、没新提交也报成功）各自让对应用例失败。「abort 后不复核」第一次没抓住——git 正常 abort 时工作区本来就干净；补了「合并中途生成残留文件」的用例后才红，那才是这条复核真正要防的场景。",
+      "test_files": [
+        "app/src-tauri/src/worktree_merge.rs"
+      ]
+    },
+    "task07.worktreeremote": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "worktree_remote"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 推送任务分支到自托管远端（worktree_remote.rs）：补齐缺口原文里的「PR / 其他 Git 服务 / 自托管仓库」中最容易造成不可逆后果的一步。五条不变量——只推显式允许的远端（默认放行 origin 是危险习惯：多仓库工作区里 origin 指向哪取决于当初怎么 clone）；永不 force（不提供开关：force 会让别人的提交消失）；推送前工作区必须干净（否则「验证过的」与「推上去的」可能不是同一份）；推送后独立读回远端 ref（只信 push 的退出码不够）；拒绝推送到受保护分支名。8 条定向用例全真起 git（本地 bare 远端，零网络）。五处变异各自让对应用例失败。「推送后不复核」第一次没抓住——正常推送后远端本来就等于本地；补了「服务端 post-receive 钩子把 ref 撤回去」的用例才红。",
+      "test_files": [
+        "app/src-tauri/src/worktree_remote.rs"
+      ]
+    },
+    "task07.worktreesession": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "worktree_session"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 任务工作区会话（worktree_session.rs）：前四片各自只做一件事且**没有调用方**，而真实事故几乎都发生在步骤之间——清早了、合重了、崩了之后不知道从哪继续。本模块给它们一个调用方并定三条纪律：①清理不许跑在交付前面（分支没合进主线也没被显式放弃就拒绝删 worktree）；②每一步幂等（合两次不再产生第二个合并提交、推两次不报错）；③状态从磁盘事实恢复（resume 只问 git：分支在不在、合没合、远端有没有）。9 条定向用例全真起 git（本地 bare 远端，零网络）。四处变异各自让对应用例失败。「清理不传 force」第一次没抓住——交付路径上工作区本来就干净；补了「放弃时工作区里有未提交改动」的用例才红。",
+      "test_files": [
+        "app/src-tauri/src/worktree_session.rs"
+      ]
+    },
+    "task07.worktreesummary": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "worktree_summary"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 分支改动摘要（worktree_summary.rs）：给 PR 用的有界差异性描述，钉住三个常见毛病——①悄悄截断（超限就拒绝并说清超了，不产出看起来完整的残摘要）；②二进制文件当文本算（numstat 对二进制给「-」，当 0 行会让摘要骗人，单独计数并标记）；③顺序不稳（同一分支两次生成必须一致）。另要求 base 必须是 head 的祖先，否则会把别人的改动算进来；空范围拒绝而不是总结成零。8 条定向用例全真起 git。四处变异各自让对应用例失败（超限截断、二进制当 0 行、不验祖先、去掉排序）。**诚实标注**：git 的 numstat 输出本身已按路径有序，所以「不排序」这处变异在端到端用例上看不出差别，只能靠直接喂乱序输入的 order_files 用例抓住；该函数存在理由是「排序规则由我们决定」而不是「git 会乱」。",
+      "test_files": [
+        "app/src-tauri/src/worktree_summary.rs"
+      ]
+    },
+    "task07.worktreeorigin": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "worktree_origin"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 远端地址解析与脱敏（worktree_origin.rs）：补齐「其他 Git 服务 / 自托管仓库」。三条判据——①解析结果**不含用户信息**（展示用的地址永不带凭据）；②公共托管与自托管分开判（同一个 host 在两类里责任不同，不默认成公共托管）；③认不出的形态就拒，不猜。凭据判据按 scheme 分：ssh/git 协议下 userinfo 是登录名不算凭据（把它当凭据会让最标准的 ssh 地址全用不了），http(s) 下任何 userinfo 都按凭据拒。7 条定向用例（含真起 git 读远端）。四处变异各自让对应用例失败。写时被用例纠正一处：最初把 ssh://someone@host 也当凭据，标准 ssh 地址直接不可用，改成按 scheme 区分。",
+      "test_files": [
+        "app/src-tauri/src/worktree_origin.rs"
+      ]
+    },
+    "task07.worktreepullrequest": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "worktree_pull_request"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 合并请求载荷（worktree_pull_request.rs）：把「分支/改动/推送/托管类型」拼成一份可交给托管服务的载荷（标题/正文/base/head），但**不发网络请求**（发请求要凭据，凭据不进这个模块）。四种情况拒绝而不生成：①head 没推到远端（PR 的 head 是远端分支，托管服务只会回 404，而调用方多半把 404 理解成「仓库配错了」）；②远端是本地路径（裸仓库没有 PR 概念）；③没有改动；④正文超限（托管服务会截断，截断后的正文看着像完整描述）。标题是唯一允许截断的字段。9 条定向用例（本地 bare 远端 + insteadOf 造「像托管服务」的远端），四处变异被拒。**写时发现一个真 bug**：git remote get-url 会应用 url.<base>.insteadOf 重写，把配置里的托管地址换成镜像/本地路径，于是托管类型判错——改用 git config --get remote.<name>.url。",
+      "test_files": [
+        "app/src-tauri/src/worktree_pull_request.rs"
+      ]
+    },
+    "task07.gitnames": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "git_names"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-07 Git 名字判据收成一份（git_names.rs）：分支名要过好几道关（建 worktree / 推远端 / 造 PR 载荷 / 算改动摘要）， 此前每道关各写一份 safe_branch，规则还各不相同——worktree_remote 允许 +，worktree_pull_request 不允许； worktree_summary 的 safe_ref 上限 200，别处 128。于是 task/a+b 这种分支能推上去、却造不出 PR 载荷： **两个模块对同一个名字给出不同结论**，不报错，只在某个具体场景里莫名其妙被拒。 四类风险写清：名字进命令行（以 - 开头会被当选项，是参数注入）、进路径（.. 能爬出去）、 进 URL 与日志（空格/控制字符/?/# 会被编码或截断，让日志与真实分支不是同一个）、 whitelist 而非 blacklist（Unicode 里能当分隔符的太多）。三档判据：branch_is_safe（允许 - _ . / +）、 ref_is_safe（更宽，允许 HEAD~3 / origin/main 这类 rev 表达式）、task_id_is_safe（最窄，会变目录名）。 8 条名字用例 + 跨模块一致性用例（带 + 的分支既能推也能造载荷）。第39轮补齐点开头/.lock结尾的路径段及HEAD拒绝，并拒绝ref范围输入；名字用例直接与git check-ref-format --branch对照，摘要入口另验提前返回UnsafeRef。原三处变异之外，两份隔离副本移除路径段或范围规则均能编译并被新增回归拒绝。",
+      "test_files": [
+        "app/src-tauri/src/git_names.rs"
+      ]
+    },
+    "task08.scheduleruntime": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "task_schedule_runtime"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 到点枚举覆盖时钟回拨、空隙记账、计数上限和左开右闭区间。隔离子进程验证每小时、每日和每周的本地日历计算，覆盖纽约回拨、Asia/Kathmandu 与 Australia/Adelaide 的非整点偏移、Australia/Lord_Howe 半小时夏令时跳变。常驻等待的日历重算上限由 schedule_runner 覆盖。",
+      "test_files": [
+        "app/src-tauri/src/task_schedule_runtime.rs"
+      ]
+    },
+    "task08.trigger": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "task_trigger"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 事件触发器（task_trigger.rs）：补上「定时与触发」里触发的那一半——定时侧已有判据与运行时， 这一片解决事件发起的运行。三件事：①去重——同一投递对同一任务只处理一次（至少一次语义的重投、网络重试、上游重复投递）； ②去重键必须由上游给的稳定 id 组成，不用内容哈希（内容相同的两条消息是两条消息），键为 (任务, 来源, 上游 id)； ③去重表有界（MAX_TRIGGER_KEYS=1024），满了淘汰最旧并**把淘汰数报出来**，否则「去重一直有效」只是没人核对的说法。 另两条：来源 id 空间互不相通（上游 A 与 B 的 id 相同也是两个事件）；不合格（已取消/暂停）的投递**不占去重位**， 等任务恢复后同一事件仍能触发，否则一次误投会永久吃掉触发机会。10 条定向用例；四处变异（键不含任务 id、 不合格也占位、表满不清最旧而整体清空、空上游 id 被接受）各自让对应用例失败。 **写时用用例纠正了一处设计错误**：去重键最初只有 (来源, 上游 id)，导致同一个 webhook 事件接到两个任务时第二个永远不触发。",
+      "test_files": [
+        "app/src-tauri/src/task_trigger.rs"
+      ]
+    },
+    "task08.driver": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "task_scheduler_driver"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 定时器驱动（task_scheduler_driver.rs）：补上缺口里的「真实定时器运行时」。运行时只提供 advance_to，它等人来推进； 这一片补「下一次该在什么时候醒」与「醒着的那段循环」。三条口径：①睡到最近到点时刻（有任务在等时不按固定间隔轮询）， 闲置兜底 IDLE_WAKE_MS=60s 保证新增/恢复的任务能被及时发现；②醒来用真实时刻推进，设备睡眠越过到点时刻由运行时的空隙语义处理，这一层不重复实现； ③时钟与等待都可注入（同步核心用虚拟时钟跑完整循环，用例不必真等一小时）。 触发报告交给调用方**立刻**处理（on_fire 回调）——驱动只决定「什么时候该跑」，不替调用方决定「跑多久」； 生产路径 run_tokio_loop 用 tokio 定时器 + 墙钟 + watch 控制通道（Wake 重算/Stop 退出），不用 select!（它要 macros 特性，本仓只启用 rt/sync/time）。 9 条定向用例；三处变异（醒来忽略到点时刻、触发后不通知调用方、一次性任务过了还报下一次）各自让对应用例失败。",
+      "test_files": [
+        "app/src-tauri/src/task_scheduler_driver.rs"
+      ]
+    },
+    "task08.store": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "task_store"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 调度任务持久化（task_store.rs）：判据与运行时都在内存里，这一片把它们存下来。三条口径： ①读不懂就不写——损坏文件、未知 schema、未知规格种类一律拒读，并且不动原文件（覆盖掉等于把有人配好的任务整份丢掉）； ②未知规格种类不能悄悄丢（丢一条任务的后果是它从此不再运行，而没人会注意到少了一条，宁可整份拒读让人来处理）； ③任务 id 必须唯一（Runtime::task(id) 按键查找，两个同名任务里总有一个永远查不到）。 发布走 atomic_replace_validated，且校验器重新解析落盘字节——「写进去的字节能被自己读回来」是这里唯一有意义的一致性条件； save 先自解一遍再发布，避免写出一个读不回来的文件。10 条定向用例；三处变异（未知种类悄悄丢、重复 id 不拒、schema 不校验）各自失败。",
+      "test_files": [
+        "app/src-tauri/src/task_store.rs"
+      ]
+    },
+    "task08.service": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "task_service"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 调度服务验证任务增删暂停、坏文件保护、无变化时避免重写、运行结算及重试。跨重开用例验证同名新任务拒绝旧结果、替换拍分配新身份并丢弃被替换者的回报、每次重试的身份和剩余次数均持久化。",
+      "test_files": [
+        "app/src-tauri/src/task_service.rs"
+      ]
+    },
+    "task08.go_snapshot": {
+      "command": [
+        "python3",
+        "scripts/test-go-schedule-parity.py"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 Rust/Go v1 排期快照迁移对拍。真实命令读取同一组合成夹具，比较标准输出字节与退出码，并验证原文件及目录内容。覆盖暂停预览与唤醒过滤、夏令时、旧格式、Unicode、损坏与未来 schema。另跑 Go 排期写入与结算竞态测试、常驻循环虚拟时钟用例，再由两套真实探针复核 Go 更新过的 v1 任务表，并启动真实守护进程验证到点触发与退出释放锁。",
+      "test_files": [
+        "scripts/test-go-schedule-parity.py"
+      ]
+    },
+    "task08.go_desktop": {
+      "command": [
+        "python3",
+        "scripts/test-go-desktop.py"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 Wails 桌面迁移。暂存 app/ui 后嵌入，由同一 Go HTTP 处理器在 Chromium 中真点排期、待办与设置页并核对落盘文件；外壳与窗口命令经注入的窗口接口验证显示/隐藏真的发生。Go 单测覆盖桥接边界、注入、错误与坏文件留档；门禁末尾构建 Wails 二进制。",
+      "test_files": [
+        "scripts/test-go-desktop.py",
+        "scripts/test-go-desktop-browser.mjs",
+        "go-desktop/internal/uiassets/ui_test.go",
+        "scripts/test-go-desktop-todos.mjs",
+        "scripts/test-go-desktop-settings.mjs",
+        "go-core/settings/settings_test.go",
+        "go-core/prompts/prompts_test.go",
+        "go-core/toolbudget/report_test.go",
+        "scripts/test-go-desktop-workspaces.mjs",
+        "go-core/update/update_test.go",
+        "go-core/connections/connections_test.go",
+        "go-core/render/render_test.go",
+        "go-core/layoutstore/layoutstore_test.go",
+        "go-core/layoutstore/rules.go",
+        "go-core/layoutstore/journal.go",
+        "go-core/layoutstore/save_test.go",
+        "go-core/layoutstore/journal_test.go",
+        "go-core/tasks/tasks_test.go",
+        "go-core/agents/navigation_test.go",
+        "go-core/agents/profiles.go",
+        "go-core/agents/profiles_test.go",
+        "go-core/agents/testdata/profiles.json",
+        "go-core/tasks/artifacts_test.go",
+        "go-core/tasks/navigation_test.go",
+        "go-core/tasks/testdata/navigation.json",
+        "go-core/tasks/edits.go",
+        "go-core/tasks/board.go",
+        "go-core/tasks/projects.go",
+        "go-desktop/internal/uiassets/tasks_edit_test.go",
+        "go-core/prompts/instructions.go",
+        "go-core/prompts/instructions_test.go",
+        "go-desktop/internal/uiassets/prompts_apply_test.go",
+        "go-core/capabilities/toml.go",
+        "go-core/capabilities/table_edit.go",
+        "go-core/mcp/apply.go",
+        "go-core/mcp/apply_test.go",
+        "go-core/capabilities/value_edit.go",
+        "go-desktop/internal/uiassets/events.go",
+        "go-desktop/internal/uiassets/events_test.go",
+        "go-desktop/internal/uiassets/shim.js",
+        "scripts/test-ui-shim-events.mjs",
+        "go-desktop/cmd/agentisland/window.go",
+        "go-desktop/internal/uiassets/navigation.go",
+        "go-desktop/internal/uiassets/navigation_test.go",
+        "go-desktop/internal/uiassets/lease.go",
+        "go-desktop/internal/uiassets/lease_test.go",
+        "go-desktop/internal/uiassets/login.go",
+        "go-desktop/internal/uiassets/login_test.go",
+        "go-desktop/cmd/agentisland/login.go",
+        "go-desktop/cmd/agentisland/login_test.go",
+        "go-desktop/internal/uiassets/layout_caps.go",
+        "go-desktop/internal/uiassets/layout_caps_test.go",
+        "go-desktop/cmd/agentisland/layout_caps_darwin.go",
+        "go-desktop/cmd/agentisland/layout_caps_darwin_test.go",
+        "go-desktop/cmd/agentisland/layout_caps_other.go",
+        "go-core/skillspackage/inventory.go",
+        "go-core/skillspackage/inventory_test.go",
+        "go-desktop/internal/uiassets/inventory_test.go",
+        "go-core/skillspackage/tree.go",
+        "go-core/skillspackage/files.go",
+        "go-core/skillspackage/files_unix.go",
+        "go-core/skillspackage/files_other.go",
+        "go-core/skillspackage/restore_preview.go",
+        "go-core/skillspackage/restore_preview_test.go",
+        "go-core/skillspackage/restore.go",
+        "go-core/skillspackage/publish_darwin.go",
+        "go-core/skillspackage/publish_darwin_test.go",
+        "go-core/skillspackage/publish_other.go",
+        "go-core/skillspackage/restore_darwin_test.go",
+        "go-desktop/internal/uiassets/restore_command_test.go",
+        "go-core/skillspackage/name.go",
+        "go-core/skillspackage/plans.go",
+        "go-core/skillspackage/install_test.go",
+        "go-core/skillspackage/apply_test.go",
+        "go-core/skillspackage/testdata/install.json",
+        "go-desktop/internal/uiassets/apply_command_test.go",
+        "go-core/skillspackage/edits.go",
+        "go-core/skillspackage/edits_test.go",
+        "go-core/skillspackage/testdata/edit.json",
+        "go-desktop/internal/uiassets/edit_command_test.go",
+        "go-desktop/internal/uiassets/picker.go",
+        "go-desktop/internal/uiassets/picker_test.go",
+        "go-desktop/cmd/agentisland/picker.go",
+        "go-core/skillspackage/trash.go",
+        "go-core/skillspackage/trash_test.go",
+        "go-core/skillspackage/testdata/trash.json",
+        "go-desktop/internal/uiassets/trash_command_test.go",
+        "go-core/layout/layout.go",
+        "go-core/layout/layout_test.go",
+        "go-core/layout/testdata/geometry.json",
+        "go-core/layout/plan.go",
+        "go-core/layout/plan_test.go",
+        "go-core/layout/testdata/plan.json",
+        "go-core/layout/execute.go",
+        "go-core/layout/execute_test.go",
+        "go-core/layout/service.go",
+        "go-core/layout/service_test.go",
+        "go-core/layout/execution.go",
+        "go-core/layout/execution_test.go",
+        "go-core/layout/apply.go",
+        "go-core/layout/apply_test.go",
+        "go-core/layout/recovery.go",
+        "go-core/layout/recovery_test.go",
+        "go-desktop/internal/uiassets/motion_probe.go",
+        "go-desktop/internal/uiassets/motion_probe_test.go",
+        "go-desktop/cmd/agentisland/motion.go",
+        "go-desktop/internal/uiassets/demo.go",
+        "go-desktop/internal/uiassets/demo_test.go",
+        "go-desktop/internal/uiassets/demo_schema_test.go",
+        "go-core/engine/testdata/demo-state.json",
+        "go-core/forecast/forecast.go",
+        "go-core/forecast/forecast_test.go",
+        "go-core/forecast/testdata/forecast.json",
+        "go-core/cost/cost.go",
+        "go-core/cost/cost_test.go",
+        "go-core/cost/testdata/rates.json",
+        "go-core/tokens/usage.go",
+        "go-core/tokens/usage_test.go",
+        "go-core/tokens/testdata/usage.json",
+        "go-core/tokens/monitor.go",
+        "go-core/tokens/monitor_test.go",
+        "go-core/report/report.go",
+        "go-core/report/report_test.go",
+        "go-core/report/testdata/report.json",
+        "go-core/duration/duration.go",
+        "go-core/duration/duration_test.go",
+        "go-core/sessionprobe/claude.go",
+        "go-core/sessionprobe/claude_test.go",
+        "go-core/sessionprobe/codex.go",
+        "go-core/sessionprobe/codex_test.go",
+        "go-core/sessionprobe/resultkey.go",
+        "go-core/sessionprobe/resultkey_test.go",
+        "go-core/sessionprobe/testdata/claude_result.json",
+        "go-core/sessionprobe/zcode.go",
+        "go-core/sessionprobe/zcode_test.go",
+        "go-core/sessionprobe/qoder.go",
+        "go-core/sessionprobe/qoder_test.go",
+        "go-core/sessionprobe/dsh.go",
+        "go-core/sessionprobe/dsh_test.go",
+        "go-core/sessionprobe/antigravity.go",
+        "go-core/sessionprobe/antigravity_test.go",
+        "go-core/sessionprobe/dim.go",
+        "go-core/sessionprobe/dim_test.go",
+        "go-core/sessionprobe/sqlite.go",
+        "go-core/sessionprobe/opencode.go",
+        "go-core/sessionprobe/opencode_test.go",
+        "go-core/sessionprobe/minimax.go",
+        "go-core/sessionprobe/minimax_test.go",
+        "go-core/sessionprobe/statusindex.go",
+        "go-core/sessionprobe/statusindex_test.go",
+        "go-core/tokens/database.go",
+        "go-core/tokens/database_test.go",
+        "go-core/tokens/database_types.go",
+        "go-core/tokens/database_rows.go",
+        "go-core/tokens/series.go",
+        "go-core/tokens/collector.go",
+        "go-core/tokens/context.go",
+        "go-core/tokens/report.go",
+        "go-core/tokens/agent_report.go",
+        "go-core/tokens/agent_report_test.go",
+        "go-core/report/database_test.go",
+        "go-core/sessionprobe/cline.go",
+        "go-core/sessionprobe/cline_test.go",
+        "go-core/duration/testdata/stats.json",
+        "go-core/trees/tree.go",
+        "go-core/trees/tree_test.go",
+        "go-core/events/queue.go",
+        "go-core/events/queue_test.go",
+        "go-core/events/persist.go",
+        "go-core/events/persist_test.go",
+        "go-core/audit/csv.go",
+        "go-core/audit/csv_test.go",
+        "go-core/audit/testdata/audit.csv",
+        "go-core/audit/markdown.go",
+        "go-core/audit/markdown_test.go",
+        "go-core/audit/testdata/audit.md",
+        "go-core/cleaner/cleaner.go",
+        "go-core/cleaner/cleaner_test.go",
+        "go-core/cleaner/match.go",
+        "go-core/cleaner/match_test.go",
+        "go-core/otlp/otlp.go",
+        "go-core/otlp/otlp_test.go",
+        "go-core/installed/installed.go",
+        "go-core/installed/installed_test.go",
+        "go-desktop/internal/uiassets/notify.go",
+        "go-desktop/internal/engine/types.go",
+        "go-desktop/internal/engine/state.go",
+        "go-desktop/internal/engine/state_test.go",
+        "go-desktop/internal/engine/health.go",
+        "go-desktop/internal/engine/health_test.go",
+        "go-desktop/internal/engine/activity_test.go",
+        "go-desktop/internal/engine/decide_test.go",
+        "go-desktop/internal/selftest/selftest.go",
+        "go-desktop/internal/selftest/selftest_test.go",
+        "go-desktop/cmd/agentisland/sampler_darwin.go",
+        "go-desktop/cmd/agentisland/task_activity_darwin.go",
+        "go-desktop/cmd/agentisland/completion_history_darwin.go",
+        "go-desktop/cmd/agentisland/completion_history_darwin_test.go",
+        "go-desktop/cmd/agentisland/homes_test.go",
+        "go-desktop/cmd/agentisland/sampler_test.go",
+        "go-desktop/cmd/agentisland/qoder_darwin.go",
+        "go-desktop/cmd/agentisland/qoder_darwin_test.go",
+        "go-desktop/cmd/agentisland/dsh_darwin.go",
+        "go-desktop/cmd/agentisland/dsh_darwin_test.go",
+        "go-desktop/cmd/agentisland/antigravity_darwin.go",
+        "go-desktop/cmd/agentisland/antigravity_darwin_test.go",
+        "go-desktop/cmd/agentisland/roo_darwin_test.go",
+        "go-desktop/cmd/agentisland/dim_darwin.go",
+        "go-desktop/cmd/agentisland/dim_darwin_test.go",
+        "go-desktop/cmd/agentisland/opencode_darwin.go",
+        "go-desktop/cmd/agentisland/opencode_darwin_test.go",
+        "go-desktop/cmd/agentisland/minimax_darwin.go",
+        "go-desktop/cmd/agentisland/minimax_darwin_test.go",
+        "go-desktop/cmd/agentisland/statusindex_darwin.go",
+        "go-desktop/cmd/agentisland/statusindex_darwin_test.go",
+        "go-desktop/cmd/agentisland/tokenroots_darwin_test.go",
+        "go-desktop/cmd/agentisland/report_darwin_test.go",
+        "go-desktop/cmd/agentisland/audit_test.go",
+        "go-desktop/cmd/agentisland/cpu_test.go",
+        "go-desktop/internal/layoutnative/probe_darwin.go",
+        "go-desktop/internal/layoutnative/probe_other.go",
+        "go-desktop/internal/layoutnative/probe_darwin_test.go",
+        "go-desktop/internal/uiassets/layout_page.go",
+        "go-desktop/internal/uiassets/layout_page_test.go",
+        "go-desktop/internal/uiassets/navigate.go",
+        "go-desktop/internal/uiassets/navigate_test.go",
+        "go-desktop/internal/uiassets/commands_test.go",
+        "go-desktop/internal/uiassets/invoke_guard_test.go",
+        "go-core/provider/scan.go",
+        "go-core/provider/scan_test.go",
+        "go-core/skillspackage/testdata/restore-preview.json",
+        "go-core/skillspackage/recoveries.go",
+        "go-core/skillspackage/recoveries_test.go",
+        "go-desktop/internal/uiassets/recoveries_test.go",
+        "go-core/placement/placement.go",
+        "go-core/placement/placement_test.go",
+        "go-desktop/internal/uiassets/placement.go",
+        "go-desktop/internal/uiassets/placement_test.go",
+        "go-desktop/cmd/agentisland/frames.go",
+        "scripts/test-go-desktop-task-navigation.mjs",
+        "go-core/tasks/observed.go",
+        "go-core/tasks/observed_test.go",
+        "go-desktop/internal/uiassets/observed_session_test.go",
+        "go-core/internal/mcpconfig/wire.go",
+        "go-core/internal/mcpconfig/policy.go",
+        "go-core/internal/mcpconfig/policy_test.go",
+        "go-core/internal/mcpconfig/testdata/backup-policy.json",
+        "go-desktop/internal/uiassets/provider_backup_policy_test.go",
+        "go-core/mcp/apply_parity_test.go",
+        "go-core/mcp/testdata/apply.json",
+        "go-core/skills/apply.go",
+        "go-core/skills/apply_test.go",
+        "go-core/skills/testdata/apply.json",
+        "go-core/tasks/compare_test.go",
+        "go-core/capabilities/capabilities_test.go",
+        "go-core/provider/profiles_test.go",
+        "go-core/provider/status_test.go",
+        "go-core/provider/models_test.go",
+        "go-core/provider/mutations_test.go",
+        "go-core/provider/restore_test.go",
+        "go-core/provider/apply.go",
+        "go-core/provider/apply_test.go",
+        "go-core/provider/apply_plan_test.go",
+        "go-core/provider/testdata/apply.json",
+        "go-desktop/internal/uiassets/provider_apply_test.go",
+        "go-core/workspaces/journal_store.go",
+        "go-core/workspaces/journal_validate.go",
+        "go-core/workspaces/context.go",
+        "go-core/workspaces/journal_store_test.go",
+        "go-core/workspaces/testdata/journal.json",
+        "go-desktop/internal/uiassets/workspace_profile_test.go",
+        "go-core/chiefresource/store_test.go",
+        "go-core/chiefresource/edit_test.go",
+        "go-core/sessioncatalog/catalog_test.go",
+        "go-core/sessioncatalog/target_test.go",
+        "scripts/test-go-desktop-sessions.mjs",
+        "scripts/test-go-desktop-chief-resources.mjs",
+        "go-core/workspaces/journal_test.go",
+        "go-core/update/state_test.go",
+        "go-core/workspaces/workspaces_test.go",
+        "go-core/plan/capture.go",
+        "go-core/plan/source.go",
+        "go-core/plan/identity_darwin.go",
+        "go-core/plan/store.go",
+        "go-core/plan/strict.go",
+        "go-core/plan/store_test.go",
+        "go-core/plan/config.go",
+        "go-core/plan/config_test.go",
+        "go-core/plan/private.go",
+        "go-core/plan/receiver.go",
+        "go-core/plan/receiver_test.go",
+        "go-core/plan/transaction.go",
+        "go-core/plan/peer_darwin.go",
+        "go-desktop/cmd/agentisland/claude_plan_hook.go",
+        "go-core/plan/config_store.go",
+        "go-core/plan/config_apply.go",
+        "go-core/plan/config_store_test.go",
+        "go-core/plan/config_restore.go",
+        "go-core/plan/config_restore_test.go",
+        "go-core/plan/runtime.go",
+        "go-core/plan/runtime_test.go",
+        "go-desktop/internal/uiassets/claude_plan.go",
+        "go-desktop/internal/uiassets/claude_plan_test.go",
+        "go-core/plan/config_trash.go",
+        "go-core/plan/config_trash_test.go",
+        "go-core/projectauth/types.go",
+        "go-core/projectauth/validate.go",
+        "go-core/projectauth/json.go",
+        "go-core/projectauth/anchor.go",
+        "go-core/projectauth/root_darwin.go",
+        "go-core/projectauth/root_other.go",
+        "go-core/projectauth/validate_test.go",
+        "go-core/projectauth/root_darwin_test.go",
+        "go-core/projectauth/store.go",
+        "go-core/projectauth/store_test.go",
+        "go-core/projectauth/keychain_darwin.go",
+        "go-core/projectauth/keychain_other.go",
+        "go-core/projectauth/files_darwin.go",
+        "go-core/projectauth/files_other.go",
+        "go-core/projectauth/consent.go",
+        "go-core/projectauth/consent_test.go",
+        "go-desktop/internal/uiassets/project_auth.go",
+        "go-desktop/internal/uiassets/project_auth_test.go",
+        "go-core/remote/remote.go",
+        "go-core/remote/status.go",
+        "go-core/remote/view.go",
+        "go-core/remote/remote_test.go",
+        "go-core/remote/secret_darwin.go",
+        "go-core/remote/secret_other.go",
+        "go-desktop/internal/uiassets/remote_status.go",
+        "go-desktop/internal/uiassets/remote_status_test.go",
+        "go-core/remote/secret.go",
+        "go-core/remote/secret_test.go",
+        "go-desktop/internal/uiassets/remote_secret.go",
+        "go-core/remote/send.go",
+        "go-core/remote/send_test.go",
+        "go-desktop/internal/uiassets/remote_send.go",
+        "go-core/remote/notifier.go",
+        "go-core/remote/notifier_test.go",
+        "go-desktop/internal/uiassets/remote_notifier.go",
+        "go-core/remote/presence_darwin.go",
+        "go-core/remote/presence_other.go",
+        "go-desktop/internal/uiassets/remote_event.go",
+        "go-desktop/internal/uiassets/remote_event_test.go",
+        "go-core/remote/latency.go",
+        "go-core/remote/latency_test.go"
+      ]
+    },
+    "task08.probe": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "schedule_probe"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 调度只读探针（schedule_probe.rs）：task_service 已能读任务表并算下一次到点时刻，但它只活在进程里——没有 Tauri 命令，也就没法从外面看一眼它读到了什么；没有观测手段的能力不算接上了。 入口 --schedule-snapshot --schedule-store <path> [--now <ms>]，走统一无头分派。三条纪律：①只读（不改文件、不建 WebView、不订阅 hook、不外发；open 本身不落盘）； ②必须显式给路径（没有默认值——猜一个就会去读用户真实配置，而探针绝不该碰用户真实状态）；③读不懂就说读不懂（store 损坏时打印错误并非零退出，不就地修复、不当空表）。 7 条定向用例；三处变异（探针把 store 写回去、坏 store 走 0、缺路径用默认值）各自被对应用例拒绝。",
+      "test_files": [
+        "app/src-tauri/src/schedule_probe.rs"
+      ]
+    },
+    "sup05.hitarea": {
+      "command": [
+        "node",
+        "scripts/test-hit-areas.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 热区≠视觉专项（test-hit-areas.mjs，真浏览器几何）：用 elementFromPoint 命中测试而不是只量 getBoundingClientRect——决定点在哪里的不是几何，是命中。 对每个完整落在视口内的可点控件采样「中心 + 四条边中点」，每个采样点都必须解析到控件自身或其子孙；同时断言两个控件的可点区域互不重叠（重叠意味着点击会被其中一个吃掉）。 两点刻意选择：①**不采样四角**——圆角控件的角本来就不在可视形状里，采角会把 border-radius 误报成「热区小于视觉」（本轮实测就误报了两条）； ②只看完整落在视口内的控件——被滚动裁掉一半的控件命中自然落空，那不是热区问题。两种 shell（island / workbench）各跑一遍； 反例：把控件命中关掉后探针必须报出 misses，否则「PASS」只是「跑了没报错」。",
+      "test_files": [
+        "scripts/test-hit-areas.mjs"
+      ]
+    },
+    "sup05.contrast": {
+      "command": [
+        "node",
+        "scripts/test-text-contrast.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 文字对比度专项（test-text-contrast.mjs，真浏览器 computed style）：按 WCAG AA 阈值（正文 4.5:1、大字号 3:1）逐段检查工作台界面的文字。 不截图、不猜：颜色取 computed style，文字色带 alpha 时先与背景合成；背景取**最近的不透明祖先**，半透明祖先先与白底合成（无头环境量不到真实 vibrancy 背后的模糊，这一点如实写在文档里）。 WCAG 明确豁免禁用控件，这类文字跳过并计数；aria-hidden 子树整段跳过。 反例：把文字刷成 rgb(250,250,250) 后探针必须报失败（实测报出 31 处），否则 PASS 只证明「跑了没报错」。 实测工作台 41 段文字全部达标。island shell 无数据时是空卡片，没有文字可测，因此不纳入本检查（不假装两边等价）。",
+      "test_files": [
+        "scripts/test-text-contrast.mjs"
+      ]
+    },
+    "sup05.focusring": {
+      "command": [
+        "node",
+        "scripts/test-focus-visibility.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 焦点可见专项（test-focus-visibility.mjs，真浏览器键盘驱动）：只测「Tab 能到」不够（那由 sup05.keyboard 管），这里测**到的那一刻有没有环**。 用真实 Tab 键走 24 步（先按一次 Tab 让浏览器进入键盘交互模式，:focus-visible 才会命中；程序 focus() 不算），每个停靠点读 computed style： outline 必须有宽度且不是 none，或 box-shadow 必须「至少三个长度且不全为 0」（0 0 0 0 的空壳不算环）；同时断言焦点元素在视口内。 反例：注入 *:focus-visible { outline:none; box-shadow:none } 后探针必须报出无环（实测 17 处全部报出）。实测工作台 17 个焦点停靠点全部有环且在视口内。",
+      "test_files": [
+        "scripts/test-focus-visibility.mjs"
+      ]
+    },
+    "sup05.overflow": {
+      "command": [
+        "node",
+        "scripts/test-layout-overflow.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "SUP-05 布局溢出专项（test-layout-overflow.mjs，真浏览器三档窗口）：页面不许横向滚动，文字不许被推出视口或被自己盒子裁掉。 这类缺陷在宽屏上看不出来，只有在窄窗口下才暴露——而窄窗口恰恰是常驻小窗的常态。三档 900x620 / 720x560 / 1280x800。 判据：documentElement.scrollWidth-clientWidth ≤ 1；每段文字元素 rect 不得超出视口左右边界，也不得 scrollWidth>clientWidth 且 overflow-x 为 hidden/clip（那是被裁）。 每档断言至少检查 20 段文字（实测 41 段），避免「没找到东西所以通过」。 反例：720 档塞一个 2000px 宽的文字块，探针必须报溢出。",
+      "test_files": [
+        "scripts/test-layout-overflow.mjs"
+      ]
+    },
+    "task08.view": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "schedule_"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 调度只读视图 + Tauri 命令（schedule_view.rs + schedule_snapshot）：探针与命令共用同一份渲染——两处各写一遍 JSON 迟早会漂， 而两边的使用者不同（探针给人看、命令给界面用），漂了不一定有人发现。render 只读（open 不落盘、这里也不 tick），读不懂返回错误字符串（不修、不覆盖、不当空表）。 命令**不接受前端传路径**：路径由 Rust 侧解析到 <data_dir>/AgentIsland/schedules.json，否则等于把「读任意文件」开成命令。 4 条定向用例（有效 store 渲染、坏 store 报错且原字节不变、缺文件渲染空表且不创建文件、默认路径形状）；变异「坏 store 当空表」被损坏用例拒绝。 **诚实边界**：命令外壳（路径解析 + dirs::data_dir）本身没有单元用例——它只做一次路径拼接，真测它就要读用户真实目录；已在文档里写明。前端尚未调用该命令。",
+      "test_files": [
+        "app/src-tauri/src/schedule_view.rs"
+      ]
+    },
+    "task08.pagerender": {
+      "command": [
+        "node",
+        "scripts/test-schedules-page.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 定时任务页的渲染与表单判据（schedules-page.js 纯函数）：规格字符串来自 Rust 的 Debug 输出，四类排期各有中文标签（每小时第 M 分 / 每天 H:M / 每周X H:M / 一次）。认不出的形态原样显示而不是猜一个。空态指向下面的新建表单，并明确「读不出来」不退化成空列表。任务 id 与规格全部转义。表单只把当前 kind 有意义的字段送出去；一次性任务必须用用户选的本地时间（缺省、非法、已过去都报错），不再写死一分钟后。",
+      "test_files": [
+        "scripts/test-schedules-page.mjs"
+      ]
+    },
+    "task08.page": {
+      "command": [
+        "node",
+        "scripts/test-schedules-page-browser.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 定时任务页的真浏览器接线：有任务 / 坏 store / 空表三种场景渲染，并真点暂停、删除与新建。暂停与删除断言命令参数；新建一次性任务断言 target_ms 就是输入框里选的时间。纯函数用例证明不了页面真的挂上了，所以这条必须跑浏览器。",
+      "test_files": [
+        "scripts/test-schedules-page-browser.mjs"
+      ]
+    },
+    "task08.actions": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "schedule_actions"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 定时任务的写入动作（schedule_actions.rs + schedule_add/remove/set_paused 三条命令）：读永远安全，写要考虑「写坏了怎么办」。三条口径： ①**先校验再写**——任务 id 形状、排期范围、重叠策略都在落盘之前判掉（落盘之后才发现不合法的代价是已经写坏了一份别人的任务表）； ②**读不懂就不写**——存储读失败直接返回错误，绝不在坏文件上继续写，否则「文件坏了」会变成「文件坏了且内容被覆盖」； ③**动作幂等**——删不存在的任务是空操作，界面重复点击不该报错。 排期解析与 task_store 的落盘解析同一套范围规则，并有一条对拍用例逐个形状比较（两处各写一套检查，迟早一处放行一处拒绝）。 9 条定向用例；两处变异（先写后校验、坏 store 继续写）各自被对应用例拒绝。命令同样不接受前端传路径。",
+      "test_files": [
+        "app/src-tauri/src/schedule_actions.rs"
+      ]
+    },
+    "task08.runner": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "schedule_runner"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 调度运行器验证到点、游标、重试、执行期间编辑和删除待执行项。对落盘运行的恢复用例验证不重放旧尝试、保留一次性终态、队列计入错过与下一拍继续触发。并发用例验证竞争运行器无法取得所有权。",
+      "test_files": [
+        "app/src-tauri/src/schedule_runner.rs"
+      ]
+    },
+    "task08.daemon": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "schedule_daemon"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "TASK-08 常驻定时器覆盖演示实例隔离、单进程启动防重、空闲唤醒、编辑后按新排期触发以及退出释放运行器锁。另验证等待前发出的唤醒信号保留且可合并。",
+      "test_files": [
+        "app/src-tauri/src/schedule_daemon.rs"
+      ]
+    },
+    "task08.executor": {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        "app/src-tauri/Cargo.toml",
+        "schedule_executor"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "执行器契约覆盖成功、失败和未配置的处置。task08.runner 验证实际调用次数与重试后的运行状态。",
+      "test_files": [
+        "app/src-tauri/src/schedule_executor.rs"
       ]
     }
   },
@@ -3380,7 +4400,39 @@
       "gw09.encryptedbackup",
       "gw09.matrix",
       "gw09.fieldparity",
-      "task02.slotlease"
+      "task02.slotlease",
+      "task03.runner_handshake",
+      "task03.runlaunch",
+      "task03.runsupervise",
+      "task03.runreport",
+      "task03.runrecovery",
+      "task03.runlease",
+      "task03.runrecord",
+      "task07.worktreelifecycle",
+      "task07.worktreemerge",
+      "task07.worktreeremote",
+      "task07.worktreesession",
+      "task07.worktreesummary",
+      "task07.worktreeorigin",
+      "task07.worktreepullrequest",
+      "task07.gitnames",
+      "task08.scheduleruntime",
+      "task08.trigger",
+      "task08.driver",
+      "task08.store",
+      "task08.service",
+      "task08.probe",
+      "sup05.hitarea",
+      "sup05.contrast",
+      "sup05.focusring",
+      "sup05.overflow",
+      "task08.view",
+      "task08.pagerender",
+      "task08.page",
+      "task08.actions",
+      "task08.runner",
+      "task08.daemon",
+      "task08.executor"
     ],
     "browser": [
       "not01.latencyui",
@@ -3447,6 +4499,7 @@
       "automation.registry",
       "rust.default",
       "task05.historycrypto",
+      "task05.segments",
       "gw06.retrytable",
       "gw06.fallback",
       "gw06.streamfailure",
@@ -3464,6 +4517,13 @@
       "task05.localcontent",
       "task03.lifecycle",
       "task03.authorization",
+      "task03.runner_handshake",
+      "task03.runlaunch",
+      "task03.runsupervise",
+      "task03.runreport",
+      "task03.runrecovery",
+      "task03.runlease",
+      "task03.runrecord",
       "task03.authorizationui",
       "task08.schedule",
       "task08.dst",
@@ -3530,7 +4590,34 @@
       "gw09.encryptedbackup",
       "gw09.matrix",
       "gw09.fieldparity",
-      "task02.slotlease"
+      "task02.slotlease",
+      "task07.worktreelifecycle",
+      "task07.worktreemerge",
+      "task07.worktreeremote",
+      "task07.worktreesession",
+      "task07.worktreesummary",
+      "task07.worktreeorigin",
+      "task07.worktreepullrequest",
+      "task07.gitnames",
+      "task08.scheduleruntime",
+      "task08.trigger",
+      "task08.driver",
+      "task08.store",
+      "task08.service",
+      "task08.probe",
+      "task08.go_snapshot",
+      "task08.go_desktop",
+      "sup05.hitarea",
+      "sup05.contrast",
+      "sup05.focusring",
+      "sup05.overflow",
+      "task08.view",
+      "task08.pagerender",
+      "task08.page",
+      "task08.actions",
+      "task08.runner",
+      "task08.daemon",
+      "task08.executor"
     ],
     "package": [
       "package.artifact",
@@ -3631,6 +4718,7 @@
       "automation.registry",
       "rust.default",
       "task05.historycrypto",
+      "task05.segments",
       "gw06.retrytable",
       "gw06.fallback",
       "gw06.streamfailure",
@@ -3648,6 +4736,13 @@
       "task05.localcontent",
       "task03.lifecycle",
       "task03.authorization",
+      "task03.runner_handshake",
+      "task03.runlaunch",
+      "task03.runsupervise",
+      "task03.runreport",
+      "task03.runrecovery",
+      "task03.runlease",
+      "task03.runrecord",
       "task03.authorizationui",
       "task08.schedule",
       "task08.dst",
@@ -3720,7 +4815,34 @@
       "gw09.encryptedbackup",
       "gw09.matrix",
       "gw09.fieldparity",
-      "task02.slotlease"
+      "task02.slotlease",
+      "task07.worktreelifecycle",
+      "task07.worktreemerge",
+      "task07.worktreeremote",
+      "task07.worktreesession",
+      "task07.worktreesummary",
+      "task07.worktreeorigin",
+      "task07.worktreepullrequest",
+      "task07.gitnames",
+      "task08.scheduleruntime",
+      "task08.trigger",
+      "task08.driver",
+      "task08.store",
+      "task08.service",
+      "task08.probe",
+      "task08.go_snapshot",
+      "task08.go_desktop",
+      "sup05.hitarea",
+      "sup05.contrast",
+      "sup05.focusring",
+      "sup05.overflow",
+      "task08.view",
+      "task08.pagerender",
+      "task08.page",
+      "task08.actions",
+      "task08.runner",
+      "task08.daemon",
+      "task08.executor"
     ],
     "protocol": [
       "gw02.ifacemodels",
@@ -3739,6 +4861,60 @@
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
+    {
+      "id": "BUG-028",
+      "title": "Go 窗口历史的默认修订与校验规则偏离 Rust",
+      "status": "closed",
+      "evidence": "实现 Begin/Finish 时对照 Rust 发现：空历史的修订应是 absent 而不是 sha256(\"{}\")；槽位工具、工作空间身份、pending/finished 结果一致性等校验缺失。已补齐并加测试；桌面测试里的历史夹具（finished 无执行身份、槽位无结果）本身不合 Rust 规则，已修正。"
+    },
+    {
+      "id": "BUG-027",
+      "title": "Go 导航档案名称与 Rust 注册表有 9 处不一致",
+      "status": "closed",
+      "evidence": "Rust builtin 档案夹具与 Go 导航表逐项对比发现 dim/claude/codex/mimocode/trae/traework/copilot/hermes/dsh 的名称不同（如 DimAgent、ChatGPT / Codex、DeepSeek Harness）。已按夹具改齐，并新增 TestNavigationNamesMatchRustProfiles 防止再次漂移。"
+    },
+    {
+      "id": "BUG-026",
+      "title": "Go 技能恢复原先只有预览，确认时没有原子目录交换",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "确认动作复用已核实的目标与保留树，并在提交前后各核对一遍目录链。首次安装移回保留目录，更新版本用 macOS 的原子目录交换；配置与收据保持不变。Rust 生成的两份真实恢复夹具与 Go 的结果、读回状态一致；替换空目标时被专属发布拒绝，变异测试会转为误覆盖。"
+    },
+    {
+      "id": "BUG-025",
+      "title": "Go 技能包清单和恢复记录读取可能跟随替换后的链接",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "清单、收据和目录树通过父目录描述符使用 O_NOFOLLOW 逐级读取。文件限长并复核元数据，拒绝替换的身份、链接目录、未知目标和尾随 JSON。回归用符号链接替换 Claude 工具根目录，确保记录仍标为 unreadable。"
+    },
+    {
+      "id": "BUG-024",
+      "title": "Go 设置把侧边栏宽度下界钳到 320，Rust 是 280",
+      "status": "closed",
+      "requirement": "TASK-08",
+      "evidence": "Rust 的设置归一化调用 placement::clamp_sidebar_width（280..720，NaN 回落 420），Go 设置却自带 320 下界，存成 280..319 的宽度会被静默改写。现统一改用共享 placement 包，Go 测试按 Rust 同一张表断言（0、300、5000、NaN、+Inf），并补 280 与 719.5 边界。"
+    },
+    {
+      "id": "BUG-023",
+      "title": "Go 实时观测不可用时已保存任务也无法加载",
+      "status": "closed",
+      "requirement": "TASK-01",
+      "evidence": "浏览器在未配置观察器的真实 Go 桥接下打开侧边栏的任务提醒。原任务页将 task_sources 的 503 与任务快照并入同一失败分支，导致目标详情无法加载。现通过结构化 observations_unavailable 区分观测不可用，保留已保存任务和不可用提示。冷启动和已连接的工作台均验证到达正确任务。"
+    },
+    {
+      "id": "BUG-022",
+      "title": "Go 档位配置写入的备份可写判据比 Rust 宽松",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "Go 的 MCP、Skills 和档位配置共享完整文件备份判据。Rust 测试生成九个配置夹具，覆盖本地或远程位置、启停类型、冲突传输、环境变量名及嵌套私有字段。HTTP 回归以正确配置与备份版本发起独立档位应用、重新应用、恢复及工作空间应用和恢复，核对拒绝后配置与备份字节不变、没有新备份，且工作空间操作记录为 failed。"
+    },
+    {
+      "id": "BUG-021",
+      "title": "Go MCP 编辑未保留高级字段且依赖表头的精确拼写",
+      "status": "closed",
+      "requirement": "TASK-10",
+      "evidence": "已改为按解析器记录的位置做取值与增删：capabilities 用完整 TOML 解析器（github.com/pelletier/go-toml/v2 v2.4.3）保留每个赋值与表头的字节范围，table_edit.go 只在被寻址的键或表上拼接，不再重建条目或匹配字面表头。新增真实 Rust 夹具 testdata/apply.json：五种布局（表头/内联/mixed/dotted/带引号名称）各四步操作（编辑、启停、删除、新增），首步对拍完整预览（含 plan_id）与回执；每种布局另对拍新增与删除后的配置语义。Go 另测非目标内容逐字节不变、高级字段留存、CRLF 与字符串内的伪表头不被误改、超限与重复表拒绝且无备份。过程实测：修复前用回环编辑会丢掉 startup_timeout_sec 与 enabled，现已由 preservesKeys 守卫在写入前拒绝任何非受控字段漂移。"
+    },
     {
       "id": "BUG-001",
       "title": "registry 的 requirements[].gates 与 docs/需求测试矩阵.md 的「层」列不一致（36 项里 26 项不同）",
@@ -3821,7 +4997,7 @@
       "id": "BUG-012",
       "title": "全量 Rust 套件出现一次未定位的红（2 failed）：用例名未捕获，需复现时带全量日志定位",
       "status": "open",
-      "evidence": "2026-10-24 一次全量 cargo test 记到 `1182 passed; 2 failed`（随后同源码连续 3 次全绿：1184 passed / 0 failed）。该次运行的输出只保留了 tail -3，失败用例名未捕获——按「保留失败样本」登记，不当作没发生。处置：下次复现必须带全量日志（失败名 + 断言），先定位是否与负载/并行时序相关（本机当时无重负载）；若复现两次以上按 flaky 测试修根因。"
+      "evidence": "2026-10-24 一次全量 cargo test 记到 `1182 passed; 2 failed`（随后同源码连续 3 次全绿：1184 passed / 0 failed）。该次运行的输出只保留了 tail -3，失败用例名未捕获——按「保留失败样本」登记，不当作没发生。处置：下次复现必须带全量日志（失败名 + 断言），先定位是否与负载/并行时序相关（本机当时无重负载）；若复现两次以上按 flaky 测试修根因。 2026-11-19 追查：连跑 6 次全量（各 1521 passed）与 3 次在 8 个满载进程下（各 1521 passed）均未复现，未复现不等于没发生，仍留 open。同时定位到「为什么失败名会丢」：`pipeline._failure_excerpt` 只匹配「以 Error/Exception/Failure 开头的行」，而 cargo test 的失败块是 `---- <用例名> stdout ----` 加 `assertion failed: ...`，一条都不匹配，于是证据里只剩计数、没有名字。已补 cargo 专用提取路（用例名加第一句断言，仍受脱敏与 160 字上限约束），并由 `test_cargo_failure_excerpt_names_the_cases_and_the_assertion` 钉住；下次复现时证据目录会直接写出失败用例名。 2026-11-19 第44轮：连续 8 次全量 cargo test 全部通过（日志 .scratch/flake44/run-1..8.log），仍未复现。"
     },
     {
       "id": "BUG-013",
@@ -3871,6 +5047,13 @@
       "status": "closed",
       "requirement": "TASK-03",
       "evidence": "问题由 v0.0.437 的 ADR 0044 实施关闭：策略 v2 的 epoch/revision/完整字节摘要写入 macOS Keychain 锚，策略写入由 OS 文件锁串行，pending 恢复要求精确摘要匹配；旧策略、旧锚、策略删除与凭据损坏/不可读均 fail closed，缺锚策略不继承旧授权并要求逐项目重新确认。30 条定向 Rust 用例通过；隔离 VM `agentisland-iso` 对与包内辅助程序哈希匹配的 v0.0.437 候选执行真实 Keychain create/read/update/delete，并通过 UI、Dock、单实例、CLI 与窗口生命周期门禁。回执：`.build/vm/acceptance-a95f156f1abf4a5cbb20a8470cb992a7/receipt.json`（OS build 26A434，六项全部通过）。完整系统 Keychain 快照回滚/同账户恶意篡改不在保证范围；生产 runner 与 Run now 仍未接入。 2026-11-18 v0.0.437 正式发布：release CI 134/134、package 7/7，发布产物（dist/AgentIsland.app 二进制哈希固定在 manifest）在同一隔离 VM 上重跑六项门禁通过，回执 `.build/vm/acceptance-8850e3f748bb40988a0428cf2a7535e0/receipt.json`。"
+    },
+    {
+      "id": "BUG-020",
+      "title": "宿主升到 macOS 27.2.1（26B131）后来宾验收 VM 仍是 27.0.1（26A434），原生门禁要求两侧 build 一致，发版被无限期阻塞",
+      "status": "open",
+      "requirement": "OPS-01",
+      "evidence": "2026-11-19 实测：宿主 sw_vers -buildVersion = 26B131（27.2.1），来宾 agentisland-iso = 26A434（27.0.1）；python3 scripts/native-gates-vm.py --check-only 约 1 秒内失败：\"Guest OS build differs from host; native acceptance requires matching builds\"。来宾 softwareupdate -l 已列出 macOS 27.2.1-26B131（6.07 GB，需重启），但安装要管理员密码：ssh 来宾 sudo -n -l 返回「sudo: a password is required」，Agent 不能代输；宿主桌面会话处于锁定（IOConsoleLocked=true），CUA 也无法驱动来宾图形界面。处置：①用户在来宾里完成「系统设置 → 通用 → 软件更新」到 27.2.1 后重跑发版；②或改造验收环境为同 build 的其它机器/VM。**不得**为了通过而放宽 require_matching_builds 判据——那样原生验收就不再证明「在宿主同款系统上可用」。影响：工作区已有 41 个文件（约 9 轮改动）无法按每轮发版纪律收尾；本轮已用 git tag ai-round35-snapshot 指向 git stash create 的快照对象做本地保护（不是提交、不推远端）。"
     }
   ]
 }

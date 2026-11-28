@@ -1,0 +1,256 @@
+package remote
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"agentisland.local/core/render"
+	"agentisland.local/core/settings"
+)
+
+const (
+	HistoryLimit          = 20
+	EscalateAfterFailures = 3
+	RetryDelay            = 5 * time.Second
+	throttleLimit         = 200
+)
+
+// Attempt is the redacted result shown in recent notifications.
+type Attempt struct {
+	AtMS          int64  `json:"atMs"`
+	Title         string `json:"title"`
+	Text          string `json:"text"`
+	Accepted      bool   `json:"accepted"`
+	Delivery      string `json:"delivery"`
+	DeliveryLabel string `json:"deliveryLabel"`
+}
+
+// Notifier owns the process-local history and retry state for notification sends.
+type Notifier struct {
+	mu            sync.Mutex
+	inFlight      map[string]struct{}
+	throttle      map[string]time.Time
+	history       []Attempt
+	failureStreak map[Channel]int
+	escalated     map[Channel]bool
+	now           func() time.Time
+	perform       func(render.Request) outcome
+	secret        func(Channel) (string, bool)
+	retryDelay    time.Duration
+	latency       Latency
+}
+
+func NewNotifier() *Notifier {
+	return &Notifier{
+		inFlight:      make(map[string]struct{}),
+		throttle:      make(map[string]time.Time),
+		failureStreak: make(map[Channel]int),
+		escalated:     make(map[Channel]bool),
+		now:           time.Now,
+		perform:       func(request render.Request) outcome { return perform(request, time.Now()) },
+		secret:        SecretReadFor,
+		retryDelay:    RetryDelay,
+	}
+}
+
+// NewNotifierWithProbe injects a test probe. Production must use NewNotifier
+// so the real transport and Keychain reader stay in the send path.
+func NewNotifierWithProbe(accept func(render.Request) bool, secret func(Channel) (string, bool)) *Notifier {
+	notifier := NewNotifier()
+	notifier.perform = func(request render.Request) outcome {
+		if accept(request) {
+			return outcome{accepted: true}
+		}
+		return outcome{text: "probe failure"}
+	}
+	notifier.secret, notifier.retryDelay = secret, 0
+	return notifier
+}
+
+func attemptText(result outcome, tries int) string {
+	if result.accepted {
+		if tries > 1 {
+			return fmt.Sprintf("平台已受理（重试 %d 次后）", tries-1)
+		}
+		return "平台已受理"
+	}
+	if result.throttled {
+		return result.text
+	}
+	text := "失败：" + result.text
+	if tries > 1 {
+		return text + fmt.Sprintf("；重试 %d 次仍未送达", tries-1)
+	}
+	if result.permanent {
+		return text + "（对端明确拒绝，重试无用）"
+	}
+	return text
+}
+
+// Dispatch runs one automatic send synchronously. Engine callers must invoke
+// it outside the sampling loop and engine lock.
+func (n *Notifier) Dispatch(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence) string {
+	return n.attempt(inputs, policy, channel, config, presence, n.now(), false)
+}
+
+// SendTest skips timing gates, throttling and retries. Both policy switches
+// still apply before reading any credential.
+func (n *Notifier) SendTest(policy settings.Policy, channel Channel, config settings.ChannelConfig, now time.Time) string {
+	inputs := render.Inputs{AgentID: "agentisland-test", AgentName: "AgentIsland", Kind: render.EventAttention}
+	return n.attempt(inputs, policy, channel, config, Presence{}, now, true)
+}
+
+func (n *Notifier) attempt(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence, now time.Time, test bool) string {
+	policy = Normalize(policy)
+	message := render.Render(inputs, config)
+	attempt := Attempt{AtMS: now.UnixMilli(), Title: message.Title, Delivery: "unknown", DeliveryLabel: "未确认"}
+	finish := func(text string) string {
+		attempt.Text = text
+		n.record(attempt)
+		return text
+	}
+	if !policy.MasterEnabled {
+		return finish("未发：总开关未开")
+	}
+	if !EventKind(inputs.Kind).Allowed(policy) {
+		return finish("未发：该类事件已关闭")
+	}
+	if !test {
+		if InQuietHours(policy, now.Hour()*60+now.Minute()) {
+			return finish("未发：静默时段")
+		}
+		if policy.OnlyWhenAway && !IsAway(policy, presence) {
+			return finish("未发：有人在机器前（" + PresentReason(policy, presence) + "）")
+		}
+	}
+	renderedChannel, ok := render.ParseChannel(string(channel))
+	if !ok {
+		return finish("未配置：通道不可用")
+	}
+	var credential *string
+	if channel != Ntfy {
+		if value, present := n.secret(channel); present {
+			credential = &value
+		}
+	}
+	if missing := channel.MissingField(config, credential != nil); missing != "" {
+		return finish("未配置：" + missing)
+	}
+	key := inputs.AgentID + "|" + string(inputs.Kind)
+	if !test && !n.claim(key, now, time.Duration(policy.ThrottleSeconds)*time.Second) {
+		return finish("未发：节流命中")
+	}
+	request := render.RenderRequest(message, renderedChannel, config, credential, false)
+	started := time.Now()
+	result := n.perform(request)
+	tries := 1
+	if !test && !result.accepted && !result.permanent && !result.throttled && !n.isEscalated(channel) {
+		time.Sleep(n.retryDelay)
+		result = n.perform(request)
+		tries++
+	}
+	n.latency.Record(time.Since(started).Milliseconds())
+	n.noteResult(channel, key, now, result, test)
+	if result.accepted {
+		attempt.Accepted = true
+		attempt.Delivery = "accepted"
+		attempt.DeliveryLabel = "已受理，未确认送达"
+	}
+	return finish(attemptText(result, tries))
+}
+
+func (n *Notifier) claim(key string, now time.Time, window time.Duration) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if _, busy := n.inFlight[key]; busy {
+		return false
+	}
+	if last, ok := n.throttle[key]; ok && now.Sub(last) < window {
+		return false
+	}
+	n.inFlight[key] = struct{}{}
+	return true
+}
+
+func (n *Notifier) isEscalated(channel Channel) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.escalated[channel]
+}
+
+func (n *Notifier) noteResult(channel Channel, key string, now time.Time, result outcome, test bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if !test {
+		delete(n.inFlight, key)
+	}
+	switch {
+	case result.accepted:
+		if !test {
+			n.throttle[key] = now
+			if len(n.throttle) > throttleLimit {
+				var oldestKey string
+				var oldest time.Time
+				for candidate, at := range n.throttle {
+					if oldestKey == "" || at.Before(oldest) || (at.Equal(oldest) && candidate < oldestKey) {
+						oldestKey, oldest = candidate, at
+					}
+				}
+				delete(n.throttle, oldestKey)
+			}
+		}
+		delete(n.failureStreak, channel)
+		delete(n.escalated, channel)
+	case result.permanent || result.throttled:
+		delete(n.failureStreak, channel)
+	default:
+		n.failureStreak[channel]++
+		if n.failureStreak[channel] >= EscalateAfterFailures {
+			n.escalated[channel] = true
+		}
+	}
+}
+
+func (n *Notifier) record(attempt Attempt) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if len(n.history) == HistoryLimit {
+		copy(n.history, n.history[1:])
+		n.history[HistoryLimit-1] = attempt
+		return
+	}
+	n.history = append(n.history, attempt)
+}
+
+func (n *Notifier) Recent() []Attempt {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	result := make([]Attempt, len(n.history))
+	for i, attempt := range n.history {
+		result[len(result)-1-i] = attempt
+	}
+	return result
+}
+
+func (n *Notifier) Escalations() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	result := []string{}
+	for channel := range n.escalated {
+		result = append(result, string(channel))
+	}
+	sort.Strings(result)
+	return result
+}
+
+func (n *Notifier) LatencySummary() LatencySummary {
+	return n.latency.Summary()
+}
+
+func (n *Notifier) ThrottleKeys() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.throttle)
+}

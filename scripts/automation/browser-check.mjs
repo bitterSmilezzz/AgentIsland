@@ -21,6 +21,13 @@ const scripts = new Set([
   'test-task-board-status-drag.mjs',
   'test-chief-resources.mjs',
   'test-keyboard-navigation.mjs',
+  'test-go-desktop-browser.mjs',
+  'test-go-desktop-todos.mjs',
+  'test-go-desktop-settings.mjs',
+  'test-go-desktop-workspaces.mjs',
+  'test-go-desktop-chief-resources.mjs',
+  'test-go-desktop-task-navigation.mjs',
+  'test-go-desktop-sessions.mjs',
 ]);
 const name = process.argv[2];
 const override = process.env.TEST_BROWSER_MODULE;

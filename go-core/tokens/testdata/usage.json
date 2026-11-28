@@ -1,0 +1,32 @@
+[
+  {
+    "cost": 0.007500000000000001,
+    "crossFile": false,
+    "id": "msg_1",
+    "line": "{\"timestamp\":\"2026-06-15T02:00:00.000Z\",\"message\":{\"id\":\"msg_1\",\"model\":\"claude-sonnet-4-20250514\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":200,\"cache_read_input_tokens\":300,\"cache_creation_input_tokens\":50}}}",
+    "model": "claude-sonnet-4-20250514",
+    "revisable": true,
+    "tokens": 1250,
+    "tsMs": 1781488800000
+  },
+  {
+    "cost": 0.0,
+    "crossFile": true,
+    "id": "resp_1",
+    "line": "{\"type\":\"token_usage_record\",\"timestamp\":\"2026-06-15T02:01:00.000Z\",\"payload\":{\"response_id\":\"resp_1\",\"usage\":{\"input_tokens\":1200,\"cached_input_tokens\":500,\"output_tokens\":100}}}",
+    "model": "unknown",
+    "revisable": false,
+    "tokens": 800,
+    "tsMs": 1781488860000
+  },
+  {
+    "cost": 0.0,
+    "crossFile": false,
+    "id": "req_1",
+    "line": "{\"timestamp\":\"2026-06-15T02:02:00.000Z\",\"requestId\":\"req_1\",\"model\":{\"modelId\":\"zcode-pro\"},\"response\":{\"usage\":{\"inputTokens\":900,\"outputTokens\":80,\"cacheReadTokens\":200}}}",
+    "model": "zcode-pro",
+    "revisable": false,
+    "tokens": 780,
+    "tsMs": 1781488920000
+  }
+]

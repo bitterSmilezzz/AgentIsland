@@ -38,6 +38,12 @@ pub(crate) struct RunTarget {
 }
 
 impl RunTarget {
+    /// 运行标识。租约、历史与回收判据都以它为键——拿 runner id 当键会让
+    /// 同一 runner 的两条运行在回收时互相顶掉。
+    pub(crate) fn run_id(&self) -> &str {
+        &self.run_id
+    }
+
     pub(crate) fn new(project_id: &str, task_id: &str, run_id: &str) -> Result<Self, Refusal> {
         if !valid_id(project_id) || !valid_id(task_id) || !valid_id(run_id) {
             return Err(Refusal::InvalidIdentity);
@@ -72,6 +78,40 @@ impl VerifiedRunner {
             id: id.to_owned(),
             generation,
         })
+    }
+
+    /// runner 的稳定标识。
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// 进程代次：同一 id 重启一次就换个代次，用来挡旧快照。
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// 握手模块专用：只有 HandshakeTicket::claim 在同一进程内核对完
+    /// 一次性口令与 pid 之后才调用。别的模块拿不到它——构造路径仍然是闭的。
+    pub(crate) fn from_launcher_handshake(id: &str, generation: u64) -> Result<Self, Refusal> {
+        Self::from_authenticated_launch(id, generation)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_tests_id(&self) -> &str {
+        &self.id
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_tests_generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// 仅测试可用：别的模块的用例需要一份「已验证 runner」，
+    /// 而生产构造器刻意不公开。cfg(test) 保证它不进产物——
+    /// 这不是放宽生产边界，只是让测试能站在「启动器已验证」那一侧。
+    #[cfg(test)]
+    pub(crate) fn for_tests(id: &str, generation: u64) -> Self {
+        Self::from_authenticated_launch(id, generation).expect("test runner identity is valid")
     }
 }
 
@@ -259,8 +299,101 @@ impl RunAuthorization {
             _ => Err(Refusal::ActionNotAuthorized),
         }
     }
+    /// 跑一次 `StoreHistory` 判定，通过后发出不可伪造的写历史凭据。
+    ///
+    /// 这是 TASK-03 授权与 TASK-05 存储之间的**唯一**接线点：
+    /// 存储层不再接受调用方自称的版本号，而要出示这里发出的凭据。
+    pub(crate) fn grant_history_write(
+        &self,
+        current: &ProjectAuthorization,
+        target: &RunTarget,
+        runner: &VerifiedRunner,
+        claim_version: u64,
+    ) -> Result<HistoryWriteGrant, Refusal> {
+        self.authorize_action(
+            current,
+            target,
+            runner,
+            claim_version,
+            RunAction::StoreHistory,
+        )?;
+        Ok(HistoryWriteGrant {
+            project_id: self.target.project_id.clone(),
+            run_id: self.target.run_id.clone(),
+            authorization_version: self.authorization_version,
+            history_policy_version: self.history_policy_version,
+            runner_id: self.runner_id.clone(),
+            runner_generation: self.runner_generation,
+        })
+    }
 }
 
+/// 过一次 `StoreHistory` 检查后得到的**不可伪造**凭据。
+///
+/// 为什么需要它：密文段存储接收的是裸 `authorization_version` / `history_policy_version`，
+/// 调用方想填什么就填什么。版本号本身不能证明「这次写入被授权过」。
+/// 这个类型没有公开构造器、字段全私有，只能由 `RunAuthorization::grant_history_write`
+/// 在跑完 `RunAction::StoreHistory` 判定之后产生。
+///
+/// 它仍然不是执行授权本身：持有它只说明「这一刻、这条运行、这个 runner 代次、
+/// 这个 claim 允许写历史」，写入前仍要按索引里的版本再核对一次。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HistoryWriteGrant {
+    project_id: String,
+    run_id: String,
+    authorization_version: u64,
+    history_policy_version: u64,
+    runner_id: String,
+    runner_generation: u64,
+}
+
+impl HistoryWriteGrant {
+    pub(crate) fn project_id(&self) -> &str {
+        &self.project_id
+    }
+
+    pub(crate) fn run_id(&self) -> &str {
+        &self.run_id
+    }
+
+    pub(crate) fn authorization_version(&self) -> u64 {
+        self.authorization_version
+    }
+
+    pub(crate) fn history_policy_version(&self) -> u64 {
+        self.history_policy_version
+    }
+
+    pub(crate) fn runner_id(&self) -> &str {
+        &self.runner_id
+    }
+
+    pub(crate) fn runner_generation(&self) -> u64 {
+        self.runner_generation
+    }
+    /// 写入前按**当前**策略复查。
+    ///
+    /// 为什么不能只靠索引里的版本：索引记的是「这段历史是用哪版授权写的」，
+    /// 它不会因为用户后来关掉采集或撤销 runner 而变化。凭据自己也不会变。
+    /// 两者都停在签发时刻，于是「签发之后策略前进了」这件事只有**当前策略**知道。
+    ///
+    /// 所以每次写入前都要拿当前策略再核一次：采集还开着吗？两个版本还是签发时的吗？
+    /// runner 那个代次还被授权吗？任一条不成立，凭据就作废（失败关闭）。
+    pub(crate) fn ensure_current(&self, current: &ProjectAuthorization) -> Result<(), Refusal> {
+        if current.project_id != self.project_id {
+            return Err(Refusal::TargetMismatch);
+        }
+        if !current.enabled || !current.history_capture_enabled {
+            return Err(Refusal::HistoryCaptureDisabledOrChanged);
+        }
+        if current.authorization_version != self.authorization_version
+            || current.history_policy_version != self.history_policy_version
+        {
+            return Err(Refusal::HistoryCaptureDisabledOrChanged);
+        }
+        Ok(())
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Refusal {
     InvalidIdentity,
@@ -321,6 +454,89 @@ mod tests {
         project.grant_runner(role, runner).unwrap();
         project.set_enabled(true).unwrap();
         project
+    }
+
+    #[test]
+    fn a_history_write_grant_is_issued_only_when_capture_is_on_and_the_runner_matches() {
+        let executor = runner("runner-exec", 1);
+        let mut project = enabled_project(RunRole::Executor, &executor);
+        let run_target = target("project-1", "task-1", "run-1");
+        let authorization = project
+            .authorize_run(run_target.clone(), RunRole::Executor, &executor, 1)
+            .unwrap();
+        assert_eq!(
+            authorization.grant_history_write(&project, &run_target, &executor, 1),
+            Err(Refusal::HistoryCaptureDisabledOrChanged)
+        );
+        project.set_history_capture_enabled(true).unwrap();
+        // 打开采集只推进 history_policy_version，不推进 authorization_version，
+        // 所以旧快照报的是「历史策略变了」而不是笼统的「授权变了」。
+        // 报得越具体，排障时越容易分清「用户关了采集」与「用户撤了权限」。
+        assert_eq!(
+            authorization.grant_history_write(&project, &run_target, &executor, 1),
+            Err(Refusal::HistoryCaptureDisabledOrChanged)
+        );
+        let fresh = project
+            .authorize_run(run_target.clone(), RunRole::Executor, &executor, 1)
+            .unwrap();
+        let grant = fresh
+            .grant_history_write(&project, &run_target, &executor, 1)
+            .unwrap();
+        assert_eq!(grant.project_id(), "project-1");
+        assert_eq!(grant.run_id(), "run-1");
+        assert_eq!(grant.history_policy_version(), 2);
+        assert_eq!(grant.runner_id(), "runner-exec");
+        assert_eq!(grant.runner_generation(), 1);
+    }
+
+    #[test]
+    fn a_history_write_grant_refuses_a_stale_runner_or_claim_or_target() {
+        let executor = runner("runner-exec", 1);
+        let mut project = enabled_project(RunRole::Executor, &executor);
+        project.set_history_capture_enabled(true).unwrap();
+        let run_target = target("project-1", "task-1", "run-1");
+        let authorization = project
+            .authorize_run(run_target.clone(), RunRole::Executor, &executor, 7)
+            .unwrap();
+        let restarted = runner("runner-exec", 2);
+        assert_eq!(
+            authorization.grant_history_write(&project, &run_target, &restarted, 7),
+            Err(Refusal::StaleRunnerIdentity)
+        );
+        assert_eq!(
+            authorization.grant_history_write(&project, &run_target, &executor, 8),
+            Err(Refusal::StaleExecutionClaim)
+        );
+        let other_target = target("project-1", "task-1", "run-2");
+        assert_eq!(
+            authorization.grant_history_write(&project, &other_target, &executor, 7),
+            Err(Refusal::TargetMismatch)
+        );
+        let other_project = target("project-2", "task-1", "run-1");
+        assert_eq!(
+            authorization.grant_history_write(&project, &other_project, &executor, 7),
+            Err(Refusal::TargetMismatch)
+        );
+    }
+
+    #[test]
+    fn revoking_the_runner_withdraws_future_history_write_grants() {
+        let executor = runner("runner-exec", 1);
+        let mut project = enabled_project(RunRole::Executor, &executor);
+        project.set_history_capture_enabled(true).unwrap();
+        let run_target = target("project-1", "task-1", "run-1");
+        let authorization = project
+            .authorize_run(run_target.clone(), RunRole::Executor, &executor, 1)
+            .unwrap();
+        assert!(authorization
+            .grant_history_write(&project, &run_target, &executor, 1)
+            .is_ok());
+        project
+            .revoke_runner(RunRole::Executor, "runner-exec")
+            .unwrap();
+        assert!(authorization
+            .grant_history_write(&project, &run_target, &executor, 1)
+            .is_err());
     }
 
     #[test]

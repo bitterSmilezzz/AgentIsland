@@ -727,7 +727,10 @@ fn signaled_steps(plan: &crate::cleaner::KillPlan) -> Vec<crate::cleaner::KillSt
 fn notify(flags: &[String]) -> i32 {
     // 事件类型清单只有一处来源：`remote::EventKind::ALL`。帮助文本、拒绝提示与
     // 实际接受集合都从它派生，避免「加了类型但帮助里没有」这类漂移。
-    let kinds: Vec<&str> = crate::remote::EventKind::ALL.iter().map(|k| k.as_str()).collect();
+    let kinds: Vec<&str> = crate::remote::EventKind::ALL
+        .iter()
+        .map(|k| k.as_str())
+        .collect();
     let usage = kinds.join(" | ");
     // ⚠️ **只认 `--name=值`**，而 `flags` 只收集 `--` 开头的 token（见 `run` 的组装），
     // 所以 `--kind question` 这种空格写法里的值会被当裸位置参数丢掉，
@@ -881,7 +884,9 @@ fn report_options(args: &[String]) -> Result<(String, Option<String>), String> {
     while let Some(argument) = args.get(index) {
         let (name, inline) = argument
             .split_once('=')
-            .map_or((argument.as_str(), None), |(name, value)| (name, Some(value)));
+            .map_or((argument.as_str(), None), |(name, value)| {
+                (name, Some(value))
+            });
         let target = match name {
             "--format" => &mut format,
             "-o" | "--out" => &mut output,
@@ -1650,23 +1655,40 @@ mod tests {
             (vec![], "md", None),
             (vec!["--format", "csv"], "csv", None),
             (vec!["--format=markdown"], "markdown", None),
-            (vec!["--format=csv", "-o", "report folder/a.csv"], "csv", Some("report folder/a.csv")),
-            (vec!["--out", "a b.md", "--format", "md"], "md", Some("a b.md")),
+            (
+                vec!["--format=csv", "-o", "report folder/a.csv"],
+                "csv",
+                Some("report folder/a.csv"),
+            ),
+            (
+                vec!["--out", "a b.md", "--format", "md"],
+                "md",
+                Some("a b.md"),
+            ),
             (vec!["-o=a=b.md"], "md", Some("a=b.md")),
             (vec!["--out=-report.md"], "md", Some("-report.md")),
         ] {
             let arguments: Vec<String> = arguments.into_iter().map(str::to_owned).collect();
-            assert_eq!(report_options(&arguments), Ok((format.into(), output.map(str::to_owned))));
+            assert_eq!(
+                report_options(&arguments),
+                Ok((format.into(), output.map(str::to_owned)))
+            );
         }
     }
 
     #[test]
     fn report_rejects_ambiguous_or_incomplete_options_before_sampling() {
         for arguments in [
-            vec!["--format"], vec!["--format="], vec!["-o"], vec!["--out="],
-            vec!["--format", "--out", "report.md"], vec!["--format=pdf"],
+            vec!["--format"],
+            vec!["--format="],
+            vec!["-o"],
+            vec!["--out="],
+            vec!["--format", "--out", "report.md"],
+            vec!["--format=pdf"],
             vec!["--format=csv", "--format", "md"],
-            vec!["-o=a.md", "--out=b.md"], vec!["--unknown"], vec!["report.md"],
+            vec!["-o=a.md", "--out=b.md"],
+            vec!["--unknown"],
+            vec!["report.md"],
         ] {
             let arguments: Vec<String> = arguments.into_iter().map(str::to_owned).collect();
             assert!(report_options(&arguments).is_err(), "{arguments:?}");
@@ -2011,8 +2033,10 @@ mod usage_flag_tests {
     /// 任何一处漏写都会红。
     #[test]
     fn help_and_rejection_text_list_every_event_kind() {
-        let expected: Vec<&str> =
-            crate::remote::EventKind::ALL.iter().map(|k| k.as_str()).collect();
+        let expected: Vec<&str> = crate::remote::EventKind::ALL
+            .iter()
+            .map(|k| k.as_str())
+            .collect();
         let entry = COMMANDS
             .iter()
             .find(|(name, _, _)| *name == "notify")
@@ -2030,7 +2054,10 @@ mod usage_flag_tests {
             !entry.2.contains("--kind completed"),
             "帮助文本不能用 `--kind completed` 形式——只有 `--kind=值` 生效"
         );
-        assert!(entry.2.contains("--kind="), "帮助文本应示范 `--kind=值` 写法");
+        assert!(
+            entry.2.contains("--kind="),
+            "帮助文本应示范 `--kind=值` 写法"
+        );
     }
 
     /// `/notify` 的 400 响应体也必须列出全部类型。

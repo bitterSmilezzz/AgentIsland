@@ -158,7 +158,8 @@ fn serve(mut stream: TcpStream, status: u16, body: &str, authored: &Mutex<Vec<St
             let Some((name, value)) = line.split_once(':') else {
                 continue;
             };
-            if name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("x-api-key") {
+            if name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("x-api-key")
+            {
                 values.push(value.trim().to_owned());
             }
         }
@@ -226,7 +227,6 @@ fn outcome_label(probe: &Probe) -> String {
     }
 }
 
-
 fn transport_section() -> Result<(Value, Vec<String>), String> {
     let parse = |text: &str| url::Url::parse(text).map_err(|_| format!("bad fixture url {text}"));
     let https = parse("https://gateway.example/")?;
@@ -245,8 +245,12 @@ fn transport_section() -> Result<(Value, Vec<String>), String> {
             "unsupported_scheme": code(transport_policy(&scheme)),
         }),
         vec![
-            transport_policy(&remote.clone()).err().map(|f| f.reason().to_owned()),
-            transport_policy(&scheme.clone()).err().map(|f| f.reason().to_owned()),
+            transport_policy(&remote.clone())
+                .err()
+                .map(|f| f.reason().to_owned()),
+            transport_policy(&scheme.clone())
+                .err()
+                .map(|f| f.reason().to_owned()),
         ]
         .into_iter()
         .flatten()
@@ -365,7 +369,6 @@ fn rotation_section() -> Result<(Value, Vec<String>), String> {
     drop(peer);
     Ok((value, reasons))
 }
-
 
 /// 刷新流程的对端：同一进程里既当**业务端点**（只接受新令牌）又当**令牌端点**。
 ///
@@ -523,7 +526,8 @@ fn refresh_section() -> Result<(Value, Vec<String>), String> {
     let (reads, fresh_reads, exchanges) = (peer.reads(), peer.fresh_reads(), peer.exchanges());
 
     // 端点拒绝刷新令牌：分类必须是 refresh_failed，而不是笼统的 error。
-    let rejected = RefreshPeer::start(400).map_err(|error| format!("peer start failed: {error}"))?;
+    let rejected =
+        RefreshPeer::start(400).map_err(|error| format!("peer start failed: {error}"))?;
     item.refresh = Some(Refresh {
         token_url: rejected.token_url(),
         client_id: "fixture-client".into(),
@@ -568,7 +572,6 @@ fn refresh_section() -> Result<(Value, Vec<String>), String> {
     });
     Ok((value, reasons))
 }
-
 
 /// 订阅与余额查询的对端：不同请求路径返回不同 JSON 体，以验证声明路径的提取与失败分支。
 struct QuotaPeer {
@@ -620,9 +623,18 @@ fn serve_quota(mut stream: TcpStream) {
         return;
     };
     let request = String::from_utf8_lossy(&buffer[..size]).to_string();
-    let path = request.lines().next().unwrap_or("").split_whitespace().nth(1).unwrap_or("/");
+    let path = request
+        .lines()
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("/");
     let (status, body) = if path.ends_with("/api/user/quota") {
-        (200u16, r#"{"data":{"remain_quota":1000000.0,"plan":"Team-Enterprise"}}"#.to_owned())
+        (
+            200u16,
+            r#"{"data":{"remain_quota":1000000.0,"plan":"Team-Enterprise"}}"#.to_owned(),
+        )
     } else {
         (200u16, r#"{"object":"list"}"#.to_owned())
     };
@@ -706,9 +718,16 @@ fn quota_section() -> Result<(Value, Vec<String>), String> {
 fn proxy_section() -> Result<(Value, Vec<String>), String> {
     let target = Peer::start(vec![(200, r#"{"object":"list"}"#)])
         .map_err(|error| format!("target peer failed: {error}"))?;
-    let proxy = Peer::start(vec![(200, "{}")]).map_err(|error| format!("proxy peer failed: {error}"))?;
+    let proxy =
+        Peer::start(vec![(200, "{}")]).map_err(|error| format!("proxy peer failed: {error}"))?;
     let proxy_url = proxy.url();
-    for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "all_proxy"] {
+    for name in [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "all_proxy",
+    ] {
         set_env(name, &proxy_url);
     }
 
@@ -787,11 +806,22 @@ fn run() -> Result<String, String> {
 mod tests {
     use super::*;
 
+    /// 探针用**进程级**环境变量注入夹具凭据（`set_env`）。两个用例并行跑时，
+    /// 一个刚把值设成 SECOND，另一个的 `run()` 开头又把值重设成 FIRST，
+    /// 于是「轮换前后令牌不同」这条判据假红（实测 distinct_bearer_values=false）。
+    /// 调用 `run()` 的用例必须先取这把锁。
+    static PROBE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn serialized() -> std::sync::MutexGuard<'static, ()> {
+        PROBE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// 门禁（scripts/test-gateway-auth.py）断言的键与取值在这里**再钉一遍**。
     /// 两道门读的是同一份契约：只靠 Python 那份，Rust 侧改了回执不会在本仓
     /// 自己的全量测试里出现红——那正是「改了没人发现」的老问题。
     #[test]
     fn receipt_matches_the_frozen_gate_contract() {
+        let _guard = serialized();
         let text = run().unwrap();
         let receipt: Value = serde_json::from_str(&text).unwrap();
 
@@ -834,8 +864,14 @@ mod tests {
         assert_eq!(quota["extracted_unit"], "Tokens");
         assert_eq!(quota["mismatched_path_rejected"], true);
         assert_eq!(quota["plaintext_endpoint_blocked"], true);
-        assert_eq!(quota["extracted_plan"], "Team-Enterprise", "套餐按网关原样提取");
-        assert_eq!(quota["plan_absent_without_declaration"], true, "没声明就不该有套餐");
+        assert_eq!(
+            quota["extracted_plan"], "Team-Enterprise",
+            "套餐按网关原样提取"
+        );
+        assert_eq!(
+            quota["plan_absent_without_declaration"], true,
+            "没声明就不该有套餐"
+        );
 
         let proxy = &receipt["proxy_isolation"];
         assert_eq!(proxy["env_proxy_configured"], true);
@@ -850,6 +886,7 @@ mod tests {
     /// 契约的键集也必须被钉住：多一个键就是门禁与探针各说各话的开始。
     #[test]
     fn receipt_key_set_is_exactly_the_contract() {
+        let _guard = serialized();
         let receipt: Value = serde_json::from_str(&run().unwrap()).unwrap();
         let keys = |value: &Value| -> Vec<String> {
             value
@@ -916,11 +953,7 @@ mod tests {
         );
         assert_eq!(
             keys(&receipt["leakage"]),
-            vec![
-                "receipt_contains_secret",
-                "status_reason_contains_secret"
-            ]
+            vec!["receipt_contains_secret", "status_reason_contains_secret"]
         );
     }
 }
-

@@ -69,7 +69,10 @@ pub enum LimitVerdict<'a> {
         total_bytes: usize,
     },
     /// 硬超限：彻底不可交付。
-    ExceededHardLimit { total_bytes: usize, hard_limit: usize },
+    ExceededHardLimit {
+        total_bytes: usize,
+        hard_limit: usize,
+    },
     /// 包含凭据/私密输入：不可交付（无论大小）。
     RedactedSecret,
     /// 空内容。
@@ -183,7 +186,10 @@ mod tests {
         // 500KB 的文本：超过预览硬上限 (256KB)，但在下载上限 (10MB) 内
         let medium = "x".repeat(500 * 1024);
         let preview_verdict = evaluate_limits(&medium, Intent::Preview, false);
-        assert!(!preview_verdict.is_available(), "500KB 超过预览硬上限必须拒绝");
+        assert!(
+            !preview_verdict.is_available(),
+            "500KB 超过预览硬上限必须拒绝"
+        );
         assert!(matches!(
             preview_verdict,
             LimitVerdict::ExceededHardLimit { .. }
@@ -191,7 +197,10 @@ mod tests {
 
         // 下载意图下完整交付
         let download_verdict = evaluate_limits(&medium, Intent::Download, false);
-        assert!(download_verdict.is_available(), "500KB 在下载限额内应完整交付");
+        assert!(
+            download_verdict.is_available(),
+            "500KB 在下载限额内应完整交付"
+        );
         assert_eq!(download_verdict, LimitVerdict::Full(&medium));
     }
 
@@ -205,7 +214,13 @@ mod tests {
 
     #[test]
     fn empty_content_is_distinguished() {
-        assert_eq!(evaluate_limits("", Intent::Preview, false), LimitVerdict::Empty);
-        assert_eq!(evaluate_limits("   \n\t", Intent::Preview, false), LimitVerdict::Empty);
+        assert_eq!(
+            evaluate_limits("", Intent::Preview, false),
+            LimitVerdict::Empty
+        );
+        assert_eq!(
+            evaluate_limits("   \n\t", Intent::Preview, false),
+            LimitVerdict::Empty
+        );
     }
 }

@@ -230,20 +230,30 @@ echo "==> 打 DMG 安装包（ad-hoc 签名；密钥已在主构建前注入）"
 # 失败——而**单独**重跑同一条命令每次都成功（BUG-010）。所以这里重试两次：
 # 第一次失败就再打一次，仍失败才报错退出。
 # 重试的是**打包**，不是放宽判据：产物照样要走后面的签名自校验。
+# 重试间隔可覆盖：门禁用合成桩件跑这条路径时不能真等 20 秒。
+DMG_RETRY_SLEEP="${DMG_RETRY_SLEEP:-10}"
 DMG_BUILT=0
 for attempt in 1 2 3; do
     if APPLE_SIGNING_IDENTITY="-" cargo tauri build --bundles dmg "${UPDATER_BUILD_ARGS[@]+"${UPDATER_BUILD_ARGS[@]}"}"; then
         DMG_BUILT=1
         break
     fi
-    if [[ "$attempt" == "3" ]]; then
-        echo "✗ DMG 打包连续三次失败（createdmg 依赖 Finder 摆窗口，机器一忙就会卡）" >&2
-        exit 1
-    fi
     echo "==> DMG 打包失败，重试（第 $((attempt + 1)) 次）" >&2
-    sleep 10
+    sleep "$DMG_RETRY_SLEEP"
 done
-[[ "$DMG_BUILT" == "1" ]] || { echo "✗ DMG 未产出" >&2; exit 1; }
+if [[ "$DMG_BUILT" != "1" ]]; then
+    # 摆窗口这条路走不通时**不能直接放弃**：createdmg 的美化步骤只影响窗口外观，
+    # 与产物内容无关。tauri 的打包器在 CI=true 时会带 --skip-jenkins 跳过整段
+    # AppleScript（不设 Finder 窗口位置、不写 .DS_Store），DMG 结构与签名都正常，
+    # 只是没有自定义图标布局。实测：本机 GUI 三次重试全失败，CI=true 一次成功，
+    # 且产出物通过下面那道 DMG 内 app 签名自校验。
+    echo "==> 三次 GUI 打包均失败；改用无 GUI 路径（CI=true，跳过 Finder 摆窗口）" >&2
+    if CI=true APPLE_SIGNING_IDENTITY="-" cargo tauri build --bundles dmg "${UPDATER_BUILD_ARGS[@]+"${UPDATER_BUILD_ARGS[@]}"}"; then
+        DMG_BUILT=1
+        echo "    ⚠ 该 DMG 未设置窗口图标布局（--skip-jenkins）；内容与签名不受影响" >&2
+    fi
+fi
+[[ "$DMG_BUILT" == "1" ]] || { echo "✗ DMG 未产出（GUI 与无 GUI 两条路径都失败）" >&2; exit 1; }
 DMG_SRC="$(ls -t app/src-tauri/target/release/bundle/dmg/*.dmg 2>/dev/null | head -1)"
 [[ -n "$DMG_SRC" && -f "$DMG_SRC" ]] || { echo "✗ DMG 未产出" >&2; exit 1; }
 DMG_VER="$(basename "$DMG_SRC" | sed -E 's/.*_([0-9]+\.[0-9]+\.[0-9]+)_.*/\1/')"

@@ -292,3 +292,65 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Case {
+        name: String,
+        models: Result<ModelList, String>,
+    }
+
+    fn value(text: &str) -> serde_json::Value {
+        serde_json::from_str(text).unwrap()
+    }
+
+    fn payload(ids: &[&str]) -> String {
+        serde_json::json!({
+            "object": "list",
+            "data": ids
+                .iter()
+                .map(|id| serde_json::json!({"object": "model", "id": id, "owned_by": "ignored"}))
+                .collect::<Vec<_>>(),
+        })
+        .to_string()
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这些清单与拒绝。
+    #[test]
+    fn model_list_json_is_the_wire_contract() {
+        let shaped = format!("sk-{}", "abcdefghijklmnop");
+                let cases = vec![
+            Case {
+                name: "sorted_unique".into(),
+                models: parse(value(&payload(&["z", "a", "a"])), 123, ""),
+            },
+            Case {
+                name: "with_secret".into(),
+                models: parse(value(&payload(&["alpha", "beta"])), 456, "fixture-secret"),
+            },
+            Case {
+                name: "error_payload".into(),
+                models: parse(
+                    value(r#"{"object":"list","error":{"message":"no"}}"#),
+                    789,
+                    "",
+                ),
+            },
+            Case {
+                name: "credential_shaped_id".into(),
+                models: parse(value(&payload(&[shaped.as_str()])), 789, ""),
+            },
+            Case {
+                name: "wrong_object".into(),
+                models: parse(value(r#"{"object":"item","data":[]}"#), 789, ""),
+            },
+        ];
+        println!("MODELS_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&cases).unwrap());
+        println!("MODELS_JSON_END");
+    }
+}

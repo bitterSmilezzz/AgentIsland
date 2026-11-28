@@ -342,3 +342,57 @@ mod tests {
         assert_eq!(fs::read(target).unwrap(), b"original");
     }
 }
+
+#[cfg(test)]
+mod write_contract {
+    use super::*;
+
+    #[test]
+    fn journal_bytes_are_the_wire_contract() {
+        let sandbox = crate::testutil::Sandbox::new("journal-wire");
+        let path = sandbox.path().join("journal.json");
+        let store = Store::new(path.clone());
+        let workspace = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+        let other = "9f2c4a1e-1111-4a2b-9c3d-5e6f7a8b9c0d";
+        let records = vec![
+            Record {
+                operation_id: "11111111-1111-4111-8111-111111111111".into(),
+                workspace_id: workspace.into(),
+                workspace_revision: 7,
+                profile_id: "fixture-profile".into(),
+                recovery_of: None,
+                created_ms: 1_700_000_000_000,
+                phase: Phase::Applied,
+                backup_name: Some("config-1700000000000.toml".into()),
+                warning: false,
+            },
+            Record {
+                operation_id: "22222222-2222-4222-8222-222222222222".into(),
+                workspace_id: workspace.into(),
+                workspace_revision: 8,
+                profile_id: "fixture-profile".into(),
+                recovery_of: Some("11111111-1111-4111-8111-111111111111".into()),
+                created_ms: 1_700_000_000_001,
+                phase: Phase::Restored,
+                backup_name: Some("config-1700000000001.toml".into()),
+                warning: true,
+            },
+            Record {
+                operation_id: "33333333-3333-4333-8333-333333333333".into(),
+                workspace_id: other.into(),
+                workspace_revision: 1,
+                profile_id: "fixture-profile".into(),
+                recovery_of: None,
+                created_ms: 1,
+                phase: Phase::Failed,
+                backup_name: None,
+                warning: false,
+            },
+        ];
+        store.write(records).unwrap();
+        println!("JOURNAL_JSON_BEGIN");
+        print!("{}", fs::read_to_string(&path).unwrap());
+        println!();
+        println!("JOURNAL_JSON_END");
+    }
+}

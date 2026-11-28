@@ -212,6 +212,17 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
 MERGED=$(git diff --name-only --diff-filter=U | wc -l | tr -d ' ')
 [[ "$MERGED" == "0" ]] || die "有 $MERGED 个未解决冲突，先解冲突"
 
+# 原生 VM 前置先验：虚拟化 / Aqua / 系统 build / SSH 任何一项不满足，都要在**几秒内**失败。
+# 为什么提前：2026-11-18 的 v0.0.438 发版在扫描 + 135 项 CI + 打包全部跑完（约 40 分钟）
+# 之后，才在门禁里因为「来宾系统 build 与宿主不同」被拒——那一次白跑了整条流水线。
+# --check-only 只做前置核对、不跑任何门禁断言，因此不改变「必须有原生门禁」的判据；
+# 它只是把同一个判据挪到最便宜的位置先说一遍。
+if [[ -n "${NATIVE_TEST_VM:-}" ]]; then
+    step "原生 VM 前置核对（虚拟化 / Aqua / 系统 build / SSH）"
+    [[ -n "${NATIVE_TEST_USER:-}" ]] || die "原生 VM 验收需要 NATIVE_TEST_USER（来宾短用户名，如 admin）"
+    /usr/bin/python3 scripts/native-gates-vm.py --check-only --vm "$NATIVE_TEST_VM" --user "$NATIVE_TEST_USER"
+fi
+
 if [[ "${SKIP_SCAN:-0}" == "1" ]]; then
     step "脱敏扫描被 SKIP_SCAN=1 跳过 —— 这个产物不得对外发布"
 else

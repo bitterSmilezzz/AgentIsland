@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -41,6 +42,21 @@ class BreakTests(unittest.TestCase):
         self.source.write_text("synthetic source")
         self.fingerprint = lambda cwd: hashlib.sha256((cwd / "input.txt").read_bytes()).hexdigest()
         self.digest = self.fingerprint(self.cwd)
+        # 每轮用例给自己的临时目录一个**专属前缀**。
+        #
+        # 此前所有用例共用 `automation-break-`：ci profile 里 break / break-artifact /
+        # break-snapshot 同时跑，共用一个临时目录根，于是「我这套件的前后快照」会看到
+        # 别人刚建的目录，红成「本测试泄漏」（`.scratch/automation-break-failures.jsonl` 里
+        # 那条既有 flake 就是这个机制）。专属前缀让快照只包含本用例自己的目录。
+        self.tmp_prefix = f"automation-break-{uuid.uuid4().hex[:10]}-"
+        previous = os.environ.get(break_check.TMP_PREFIX_ENV)
+        os.environ[break_check.TMP_PREFIX_ENV] = self.tmp_prefix
+        def restore_prefix():
+            if previous is None:
+                os.environ.pop(break_check.TMP_PREFIX_ENV, None)
+            else:
+                os.environ[break_check.TMP_PREFIX_ENV] = previous
+        self.addCleanup(restore_prefix)
 
     def run_helper(self, body, **kwargs):
         timeout = kwargs.pop("timeout", 2)
@@ -286,7 +302,9 @@ class BreakTests(unittest.TestCase):
         return break_check._entries_fingerprint(entries), (self.cwd / ".git/index").read_bytes()
 
     def temp_entries(self):
-        return {entry.name for entry in Path(tempfile.gettempdir()).resolve().glob("automation-break-*")}
+        # 只看**本用例前缀**下的目录：别的套件的同名目录不该被算成本用例的泄漏。
+        root = Path(tempfile.gettempdir()).resolve()
+        return {entry.name for entry in root.glob(f"{self.tmp_prefix}*")}
 
     def run_isolated(self, *args, timeout=60):
         command = [sys.executable, str(HERE / "automation/break_check.py"),
@@ -425,6 +443,21 @@ class BreakTests(unittest.TestCase):
         (self.cwd / "SOURCE-MARKER.txt").unlink()
         self.assertEqual(self.temp_entries(), leftovers,
                          "本测试不得泄漏临时目录（差集：新增的才算泄漏）")
+
+    def test_a_concurrent_suite_directory_is_not_counted_as_this_suite_leakage(self):
+        # 复刻 ci profile 的那个 flake：break / break-artifact / break-snapshot 同时跑，
+        # 共用一个临时目录根。旧实现按全局 glob("automation-break-*") 取快照，
+        # 别的套件建目录就会被算进本用例的「前后差集」，红成「本测试泄漏」。
+        # 新实现只看本用例前缀，因此看不见它——但自己的目录仍然要看见。
+        foreign = Path(tempfile.mkdtemp(prefix="automation-break-other-suite-"))
+        self.addCleanup(shutil.rmtree, foreign, True)
+        all_entries = {entry.name for entry in Path(tempfile.gettempdir()).resolve().glob("automation-break-*")}
+        self.assertIn(foreign.name, all_entries, "夹具没造出「别的套件」的目录")
+        self.assertEqual(self.temp_entries(), set(),
+                         "别的套件的目录被算成本用例的泄漏")
+        own = Path(tempfile.mkdtemp(prefix=self.tmp_prefix))
+        self.addCleanup(shutil.rmtree, own, True)
+        self.assertEqual(self.temp_entries(), {own.name})
 
     def test_isolated_copy_includes_tracked_ignored_files(self):
         (self.cwd / ".gitignore").write_text("HIDDEN-TRACKED.txt\n")

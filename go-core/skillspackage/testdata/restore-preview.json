@@ -1,0 +1,110 @@
+[
+  {
+    "after": {
+      "created_ms": 2,
+      "id": "c07bcc05-2e1a-4994-bd29-426d4c549e64",
+      "name": "fixture-skill",
+      "notice": "目标未应用此包或已移回；保留目录不自动删除",
+      "revision": "337e6013436230be10a453857e3b7a112924522130697aaff0dde42997a8a4d0",
+      "state": "inactive",
+      "target": "codex"
+    },
+    "applied": {
+      "id": "c07bcc05-2e1a-4994-bd29-426d4c549e64",
+      "name": "fixture-skill",
+      "notice": "Codex 技能目录已恢复，本次包仍保留。启停配置未改动，请在客户端核对加载。"
+    },
+    "preview": {
+      "action": "remove",
+      "bytes": 0,
+      "change_count": 1,
+      "changes": [
+        {
+          "kind": "removed",
+          "path": "SKILL.md"
+        }
+      ],
+      "expires_ms": 9223372036854775807,
+      "files": 0,
+      "name": "fixture-skill",
+      "notice": "恢复前再次核实当前与保留目录；检测到后续修改就拒绝。本次包移回保留目录，启停配置不变。",
+      "plan_id": "afae4f89c2c155a4160a39fb7076bb9d2906784e5f588cf0c17dae48d62fe20a",
+      "source": null,
+      "target": "codex"
+    },
+    "receipt": {
+      "after": "7e8aa658a1a696fdba7c75ab2c4a5a8066ac04e844dfa9a97c75194429ed908b",
+      "before": null,
+      "created_ms": 2,
+      "id": "c07bcc05-2e1a-4994-bd29-426d4c549e64",
+      "name": "fixture-skill",
+      "schema": 1,
+      "target": "codex"
+    },
+    "recovery": {
+      "created_ms": 2,
+      "id": "c07bcc05-2e1a-4994-bd29-426d4c549e64",
+      "name": "fixture-skill",
+      "notice": "可将本次安装移回保留目录",
+      "revision": "afae4f89c2c155a4160a39fb7076bb9d2906784e5f588cf0c17dae48d62fe20a",
+      "state": "applied",
+      "target": "codex"
+    }
+  },
+  {
+    "after": {
+      "created_ms": 4,
+      "id": "db5e2c38-95fe-4287-b0fe-44e69d68fb9a",
+      "name": "fixture-skill",
+      "notice": "目标未应用此包或已移回；保留目录不自动删除",
+      "revision": "f7296822e7a7305c9cbbdad74a53bf36a7f30799a704e79faa9ef55888a82e06",
+      "state": "inactive",
+      "target": "codex"
+    },
+    "applied": {
+      "id": "db5e2c38-95fe-4287-b0fe-44e69d68fb9a",
+      "name": "fixture-skill",
+      "notice": "Codex 技能目录已恢复，本次包仍保留。启停配置未改动，请在客户端核对加载。"
+    },
+    "preview": {
+      "action": "restore",
+      "bytes": 98,
+      "change_count": 2,
+      "changes": [
+        {
+          "kind": "removed",
+          "path": "empty"
+        },
+        {
+          "kind": "removed",
+          "path": "script.sh"
+        }
+      ],
+      "expires_ms": 9223372036854775807,
+      "files": 1,
+      "name": "fixture-skill",
+      "notice": "恢复前再次核实当前与保留目录；检测到后续修改就拒绝。本次包移回保留目录，启停配置不变。",
+      "plan_id": "4059d68711044e99dac65dff0747700f9a92eca23ab5dd44d5de6fdfd6fae086",
+      "source": null,
+      "target": "codex"
+    },
+    "receipt": {
+      "after": "114eb00d7ef543317687c039baa78382a83739314559160e591c86848780ea89",
+      "before": "7e8aa658a1a696fdba7c75ab2c4a5a8066ac04e844dfa9a97c75194429ed908b",
+      "created_ms": 4,
+      "id": "db5e2c38-95fe-4287-b0fe-44e69d68fb9a",
+      "name": "fixture-skill",
+      "schema": 1,
+      "target": "codex"
+    },
+    "recovery": {
+      "created_ms": 4,
+      "id": "db5e2c38-95fe-4287-b0fe-44e69d68fb9a",
+      "name": "fixture-skill",
+      "notice": "可恢复更新前的完整技能包",
+      "revision": "4059d68711044e99dac65dff0747700f9a92eca23ab5dd44d5de6fdfd6fae086",
+      "state": "applied",
+      "target": "codex"
+    }
+  }
+]

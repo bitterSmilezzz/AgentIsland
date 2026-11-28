@@ -607,6 +607,33 @@ mod tests {
         (sandbox, target, backups)
     }
     #[test]
+    fn backup_policy_is_shared_configuration_contract() {
+        let fixtures = [
+            ("local-http", "[mcp_servers.docs]\nurl='https://example.invalid/mcp'\nbearer_token_env_var='FIXTURE_AUTH'\nexperimental_environment='local'\n", true),
+            ("disabled-stdio", "[mcp_servers.docs]\ncommand='fixture'\nenabled=false\nargs=['--mode','read-only']\nenv_vars=['_FIXTURE_REFERENCE']\n", true),
+            ("remote", "[mcp_servers.docs]\ncommand='fixture'\nexperimental_environment='remote'\n", false),
+            ("non-boolean", "[mcp_servers.docs]\ncommand='fixture'\nenabled='yes'\n", false),
+            ("ambiguous-transport", "[mcp_servers.docs]\ncommand='fixture'\nurl=42\n", false),
+            ("malformed-reference", "[mcp_servers.docs]\nurl='https://example.invalid/mcp'\nbearer_token_env_var='1REFERENCE'\n", false),
+            ("private-nested-field", "custom=[{ nested={ authorization='fixture-only' } }]\n", false),
+            ("mixed-type-private-args", "custom=[{ args=[1,'--password'] }]\n", false),
+            ("scalar-mcp-section", "mcp_servers = false\n", true),
+        ];
+        let rows: Vec<_> = fixtures
+            .into_iter()
+            .map(|(name, source, expected)| {
+                let document = source.parse::<DocumentMut>().unwrap();
+                let writable = can_backup(&document, source);
+                assert_eq!(writable, expected, "{name}");
+                serde_json::json!({"name": name, "source": source, "writable": writable})
+            })
+            .collect();
+        println!("MCP_BACKUP_POLICY_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&rows).unwrap());
+        println!("MCP_BACKUP_POLICY_END");
+    }
+
+    #[test]
     fn backup_guard_covers_private_fields_in_nested_arrays_and_table_arrays() {
         for text in [
             "[[custom.entries]]\npassword='fixture-value'\n", // nosec: synthetic parser fixture, never a real credential
@@ -618,6 +645,72 @@ mod tests {
         }
         let safe = "[[skills.config]]\npath='/fixture/SKILL.md'\nenabled=false\n";
         assert!(can_backup(&safe.parse::<DocumentMut>().unwrap(), safe));
+    }
+
+    #[test]
+    fn apply_is_the_mcp_write_contract() {
+        let sources = [
+            ("tables", "# keep\nmodel = 'fixture'\n\n[ mcp_servers . 'docs' ] # target\nurl = 'https://example.invalid/old'\nstartup_timeout_sec = 20 # advanced\nenabled  =  true  # activation\n\n[mcp_servers.docs.policy]\nmode = 'local'\n\n# sibling\n[mcp_servers.other]\ncommand = 'fixture'\n\n[features]\nfixture = true\n"),
+            ("inline", "# keep\nmcp_servers = { docs = { url = 'https://example.invalid/old', startup_timeout_sec = 20 }, other = { command = 'fixture' } } # rest\nmodel = 'fixture'\n"),
+            ("mixed", "[mcp_servers]\ndocs = { url = 'https://example.invalid/old', startup_timeout_sec = 20 } # target\nother = { command = 'fixture' }\n\n[features]\nfixture = true\n"),
+            ("dotted", "# keep\nmcp_servers.docs.url = 'https://example.invalid/old'\nmcp_servers.docs.startup_timeout_sec = 20 # advanced\nmcp_servers.other.command = 'fixture'\nmodel = 'fixture'\n"),
+            ("quoted_name", "[mcp_servers.'docs.dev']\nurl = 'https://example.invalid/old'\nstartup_timeout_sec = 20\n[mcp_servers.other]\ncommand = 'fixture'\n"),
+        ];
+        let mut goldens = vec![];
+        for (shape, source) in sources {
+            let (_sandbox, target, backups) = fixture();
+            fs::write(&target, source).unwrap();
+            let name = if shape == "quoted_name" {
+                "docs.dev"
+            } else {
+                "docs"
+            };
+            let operations = [
+                Operation::Save {
+                    config: Draft {
+                        name: name.into(),
+                        enabled: false,
+                        transport: Transport::Stdio {
+                            command: "fixture-cli".into(),
+                            args: vec!["--readonly".into()],
+                            env_vars: vec!["FIXTURE_AUTH".into()],
+                        },
+                    },
+                    replace: true,
+                },
+                Operation::SetEnabled {
+                    name: name.into(),
+                    enabled: true,
+                },
+                Operation::Remove { name: name.into() },
+                Operation::Save {
+                    config: draft("new.server"),
+                    replace: false,
+                },
+            ];
+            let mut steps = vec![];
+            for (index, op) in operations.iter().enumerate() {
+                let original = read(&target).unwrap();
+                let revision = config_revision(&original);
+                let plan = preview(&target, op, &revision).unwrap();
+                let receipt = apply(
+                    &target,
+                    &backups,
+                    op,
+                    &revision,
+                    &plan.plan_id,
+                    index as i64 + 1,
+                )
+                .unwrap();
+                let backup = fs::read_to_string(backups.join(&receipt.backup_name)).unwrap();
+                assert_eq!(backup, original);
+                steps.push(serde_json::json!({ "operation": op, "preview": plan, "result": receipt, "updated": read(&target).unwrap() }));
+            }
+            goldens.push(serde_json::json!({"shape": shape, "source": source, "steps": steps}));
+        }
+        println!("MCP_APPLY_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&goldens).unwrap());
+        println!("MCP_APPLY_JSON_END");
     }
 
     #[test]
@@ -913,5 +1006,107 @@ mod provider_auth_boundary_tests {
         doc["model_providers"]["fixture"]["auth"]["args"] =
             array(&["--token".into(), "PRIVATE_FIXTURE_VALUE".into()]);
         assert!(!can_backup(&doc, &doc.to_string()));
+    }
+}
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        snapshot: Snapshot,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份快照。
+    #[test]
+    fn mcp_snapshot_is_the_wire_contract() {
+        let root = std::env::temp_dir().join("agentisland-mcp-fixture");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let target = root.join("config.toml");
+        std::fs::write(
+            &target,
+            r#"[mcp_servers.alpha]
+command = "alpha"
+args = ["--flag"]
+env_vars = ["ALPHA_TOKEN"]
+
+[mcp_servers.beta]
+url = "https://beta.invalid/mcp"
+bearer_token_env_var = "BETA_TOKEN"
+
+[mcp_servers.gamma]
+command = "gamma"
+experimental_environment = "remote"
+"#,
+        )
+        .unwrap();
+        let snapshot = inspect(&target).unwrap();
+        let contract = Contract { snapshot };
+        println!("MCP_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("MCP_JSON_END");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod wire_contract_preview {
+    use super::*;
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct Contract {
+        enabled: Preview,
+        added: Preview,
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这两份预览。
+    #[test]
+    fn mcp_preview_is_the_wire_contract() {
+        let root = std::env::temp_dir().join("agentisland-mcp-preview-fixture");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let target = root.join("config.toml");
+        std::fs::write(
+            &target,
+            r#"[mcp_servers.alpha]
+command = "alpha"
+args = []
+env_vars = []
+enabled = true
+
+[features]
+fixture = true
+"#,
+        )
+        .unwrap();
+        let text = read(&target).unwrap();
+        let revision = config_revision(&text);
+        let toggle = Operation::SetEnabled {
+            name: "alpha".into(),
+            enabled: false,
+        };
+        let enabled = preview(&target, &toggle, &revision).unwrap();
+        let draft = Draft {
+            name: "beta".into(),
+            enabled: true,
+            transport: Transport::Http {
+                url: "https://beta.invalid/mcp".into(),
+                bearer_token_env_var: None,
+            },
+        };
+        let addition = Operation::Save {
+            config: draft,
+            replace: false,
+        };
+        let added = preview(&target, &addition, &revision).unwrap();
+        let contract = Contract { enabled, added };
+        println!("MCP_PREVIEW_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap());
+        println!("MCP_PREVIEW_JSON_END");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

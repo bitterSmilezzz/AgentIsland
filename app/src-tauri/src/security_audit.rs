@@ -197,7 +197,9 @@ mod tests {
 
         // 人类操作
         audit.record(
-            Actor::Human { user_id: "alice".into() },
+            Actor::Human {
+                user_id: "alice".into(),
+            },
             "approve_task",
             "task-1",
             1_000,
@@ -205,7 +207,9 @@ mod tests {
 
         // Agent 试图在 action 文本里写 "human_approved" 冒充人类
         audit.record(
-            Actor::Agent { agent_id: "codex".into() },
+            Actor::Agent {
+                agent_id: "codex".into(),
+            },
             "human_approved_spoofed",
             "task-2",
             2_000,
@@ -213,7 +217,9 @@ mod tests {
 
         // API Key 调用
         audit.record(
-            Actor::ApiKey { key_id: "key-ops".into() },
+            Actor::ApiKey {
+                key_id: "key-ops".into(),
+            },
             "trigger_check",
             "gw-1",
             3_000,
@@ -274,7 +280,10 @@ mod tests {
     fn minimal_env_injection_only_passes_whitelisted_keys() {
         let mut parent = HashMap::new();
         parent.insert("OPENAI_API_KEY".into(), "sk-target-key".into());
-        parent.insert("AWS_SECRET_ACCESS_KEY".into(), "unrelated-aws-secret".into());
+        parent.insert(
+            "AWS_SECRET_ACCESS_KEY".into(),
+            "unrelated-aws-secret".into(),
+        );
         parent.insert("GITHUB_TOKEN".into(), "unrelated-gh-pat".into());
 
         // 白名单只给 OPENAI_API_KEY

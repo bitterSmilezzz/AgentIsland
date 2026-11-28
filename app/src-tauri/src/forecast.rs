@@ -360,4 +360,31 @@ mod tests {
         assert_eq!(report.days_remaining_in_month, 0);
         assert_eq!(report.total_days_in_month, 30);
     }
+    #[test]
+    fn go_forecast_fixture() {
+        let now = local_ms(2026, 6, 15, 12);
+        let cases: Vec<(i64, f64, i64)> = vec![
+            (12_080_000, 0.84, 0),
+            (100, 0.0, 50),
+            (10, 0.0, 1000),
+            (0, 0.0, 0),
+            (i64::MAX, f64::INFINITY, i64::MAX),
+        ];
+        let rows: Vec<serde_json::Value> = cases
+            .into_iter()
+            .map(|(tokens, cost, budget)| {
+                let report = evaluate(tokens, cost, budget, now);
+                serde_json::json!({
+                    "tokens24h": tokens,
+                    "cost24h": cost,
+                    "dailyBudget": budget,
+                    "nowMs": now,
+                    "report": report,
+                })
+            })
+            .collect();
+        if let Some(path) = std::env::var_os("AGENTISLAND_FORECAST_FIXTURE") {
+            std::fs::write(path, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+        }
+    }
 }

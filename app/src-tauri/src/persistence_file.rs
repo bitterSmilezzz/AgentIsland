@@ -66,9 +66,8 @@ fn file_identity(file: &File) -> io::Result<Identity> {
             ) -> i32;
         }
         let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
-        let ok = unsafe {
-            GetFileInformationByHandle(file.as_raw_handle() as _, info.as_mut_ptr())
-        };
+        let ok =
+            unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, info.as_mut_ptr()) };
         if ok == 0 {
             return Err(io::Error::last_os_error());
         }

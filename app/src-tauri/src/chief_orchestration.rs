@@ -64,11 +64,7 @@ pub enum Decomposition {
 /// 去空白是更贴近实际的归一；**大小写敏感**（大小写差异是不是同一件事，
 /// 得由人判断，程序不该替人合并）。
 pub fn dedup_key(task: &SubTask) -> String {
-    let normalized: String = task
-        .title
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
+    let normalized: String = task.title.chars().filter(|c| !c.is_whitespace()).collect();
     format!("{}\u{1f}{normalized}", task.topic)
 }
 
@@ -124,7 +120,11 @@ pub struct BudgetLedger {
 
 impl BudgetLedger {
     pub fn new(unit: BudgetUnit, limit: u64) -> Self {
-        BudgetLedger { unit, limit, spent: 0 }
+        BudgetLedger {
+            unit,
+            limit,
+            spent: 0,
+        }
     }
 
     pub fn remaining(&self) -> u64 {
@@ -234,7 +234,11 @@ impl Orchestration {
             });
         }
         let key = dedup_key(&task);
-        if self.assigned.iter().any(|existing| dedup_key(existing) == key) {
+        if self
+            .assigned
+            .iter()
+            .any(|existing| dedup_key(existing) == key)
+        {
             return Err(Refusal::AlreadyAssigned);
         }
         self.assigned.push(task);

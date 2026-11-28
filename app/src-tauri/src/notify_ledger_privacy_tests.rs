@@ -1,5 +1,5 @@
-use super::*;
 use super::tests::{event, Sandbox};
+use super::*;
 use std::time::Duration;
 
 #[test]
@@ -20,12 +20,20 @@ fn arbitrary_private_fields_never_reach_disk_from_any_entry_point() {
     assert!(ledger.flush());
     let raw = fs::read(&path).unwrap();
     let text = String::from_utf8_lossy(&raw);
-    for forbidden in ["arbitrary-private", "/synthetic/private", "agent_name", "message", "detail"] {
+    for forbidden in [
+        "arbitrary-private",
+        "/synthetic/private",
+        "agent_name",
+        "message",
+        "detail",
+    ] {
         assert!(!text.contains(forbidden), "private projection escaped");
     }
     let restored = Ledger::open_at(&path).restored_events();
     assert_eq!(restored.len(), 2);
-    assert!(restored.iter().all(|e| e.agent_id == "external" && is_hash(&e.id) && e.detail.is_none()));
+    assert!(restored
+        .iter()
+        .all(|e| e.agent_id == "external" && is_hash(&e.id) && e.detail.is_none()));
     assert!(restored.iter().all(|e| e.agent_name == "外部投递"));
     let mut doc: serde_json::Value = serde_json::from_slice(&raw).unwrap();
     doc["pending"][0]["message"] = serde_json::json!("must reject legacy text");
@@ -127,7 +135,12 @@ fn persistence_status_names_are_the_documented_snake_case_contract() {
         failures: 1,
     };
     let value = serde_json::to_value(&status).unwrap();
-    let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
+    let keys: Vec<&str> = value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
     for expected in [
         "enabled",
         "healthy",

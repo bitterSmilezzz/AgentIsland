@@ -9,6 +9,7 @@ import { pageSessions, hydrateSessions, refreshSessions } from './sessions-page.
 import { bindQuickNavigation } from './quick-navigation.js';
 import { workbenchPages } from './navigation.js';
 import { pagePrompts, hydratePrompts } from './prompts-page.js';
+import { pageSchedules, hydrateSchedules } from './schedules-page.js';
 import { workspaceFlow, workspaceRoute, workspaceReceiptLabel, workspaceWritable } from './workspace-flow.js';
 import { getTaskAttention, taskAttentionHtml, bindTaskAttention, taskCoversEvent, taskCoversSnapshot } from './task-attention.js';
 import { pageTasks, hydrateTasks, refreshTasks, selectTaskProject, selectTask } from './tasks-page.js';
@@ -960,6 +961,7 @@ function navigationIcon(kind) {
     terminal: '<rect x="3" y="4" width="18" height="16" rx="4"/><path d="m7 9 3 3-3 3m6 0h4"/>',
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
     forward: '<path d="m9 6 6 6-6 6"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 2 3-1 2 3 3-2v-3l3-1 1-3-3-2V7l-3-1-1-3Z"/>',
   };
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[kind] ?? paths.square}</svg>`;
@@ -1037,7 +1039,7 @@ export function renderWorkbench() {
       </div>`;
   } else {
     const pages = {
-      tokenAnalytics: () => `${toolBudgetsHtml()}<details class="usage-report" data-usage-report><summary>用量报告<span>Markdown · CSV</span></summary>${pageReport()}</details>${pageAnalytics(eng)}`, provider: pageProvider, todo: pageTodo, tasks: pageTasks, sessions: pageSessions, windows: pageWindowLayout,workspaces:pageWorkspaces,
+      tokenAnalytics: () => `${toolBudgetsHtml()}<details class="usage-report" data-usage-report><summary>用量报告<span>Markdown · CSV</span></summary>${pageReport()}</details>${pageAnalytics(eng)}`, provider: pageProvider, todo: pageTodo, tasks: pageTasks, sessions: pageSessions, windows: pageWindowLayout,workspaces:pageWorkspaces, schedules: pageSchedules,
       report: () => pageReport(), settings: pageSettings, remote: pageRemote, agents: pageAgents,
     };
     const icon = workbenchPages.find(([key]) => key === navigationPage)?.[2];
@@ -1100,6 +1102,7 @@ export function renderWorkbench() {
   if (selected === 'windows') hydrateWindowLayout();
   if (selected === 'workspaces') hydrateWorkspaces(openWorkspaceStep);
   if (selected === 'overview' || selected === 'todo') hydrateTodo();
+  if (selected === 'schedules') hydrateSchedules(root.querySelector('[data-schedules-root]'));
   if (selected === 'remote') hydrateRemote();
   if (!restored && selected === 'settings') bindSettings();
   if (!restored && selected === 'agents') bindAgents();

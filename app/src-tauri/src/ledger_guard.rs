@@ -38,12 +38,18 @@ mod tests {
     /// 正例控制：扫描函数本身坏了（永远返回空）时，下面那条真源码断言会变成假绿。
     #[test]
     fn the_scanner_finds_a_planted_reference() {
-        let planted = [("fixture-leaf.rs", "use crate::connection_probe::BalanceInfo;")];
+        let planted = [(
+            "fixture-leaf.rs",
+            "use crate::connection_probe::BalanceInfo;",
+        )];
         assert_eq!(
             aggregation_quota_leaks(&planted),
             vec!["fixture-leaf.rs:BalanceInfo".to_string()]
         );
-        assert_eq!(aggregation_quota_leaks(&[("clean.rs", "fn f() {}")]), Vec::<String>::new());
+        assert_eq!(
+            aggregation_quota_leaks(&[("clean.rs", "fn f() {}")]),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

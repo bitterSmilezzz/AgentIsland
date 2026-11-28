@@ -115,7 +115,11 @@ impl ParallelWorktreeManager {
     ///
     /// 目标主干的当前 HEAD 必须仍等于任务开始时的 `base_commit`。
     /// 一旦主干被其他任务抢先推进，当前任务的基线即已过时，必须拒绝以 BaseDrifted。
-    pub fn pre_merge_check(&self, task_id: &str, current_target_head: &str) -> Result<(), GitRefusal> {
+    pub fn pre_merge_check(
+        &self,
+        task_id: &str,
+        current_target_head: &str,
+    ) -> Result<(), GitRefusal> {
         let spec = self
             .worktrees
             .get(task_id)
@@ -129,7 +133,11 @@ impl ParallelWorktreeManager {
     /// 检测两个并行任务是否存在修改路径重叠（潜在冲突）。
     ///
     /// 返回重叠的文件列表。重叠为空表示两分支改动完全正交，可以安全并行。
-    pub fn find_path_overlaps(&self, task_a: &str, task_b: &str) -> Result<Vec<String>, GitRefusal> {
+    pub fn find_path_overlaps(
+        &self,
+        task_a: &str,
+        task_b: &str,
+    ) -> Result<Vec<String>, GitRefusal> {
         let spec_a = self.worktrees.get(task_a).ok_or(GitRefusal::TaskNotFound)?;
         let spec_b = self.worktrees.get(task_b).ok_or(GitRefusal::TaskNotFound)?;
         let mut overlaps: Vec<String> = spec_a
@@ -166,14 +174,17 @@ mod tests {
     #[test]
     fn two_parallel_tasks_cannot_collide_on_the_same_branch() {
         let mut mgr = ParallelWorktreeManager::new();
-        mgr.allocate("task-1", "feature/login", "c-1", true).unwrap();
+        mgr.allocate("task-1", "feature/login", "c-1", true)
+            .unwrap();
 
         // task-2 试图用同一分支名 ⇒ 碰撞拒绝
         let coll = mgr.allocate("task-2", "feature/login", "c-1", true);
         assert_eq!(coll, Err(GitRefusal::BranchCollision));
 
         // 用不同分支名 ⇒ 放行
-        assert!(mgr.allocate("task-2", "feature/signup", "c-1", true).is_ok());
+        assert!(mgr
+            .allocate("task-2", "feature/signup", "c-1", true)
+            .is_ok());
     }
 
     #[test]
@@ -197,8 +208,10 @@ mod tests {
         mgr.allocate("task-1", "b-1", "c", true).unwrap();
         mgr.allocate("task-2", "b-2", "c", true).unwrap();
 
-        mgr.record_paths("task-1", &["src/auth.rs", "src/models.rs"]).unwrap();
-        mgr.record_paths("task-2", &["src/views.js", "src/models.rs"]).unwrap();
+        mgr.record_paths("task-1", &["src/auth.rs", "src/models.rs"])
+            .unwrap();
+        mgr.record_paths("task-2", &["src/views.js", "src/models.rs"])
+            .unwrap();
 
         // models.rs 两边都改了 ⇒ 标记重叠
         let overlaps = mgr.find_path_overlaps("task-1", "task-2").unwrap();

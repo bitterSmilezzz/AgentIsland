@@ -40,7 +40,12 @@ pub struct ProcHit {
 
 impl ProcessMonitor {
     pub(crate) fn unobserved() -> Self {
-        Self { sys: System::new(), last_refresh: None, cpu_measured: false, rows: Vec::new() }
+        Self {
+            sys: System::new(),
+            last_refresh: None,
+            cpu_measured: false,
+            rows: Vec::new(),
+        }
     }
 
     pub fn new() -> Self {

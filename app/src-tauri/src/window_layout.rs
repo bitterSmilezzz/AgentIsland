@@ -393,4 +393,69 @@ mod tests {
                 .applicable
         );
     }
+    #[test]
+    fn go_layout_fixture() {
+        let base = display();
+        let mut cases: Vec<(DisplayArea, Vec<WindowCandidate>, Template, f64)> = Vec::new();
+        cases.push((base.clone(), windows(2), Template::SideBySide, 12.0));
+        cases.push((base.clone(), windows(2), Template::SideBySide, 0.0));
+        cases.push((base.clone(), windows(2), Template::SideBySide, 64.0));
+        cases.push((base.clone(), windows(3), Template::MainAndTwo, 12.0));
+        cases.push((base.clone(), windows(4), Template::Grid, 12.0));
+        cases.push((base.clone(), windows(5), Template::Grid, 12.0));
+        cases.push((base.clone(), windows(1), Template::Grid, 0.0));
+        cases.push((base.clone(), windows(2), Template::SideBySide, 65.0));
+        cases.push((base.clone(), windows(2), Template::SideBySide, -1.0));
+        cases.push((base.clone(), windows(1), Template::SideBySide, 12.0));
+        cases.push((base.clone(), windows(2), Template::MainAndTwo, 12.0));
+        let mut duplicate = windows(2);
+        duplicate[1].window_id = duplicate[0].window_id.clone();
+        cases.push((base.clone(), duplicate, Template::Grid, 0.0));
+        let mut scaled = base.clone();
+        scaled.scale = 0.0;
+        cases.push((scaled, windows(2), Template::SideBySide, 12.0));
+        let mut unnamed = base.clone();
+        unnamed.screen_id = String::new();
+        cases.push((unnamed, windows(2), Template::SideBySide, 12.0));
+        let mut tiny = base.clone();
+        tiny.rect.width = 20.0;
+        cases.push((tiny, windows(2), Template::SideBySide, 64.0));
+        let mut short = base.clone();
+        short.rect.height = 30.0;
+        cases.push((short, windows(3), Template::MainAndTwo, 64.0));
+        let mut fixed = windows(2);
+        fixed[0].movable = false;
+        cases.push((base.clone(), fixed, Template::SideBySide, 12.0));
+        let mut unresizable = windows(2);
+        unresizable[1].resizable = false;
+        cases.push((base.clone(), unresizable, Template::SideBySide, 12.0));
+        let mut minimum = windows(2);
+        minimum[0].minimum_size = Some([2000.0, 2000.0]);
+        cases.push((base.clone(), minimum, Template::SideBySide, 12.0));
+        let mut restricted = windows(1);
+        restricted[0].restriction = Some("原生限制".into());
+        cases.push((base.clone(), restricted, Template::Grid, 0.0));
+        let mut already = windows(1);
+        already[0].rect = base.rect;
+        already[0].movable = false;
+        already[0].resizable = false;
+        cases.push((base.clone(), already, Template::Grid, 0.0));
+        let mut results = Vec::new();
+        for (display, candidates, template, gap) in cases {
+            let case = serde_json::json!({
+                "display": &display,
+                "windows": &candidates,
+                "template": template,
+                "gap": gap
+            });
+            let result = match preview_geometry(&display, &candidates, template, gap) {
+                Ok(geometry) => serde_json::json!({"geometry": geometry}),
+                Err(error) => serde_json::json!({"error": error}),
+            };
+            results.push(serde_json::json!({"case": case, "result": result}));
+        }
+        if let Some(path) = std::env::var_os("AGENTISLAND_LAYOUT_FIXTURE") {
+            std::fs::write(path, serde_json::to_string_pretty(&results).unwrap() + "\n").unwrap();
+        }
+    }
 }

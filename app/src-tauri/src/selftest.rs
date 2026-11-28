@@ -512,20 +512,23 @@ pub fn run() -> Report {
     // 它**不覆盖** HTTP 入口、路由与真实消费循环：那些由 `webhook::session_tests`
     // 与进程级验收覆盖。这里不谎称端到端。
     if let Some(mut harness) = Harness::new("dim") {
-        harness.engine.push_hook_event(crate::hook_event::HookEvent {
-            client_id: None,
-            received_at: std::time::Instant::now() - std::time::Duration::from_millis(25),
-            event: crate::models::AgentTaskEvent {
-            id: "selftest-hook".into(),
-            agent_id: "dim".into(),
-            agent_name: "dim".into(),
-            event_type: "completed".into(),
-            timestamp: crate::tokens::now_ms() - 25,
-            message: None,
-            detail: None,
-            duration: 0.0,
-            externally_delivered: true,
-        }});
+        harness
+            .engine
+            .push_hook_event(crate::hook_event::HookEvent {
+                client_id: None,
+                received_at: std::time::Instant::now() - std::time::Duration::from_millis(25),
+                event: crate::models::AgentTaskEvent {
+                    id: "selftest-hook".into(),
+                    agent_id: "dim".into(),
+                    agent_name: "dim".into(),
+                    event_type: "completed".into(),
+                    timestamp: crate::tokens::now_ms() - 25,
+                    message: None,
+                    detail: None,
+                    duration: 0.0,
+                    externally_delivered: true,
+                },
+            });
         // 样本不足时报告必须**明说不足**，不能只印一个毫秒数让人读成已达标。
         let summary = harness.engine.notify_latency.summary();
         let line = harness.engine.notify_latency.report_line();
@@ -538,7 +541,11 @@ pub fn run() -> Report {
             )),
         );
     } else {
-        runner.check("入队延迟：可构造 dim 引擎", false, Some("缺 dim 档案".into()));
+        runner.check(
+            "入队延迟：可构造 dim 引擎",
+            false,
+            Some("缺 dim 档案".into()),
+        );
     }
 
     runner.finish()
@@ -588,7 +595,7 @@ mod tests {
     /// 自检必须**在开发机上也全绿**：有一条红就说明包有问题。
     /// 这条用例同时是「所有检查项都还在跑」的守护——检查被删掉会在这里显形。
     #[test]
-/// 并行自检必须拿到**不同**目录。这条用例正是钉住 Windows 上那次偶发红：
+    /// 并行自检必须拿到**不同**目录。这条用例正是钉住 Windows 上那次偶发红：
     /// 原先用「进程号 + 纳秒」命名，Windows 时钟粒度约 15ms，两次调用可能同名。
     #[test]
     fn unique_dirs_never_collide_within_one_process() {

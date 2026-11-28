@@ -1,0 +1,49 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"agentisland.local/core/internal/schedule"
+)
+
+// runDaemon is the opt-in resident scheduler. It holds the runner lock for
+// its lifetime, so a second instance exits instead of double-scheduling.
+func runDaemon(path string, nowMS int64) int {
+	store, err := schedule.OpenStore(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	stopped := false
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetEscapeHTML(false)
+	err = schedule.RunLoop(store, schedule.NoExecutor{}, time.Local,
+		func() int64 { return time.Now().UnixMilli() },
+		func(d time.Duration) {
+			select {
+			case <-stop:
+				stopped = true
+			case <-time.After(d):
+			}
+		},
+		func() bool { return stopped },
+		func(event schedule.Event) {
+			if event.Kind == schedule.EventError {
+				enc.Encode(map[string]any{"event": "error", "message": event.Err.Error()})
+				return
+			}
+			enc.Encode(map[string]any{"event": "tick", "fired": len(event.Fired)})
+		})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}

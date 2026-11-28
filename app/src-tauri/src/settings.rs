@@ -466,6 +466,13 @@ mod shell_tests {
 mod tests {
     use super::*;
 
+    /// 迁移对拍锚点：Go 版必须逐字节复现这份默认设置。
+    #[test]
+    fn default_settings_json_is_the_wire_contract() {
+        let json = serde_json::to_string_pretty(&Settings::default()).unwrap();
+        println!("SETTINGS_JSON_BEGIN\n{json}\nSETTINGS_JSON_END");
+    }
+
     /// `#[serde(default)]` 是**跨版本迁移的唯一通道**：老设置文件缺新字段时补默认值，
     /// 而不是整份解析失败退化成 `Settings::default()`——
     /// 后者会让用户「所有设置悄悄回到出厂值」，比解析失败更难发现。

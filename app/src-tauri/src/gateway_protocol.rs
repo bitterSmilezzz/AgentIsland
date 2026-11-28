@@ -167,7 +167,10 @@ mod tests {
         // Gemini 的 reasoning 明确是 unknown
         let cell = lookup(Protocol::Gemini, Capability::Reasoning);
         assert_eq!(cell, Support::Unknown);
-        assert!(!cell.usable(), "未知不等于可用——否则调用方按支持写代码然后静默失败");
+        assert!(
+            !cell.usable(),
+            "未知不等于可用——否则调用方按支持写代码然后静默失败"
+        );
         // Chat 的 reasoning 明确不支持
         assert_eq!(
             lookup(Protocol::Chat, Capability::Reasoning),
@@ -180,7 +183,10 @@ mod tests {
     fn the_matrix_is_stable_across_calls() {
         let first = matrix();
         let second = matrix();
-        assert_eq!(first, second, "同一份矩阵两次读出必须一致——它是声明，不是计算");
+        assert_eq!(
+            first, second,
+            "同一份矩阵两次读出必须一致——它是声明，不是计算"
+        );
     }
 
     #[test]

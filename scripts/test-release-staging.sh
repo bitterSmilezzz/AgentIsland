@@ -274,4 +274,18 @@ fi
 grep -q 'tag v0.0.999 已存在，别重复发版' "$TEST_ROOT/output" || fail 'missing tag collision rejection'
 pass 'resume mode rejects existing tag pointing to a different commit'
 
+# --- 原生 VM 前置必须早于扫描/CI/打包（v0.0.438 实测：门禁在 40 分钟后才因 build 不同被拒） ---
+grep -q "原生 VM 前置核对" "$RELEASE_SCRIPT" || fail "release.sh 缺原生 VM 前置核对步骤"
+python3 - "$RELEASE_SCRIPT" <<'ORDERCHECK' || fail "原生 VM 前置核对必须在脱敏扫描之前"
+import sys, pathlib
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+pre = text.index("原生 VM 前置核对")
+scan = text.index("scripts/scan-secrets.sh --release")
+pipeline = text.index("pipeline.py --profile ci")
+build = text.index("scripts/build-app.sh")
+assert pre < scan < pipeline < build, (pre, scan, pipeline, build)
+ORDERCHECK
+grep -q -- "--check-only" "$RELEASE_SCRIPT" || fail "前置核对必须用 --check-only（只核对前置，不替代门禁）"
+pass "native VM preflight runs before scan/CI/build and uses --check-only"
+
 printf 'PASS: %s release staging regressions\n' "$COUNT"

@@ -58,72 +58,64 @@ fn calendar_offset_minutes(local: &libc::tm, utc: &libc::tm) -> i64 {
     seconds / 60
 }
 
-/// 本地日历 → UTC 时刻（**反向解析**，TASK-08「本地时区/DST」）。
-///
-/// 正向（时刻 → 本地日历）已经有了；反向才是定时任务的难点：
-/// 「每周一 09:00」要换算成下一次触发的 UTC 时刻，而夏令时会让**同一个本地
-/// 时刻**对应**两个不同的 UTC 时刻**（秋季回拨）或**不存在**（春季跳变）。
-///
-/// 判据：
-/// - 用**偏移迭代**逼近：先用当前偏移估算，再用估算处的真实偏移修正，迭代到不动点；
-/// - 迭代不收敛（偏移在两个值间来回跳）⇒ 该本地时刻**不存在**（春季跳变），
-///   返回 `LocalTimeResolution::Nonexistent`——**如实说这个时刻不存在**，
-///   而不是随便挑一个（那会让定时任务在「不存在的 02:30」上触发或错过）；
-/// - 收敛但同一本地时刻有**两个**候选（秋季回拨）⇒ 取**较早**的那个
-///   （第一次发生），并由调用方决定是否要第二次；这里不替调用方猜。
+/// 本地墙钟的解析结果。重复时刻统一选较早的 UTC 候选。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocalTimeResolution {
-    /// 该本地时刻存在，唯一对应此 UTC 时刻（毫秒）。
     Unique(i64),
-    /// 该本地时刻不存在（夏令时春季跳变把它跳过了）。
     Nonexistent,
 }
 
-/// 把「本地日历里的某天某时某分」解析成 UTC 时刻（毫秒）。
-///
-/// `day_of_year` 是 0 起的年内日（与 `tm_yday` 一致）；`hour`/`minute` 是本地墙钟。
+/// 将 0 起的年内日及本地时分解析为 UTC 毫秒。
 pub fn local_wall_time_to_utc(
     year: i32,
     day_of_year: i32,
     hour: u8,
     minute: u8,
 ) -> LocalTimeResolution {
-    let (mon, mday) = month_day_from_day_of_year(year, day_of_year);
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    tm.tm_year = year - 1900;
-    tm.tm_mon = mon;
-    tm.tm_mday = mday;
-    tm.tm_hour = i32::from(hour);
-    tm.tm_min = i32::from(minute);
-    tm.tm_sec = 0;
-    // `tm_isdst = -1` 让 libc 自己决定夏令时——**我们不自己判断 DST**，
-    // 那是时区数据库的事（自研一套必然与系统规则漂移）。
-    tm.tm_isdst = -1;
-
-    let Some(seconds) = mktime_local(&mut tm) else {
-        return LocalTimeResolution::Nonexistent;
-    };
-    if seconds == -1 {
+    if !(0..days_in_year(year)).contains(&day_of_year) || hour >= 24 || minute >= 60 {
         return LocalTimeResolution::Nonexistent;
     }
-    let candidate_ms = seconds * 1000;
-
-    // **读回校验**：mktime 在夏令时「不存在」的本地时刻上会把它**规范化**到相邻
-    // 时刻（例如 02:30 → 03:30）。读回后发现日历对不上，就说明这个本地时刻
-    // **不存在**——如实说它不存在，而不是把规范化后的时刻当成用户要的时间。
-    resolve_by_read_back(
-        candidate_ms,
-        &|ms| {
-            let local = local_time(ms)?;
-            Some((
-                local.tm_year + 1900,
-                local.tm_yday,
-                i32::from(local.tm_hour),
-                i32::from(local.tm_min),
-            ))
-        },
-        (year, day_of_year, i32::from(hour), i32::from(minute)),
-    )
+    let Some(tm_year) = year.checked_sub(1900) else {
+        return LocalTimeResolution::Nonexistent;
+    };
+    let (mon, mday) = month_day_from_day_of_year(year, day_of_year);
+    let requested = (year, day_of_year, i32::from(hour), i32::from(minute));
+    // 秋季回拨时，分别尝试标准时间和夏令时。春季跳变时，读回校验
+    // 会排除 mktime 规范化出的相邻时刻。
+    [-1, 0, 1]
+        .into_iter()
+        .filter_map(|isdst| {
+            let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+            tm.tm_year = tm_year;
+            tm.tm_mon = mon;
+            tm.tm_mday = mday;
+            tm.tm_hour = i32::from(hour);
+            tm.tm_min = i32::from(minute);
+            tm.tm_isdst = isdst;
+            let seconds = mktime_local(&mut tm)?;
+            let candidate = (seconds as i64).checked_mul(1000)?;
+            match resolve_by_read_back(
+                candidate,
+                &|ms| {
+                    let local = local_time(ms)?;
+                    (local.tm_sec == 0).then_some((
+                        local.tm_year + 1900,
+                        local.tm_yday,
+                        local.tm_hour,
+                        local.tm_min,
+                    ))
+                },
+                requested,
+            ) {
+                LocalTimeResolution::Unique(ms) => Some(ms),
+                LocalTimeResolution::Nonexistent => None,
+            }
+        })
+        .min()
+        .map_or(
+            LocalTimeResolution::Nonexistent,
+            LocalTimeResolution::Unique,
+        )
 }
 
 /// 读回判定：**候选时刻**读回的本地日历必须**就是**请求的那个本地时刻。
@@ -147,6 +139,10 @@ const MONTH_DAYS: [i32; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 fn is_leap_year(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+pub(crate) fn days_in_year(year: i32) -> i32 {
+    365 + i32::from(is_leap_year(year))
 }
 
 /// 年内日（0 起）→ (月 0 起, 日 1 起)。

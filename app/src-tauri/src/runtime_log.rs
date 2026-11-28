@@ -12,30 +12,46 @@ pub(crate) struct Logger {
 
 impl Logger {
     pub(crate) const fn new() -> Self {
-        Self { destination: OnceLock::new() }
+        Self {
+            destination: OnceLock::new(),
+        }
     }
 
     fn enable_gui_in(&self, directory: &Path, isolated: bool, pid: u32) {
-        self.destination.get_or_init(|| directory.join(if isolated {
-            format!("agentisland-test-{pid}.log")
-        } else {
-            "agentisland-tauri.log".to_owned()
-        }));
+        self.destination.get_or_init(|| {
+            directory.join(if isolated {
+                format!("agentisland-test-{pid}.log")
+            } else {
+                "agentisland-tauri.log".to_owned()
+            })
+        });
     }
 
     pub(crate) fn write(&self, message: &str) {
         // Check before metadata, truncation, file creation, or stderr fallback.
-        let Some(path) = self.destination.get() else { return; };
+        let Some(path) = self.destination.get() else {
+            return;
+        };
         if let Some(before) = truncate_log_if_oversized(path) {
             let line = format!("[run] 上一份日志 {before} 字节，已按 {LOG_CAP_BYTES} 字节封顶清空");
             use std::io::Write;
-            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
                 let _ = writeln!(file, "{line}");
             }
         }
         use std::io::Write;
-        match std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            Ok(mut file) => { let _ = writeln!(file, "{message}"); }
+        match std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            Ok(mut file) => {
+                let _ = writeln!(file, "{message}");
+            }
             Err(error) => {
                 eprintln!("[log] 写不进 {}：{error}", path.display());
                 eprintln!("[log] {message}");
@@ -57,7 +73,9 @@ pub(crate) fn write(message: &str) {
 
 pub(crate) fn truncate_log_if_oversized(path: &Path) -> Option<u64> {
     let size = std::fs::metadata(path).ok()?.len();
-    if size <= LOG_CAP_BYTES { return None; }
+    if size <= LOG_CAP_BYTES {
+        return None;
+    }
     std::fs::write(path, b"").ok()?;
     Some(size)
 }
@@ -90,7 +108,10 @@ mod tests {
         let path = dir.path().join("agentisland-tauri.log");
         std::fs::write(&path, b"existing\n").unwrap();
         logger.write("first diagnostic");
-        assert_eq!(std::fs::read(&path).unwrap(), b"existing\nfirst diagnostic\n");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"existing\nfirst diagnostic\n"
+        );
         std::fs::write(&path, vec![b'x'; 2_097_153]).unwrap();
         logger.write("after cap");
         let text = std::fs::read_to_string(&path).unwrap();
@@ -110,15 +131,19 @@ mod tests {
         logger.enable_gui_in(dir.path(), false, 43);
         logger.write("second diagnostic");
         assert_eq!(std::fs::read(&user).unwrap(), b"user log\n");
-        assert_eq!(std::fs::read(dir.path().join("agentisland-test-42.log")).unwrap(),
-                   b"smoke diagnostic\nsecond diagnostic\n");
+        assert_eq!(
+            std::fs::read(dir.path().join("agentisland-test-42.log")).unwrap(),
+            b"smoke diagnostic\nsecond diagnostic\n"
+        );
     }
 
     #[test]
     fn a_probe_worker_does_not_need_its_own_suppression_flag() {
         let logger = std::sync::Arc::new(Logger::new());
         let worker_logger = logger.clone();
-        std::thread::spawn(move || worker_logger.write("worker diagnostic")).join().unwrap();
+        std::thread::spawn(move || worker_logger.write("worker diagnostic"))
+            .join()
+            .unwrap();
         assert!(logger.destination.get().is_none());
     }
 }

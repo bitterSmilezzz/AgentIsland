@@ -293,9 +293,7 @@ impl Lifecycle {
     pub fn resume(&mut self) -> Result<(), Refusal> {
         match self.stage {
             Stage::Confirming | Stage::Executing => {}
-            Stage::Completed | Stage::Failed | Stage::Closed => {
-                return Err(Refusal::NotResumable)
-            }
+            Stage::Completed | Stage::Failed | Stage::Closed => return Err(Refusal::NotResumable),
             _ => return Err(Refusal::IllegalTransition),
         }
         self.stage = Stage::Executing;
@@ -349,12 +347,18 @@ mod tests {
     fn plan_first_blocks_execution_until_the_plan_is_ready_and_confirmed() {
         let mut life = planned("worker-b");
         // 计划未确认 ⇒ 不许执行
-        assert_eq!(life.transition(Stage::Executing), Err(Refusal::NotConfirmed));
+        assert_eq!(
+            life.transition(Stage::Executing),
+            Err(Refusal::NotConfirmed)
+        );
         life.plan_confirmed = true;
         assert_eq!(life.transition(Stage::Executing), Ok(()));
         // 计划压根没就绪（绕过确认阶段直接想执行）⇒ 转移表先拦
         let mut bare = Lifecycle::new();
-        assert_eq!(bare.transition(Stage::Executing), Err(Refusal::IllegalTransition));
+        assert_eq!(
+            bare.transition(Stage::Executing),
+            Err(Refusal::IllegalTransition)
+        );
     }
 
     #[test]

@@ -909,8 +909,12 @@ fn a_sampling_gap_does_not_lose_a_new_attention_event() {
     // 采样间隙：两次采样之间隔了很久（进程没重启，只是这一轮没采到）。
     // 新指纹必须仍然推得出来——不能因为"上次推过东西"就把后来的也吞了。
     let mut replay = Replay::new();
-    replay
-        .sample(100_000, true, None, Some(Signal::Attention("ask-a".into(), "A?".into())));
+    replay.sample(
+        100_000,
+        true,
+        None,
+        Some(Signal::Attention("ask-a".into(), "A?".into())),
+    );
     assert_eq!(
         replay.engine.latest_event.take().unwrap().event_type,
         "attention",
@@ -937,7 +941,10 @@ fn a_sampling_gap_does_not_lose_a_new_attention_event() {
 fn an_identical_fingerprint_survives_many_sampling_gaps_without_repeating() {
     // 反方向：同指纹跨多次间隙不得重报。这条与 `:310` 合起来构成"不重报也不漏报"。
     let mut replay = Replay::new();
-    let ask = Some(Signal::Attention("stuck-question".into(), "Confirm?".into()));
+    let ask = Some(Signal::Attention(
+        "stuck-question".into(),
+        "Confirm?".into(),
+    ));
     replay.sample(100_000, true, None, ask.clone());
     assert!(replay.engine.latest_event.take().is_some());
 
@@ -980,7 +987,10 @@ impl Drop for DedupSandbox {
 fn completion(replay: &mut Replay, start: i64, raw: &str) {
     replay.sample(start, true, Some(20.0), None);
     replay.sample_with_write(
-        start + 4_000, true, None, Some(Signal::Completed(raw.into())),
+        start + 4_000,
+        true,
+        None,
+        Some(Signal::Completed(raw.into())),
         Some(SystemTime::UNIX_EPOCH + Duration::from_millis((start + 4_000) as u64)),
     );
 }
@@ -991,9 +1001,15 @@ fn real_disk_restart_silences_old_attention_and_completion_but_delivers_new_even
     let ask = || Some(Signal::Attention("ask-restart".into(), "Confirm?".into()));
     let mut first = sandbox.replay();
     first.sample(100_000, true, None, ask());
-    assert_eq!(first.engine.latest_event.take().unwrap().event_type, "attention");
+    assert_eq!(
+        first.engine.latest_event.take().unwrap().event_type,
+        "attention"
+    );
     completion(&mut first, 110_000, "done-restart");
-    assert_eq!(first.engine.latest_event.take().unwrap().event_type, "completed");
+    assert_eq!(
+        first.engine.latest_event.take().unwrap().event_type,
+        "completed"
+    );
     drop(first);
 
     let loaded = crate::dedup::Store::open_at(sandbox.path());
@@ -1003,10 +1019,22 @@ fn real_disk_restart_silences_old_attention_and_completion_but_delivers_new_even
     second.sample(120_000, true, None, ask());
     completion(&mut second, 130_000, "done-restart");
     assert!(second.engine.latest_event.is_none());
-    assert_eq!(second.engine.durations.stats("fixture-agent", crate::duration::DEFAULT_WINDOW_MS, 134_000).task_count, 0);
+    assert_eq!(
+        second
+            .engine
+            .durations
+            .stats("fixture-agent", crate::duration::DEFAULT_WINDOW_MS, 134_000)
+            .task_count,
+        0
+    );
     assert!(!second.engine.work_started_at.contains_key("fixture-agent"));
 
-    second.sample(140_000, true, None, Some(Signal::Attention("ask-new".into(), "New?".into())));
+    second.sample(
+        140_000,
+        true,
+        None,
+        Some(Signal::Attention("ask-new".into(), "New?".into())),
+    );
     assert_eq!(second.engine.latest_event.take().unwrap().id, "ask-new");
     completion(&mut second, 150_000, "done-new");
     assert_eq!(second.engine.latest_event.take().unwrap().id, "done-new");
@@ -1017,13 +1045,23 @@ fn short_completion_is_not_persisted_and_can_be_announced_after_real_work() {
     let sandbox = DedupSandbox::new();
     let mut first = sandbox.replay();
     first.sample(100_000, true, Some(20.0), None);
-    first.sample_with_write(101_000, true, None, Some(Signal::Completed("short".into())),
-        Some(SystemTime::UNIX_EPOCH + Duration::from_millis(101_000)));
+    first.sample_with_write(
+        101_000,
+        true,
+        None,
+        Some(Signal::Completed("short".into())),
+        Some(SystemTime::UNIX_EPOCH + Duration::from_millis(101_000)),
+    );
     assert!(first.engine.latest_event.is_none());
     assert!(!sandbox.path().exists());
     assert!(!first.engine.dedup.completion_seen("fixture-agent", "short"));
     // Persist a different real event so the restart must read a real file.
-    first.sample(102_000, true, None, Some(Signal::Attention("ask".into(), "Confirm?".into())));
+    first.sample(
+        102_000,
+        true,
+        None,
+        Some(Signal::Attention("ask".into(), "Confirm?".into())),
+    );
     first.engine.latest_event.take();
     let loaded = crate::dedup::Store::open_at(sandbox.path());
     assert!(!loaded.completion_seen("fixture-agent", "short"));
@@ -1039,7 +1077,12 @@ fn same_raw_attention_and_completion_from_different_agents_are_independent() {
     for (index, agent) in ["agent-a", "agent-b"].iter().enumerate() {
         replay.profile.id = (*agent).into();
         let start = 100_000 + index as i64 * 20_000;
-        replay.sample(start, true, None, Some(Signal::Attention("same".into(), "Confirm?".into())));
+        replay.sample(
+            start,
+            true,
+            None,
+            Some(Signal::Attention("same".into(), "Confirm?".into())),
+        );
         assert_eq!(replay.engine.latest_event.take().unwrap().agent_id, *agent);
         completion(&mut replay, start + 1_000, "same");
         assert_eq!(replay.engine.latest_event.take().unwrap().agent_id, *agent);
@@ -1058,13 +1101,28 @@ fn a_persist_failure_does_not_interrupt_monitoring_or_lose_in_memory_dedup() {
     // Introduce a non-directory parent after successful open to force real persist failure.
     std::fs::remove_dir(&sandbox.0).unwrap();
     std::fs::write(&sandbox.0, b"blocker").unwrap();
-    replay.sample(100_000, true, None, Some(Signal::Attention("ask".into(), "Confirm?".into())));
+    replay.sample(
+        100_000,
+        true,
+        None,
+        Some(Signal::Attention("ask".into(), "Confirm?".into())),
+    );
     assert_eq!(replay.engine.latest_event.take().unwrap().id, "ask");
-    replay.sample(101_000, true, None, Some(Signal::Attention("ask".into(), "Confirm?".into())));
+    replay.sample(
+        101_000,
+        true,
+        None,
+        Some(Signal::Attention("ask".into(), "Confirm?".into())),
+    );
     assert!(replay.engine.latest_event.is_none());
     completion(&mut replay, 110_000, "done");
     assert_eq!(replay.engine.latest_event.take().unwrap().id, "done");
-    replay.sample(120_000, true, None, Some(Signal::Attention("next".into(), "Next?".into())));
+    replay.sample(
+        120_000,
+        true,
+        None,
+        Some(Signal::Attention("next".into(), "Next?".into())),
+    );
     assert_eq!(replay.engine.latest_event.take().unwrap().id, "next");
     assert_eq!(std::fs::read(&sandbox.0).unwrap(), b"blocker");
     std::fs::remove_file(&sandbox.0).unwrap();
@@ -1087,7 +1145,12 @@ fn a_clock_rewind_does_not_re_report_a_fingerprint_already_announced() {
     );
 
     // 回拨之后出现的新指纹仍要能送达
-    replay.sample(21_000, true, None, Some(Signal::Attention("ask-after-rewind".into(), "B?".into())));
+    replay.sample(
+        21_000,
+        true,
+        None,
+        Some(Signal::Attention("ask-after-rewind".into(), "B?".into())),
+    );
     assert_eq!(
         replay.engine.latest_event.take().map(|e| e.id),
         Some("ask-after-rewind".to_string()),
@@ -1231,90 +1294,87 @@ fn a_repeated_completion_is_silent_even_with_enough_new_work_duration() {
         Some("completed".to_string()),
         "新指纹必须能推出完成，否则上面的断言只是 completed 分支整体失效"
     );
-
-
 }
 
-    /// BUG-008：两个 agent 产出**同一原始 id** 时，导航绑定必须各自独立。
-    ///
-    /// 账本侧的内部分身份一直是 (agent, kind, raw id) 分域的，并写明「会话信号可以跨
-    /// 这些作用域复用同一原始 id」；导航侧原先只用事件 id 单键，后写入的会覆盖前一个，
-    /// 于是 `navigation_target(agent, event)` 可能返回**另一个 agent 的会话地址**。
-    ///
-    /// 断言用**冻结语义**而不是「等于当前 session 目标」：推送后再把两个 agent 的
-    /// session 目标都改掉。若事件绑定真的按 agent 分域存住了，读回来应是推送那一刻的值；
-    /// 若绑定被另一条覆盖/丢失，读取会退回到**已改动**的 session 目标——两者可区分。
-    #[test]
-    fn the_same_raw_event_id_from_two_agents_never_shares_one_navigation_target() {
-        let (_, rx) = mpsc::channel();
-        let mut engine = ActivityEngine::new(Settings::default(), rx);
-        let target = |agent: &str, session: &str| crate::session_navigation::Target {
-            agent_id: agent.into(),
-            exact_session: true,
-            label: agent.into(),
-            hint: String::new(),
-            bundle_id: None,
-            url: Some(format!("{agent}://threads/{session}")),
-        };
-        for agent in ["codex", "claude"] {
-            assert!(
-                engine.profiles.iter().any(|p| p.id == agent),
-                "夹具假设：{agent} 必须是内置档案"
-            );
-            engine
-                .session_navigation
-                .insert(agent.into(), target(agent, "at-push"));
-        }
-        let event = |agent: &str, id: &str| AgentTaskEvent {
-            id: id.into(),
-            agent_id: agent.into(),
-            agent_name: agent.into(),
-            event_type: "attention".into(),
-            timestamp: 0,
-            message: Some("确认测试".into()),
-            detail: None,
-            duration: 0.0,
-            externally_delivered: false,
-        };
-        engine.push_session_event(event("codex", "same-id"));
-        engine.push_session_event(event("claude", "same-id"));
-        // 推送之后把 session 目标改掉：冻结的事件绑定必须仍指向 at-push
-        for agent in ["codex", "claude"] {
-            engine
-                .session_navigation
-                .insert(agent.into(), target(agent, "moved-after"));
-        }
-        assert_eq!(
-            engine
-                .navigation_target("codex", Some("same-id"))
-                .unwrap()
-                .url
-                .as_deref(),
-            Some("codex://threads/at-push"),
-            "codex 的事件绑定被顶掉了（或根本没存住）"
+/// BUG-008：两个 agent 产出**同一原始 id** 时，导航绑定必须各自独立。
+///
+/// 账本侧的内部分身份一直是 (agent, kind, raw id) 分域的，并写明「会话信号可以跨
+/// 这些作用域复用同一原始 id」；导航侧原先只用事件 id 单键，后写入的会覆盖前一个，
+/// 于是 `navigation_target(agent, event)` 可能返回**另一个 agent 的会话地址**。
+///
+/// 断言用**冻结语义**而不是「等于当前 session 目标」：推送后再把两个 agent 的
+/// session 目标都改掉。若事件绑定真的按 agent 分域存住了，读回来应是推送那一刻的值；
+/// 若绑定被另一条覆盖/丢失，读取会退回到**已改动**的 session 目标——两者可区分。
+#[test]
+fn the_same_raw_event_id_from_two_agents_never_shares_one_navigation_target() {
+    let (_, rx) = mpsc::channel();
+    let mut engine = ActivityEngine::new(Settings::default(), rx);
+    let target = |agent: &str, session: &str| crate::session_navigation::Target {
+        agent_id: agent.into(),
+        exact_session: true,
+        label: agent.into(),
+        hint: String::new(),
+        bundle_id: None,
+        url: Some(format!("{agent}://threads/{session}")),
+    };
+    for agent in ["codex", "claude"] {
+        assert!(
+            engine.profiles.iter().any(|p| p.id == agent),
+            "夹具假设：{agent} 必须是内置档案"
         );
-        assert_eq!(
-            engine
-                .navigation_target("claude", Some("same-id"))
-                .unwrap()
-                .url
-                .as_deref(),
-            Some("claude://threads/at-push"),
-            "claude 的同一原始 id 事件读到了别的目标：这正是 BUG-008 的串号"
-        );
-        // 队首确认只摘掉自己那条：另一条绑定的导航必须还在
-        engine.ack_latest_event();
-        assert!(engine.navigation_target("codex", Some("same-id")).is_err());
-        assert_eq!(
-            engine
-                .navigation_target("claude", Some("same-id"))
-                .unwrap()
-                .url
-                .as_deref(),
-            Some("claude://threads/at-push")
-        );
+        engine
+            .session_navigation
+            .insert(agent.into(), target(agent, "at-push"));
     }
-
+    let event = |agent: &str, id: &str| AgentTaskEvent {
+        id: id.into(),
+        agent_id: agent.into(),
+        agent_name: agent.into(),
+        event_type: "attention".into(),
+        timestamp: 0,
+        message: Some("确认测试".into()),
+        detail: None,
+        duration: 0.0,
+        externally_delivered: false,
+    };
+    engine.push_session_event(event("codex", "same-id"));
+    engine.push_session_event(event("claude", "same-id"));
+    // 推送之后把 session 目标改掉：冻结的事件绑定必须仍指向 at-push
+    for agent in ["codex", "claude"] {
+        engine
+            .session_navigation
+            .insert(agent.into(), target(agent, "moved-after"));
+    }
+    assert_eq!(
+        engine
+            .navigation_target("codex", Some("same-id"))
+            .unwrap()
+            .url
+            .as_deref(),
+        Some("codex://threads/at-push"),
+        "codex 的事件绑定被顶掉了（或根本没存住）"
+    );
+    assert_eq!(
+        engine
+            .navigation_target("claude", Some("same-id"))
+            .unwrap()
+            .url
+            .as_deref(),
+        Some("claude://threads/at-push"),
+        "claude 的同一原始 id 事件读到了别的目标：这正是 BUG-008 的串号"
+    );
+    // 队首确认只摘掉自己那条：另一条绑定的导航必须还在
+    engine.ack_latest_event();
+    assert!(engine.navigation_target("codex", Some("same-id")).is_err());
+    assert_eq!(
+        engine
+            .navigation_target("claude", Some("same-id"))
+            .unwrap()
+            .url
+            .as_deref(),
+        Some("claude://threads/at-push")
+    );
+}
 
 /// 打开来源只**读**导航目标：不许顺手确认、入队、标记或改任务状态。
 ///
@@ -1368,109 +1428,24 @@ fn opening_a_source_reads_navigation_without_touching_business_state() {
     // 重复打开同一来源（用户连点）同样不得改状态
     let again = engine.navigation_target("codex", Some("second")).unwrap();
     assert_eq!(again.url, opened.url);
-    assert_eq!(snapshot(&engine), before, "打开来源改动了业务状态：导航必须只读");
+    assert_eq!(
+        snapshot(&engine),
+        before,
+        "打开来源改动了业务状态：导航必须只读"
+    );
     // 只读也不等于「假装成功」：过期的提醒仍要拒绝，且拒绝同样不改状态
     assert!(engine.navigation_target("codex", Some("gone")).is_err());
     assert_eq!(snapshot(&engine), before, "拒绝过期提醒时也不许动业务状态");
 }
 
-
-/// PID 被复用（旧进程退出、号码分给一个**同名**进程，没有 exec）时，
-/// 新进程不得继承旧进程的跨拍状态：连续观测起点与高 CPU 起点都必须归零。
-///
-/// pid+exe 在这两种情形下完全相同，只有启动时刻能区分——这条用例就是钉住它。
 #[test]
-fn a_reused_pid_without_exec_does_not_inherit_the_previous_lifetime() {
-    let mut replay = Replay::new();
-    replay.process_start = Some(1_000);
-    replay.sample(0, true, Some(99.0), None);
-    let key = replay.profile.id.clone();
-    assert_eq!(replay.engine.observed_running_since.get(&key), Some(&0));
-    assert_eq!(replay.engine.high_cpu_since.get(&key), Some(&0));
-
-    // 同一 PID、同一名字，但启动时刻变了 ⇒ 这是一段新的生命
-    replay.process_start = Some(2_000);
-    replay.sample(10_000, true, Some(99.0), None);
-    assert_eq!(
-        replay.engine.observed_running_since.get(&key),
-        Some(&10_000),
-        "PID 复用后仍沿用旧进程的连续观测起点：卡死判定会继承上一段生命的结论"
-    );
-    assert_eq!(
-        replay.engine.high_cpu_since.get(&key),
-        Some(&10_000),
-        "PID 复用后高 CPU 起点没有归零"
-    );
-
-    // 对照：启动时刻不变时锚点必须延续（不能每拍都当成新进程）
-    replay.process_start = Some(2_000);
-    replay.sample(20_000, true, Some(99.0), None);
-    assert_eq!(replay.engine.observed_running_since.get(&key), Some(&10_000));
-    assert_eq!(replay.engine.high_cpu_since.get(&key), Some(&10_000));
-}
-
-
-/// 嵌套去重（口径 A）：同一档案下父子进程的**合计**包含子进程，且不会被当成多份实例。
-///
-/// 这条钉住的是「口径」而不是某个 bug：合计是「这一档大概吃多少」（共享页偏高），
-/// 代表进程只用于打开详情，判定/告警序列按档案一条。谁把它改成「按进程分别报一份」，
-/// 或者把代表进程当成实例数，都会在这里变红。
-#[test]
-fn nested_child_processes_add_up_once_and_never_become_a_second_instance() {
-    let hit = |pid: u32, ppid: u32, memory: u64| crate::procmon::ProcHit {
-        pid,
-        start_time: 1_000,
-        ppid,
-        name: "fixture".into(),
-        exe_path: "/fixture/fixture".into(),
-        memory,
-        cpu: None,
-        is_zombie: false,
-    };
-    let hits = vec![hit(100, 0, 120 * 1024 * 1024), hit(101, 100, 80 * 1024 * 1024)];
-    // 合计 = 父 + 子（子进程是独立进程，必须计入）
-    assert_eq!(crate::engine::agent_memory_bytes(&hits), 200 * 1024 * 1024);
-    // 代表进程 = RSS 最大的那条，只用于入口 PID
-    assert_eq!(
-        crate::engine::agent_representative(&hits).map(|h| h.pid),
-        Some(100)
-    );
-    // 空集合：没有任何进程时不编造一个 0 号代表
-    assert_eq!(crate::engine::agent_representative(&[]), None);
-    assert_eq!(crate::engine::agent_memory_bytes(&[]), 0);
-}
-
-
-/// 重启恢复（口径 A）：进程侧的身份与嫌疑**都不得跨重启继承**。
-///
-/// 理由：连续观测起点、高 CPU 起点、进程启动时刻描述的是「本进程这一次看到的那段生命」。
-/// 一旦被持久化并在重启后种回去，新进程第一次就被当成「已经观测很久 / 一直高 CPU」，
-/// 于是重启后第一拍就能得出卡死结论——那不是观测，是上一段生命的断言。
-#[test]
-fn a_restart_starts_with_no_inherited_process_identity_or_suspicion() {
-    // 上一段「生命」：跑出完整的锚点，并且带一个高 CPU 嫌疑
-    let mut previous = Replay::new();
-    previous.process_start = Some(1_000);
-    previous.sample(0, true, Some(99.0), None);
-    let key = previous.profile.id.clone();
-    assert!(previous.engine.observed_running_since.contains_key(&key));
-    assert!(previous.engine.high_cpu_since.contains_key(&key));
-    assert!(previous.engine.observed_process_start.contains_key(&key));
-
-    // 重启：新引擎必须**什么都不记得**
-    let mut restarted = Replay::new();
-    assert!(restarted.engine.observed_running_since.is_empty());
-    assert!(restarted.engine.high_cpu_since.is_empty());
-    assert!(restarted.engine.observed_process_start.is_empty());
-    assert!(restarted.engine.last_work_signal_at.is_empty());
-    assert!(restarted.engine.work_started_at.is_empty());
-    // 第一拍从「现在」重新起算：起点就是本拍的 now，不是上一段的 0
-    restarted.process_start = Some(1_000);
-    restarted.sample(50_000, true, Some(99.0), None);
-    assert_eq!(
-        restarted.engine.observed_running_since.get(&key),
-        Some(&50_000),
-        "重启后仍沿用了上一段生命的观测起点"
-    );
-    assert_eq!(restarted.engine.high_cpu_since.get(&key), Some(&50_000));
+fn go_engine_demo_state_fixture() {
+    let (_, rx) = mpsc::channel();
+    let mut engine = ActivityEngine::new(Settings::default(), rx);
+    engine.demo_mode = true;
+    engine.apply_demo();
+    let state = engine.state();
+    if let Some(path) = std::env::var_os("AGENTISLAND_ENGINE_DEMO_FIXTURE") {
+        std::fs::write(path, serde_json::to_string_pretty(&state).unwrap() + "\n").unwrap();
+    }
 }

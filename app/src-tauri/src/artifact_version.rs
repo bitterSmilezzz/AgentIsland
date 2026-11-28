@@ -612,3 +612,57 @@ mod tests {
         .is_err());
     }
 }
+
+#[cfg(test)]
+mod wire_contract {
+    use super::*;
+
+    #[derive(serde::Serialize)]
+    struct Case {
+        name: String,
+        compare: ArtifactCompare,
+    }
+
+    fn version(revision: u64, title: &str, run: &str) -> ArtifactVersion {
+        ArtifactVersion {
+            logical_id: "logical-1".into(),
+            entry_id: format!("entry-{revision}"),
+            run_id: run.into(),
+            title: title.into(),
+            revision,
+            event_ref: None,
+        }
+    }
+
+    /// 迁移对拍锚点：Go 版必须逐字节复现这些差异结果。
+    #[test]
+    fn compare_json_is_the_wire_contract() {
+        let from = version(1, "初稿", "run-a");
+        let to = version(2, "终稿", "run-b");
+        let large_from = (0..600).map(|i| format!("line-{i}\n")).collect::<String>();
+        let mut large_to = large_from.clone();
+        large_to.push_str("tail\n");
+        let cases = vec![
+            Case {
+                name: "small".into(),
+                compare: compare_content(
+                    &from,
+                    &to,
+                    "alpha\nbeta\n",
+                    "alpha\nBETA\ngamma\n",
+                ).unwrap(),
+            },
+            Case {
+                name: "large".into(),
+                compare: compare_content(&from, &to, &large_from, &large_to).unwrap(),
+            },
+            Case {
+                name: "identical".into(),
+                compare: compare_content(&from, &from, "same\n", "same\n").unwrap(),
+            },
+        ];
+        println!("COMPARE_JSON_BEGIN");
+        println!("{}", serde_json::to_string_pretty(&cases).unwrap());
+        println!("COMPARE_JSON_END");
+    }
+}

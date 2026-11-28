@@ -436,7 +436,7 @@ mod tests {
         assert_eq!(is_hung(Some(ninety), Some(ninety), now, 60_000), Some(true));
     }
 
-/// 单次采样不得冒充连续观测。
+    /// 单次采样不得冒充连续观测。
     ///
     /// 反例写在最后一条断言里：起点若被写成 0（或进程启动时间），第一拍就满足
     /// 「已连续观测够久」，一次 90% CPU 的瞬时读数会直接输出「卡死」——
@@ -445,7 +445,10 @@ mod tests {
     fn a_single_sample_can_never_masquerade_as_a_sustained_observation() {
         let now = 9_000_000i64;
         let start = observation_window_start(None, now);
-        assert_eq!(start, now, "首次观测的起点必须是当下，而不是进程启动时间或 0");
+        assert_eq!(
+            start, now,
+            "首次观测的起点必须是当下，而不是进程启动时间或 0"
+        );
         // 就这一拍：哪怕 CPU 已经很高，也只能说「没测」
         assert_eq!(
             is_hung(Some(start), Some(now), now, RUNAWAY_DURATION_MS),
