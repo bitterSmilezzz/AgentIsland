@@ -23,24 +23,20 @@
 
 ## 交付约定
 
-### 自动重启应用（无感）
+### macOS 本地打包
 
-> **Go 主线目前没有桌面应用包，也没有重启脚本。** ADR 0046 的 P3（桌面外壳）
-> 与 P4（打包/签名/发版链）都还没建：`scripts/restart-app.sh`、`scripts/build-app.sh`
-> 与 `scripts/release.sh` 随 Rust 实现一起归档，**不要照抄旧命令**。
-> 现在能构建的是 `go -C go-desktop build ./cmd/agentisland`，它跑的是本地 HTTP 桥接 +
-> 内嵌 Web UI，不是 macOS app bundle。发版链见下面的说明。
+运行 `bash scripts/package-app.sh` 生成当前架构的 `dist/go-<版本>/AgentIsland.app`。
+已有同版本包时可用 `--out` 指定新目录。打包会重新嵌入 `app/ui/` 并校验版本和 ad-hoc 签名。
 
 ### 自动化提交与发版（每轮改造的收尾）
 
-> **Go 主线目前没有发版链。** ADR 0046 的 P4（单二进制 + 签名 + 分级门禁）尚未建，
-> `scripts/release.sh` 随 Rust 实现归档。现在**不要**发版号：GitHub Releases 上的
-> v0.0.438 及更早版本是 Rust 版产物，Go 主线尚未发布过任何版本。
+> Go 主线已支持 macOS 本地打包。Developer ID 签名、公证和公开发版流程待建。
 > 一轮改造的收尾是：改完 → 测试全绿 → 脱敏扫描 → 提交 → 文档同步。
 
 ```sh
 bash scripts/scan-secrets.sh          # 提交前必过
 python3 scripts/automation/pipeline.py --profile ci --check-timeout 1800
+python3 scripts/automation/pipeline.py --profile package --check-timeout 600  # macOS
 ```
 
 - **扫描先于 commit**：一旦提交，泄漏的内容就进了 git 对象，删掉文件也拿不回来

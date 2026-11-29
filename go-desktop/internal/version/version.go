@@ -4,8 +4,8 @@
 // file must hold the same string: scripts/check-version.py rejects any drift
 // between the two, the CHANGELOG's top entry and the README's version line.
 //
-// The release build stamps main.version through -ldflags, so an unstamped
-// "go run" still reports the real version instead of a placeholder.
+// Source builds use this version. The macOS packager stamps the same value
+// from VERSION through the Go linker and verifies it in the bundled executable.
 package version
 
 // Version is the current version of the Go main line.

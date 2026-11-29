@@ -81,6 +81,7 @@ print(state)
 }
 
 note "Go full suite"
+run_suite "Stage desktop UI" bash scripts/stage-go-ui.sh
 run_suite "Go core vet" go -C go-core vet ./...
 run_suite "Go core tests" go -C go-core test -count=1 ./...
 run_suite "Go desktop vet" go -C go-desktop vet ./...
@@ -106,10 +107,9 @@ note "unified gate (ci)"
 run_profile ci no --check-timeout 1800
 
 note "external-prerequisite profiles (passed or explicitly unverified)"
-# client needs a real pinned Claude Code CLI, so it stays opt-in: it is reported
-# as unverified rather than silently skipped. There is no native, package, soak
-# or release profile yet — ADR 0046 P4 (single binary, signature, graded gates)
-# has not been built, so those drivers do not exist on this line.
+# Package is macOS-only. On macOS, a failed build or signature fails the verifier.
+run_profile package yes --check-timeout 600
+# Client verification requires an explicit opt-in and a pinned Claude Code CLI.
 for p in client; do
   run_profile "$p" yes
 done

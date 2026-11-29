@@ -239,10 +239,12 @@
         "ops01.memosoak",
         "ops01.memosoakres",
         "ops01.measuremem",
-        "ops01.resourcesoak"
+        "ops01.resourcesoak",
+        "pkg01.bundle",
+        "pkg01.regressions"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、pkg01.bundle、pkg01.regressions（macOS .app 打包及回归，profile package）。",
       "status": "partial"
     },
     "NOT-02": {
@@ -2282,6 +2284,35 @@
         "go-desktop/internal/engine/notify_contract_test.go",
         "go-desktop/internal/engine/testdata/notify-keys.json"
       ]
+    },
+    "pkg01.bundle": {
+      "command": [
+        "bash",
+        "scripts/package-app.sh",
+        "--check"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [],
+      "source": "在隔离副本中重新嵌入静态 UI，构建本机架构的 Wails 应用。二进制须报告打包版本戳，Info.plist 的两个版本字段须与 VERSION 一致，ad-hoc 签名须通过严格校验。"
+    },
+    "pkg01.regressions": {
+      "command": [
+        "python3",
+        "scripts/test-package-app.py"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-package-app.py"
+      ],
+      "source": "隔离夹具验证签名失败、构建失败、版本戳缺失或漂移、图标缺失和已有产物保护。"
     }
   },
   "agents": {
@@ -2516,7 +2547,7 @@
       "automation.status",
       "not02.smtp"
     ],
-    "note": "Selected blocked checks never yield success. The Go main line has no packaging, signing, native-VM or release profile yet: ADR 0046 P4 (single binary + signature + graded gates) is not built, so those profiles are removed rather than left pointing at deleted scripts. client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
+    "note": "Selected blocked checks never yield success. The Go main line packages a macOS .app (pkg01.bundle, ad-hoc signed) under the opt-in package profile; Developer ID signing, notarization, native-VM gates and the release chain (tag/publish) are still not built (ADR 0046 P4 second half). client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
     "protocol": [
       "gw02.ifacemodels",
       "gw08.usagetrend",
@@ -2526,6 +2557,10 @@
       "sup03.sessions",
       "task01.tasks",
       "task04.readerleave"
+    ],
+    "package": [
+      "pkg01.regressions",
+      "pkg01.bundle"
     ]
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",

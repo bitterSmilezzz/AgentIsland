@@ -22,17 +22,14 @@ def main():
     run("go", "vet", "./...", cwd=desktop)
     env = {**os.environ, "AGENTISLAND_GO_BROWSER_CHECK": str(ROOT / "scripts/automation/browser-check.mjs")}
     run("go", "test", "-count=1", "-v", "./...", cwd=desktop, env=env)
-    # Stamp the release version so update_current_version reports a real
-    # number instead of the "dev" placeholder of an unstamped build.
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     output = ROOT / ".scratch" / "round-go-desktop" / "agentisland"
     output.parent.mkdir(parents=True, exist_ok=True)
-    run("go", "build", "-ldflags", "-X main.version=" + version, "-o", str(output), "./cmd/agentisland", cwd=desktop)
-    size = output.stat().st_size
-    binary = output.read_bytes()
-    if version.encode() not in binary:
-        raise SystemExit(f"version {version} was not stamped into the shell binary")
-    print(f"Go desktop shell built ({size} bytes) with the staged UI embedded and version {version} stamped")
+    run("go", "build", "-o", str(output), "./cmd/agentisland", cwd=desktop)
+    reported = subprocess.check_output([output, "--version"], text=True).strip()
+    if reported != f"agentisland {version} (source)":
+        raise SystemExit("source build reported an unexpected version")
+    print(f"Go desktop shell built ({output.stat().st_size} bytes) with the staged UI embedded")
     return 0
 
 

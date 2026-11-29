@@ -4,12 +4,14 @@
 
 历史发布按时间统一编号为 0.0.1–0.0.53；对应关系见 [版本映射](docs/version-mapping.md)。
 
-## [0.1.0] - 2026-11-29 — Go 主线：Rust 实现归档，仓库只剩 Go
+## [0.1.0] - 2026-11-29 — Go 主线：Rust 实现归档与 macOS 打包
+
+- Go 桌面应用可打包为本机架构的 macOS `AgentIsland.app`。打包重新嵌入 UI、注入版本并校验 ad-hoc 签名。首次打开使用独立数据目录；Developer ID 签名、公证和公开发布仍待接入。
 
 按 [ADR 0046](docs/adr/0046-go-rewrite-migration.md) 把主线实现换成 Go：Rust/Tauri 代码与只服务它的工具链从 main 上移除，完整状态留在归档分支 `archive/rust-final-2026-11-29`。
 
 - **Rust 实现归档到分支**：`app/src-tauri/`（183 个文件）与 `vendor/`（149 个文件）从 main 删除，完整树在 `archive/rust-final-2026-11-29`（9522ebe）。要回退只需切分支；要彻底删除只需 `git branch -D`。SwiftUI/WPF 的归档先例见 ADR 0016。
-- **只服务 Rust 的工具链一并退役**：35 个脚本与 1 个 Rust 探针 crate 删除——`build-app.sh`、`release.sh`、`restart-app.sh`、`native-gates-vm.py`、`artifact.py`、`render-update-manifest.py`、`manual-rust.py`、`untested-surface.py`、Windows 片段与整 crate 检查、入口能力矩阵与扩展矩阵、无头日志二进制检查等。**代价说在前面：Go 主线现在没有打包、签名与发版链**（ADR 0046 P4 未建）。GitHub Releases 上的 v0.0.438 及更早版本仍是 Rust 版产物，Go 主线尚未发布过任何版本。
+- **只服务 Rust 的工具链一并退役**：35 个脚本与 1 个 Rust 探针 crate 删除——`build-app.sh`、`release.sh`、`restart-app.sh`、`native-gates-vm.py`、`artifact.py`、`render-update-manifest.py`、`manual-rust.py`、`untested-surface.py`、Windows 片段与整 crate 检查、入口能力矩阵与扩展矩阵、无头日志二进制检查等。历史发布链随实现归档。GitHub Releases 上的 v0.0.438 及更早版本仍是 Rust 版产物，Go 主线尚未发布过任何版本。
 - **门禁按 Go 重建**：注册表从 182 项检查收敛到 93 项。38 项 `cargo` 定向的 Rust 单测随实现归档；仍可用的门禁改指 Go——协议矩阵核对改由 `go-core/gateway/protocol_doc_test.go` 逐格比对文档与代码，通知键名契约改由 `go-desktop/internal/engine` 读同一份夹具，新增 `go.core` 跑 go-core 全量单测。`package`/`native`/`soak`/`release`/`manual` 五个 profile 删除，同时新增一条不变量：**profile 只能存在于它的驱动脚本还在时**，避免留下「看着像覆盖、实际跑不起来」的 profile。
 - **对拍夹具成为唯一的外部 oracle**：ADR 0046 §4 要求的 Rust↔Go 逐字节对拍，其 Rust 侧产出（`go-core/gateway/testdata/` 561 条用例）随实现归档——夹具因此冻结入库，成为 Go 侧不可再生的对照物。改动夹具等于改判据，必须按语义变更评审。
 - **版本源迁到 Go**：根目录 `VERSION` 与 `go-desktop/internal/version/version.go` 的常量是唯一版本来源，`scripts/check-version.py` 校验它与 CHANGELOG 首条、README 版本行一致。原读 `Cargo.toml`/`Cargo.lock`/`tauri.conf.json` 的三处版本源随 Rust 删除。

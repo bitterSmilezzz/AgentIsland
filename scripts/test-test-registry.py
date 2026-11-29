@@ -251,16 +251,10 @@ def audit(registry, discovered, root=ROOT):
     for cid in profiles['browser']:
         if registry['checks'][cid]['command'][1] != 'scripts/automation/browser-check.mjs':
             errors.append(f'browser check bypasses the pinned runtime: {cid}')
-    # A check that runs against a built bundle must prove the bundle is the current
-    # build. The mtime baseline was replaced by a content-manifest receipt check; the
-    # rule now demands that stronger evidence instead of accepting a timestamps guess.
-    # A profile may only exist while the tool it drives exists. ADR 0046 removed
-    # the Rust-only native VM orchestrator, the packaging identity check and the
-    # release script; leaving the profiles behind would advertise coverage that
-    # no runner can produce.
+    # A profile may only exist while the tool it drives exists.
     for name, driver in (('native', 'scripts/native-gates-vm.py'),
                          ('soak', 'scripts/native-gates-vm.py'),
-                         ('package', 'scripts/automation/artifact.py'),
+                         ('package', 'scripts/package-app.sh'),
                          ('release', 'scripts/release.sh')):
         if name in profiles and not (root / driver).is_file():
             errors.append(f'profile {name} survives its missing driver: {driver}')
@@ -526,13 +520,10 @@ class RegistryTests(unittest.TestCase):
                 self.assertIn('required shell variant missing', audit(registry, self.discovered))
 
     def test_no_profile_survives_its_missing_driver(self):
-        # ADR 0046 removed the Rust-only native VM orchestrator, the packaging
-        # identity check and the release script. A profile left behind would
-        # advertise coverage no runner can produce, which is the same failure
-        # mode as an alias profile: it looks like coverage, it is not.
+        # Profile entry points must exist so the verifier can run them.
         for name, driver in (('native', 'scripts/native-gates-vm.py'),
                              ('soak', 'scripts/native-gates-vm.py'),
-                             ('package', 'scripts/automation/artifact.py'),
+                             ('package', 'scripts/package-app.sh'),
                              ('release', 'scripts/release.sh')):
             with self.subTest(profile=name):
                 if name in self.registry['profiles']:

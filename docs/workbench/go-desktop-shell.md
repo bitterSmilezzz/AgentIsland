@@ -556,9 +556,9 @@ Rust 全量回归 1882 passed / 0 failed。尚未迁的是流中失败状态机�
 
 界面命令接线的不变量也换了实现：`scripts/lib/go-commands.mjs` 从 Go 桥接源码扫出命令表（`case "…"` 与 `request.Cmd == "…"`），浏览器回归据此断言「界面调用的每个命令都已接线」；此前这条锚在 Rust 的 `tauri::generate_handler!` 上。命令名一律含下划线，所以通知器的事件类型开关（`completed`/`attention` 等）不会混进命令表。
 
-注册表随之从 182 项检查收敛到 94 项：38 项 `cargo` 定向单测随实现归档，仍可用的改指 Go（新增 `go.core` 跑 go-core 全量单测，`gw03.protocolmatrix` 与 `not01.contracts` 是两项新建的 Go 门禁）。`package`/`native`/`soak`/`release`/`manual` 五个 profile 删除，并新增一条不变量：**profile 只能存在于它的驱动脚本还在时**。
+主线切换时，注册表从 182 项检查收敛到 93 项：38 项 `cargo` 定向单测随实现归档，仍可用的改指 Go（新增 `go.core` 跑 go-core 全量单测，`gw03.protocolmatrix` 与 `not01.contracts` 是两项新建的 Go 门禁）。`package`/`native`/`soak`/`release`/`manual` 五个 profile 删除，并新增一条不变量：**profile 只能存在于它的驱动脚本还在时**。
 
-**硬边界**：Go 主线没有打包、签名与发版链（ADR 0046 P4 未建）。GitHub Releases 上的 v0.0.438 及更早是 Rust 版产物，Go 主线尚未发布过任何版本。Rust 迁移前基线：1882 passed / 0 failed / 17 ignored。
+Go 主线的 macOS 本地打包由 `scripts/package-app.sh` 提供，使用 ad-hoc 签名。恢复后的 `package` profile 包含实际构建与隔离回归两项检查，注册表现有 95 项。Developer ID 签名、公证与公开发布待建。Rust 迁移前基线为 1882 passed / 0 failed / 17 ignored。
 
 ## 未确认提醒的重启恢复（第 194 轮）
 

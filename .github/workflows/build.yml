@@ -37,6 +37,9 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
+      - name: 暂存内嵌界面
+        shell: bash
+        run: sh scripts/stage-go-ui.sh
       - name: 编译检查
         run: |
           go -C go-core build ./...
@@ -66,6 +69,8 @@ jobs:
           go -C go-desktop test -count=1 ./...
       - name: 统一源码、浏览器及框架门禁
         run: python3 scripts/automation/pipeline.py --profile ci --check-timeout 1800
+      - name: macOS 应用包与签名验证
+        run: python3 scripts/automation/pipeline.py --profile package --check-timeout 600
       - name: 汇总执行结果
         if: ${{ always() }}
         shell: bash
@@ -102,6 +107,9 @@ jobs:
         with:
           go-version: '1.27.4'
           cache: false
+      - name: 暂存内嵌界面
+        shell: bash
+        run: sh scripts/stage-go-ui.sh
       - name: 编译检查
         run: |
           go -C go-core build ./...

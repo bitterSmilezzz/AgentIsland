@@ -11,7 +11,7 @@
 **本轮交接**：v0.0.436 TASK-03 显式授权 UI 与命令见第 30 节；v0.0.437 策略锚与原生回执见第 31 节；v0.0.438 TASK-05 密文段与聚合索引事务见第 32 节。TASK-05 自有执行历史实施基线已按用户确认；下一片继续完成精确删除执行、整包加密备份与导入校验。NOT-06 的 v0.0.416 更新检查卡住仍待真实旧版请求/错误证据；用户不承担手工 VM 操作，旧 `agentisland-update-e2e` 保持未触碰。
 **验证状态**：授权存储定向 Rust 回归 30/30，门禁脚本 21/21；v0.0.437 发布门禁 release CI **134/134**、package 跑分 **7/7**，隔离 VM 六项原生验收在发布产物上通过（发布回执 `.build/vm/acceptance-8850e3f748bb40988a0428cf2a7535e0/receipt.json`；11-08 候选回执 `acceptance-a95f156f1abf4a5cbb20a8470cb992a7` 保留为历史）。
 
-> 🔴 **主线已换成 Go（2026-11-29）**：Rust 实现与只服务它的工具链从 main 移除，完整状态在 `archive/rust-final-2026-11-29`。Go 主线**没有打包/签名/发版链**（ADR 0046 P4 未建），也尚未发布过任何版本；GitHub Releases 上的 v0.0.438 及更早仍是 Rust 版产物。详见文末第 33 节。
+> 🔴 **主线已换成 Go（2026-11-29）**：Rust 实现与只服务它的工具链从 main 移除，完整状态在 `archive/rust-final-2026-11-29`。Go 主线可用 `bash scripts/package-app.sh` 打包本机架构的 macOS `.app`，并以 `package` profile 校验版本戳和 ad-hoc 签名。Developer ID 签名、公证与公开发布仍待接入。迁移背景见第 33 节。
 > 🟢 **DMG 分发 + 自动更新已上线**（第 8 节），自动更新界面层见第 9、12、13 节。
 > v0.0.435 新增 TASK-03 独立本地授权策略存储与项目根目录身份绑定；v0.0.436 加入显式项目确认 UI/Tauri 命令。v0.0.437 已发布 macOS Keychain 策略锚；v0.0.438 加入 TASK-05 密文段与聚合索引事务存储（无产品写入口）。可信 runner 与执行写入口仍关闭。TASK-03 与 TASK-05 仍为 partial；NOT-06 的 v0.0.416 卡住仍未由旧版客户端本身取到请求/错误证据，用户无需承担手工 VM 操作。
 
@@ -1156,7 +1156,7 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 
 - **归档**：Rust 完整实现（183 个源文件）与 `vendor/`（149 个文件）从 main 删除，完整树在 `archive/rust-final-2026-11-29`（9522ebe）。回退 = 切分支；彻底删除 = `git branch -D`。更早的清理前快照在 `archive/pre-rust-cleanup-2026-11-29`（b744872）。
 - **工具链退役**：34 个只服务 Rust 的脚本删除——`build-app.sh`、`release.sh`、`restart-app.sh`、`native-gates-vm.py`、`automation/artifact.py`、`automation/render-update-manifest.py`、Windows 片段与整 crate 检查、入口能力矩阵与扩展矩阵、无头日志二进制检查等。
-- **门禁重建**：注册表 182 项 → 94 项。38 项 `cargo` 定向单测随实现归档；仍可用的改指 Go（协议矩阵核对交给 `go-core/gateway/protocol_doc_test.go`，通知键名契约交给 `go-desktop/internal/engine/notify_contract_test.go`，新增 `go.core` 跑 go-core 全量单测）。`package`/`native`/`soak`/`release`/`manual` 五个 profile 删除，并新增不变量：**profile 只能存在于它的驱动脚本还在时**（否则留下「看着像覆盖、实际跑不起来」的 profile）。
+- **门禁重建**：主线切换时，注册表从 182 项收敛到 93 项。38 项 `cargo` 定向单测随实现归档；仍可用的改指 Go（协议矩阵核对交给 `go-core/gateway/protocol_doc_test.go`，通知键名契约交给 `go-desktop/internal/engine/notify_contract_test.go`，新增 `go.core` 跑 go-core 全量单测）。`package`/`native`/`soak`/`release`/`manual` 五个 profile 删除，并新增不变量：**profile 只能存在于它的驱动脚本还在时**（否则留下「看着像覆盖、实际跑不起来」的 profile）。
 - **对拍夹具冻结**：ADR 0046 §4 的 Rust↔Go 逐字节对拍，其 Rust 侧产出（`go-core/gateway/testdata/` 10 个文件 561 条用例）随实现归档——夹具因此**冻结入库**，成为 Go 侧唯一的外部 oracle。改夹具 = 改判据，必须按语义变更评审。
 - **版本源迁到 Go**：根目录 `VERSION` + `go-desktop/internal/version/version.go` 的常量；`scripts/check-version.py` 校验四处（VERSION、Go 常量、CHANGELOG 首条、README 版本行）。
 - **补上一处迁移期漏掉的语义**：Rust 版在看板 no-op（revision 未推进）时不广播 `tasks://changed`，Go 桥接原本无条件广播——已加守卫，否则所有窗口会在没有真实变化时重拉快照。这条是 `scripts/test-task-board-drag.mjs` 的静态锚点断言逼出来的。
@@ -1166,7 +1166,7 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 
 **硬边界（下一位必须知道）**：
 
-1. **Go 主线没有发版链**。ADR 0046 的 P4（单二进制 + 签名 + 分级门禁）未建，`scripts/release.sh` 已归档。不要照抄旧的发版命令，也不要给 Go 主线发版本号。
+1. **Go 主线已支持 macOS 本地打包**。入口为 `scripts/package-app.sh`，应用包位于 `dist/go-<版本>/AgentIsland.app`。恢复的 `package` profile 包含两项检查，注册表现有 95 项。P4 的 Developer ID 签名、公证和公开发布待建。
 2. **GitHub Releases 上 v0.0.438 及更早是 Rust 版产物**，功能比 Go 主线更全；Go 主线尚未发布过任何版本，`VERSION` 是「下一次发布要用的号」。
 3. **12 条需求在 Go 主线上是「未开始」**（NOT-03、NOT-04、TASK-07/09/10/11/12），另有多条从「已完成」降为「部分完成」——因为它们的 Rust 门禁随实现归档了。逐条口径见 `docs/需求状态.md`；Rust 版当时的详细口径在归档分支的同一文件里。
 4. **原生验收与 VM 门禁暂缺**：`native-gates-vm.py` 与 `ops01.nativegates` 随 Rust 归档，跨平台原生验收要等 P4 重建。

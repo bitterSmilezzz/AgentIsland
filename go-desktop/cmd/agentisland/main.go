@@ -32,10 +32,16 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// version carries the Go main line's version. The release build stamps it
-// through -ldflags from the root VERSION file; an unstamped build still
-// reports the real version instead of a placeholder.
-var version = appversion.Version
+// The packager stamps packageVersion from VERSION through the Go linker.
+// An empty stamp identifies a source build and keeps its explicit preview paths.
+var packageVersion string
+
+func currentVersion() string {
+	if packageVersion != "" {
+		return packageVersion
+	}
+	return appversion.Version
+}
 
 func auditSnapshots(state engine.State) []audit.Snapshot {
 	snapshots := make([]audit.Snapshot, 0, len(state.Snapshots))
@@ -93,6 +99,14 @@ func main() {
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--claude-plan-hook" {
 		os.Exit(runClaudePlanHook())
+	}
+	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "version") {
+		build := "source"
+		if packageVersion != "" {
+			build = "packaged"
+		}
+		fmt.Printf("agentisland %s (%s)\n", currentVersion(), build)
+		return
 	}
 	store := flag.String("schedule-store", "", "explicit v1 schedule store for this preview")
 	receipt := flag.Bool("ui-receipt", false, "print a JSON receipt after the page reaches the backend")
@@ -155,13 +169,48 @@ func main() {
 			*store = filepath.Join(dir, "schedules.json")
 		}
 	}
-	if *store == "" || flag.NArg() != 0 {
+	if flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "unexpected positional arguments")
+		os.Exit(2)
+	}
+	if *store == "" && packageVersion != "" {
+		configDir, err := os.UserConfigDir()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "AgentIsland data directory unavailable: %v\n", err)
+			os.Exit(2)
+		}
+		root := filepath.Join(configDir, "AgentIsland Go")
+		defaults := []struct {
+			path *string
+			name string
+		}{
+			{store, "schedules.v1.json"},
+			{settingsDir, "settings"},
+			{todosDir, "todos"},
+			{tasksStore, "tasks.v1.json"},
+			{chiefResourcesStore, "chief-resources.v1.json"},
+			{promptsLibrary, "prompts.v1.json"},
+			{connectionsStore, "connections.v1.json"},
+			{layoutRules, "window-layouts.v1.json"},
+			{layoutJournal, "window-layout-history.v1.json"},
+			{providerDir, "providers"},
+			{exportDir, "exports"},
+			{instructionBackupsDir, "instruction-backups"},
+			{workspacesStore, "workspaces.v1.json"},
+		}
+		for _, entry := range defaults {
+			if *entry.path == "" {
+				*entry.path = filepath.Join(root, entry.name)
+			}
+		}
+	}
+	if *store == "" {
 		fmt.Fprintln(os.Stderr, "an explicit --schedule-store is required for the Go desktop preview")
 		os.Exit(2)
 	}
 	// ObservedSources stays unpublished: this build has no engine sampler, so
 	// task_sources reports 503 instead of claiming the machine has no sessions.
-	api := &uiassets.API{Store: *store, BootRoute: *route, TodosDir: *todosDir, SettingsDir: *settingsDir, PromptsLibrary: *promptsLibrary, WorkspacesPath: *workspacesStore, ConnectionsPath: *connectionsStore, LayoutRulesPath: *layoutRules, LayoutJournalPath: *layoutJournal, TasksPath: *tasksStore, ChiefResourcesPath: *chiefResourcesStore, ProviderDir: *providerDir, ExportDir: *exportDir, InstructionBackupsDir: *instructionBackupsDir, CodexHome: *codexHome, AgentHome: *agentHome, ClaudeHome: *claudeHome, Version: version}
+	api := &uiassets.API{Store: *store, BootRoute: *route, TodosDir: *todosDir, SettingsDir: *settingsDir, PromptsLibrary: *promptsLibrary, WorkspacesPath: *workspacesStore, ConnectionsPath: *connectionsStore, LayoutRulesPath: *layoutRules, LayoutJournalPath: *layoutJournal, TasksPath: *tasksStore, ChiefResourcesPath: *chiefResourcesStore, ProviderDir: *providerDir, ExportDir: *exportDir, InstructionBackupsDir: *instructionBackupsDir, CodexHome: *codexHome, AgentHome: *agentHome, ClaudeHome: *claudeHome, Version: currentVersion()}
 	if *receipt {
 		api.OnSnapshot = func(tasks int) {
 			fmt.Printf("UI_RECEIPT {\"command\":\"schedule_snapshot\",\"tasks\":%d}\n", tasks)

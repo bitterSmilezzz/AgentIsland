@@ -193,7 +193,12 @@ class DriverTests(unittest.TestCase):
     def test_hermes_file_cleanup_failure_paths(self):
         for data in ({'stdout': 'bad'}, {'stdout': hermes_result(), 'rc': 7}, {'wait': True}):
             with self.subTest(data=list(data)):
-                self.assert_error(self.run_driver('hermes', timeout=3, mode='query', prompt=PRIVATE, **data))
+                self.query.unlink(missing_ok=True)
+                wait = data.get('wait', False)
+                result = self.run_driver('hermes', timeout=3 if wait else 30,
+                                         mode='query', prompt=PRIVATE, **data)
+                self.assert_error(result, 'timeout' if wait else None)
+                self.assertTrue(self.query.is_file(), f'fixture did not record the query: {result.error}')
                 self.assertFalse(Path(json.loads(self.query.read_text())['path']).exists())
         with patch.object(driver, '_run', side_effect=OSError(PRIVATE)):
             self.assert_error(driver.run_agent(PRIVATE, self.root, driver='hermes'))

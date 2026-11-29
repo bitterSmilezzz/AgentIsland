@@ -35,35 +35,25 @@
 
 ## 当前实现状态
 
-Go 主线是 ADR 0046 定下的目标形态，目前处于「核心库与桌面外壳可用，交付链未建」的状态：
+Go 主线的实现范围以[需求状态](docs/需求状态.md)为准。
 
-- **核心库**：`go-core/` 下按子系统分包——监控与身份、会话解析、用量与费用、任务与项目、本地待办、网关判据、通知与远程投递、模型目录与提示词、扩展配置、工作空间、窗口布局、审计与报告、设置与备份。
-- **桌面外壳**：`go-desktop/` 起一个本地 HTTP 桥接并内嵌 `app/ui/` 的静态界面，macOS 上用原生窗口提供灵动岛、侧边栏与工作台三种形态。
-- **尚未建**：打包与签名链（ADR 0046 P4）、`status --json` 等 CLI 子命令、Windows 与 Linux 的整包交付验收。
-- **尚未发布**：GitHub Releases 上的安装包（v0.0.438 及更早）都是 Rust 版产物，本主线还没有发布过任何版本；下面的「安装与使用」描述的是 Rust 版的行为。
-
-下面这份功能清单是**产品的完整口径**；本主线已落地的范围以本节与 [`docs/需求状态.md`](docs/需求状态.md)为准。
+- **核心库**在 `go-core/`，涵盖智能体监控、会话解析、用量、通知、任务、工作区和设置。
+- **桌面外壳**在 `go-desktop/`，通过 Wails 原生窗口运行内嵌 Web UI。
+- **macOS 本地打包**生成 ad-hoc 签名的 `AgentIsland.app`。Developer ID 签名、公证和公开发布流程待接入。
+- **平台与入口**方面，Windows 与 Linux 安装包、`status --json` 等 CLI 子命令仍待交付。
 
 ## 安装与使用
 
-从 [Releases](https://github.com/bitterSmilezzz/AgentIsland/releases/latest) 下载发布包。macOS 包含 `AgentIsland.app` 和 Rust CLI `agentisland`；应用未公证，首次运行使用右键 → 打开。
-
-macOS 优先下 `.dmg`：双击后把 AgentIsland 拖进「应用程序」即可。`.zip` 给需要随包 CLI 或免解压取用 app 的场景（DMG 里不含 CLI）。
-
-macOS 默认作为菜单栏常驻应用启动，显示灵动岛贴条与菜单栏图标；手动打开工作台时显示 Dock 图标，关闭或收起工作台后隐藏 Dock 图标。托盘可打开工作台。灵动岛把手可通过悬停、点击或键盘 Enter / 空格展开，四个方向均可贴边；设置中的“收起时隐藏微细条”隐藏视觉元素并保留唤回热区。重复启动复用已有应用实例。
+在 macOS 上安装 Go 与 Xcode Command Line Tools 后，在仓库根目录运行：
 
 ```sh
-./agentisland --shell=workbench
-./agentisland --shell=sidebar
-./agentisland --expand
-./agentisland --demo
-./agentisland help
-./agentisland status --json
-./agentisland doctor
-./agentisland report --format csv
+bash scripts/package-app.sh
+open "dist/go-$(cat VERSION)/AgentIsland.app"
 ```
 
-`agentisland open workbench` 打开工作台，`agentisland open workbench-hide` 收起工作台。macOS 随包 CLI 优先打开对应应用；单独移动 CLI 且没有同目录应用时使用系统注册的应用。CLI 命令的参数与边界以 `agentisland help` 为准。清理命令会终止进程，请先查看检查结果并核实目标；单次采样的死锁判定为“本次未评估”，持续监控才积累足够观测证据。
+应用包按构建机器的架构生成，可在 Finder 中双击打开。Go 版首次启动使用 `~/Library/Application Support/AgentIsland Go/` 保存自己的配置和业务数据。已有同版本产物时可用 `bash scripts/package-app.sh --out "新目录"` 另存。
+
+公开的 [GitHub Releases](https://github.com/bitterSmilezzz/AgentIsland/releases) 仍提供归档版本的安装包。
 
 ## 构建与验证
 
@@ -71,6 +61,7 @@ macOS 需要 Go 1.26+、Command Line Tools 与 Python 3.11+；浏览器回归需
 
 ```sh
 scripts/install-git-hooks.sh
+sh scripts/stage-go-ui.sh
 go -C go-core vet ./... && go -C go-core test ./...
 go -C go-desktop vet ./... && go -C go-desktop test ./...
 ```
@@ -78,10 +69,11 @@ go -C go-desktop vet ./... && go -C go-desktop test ./...
 桌面外壳从源码构建：
 
 ```sh
+mkdir -p dist
 go -C go-desktop build -o ../dist/agentisland ./cmd/agentisland
 ```
 
-版本号唯一来源是根目录 `VERSION` 与 `go-desktop/internal/version/version.go` 的常量，`scripts/check-version.py` 校验它与 CHANGELOG 首条、本 README 的版本行一致。**本主线没有发版命令**（ADR 0046 P4 未建），提交前跑 `bash scripts/scan-secrets.sh`，全量门禁跑 `python3 scripts/automation/pipeline.py --profile ci --check-timeout 1800`。
+版本号唯一来源是根目录 `VERSION` 与 `go-desktop/internal/version/version.go` 的常量，`scripts/check-version.py` 校验它与 CHANGELOG 首条、本 README 的版本行一致。提交前执行 `bash scripts/scan-secrets.sh`。`bash scripts/verify-framework.sh` 运行源码及浏览器门禁，并在 macOS 验证打包。可用 `python3 scripts/automation/pipeline.py --profile package --check-timeout 600` 单独运行打包门禁。
 
 ## 工程结构
 

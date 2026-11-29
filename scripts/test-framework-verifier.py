@@ -33,11 +33,12 @@ esac
 rc=0
 case "$tool:${1:-}" in
   go:*) key=go; text='go: all packages pass' ;;
+  bash:scripts/stage-go-ui.sh) key=stage-go-ui.sh; text='UI staged' ;;
   bash:scripts/test-scan-secrets.sh) key=test-scan-secrets.sh; text='0 失败' ;;
   bash:scripts/scan-secrets.sh) key=scan-secrets.sh; text='扫描通过' ;;
   python*:scripts/automation/pipeline.py)
     key=$3
-    if [ "$key" = ci ]; then text='{"outcome":"passed"}';
+    if [ "$key" = ci ] || [ "$key" = package ]; then text='{"outcome":"passed"}';
     else text='{"outcome":"blocked"}'; rc=3; fi ;;
   python*:scripts/*.py)
     key=${1##*/}; key=${key%.py}; text=OK
@@ -158,6 +159,8 @@ class FrameworkVerifierTests(unittest.TestCase):
     def test_success_text_cannot_mask_failed_command(self):
         for key, text in (
             ("go", "go: all packages pass"),
+            ("stage-go-ui.sh", "UI staged"),
+            ("package", '{"outcome":"passed"}'),
             ("test-scan-secrets.sh", "0 失败"),
             ("scan-secrets.sh", "扫描通过"),
             ("ci", '{"outcome": "passed"}'),
@@ -200,10 +203,12 @@ class FrameworkVerifierTests(unittest.TestCase):
         self.config = {profile: ['{"outcome":"passed"}', 0] for profile in ("client",)}
         self.assert_passes()
         for call in self.calls:
-            if call["key"] in ("ci", "client"):
+            if call["key"] in ("ci", "package", "client"):
                 expected = ["scripts/automation/pipeline.py", "--profile", call["key"]]
                 if call["key"] == "ci":
                     expected += ["--check-timeout", "1800"]
+                if call["key"] == "package":
+                    expected += ["--check-timeout", "600"]
                 self.assertEqual(call["args"], expected)
 
     def test_profile_failures_and_inconsistent_passes_are_rejected(self):
