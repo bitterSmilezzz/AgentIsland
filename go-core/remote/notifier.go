@@ -17,6 +17,37 @@ const (
 	throttleLimit         = 200
 )
 
+// Result is one delivery answer in structured form, for callers that must
+// decide what to do next rather than read a sentence.
+//
+// The text is still the human summary and stays the source of truth for the
+// interface. The kind exists because parsing Chinese copy to find out whether
+// an alert was blocked by a policy gate or failed at the transport is exactly
+// the kind of coupling that breaks silently: someone reword a message and a
+// caller quietly starts treating "not sent" as "sent".
+type Result struct {
+	Kind  ResultKind
+	Text  string
+	Tries int
+	// Channel is the channel that was attempted, empty when nothing was tried.
+	Channel Channel
+}
+
+// ResultKind classifies one delivery answer.
+type ResultKind string
+
+const (
+	// ResultAccepted means the platform took the message.
+	ResultAccepted ResultKind = "accepted"
+	// ResultGated means a policy gate declined: master switch, event kind,
+	// quiet hours, away-only, throttle. Nothing left the machine.
+	ResultGated ResultKind = "gated"
+	// ResultUnconfigured means the channel cannot be used as configured.
+	ResultUnconfigured ResultKind = "unconfigured"
+	// ResultFailed means a send was attempted and did not get through.
+	ResultFailed ResultKind = "failed"
+)
+
 // Attempt is the redacted result shown in recent notifications.
 type Attempt struct {
 	AtMS          int64  `json:"atMs"`
@@ -92,7 +123,15 @@ func attemptText(result outcome, tries int) string {
 // Dispatch runs one automatic send synchronously. Engine callers must invoke
 // it outside the sampling loop and engine lock.
 func (n *Notifier) Dispatch(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence) string {
-	return n.attempt(inputs, policy, channel, config, presence, n.now(), false)
+	result := n.DispatchResult(inputs, policy, channel, config, presence)
+	return result.Text
+}
+
+// DispatchResult is Dispatch plus the classification of what happened, so a
+// caller can act on "the user's switch said no" differently from "the send
+// failed". Both still go through the same gates in the same order.
+func (n *Notifier) DispatchResult(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence) Result {
+	return n.dispatchResult(inputs, policy, channel, config, presence, n.now(), false)
 }
 
 // SendTest skips timing gates, throttling and retries. Both policy switches
@@ -103,31 +142,38 @@ func (n *Notifier) SendTest(policy settings.Policy, channel Channel, config sett
 }
 
 func (n *Notifier) attempt(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence, now time.Time, test bool) string {
+	return n.dispatchResult(inputs, policy, channel, config, presence, now, test).Text
+}
+
+func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence, now time.Time, test bool) Result {
 	policy = Normalize(policy)
 	message := render.Render(inputs, config)
 	attempt := Attempt{AtMS: now.UnixMilli(), Title: message.Title, Delivery: "unknown", DeliveryLabel: "未确认"}
-	finish := func(text string) string {
+	// A gate that declines is not a failure: nothing was attempted. Keeping the
+	// three outcomes apart here is what lets a caller decide whether to try
+	// again later without parsing the sentence.
+	decline := func(kind ResultKind, text string) Result {
 		attempt.Text = text
 		n.record(attempt)
-		return text
+		return Result{Kind: kind, Text: text, Channel: channel}
 	}
 	if !policy.MasterEnabled {
-		return finish("未发：总开关未开")
+		return decline(ResultGated, "未发：总开关未开")
 	}
 	if !EventKind(inputs.Kind).Allowed(policy) {
-		return finish("未发：该类事件已关闭")
+		return decline(ResultGated, "未发：该类事件已关闭")
 	}
 	if !test {
 		if InQuietHours(policy, now.Hour()*60+now.Minute()) {
-			return finish("未发：静默时段")
+			return decline(ResultGated, "未发：静默时段")
 		}
 		if policy.OnlyWhenAway && !IsAway(policy, presence) {
-			return finish("未发：有人在机器前（" + PresentReason(policy, presence) + "）")
+			return decline(ResultGated, "未发：有人在机器前（"+PresentReason(policy, presence)+"）")
 		}
 	}
 	renderedChannel, ok := render.ParseChannel(string(channel))
 	if !ok {
-		return finish("未配置：通道不可用")
+		return decline(ResultUnconfigured, "未配置：通道不可用")
 	}
 	var credential *string
 	if channel != Ntfy {
@@ -136,11 +182,11 @@ func (n *Notifier) attempt(inputs render.Inputs, policy settings.Policy, channel
 		}
 	}
 	if missing := channel.MissingField(config, credential != nil); missing != "" {
-		return finish("未配置：" + missing)
+		return decline(ResultUnconfigured, "未配置："+missing)
 	}
 	key := inputs.AgentID + "|" + string(inputs.Kind)
 	if !test && !n.claim(key, now, time.Duration(policy.ThrottleSeconds)*time.Second) {
-		return finish("未发：节流命中")
+		return decline(ResultGated, "未发：节流命中")
 	}
 	request := render.RenderRequest(message, renderedChannel, config, credential, false)
 	started := time.Now()
@@ -153,14 +199,18 @@ func (n *Notifier) attempt(inputs render.Inputs, policy settings.Policy, channel
 	}
 	n.latency.Record(time.Since(started).Milliseconds())
 	n.noteResult(channel, key, now, result, test)
+	kind := ResultFailed
 	if result.accepted {
+		kind = ResultAccepted
 		attempt.Accepted = true
 		attempt.Delivery = "accepted"
 		attempt.DeliveryLabel = "已受理，未确认送达"
 	}
-	return finish(attemptText(result, tries))
+	text := attemptText(result, tries)
+	attempt.Text = text
+	n.record(attempt)
+	return Result{Kind: kind, Text: text, Tries: tries, Channel: channel}
 }
-
 func (n *Notifier) claim(key string, now time.Time, window time.Duration) bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()

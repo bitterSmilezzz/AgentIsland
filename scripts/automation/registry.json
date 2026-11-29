@@ -486,7 +486,7 @@
         "gw14.alert"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats）、OTLP 导出接线（gw14.export）、告警决策层（gw14.alert：阈值解析、窗口评估、事件类与文案预览，delivered 恒 false）已落地。待做：真实采集端验收、告警实际投递（须保留总开关/静默时段/仅离开时/节流四道门）、跨进程告警状态持久化、Web 控制台、滑动窗口聚合。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）已落地。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台、滑动窗口聚合。",
       "status": "partial"
     },
     "GW-15": {
@@ -3290,11 +3290,14 @@
       ]
     },
     "gw14.alert": {
-      "command": ["go", "-C", "go-core", "test", "-count=1", "-run", "^(TestAlert|TestParseThreshold|TestUnknownMetric|TestThresholdDirection|TestMinimumRequests)", "./gateway/", "./cmd/agentisland-core/"],
+      "command": ["go", "-C", "go-core", "test", "-count=1", "-run", "^(TestAlert|TestParseThreshold|TestUnknownMetric|TestThresholdDirection|TestMinimumRequests|TestSave|TestStale|TestLockExcludes|TestFailure|TestGated|TestRemove)", "./gateway/", "./gateway/alertstate/", "./cmd/agentisland-core/", "./remote/"],
       "host_os": ["darwin", "linux", "windows"],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "2026-12-01 B5 告警决策层：阈值规则解析、窗口评估与通知事件预览（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。只做决策层，delivered 恒 false；remote.Notifier.Dispatch 的总开关、静默时段、仅离开时与节流是用户的显式选择，CLI 绕过它们就成了第二发送者。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。变异验证（隔离副本八条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile 并留下隔离副本，均实测变红。未做：实际投递、跨进程告警状态持久化、Web 控制台。"
+      "test_files": [
+        "go-core/gateway/alertstate/state_test.go"
+      ],
+      "source": "2026-12-01 B5 告警决策层与投递（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。投递从 remote.Notifier.Dispatch 走，总开关、事件类、静默时段、仅离开时与节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。Notifier 新增结构化结果（accepted/gated/unconfigured/failed）：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合，改一句话就会让调用方把「没发」当「发了」。降级与失败在窗口占用上必须相反——被策略拦下说明用户的选择已经生效，重试等于绕开它；发送失败则不消耗窗口，否则就丢掉这条告警。跨进程状态在 gateway/alertstate：文件 + 独占锁，避免 cron 每分钟重启进程后每窗口重复发送，陈旧锁按时间回收。变异验证（隔离副本十二条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、把 gated 分类成 accepted、把 unconfigured 分类成 gated、把 failed 分类成 accepted、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝，均实测变红。未做：Web 控制台、真实通知通道的端到端验收（本机未配置任何通道）。"
     },
     "gw14.export": {
       "command": [

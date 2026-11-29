@@ -1202,5 +1202,10 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
   5. **只读命令有写副作用**——告警用了 `Reconcile`，对不存在的 state-dir 会**建出** `ledger/`，对更高版本账本会把文件**搬去隔离区**。新增只读入口 `ledger.ReadEntries`（不建目录、未知版本只报错）；读失败退出 1，调用错误仍 2。
 - 变异验证（隔离副本八条，均实测变红后复绿）：未知指标也给载体、阈值接受 NaN、去重键退回四位小数、窗口不过滤、默认时钟落回纪元零点、谎报 `delivered`、无样本时反而输出值、只读入口退回 `Reconcile` 并留下隔离副本。
 - 门禁：新增 `gw14.alert`（registry **124 项**，42 个需求有门禁、3 条无门禁不变）。`gw14.metrics` 收录 `gateway/alert_test.go`；`gw14.stats` 收录 `cmd/agentisland-core/alert_test.go` 与 `gateway/rule_test.go`——一个测试文件只归一个检查项，所以没有把 `test_files` 塞进 `gw14.alert`。
-- **仍未做**：告警实际投递（须保留上述四道门）、跨进程告警状态持久化（当前只有内存 `AlertDedup`，CLI 每次进程都从空集合开始）、Web 控制台、真实采集端验收、滑动窗口聚合。
+- **投递已接上（同轮第二片）**：`gateway alert fire --state-dir --settings-dir [--channel] [--presence read|away|present]` 走 `remote.Notifier.Dispatch`，总开关/事件类/静默时段/仅离开时/节流五道门全部按用户配置执行。CLI 自己写一套发送器是禁止的——那会让用户关掉的开关失效。
+- `Notifier` 新增 `DispatchResult`（`accepted`/`gated`/`unconfigured`/`failed`）：原先调用方只能解析中文文案判断「被策略拦下」还是「发送失败」，改一句话就会把「没发」当「发了」。
+- **窗口占用规则相反**：被策略拦下 → 消耗窗口（用户的选择已生效，重试等于绕开它）；发送失败 → **不**消耗（否则丢掉这条告警）。两个方向都有断言钉住。
+- 跨进程状态在 `go-core/gateway/alertstate`（`alert-state.json` + 独占锁 `alert-state.lock`）：cron 每分钟是新进程，`Notifier` 的内存节流表每次都是空的，没有这份文件就会每分钟重发同一窗口。陈旧锁按 `StaleLock`（5 分钟）回收，否则一次崩溃会让告警永久停摆。状态文件原子发布、上限 64 条、未知版本只报错不改字节。
+- 变异累计 **12 条**全部实测变红并复绿（8 条决策/只读 + 4 条投递分类）。新门禁命令覆盖 `./gateway/alertstate/` 与 `./remote/`。
+- **仍未做**：真实通知通道端到端（本机未配置任何通道，只有 loopback 桩）、Web 控制台、真实采集端验收、滑动窗口聚合。
 - 隔离副本跑 Go 测试要把 `docs` 以只读软链挂进去：`go-core/gateway/protocol_doc_test.go` 会读 `../../docs/spec/协议兼容矩阵.md`，只复制 `go-core` 会让基线直接红，容易被误当成改动引入的失败。

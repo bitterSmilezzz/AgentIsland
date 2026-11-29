@@ -22,6 +22,70 @@ func testConfig() settings.ChannelConfig {
 	return settings.ChannelConfig{URLTemplate: "https://example.test/send", BodyTemplate: "title={title}&desp={body}"}
 }
 
+// TestFailedSendIsNotReportedAsAccepted pins the other end: a send that reached
+// no one must not come back as accepted either. A caller that acts on the
+// classification would otherwise treat a dead channel as working.
+func TestFailedSendIsNotReportedAsAccepted(t *testing.T) {
+	failing := newTestNotifier(func(render.Request) outcome { return outcome{text: "无法连接通知服务或读取响应"} }, func(Channel) (string, bool) { return "", false })
+	result := failing.DispatchResult(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	if result.Kind != ResultFailed {
+		t.Fatalf("a transport failure must stay failed: %q (%s)", result.Kind, result.Text)
+	}
+	// The permanent case is still a failure, not a decline: nothing was blocked
+	// by policy, the platform refused.
+	refusing := newTestNotifier(func(render.Request) outcome {
+		return outcome{permanent: true, text: "服务端返回 404"}
+	}, func(Channel) (string, bool) { return "", false })
+	result = refusing.DispatchResult(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	if result.Kind != ResultFailed {
+		t.Fatalf("a permanent refusal must stay failed: %q (%s)", result.Kind, result.Text)
+	}
+}
+
+// TestGatedDeclineIsNeverClassifiedAsAccepted pins the structured answer every
+// caller relies on: a decline must not be reported as an accepted delivery,
+// even though both carry human text that starts differently.
+func TestGatedDeclineIsNeverClassifiedAsAccepted(t *testing.T) {
+	notifier := newTestNotifier(func(render.Request) outcome { return outcome{accepted: true} }, func(Channel) (string, bool) { return "", false })
+	idle := 10.0
+	cases := []struct {
+		name     string
+		policy   settings.Policy
+		presence Presence
+		want     ResultKind
+	}{
+		{"master switch", settings.Policy{SendAttention: true}, Presence{}, ResultGated},
+		{"event kind", func() settings.Policy { p := testPolicy(); p.SendAttention = false; return p }(), Presence{}, ResultGated},
+		{"quiet hours", func() settings.Policy {
+			p := testPolicy()
+			p.QuietStart, p.QuietEnd = "00:00", "23:59"
+			return p
+		}(), Presence{}, ResultGated},
+		{"away only", func() settings.Policy {
+			p := testPolicy()
+			p.OnlyWhenAway = true
+			return p
+		}(), Presence{IdleSeconds: &idle}, ResultGated},
+	}
+	for _, c := range cases {
+		result := notifier.DispatchResult(testInputs(), c.policy, CustomHTTP, testConfig(), c.presence)
+		if result.Kind != c.want {
+			t.Fatalf("%s: got kind %q want %q (%s)", c.name, result.Kind, c.want, result.Text)
+		}
+	}
+	// An unusable channel is its own class: it is not the user's policy saying
+	// no, it is a configuration that cannot work.
+	result := notifier.DispatchResult(testInputs(), testPolicy(), CustomHTTP, settings.ChannelConfig{}, Presence{})
+	if result.Kind != ResultUnconfigured {
+		t.Fatalf("missing channel fields: got %q (%s)", result.Kind, result.Text)
+	}
+	// A real send is the only thing called accepted.
+	result = notifier.DispatchResult(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	if result.Kind != ResultAccepted || result.Text != "平台已受理" {
+		t.Fatalf("accepted send: %q %q", result.Kind, result.Text)
+	}
+}
+
 func TestNotifierGatesBeforeNetwork(t *testing.T) {
 	calls := 0
 	notifier := newTestNotifier(func(render.Request) outcome { calls++; return outcome{accepted: true} }, func(Channel) (string, bool) { return "", false })
