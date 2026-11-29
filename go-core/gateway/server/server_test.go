@@ -1,0 +1,163 @@
+package server
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/config"
+	"agentisland.local/core/gateway/ledger"
+	"agentisland.local/core/redact"
+)
+
+const testToken = "tok_test_123"
+
+func testConfig(upstreamURL string) config.Config {
+	c := config.Default()
+	sum := sha256.Sum256([]byte(testToken))
+	c.Tokens = []config.Token{{ID: "local", Hash: "sha256:" + hex.EncodeToString(sum[:]), AllowModels: []string{"m"}}}
+	c.Upstreams = []config.Upstream{{Name: "up", BaseURL: upstreamURL, AuthRef: "ENV:TEST", Models: []string{"m"}}}
+	c.Routes = []config.Route{{Model: "m", Strategy: gateway.StrategySmart, Members: []string{"up"}}}
+	return c
+}
+
+func newTestServer(t *testing.T, cfg config.Config) *Server {
+	t.Helper()
+	l, err := ledger.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(cfg, l, func(ref string) (string, error) { return "secret", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func req(body string) *http.Request {
+	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	r.Header.Set("Content-Type", "application/json")
+	return r
+}
+
+func TestUnauthorizedRejected(t *testing.T) {
+	s := newTestServer(t, testConfig("https://example.com"))
+	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"m"}`))
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized: %d", w.Code)
+	}
+}
+
+func TestNonStreamingSuccess(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"x","choices":[]}`)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, req(`{"model":"m","messages":[{"role":"user","content":"hi"}]}`))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"choices"`) {
+		t.Fatalf("bad response: %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestStreamingPassThroughAndDone(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[]}\n\ndata: [DONE]\n\n")
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, req(`{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "data: [DONE]") {
+		t.Fatalf("stream: %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestUpstreamErrorStatus(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "rate limited", http.StatusTooManyRequests)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, req(`{"model":"m","messages":[]}`))
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("429 must propagate: %d", w.Code)
+	}
+}
+
+func TestMalformedUpstreamJSON(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "not-json")
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, req(`{"model":"m","messages":[]}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("upstream bytes pass through: %d", w.Code)
+	}
+}
+
+func TestJSONRedactionOnlyStrings(t *testing.T) {
+	phone := "138" + "0013" + "8000"
+	var captured []byte
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captured = ReadAll(r.Body)
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := httptest.NewRecorder()
+	body := `{"model":"m","messages":[{"role":"user","content":"联系` + phone + `"}],"n":` + phone + `}`
+	s.Handler().ServeHTTP(w, req(body))
+	var v map[string]any
+	if err := json.Unmarshal(captured, &v); err != nil {
+		t.Fatalf("redacted body must remain valid JSON: %v", err)
+	}
+	msgs := v["messages"].([]any)
+	content := msgs[0].(map[string]any)["content"].(string)
+	if strings.Contains(content, phone) {
+		t.Fatal("string was not redacted")
+	}
+	if !strings.Contains(string(captured), phone) {
+		t.Fatal("number field must stay untouched")
+	}
+}
+
+func TestJSONRedactionRejectsInvalidBody(t *testing.T) {
+	r := redact.New(redact.Config{})
+	if _, _, err := RedactJSON([]byte("{"), r); err == nil {
+		t.Fatal("invalid JSON must be rejected")
+	}
+}
+
+func TestLedgerHasIntentAndResult(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"ok":true}`) }))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, req(`{"model":"m","messages":[]}`))
+	entries, err := s.ledger.Reconcile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != ledger.StatusOK {
+		t.Fatalf("ledger: %+v", entries)
+	}
+}
+
+func ReadAll(r io.Reader) []byte { b, _ := io.ReadAll(r); return b }
