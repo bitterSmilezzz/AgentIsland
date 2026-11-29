@@ -63,6 +63,25 @@ type Token struct {
 	ID          string   `yaml:"id"`
 	Hash        string   `yaml:"hash"`
 	AllowModels []string `yaml:"allow_models"`
+	// The remaining B4 limits. They are optional: a config written before
+	// them keeps the meaning it had (no expiry, no budget, no address list).
+	Budget    uint64   `yaml:"budget,omitempty"`
+	ExpiresAt string   `yaml:"expires_at,omitempty"`
+	AllowIPs  []string `yaml:"allow_ips,omitempty"`
+	Group     string   `yaml:"group,omitempty"`
+}
+
+// Policy turns a configured token into the decision shape the gateway applies.
+// An unreadable expiry is a load-time error, never a silently ignored limit.
+func (t Token) Policy(used uint64) (gateway.TokenPolicy, error) {
+	expires, err := gateway.ParseExpiry(t.ExpiresAt)
+	if err != nil {
+		return gateway.TokenPolicy{}, err
+	}
+	return gateway.TokenPolicy{
+		ID: t.ID, Budget: t.Budget, Used: used, ExpiresAtMS: expires,
+		AllowModels: t.AllowModels, AllowIPs: t.AllowIPs, Group: t.Group,
+	}, nil
 }
 
 type Route struct {

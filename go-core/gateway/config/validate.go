@@ -145,6 +145,14 @@ func validateTokens(cfg Config, add func(string, string)) {
 		if !strings.HasPrefix(t.Hash, "sha256:") || len(t.Hash) <= len("sha256:") {
 			add(path+".hash", "must be sha256:<hex>; the token itself is never stored")
 		}
+		if _, err := gateway.ParseExpiry(t.ExpiresAt); err != nil {
+			add(path+".expires_at", "must be an RFC 3339 timestamp or a date")
+		}
+		for j, address := range t.AllowIPs {
+			if strings.TrimSpace(address) == "" {
+				add(fmt.Sprintf("%s.allow_ips[%d]", path, j), "must not be empty")
+			}
+		}
 	}
 }
 

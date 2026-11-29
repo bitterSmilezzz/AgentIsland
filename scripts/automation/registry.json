@@ -457,10 +457,13 @@
     },
     "GW-13": {
       "title": "令牌、配额与计费",
-      "checks": [],
+      "checks": [
+        "gw13.token",
+        "gw13.budget"
+      ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；令牌四要素（额度/过期/模型/IP）、分组、价格表（分档）、预算执行、令牌级账本与导出 交付批次：B4。Go 主线尚未实现，无门禁。",
-      "status": "planned"
+      "coverage_note": "partial — 令牌四要素（预算/过期/模型/地址）与分组已落地并接入口，预算按账本已记录用量执行，非流式用法也已入账。待做：价格表与费用折算、分组级预算、令牌级账本导出、并发下预算预留。",
+      "status": "partial"
     },
     "GW-14": {
       "title": "可观测与管理面",
@@ -2815,6 +2818,66 @@
         "变异验证（隔离副本四条，均实测变红）：跳过路径校验 → TestAdapterRefusesAnotherClientsPath；未知客户端回落到 Codex → TestAdapterUnknownClientIsRefused；原生 profile 不拒绝 → TestAdapterRefusesNativeProfile；空 ID 也解析 → TestAdapterRegistryIsConsistent。",
         "未做：Codex 之外的 9 个客户端适配、订阅登录共享、会话重定位、Windows MSIX 双写。"
       ]
+    },
+    "gw13.token": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestToken|TestUndeclaredBudget|TestAddressPrefix|TestParseExpiry)",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/token_test.go"
+      ],
+      "source": [
+        "2026-11-30 B4 首片：令牌四要素（预算/过期/模型白名单/地址白名单）与计费分组作为纯判定层，顺序固定为过期→预算→模型→地址（操作者按此顺序修）。",
+        "未声明不等于 0：预算 0 表示未声明而不是已花完；allow_models 与 allow_ips 为空表示未声明，不是拒绝一切——旧的单白名单配置语义不变。",
+        "地址两种写法：精确地址（可带端口）或以点结尾的范围（如 10.0.0.）。以点结尾是唯一范围标记，因为冒号是端口；这条用来防「10.0.0.1 被前缀匹配成 10.0.0.10」的误放行。",
+        "过期只接受 RFC 3339 或日期，其它写法拒收而不是猜；到期时间与 now 比较用 >= ，到点即拒绝。",
+        "变异验证（隔离副本六条，均实测变红）：过期不拒绝、预算不拒绝、模型白名单不拒绝、范围条目不生效、无标记条目当范围，分别由 TestTokenAllowsAndRefuses 的对应用例与 TestAddressPrefixDoesNotMatchNeighbours 变红。",
+        "未做：价格表与费用折算、分组级预算、令牌级账本导出（下一片）。"
+      ]
+    },
+    "gw13.budget": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestTokenBudget",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/token_test.go"
+      ],
+      "source": [
+        "2026-11-30 B4 首片：四要素接 HTTP 入口。预算的执行读账本里该令牌已记录的用量，不用内存计数器——重启、第二个进程或一次写失败都不能让预算读数变小。",
+        "账本读不出来时拒绝（token_unknown），不当作 0：查不了不能看起来像没花过。",
+        "超预算返回 429 + Retry-After（是额度限制，不是权限问题）；过期/模型/地址返回 403 并点名原因；被拒绝的请求不发上游、不写账本。",
+        "顺带修掉一个此前存在的真实缺口：非流式应答的 usage 从未写进账本（writeJSON 返回 nil），因此任何按用量计费的机制都拿不到数。现在用 convert.ResponseUsage 从同一份上游字节读出用量，客户端收到的仍是原始字节。",
+        "变异验证（隔离副本）：过期/预算/模型三条分别由 TestTokenAllowsAndRefuses 的子用例变红；入口侧另有 TestTokenExpiryIsRefused、TestTokenModelScopeIsRefused、TestTokenAddressScopeIsRefused、TestTokenBudgetCountsRecordedSpend、TestTokenBudgetSurvivesARestart。",
+        "未做：并发下同一令牌的预算竞态（当前按账本读，两个在途请求可能同时通过边界，需令牌级预留，留到下一片）。"
+      ]
     }
   },
   "agents": {
@@ -2928,7 +2991,9 @@
       "gw04.select",
       "gw12.fallback",
       "gw12.context",
-      "gw07.adopt"
+      "gw07.adopt",
+      "gw13.token",
+      "gw13.budget"
     ],
     "browser": [
       "not01.latencyui",
@@ -3050,7 +3115,9 @@
       "gw04.select",
       "gw12.fallback",
       "gw12.context",
-      "gw07.adopt"
+      "gw07.adopt",
+      "gw13.token",
+      "gw13.budget"
     ],
     "client": [
       "task04.claudeplanclient"

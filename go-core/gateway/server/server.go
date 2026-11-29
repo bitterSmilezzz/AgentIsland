@@ -44,9 +44,13 @@ const (
 
 // Server is one running gateway instance.
 type Server struct {
-	cfg       config.Config
-	ledger    *ledger.Ledger
-	tokens    map[string]string // hash -> token id
+	cfg    config.Config
+	ledger *ledger.Ledger
+	tokens map[string]string // hash -> token id
+	// policies holds each token's four limits. Used stays 0 here: the spend is
+	// read from the ledger per request, never cached in a counter that could
+	// drift from what was actually recorded.
+	policies  map[string]gateway.TokenPolicy
 	upstreams map[string]config.Upstream
 	resolve   func(ref string) (string, error)
 	client    *http.Client
@@ -117,6 +121,7 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 	s := &Server{
 		cfg: cfg, ledger: l,
 		tokens:    map[string]string{},
+		policies:  map[string]gateway.TokenPolicy{},
 		upstreams: map[string]config.Upstream{},
 		resolve:   resolve,
 		// Redirects are disabled: an outbound request carries a credential,
@@ -131,6 +136,11 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 	}
 	for _, t := range cfg.Tokens {
 		s.tokens[t.Hash] = t.ID
+		policy, err := t.Policy(0)
+		if err != nil {
+			return nil, fmt.Errorf("server: token %s: %w", t.ID, err)
+		}
+		s.policies[t.ID] = policy
 	}
 	for _, u := range cfg.Upstreams {
 		if _, err := resolve(u.AuthRef); err != nil {
@@ -317,6 +327,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		http.Error(w, "model not allowed", http.StatusForbidden)
 		return
 	}
+	// The token's own four limits are checked against what the ledger recorded,
+	// not against a counter kept in memory: a restart must not hand a spent
+	// budget back. The order of the refusals is the order an operator fixes them.
+	policy, err := s.tokenPolicy(token, resolved.Model, r.RemoteAddr)
+	if err != nil {
+		status := http.StatusForbidden
+		if refusal, ok := gateway.TokenRefusalOf(err); ok && refusal.Code == gateway.TokenBudgetExceeded {
+			// A spent budget is a limit, not a permission problem: 429 with a
+			// hint is the honest answer for a caller deciding whether to retry.
+			status = http.StatusTooManyRequests
+			w.Header().Set("Retry-After", "60")
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+	_ = policy
 	model := resolved.Model
 	route := s.findRoute(model, token)
 	if route == nil {
@@ -601,12 +627,17 @@ func (s *Server) writeJSON(w http.ResponseWriter, body io.Reader, from, to gatew
 			return ledger.StatusFailed, "response_convert", nil
 		}
 	}
+	// The client always receives the upstream's own bytes here; the accounting
+	// is read from those same bytes separately. Without this a non-streaming
+	// request would record no usage at all, and a token budget could never be
+	// spent — which is the state this slice had to fix.
+	usage := usageMap(convert.ResponseUsage(to, raw))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(out); err != nil {
-		return ledger.StatusInterrupted, "body_write", nil
+		return ledger.StatusInterrupted, "body_write", usage
 	}
-	return ledger.StatusOK, "", nil
+	return ledger.StatusOK, "", usage
 }
 
 // Serve starts the loopback listener. A second instance on the same state
