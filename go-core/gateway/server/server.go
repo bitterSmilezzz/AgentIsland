@@ -80,6 +80,9 @@ type Server struct {
 	stages []gateway.StageConfig
 	// cache is nil when the cache is off; a nil cache is a miss, not a store.
 	cache *gateway.Cache
+	// reservations holds the in-flight budget claims. Two requests that arrive
+	// together must not both pass a budget checked only against the ledger.
+	reservations *gateway.ReservationLedger
 }
 
 // localMinutes returns the local time as minutes from midnight. The routing
@@ -170,6 +173,7 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 	}
 	s.stages = stages
 	s.cache = buildCache(cfg)
+	s.reservations = gateway.NewReservationLedger()
 	return s, nil
 }
 
@@ -343,22 +347,28 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		http.Error(w, "model not allowed", http.StatusForbidden)
 		return
 	}
-	// The token's own four limits are checked against what the ledger recorded,
-	// not against a counter kept in memory: a restart must not hand a spent
-	// budget back. The order of the refusals is the order an operator fixes them.
-	policy, err := s.tokenPolicy(token, resolved.Model, r.RemoteAddr)
-	if err != nil {
+	// The token's own four limits come from the journal, so a restart cannot hand
+	// a spent budget back; the in-flight claim closes the window where two
+	// requests arriving together both saw the same recorded spend and both
+	// passed. The order of the refusals is the order an operator fixes them.
+	estimate := budgetEstimate(len(body), maxOutputOf(body))
+	claim, allowed, reason := s.reserveBudget(token, resolved.Model, r.RemoteAddr, estimate)
+	if !allowed {
 		status := http.StatusForbidden
-		if refusal, ok := gateway.TokenRefusalOf(err); ok && refusal.Code == gateway.TokenBudgetExceeded {
+		if reason == gateway.TokenBudgetExceeded {
 			// A spent budget is a limit, not a permission problem: 429 with a
 			// hint is the honest answer for a caller deciding whether to retry.
 			status = http.StatusTooManyRequests
 			w.Header().Set("Retry-After", "60")
 		}
-		http.Error(w, err.Error(), status)
+		http.Error(w, reason, status)
 		return
 	}
-	_ = policy
+	// The claim is released on every exit below, settled or not: a hold that
+	// outlives its request shrinks the budget for everything after it.
+	if claim.Tokens != 0 {
+		defer s.settleBudget(token, claim)
+	}
 	model := resolved.Model
 	route := s.findRoute(model, token)
 	if route == nil {
