@@ -481,10 +481,11 @@
       "title": "可观测与管理面",
       "checks": [
         "gw14.metrics",
-        "gw14.stats"
+        "gw14.stats",
+        "gw14.export"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（分位/错误率/完成率/错误分类，含「未测量」与中断排除）、阈值求值与告警去重、CLI stats 输出已落地。待做：Web 控制台、告警接入通知通道、OTLP 导出、滑动窗口聚合。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats）、OTLP 导出接线（gw14.export，含网关四项指标与「未测量不发0」）已落地。待做：真实采集端验收、告警接入通知通道、Web 控制台、滑动窗口聚合。",
       "status": "partial"
     },
     "GW-15": {
@@ -3283,6 +3284,39 @@
         "变异验证（隔离副本四条）：拒绝也返回 0、误用也返回 1、差异总是为空、错误回显凭据引用，均实测变红。其中「差异总是为空」最初因 Go 未使用变量无法编译，换成可编译等效变异后成立。",
         "未做：配置写入的 CLI（publish 的合并与加锁故事）、GUI 侧的同等入口。"
       ]
+    },
+    "gw14.export": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestGatewayMetrics|TestUnmeasured|TestInterruptedIsNot|TestGaugeTimestamp|TestGatewayExport)",
+        "./otlp/",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/otlp/gateway_test.go",
+        "go-core/cmd/agentisland-core/export_test.go"
+      ],
+      "source": [
+        "2026-12-01 B5 OTLP 导出接线：otlp 包此前只有四个产品级指标（tokens/cost/agents/pending），网关的请求侧读数没有出口。新增网关指标（requests/errors/interrupted/p95_ms）并以可选子结构并入导出快照。",
+        "四类读数分开：interrupted 不与 errors 合并（没结束与结束错了是两种问题）；分位单独一个指标，不让网关替采集端决定哪一维更重要。",
+        "「无法测量」不发送 0：分位没有样本时整条指标缺省而不是发 0——0 延迟读起来是「很快」，与「没有数据」相反。",
+        "新增 gateway export 子命令：读账本聚合后上报，时钟可注入；端点检查沿用 otlp 包的既有权衡（https 任意、http 仅回环），越过它是失败而非放行。",
+        "退出码分工：0 成功、1 上报失败、2 调用或端点错误，与前一个 CLI 片一致。",
+        "变异验证（隔离副本三条，均实测变红）：未测量分位当 0 发送、中断并入错误、误用也返回 1。",
+        "未做：真实 OTLP 采集端验收（本机无 collector）；告警接通知通道；Web 控制台。"
+      ]
     }
   },
   "agents": {
@@ -3411,7 +3445,8 @@
       "gw17.audit",
       "gw13.reserve",
       "gw03.multimodal",
-      "gw09.configcli"
+      "gw09.configcli",
+      "gw14.export"
     ],
     "browser": [
       "not01.latencyui",
@@ -3548,7 +3583,8 @@
       "gw17.audit",
       "gw13.reserve",
       "gw03.multimodal",
-      "gw09.configcli"
+      "gw09.configcli",
+      "gw14.export"
     ],
     "client": [
       "task04.claudeplanclient"

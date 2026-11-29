@@ -26,6 +26,9 @@ type Snapshot struct {
 	AgentsRunning uint32  `json:"agents_running"`
 	PendingEvents int     `json:"pending_events"`
 	Version       string  `json:"version"`
+	// Gateway carries the request-side readings. It is a pointer so a caller
+	// that only knows the four above does not export invented zeros for it.
+	Gateway *GatewaySnapshot `json:"gateway,omitempty"`
 }
 
 type Receipt struct {
@@ -46,6 +49,9 @@ func (s Snapshot) payload(now time.Time) map[string]any {
 		gauge(MetricCost, "USD", s.CostTotal),
 		gauge(MetricAgentsRunning, "1", s.AgentsRunning),
 		gauge(MetricPendingEvents, "1", s.PendingEvents),
+	}
+	if s.Gateway != nil {
+		metrics = append(metrics, s.Gateway.Metrics(nanos)...)
 	}
 	attributes := []any{
 		map[string]any{"key": "service.name", "value": map[string]any{"stringValue": "agentisland"}},

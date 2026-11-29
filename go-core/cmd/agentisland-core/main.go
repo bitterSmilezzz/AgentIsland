@@ -33,6 +33,10 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "config" {
 		return runGatewayConfig(args[2:])
 	}
+	// gateway export pushes the request-side readings to an OTLP endpoint.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "export" {
+		return runGatewayExport(args[2:])
+	}
 	flags := flag.NewFlagSet("agentisland-core", flag.ContinueOnError)
 	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
 	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")
