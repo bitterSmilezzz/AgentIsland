@@ -71,3 +71,7 @@ go-desktop/internal/uiassets/assets/
 
 # Go build output from  in the desktop module.
 go-desktop/agentisland
+# Go build output in the core module. A stray binary here makes the snapshot
+# counterexample gate fail on an unsupported file size, which looks like a gate
+# bug rather than a leftover artifact.
+go-core/agentisland-core

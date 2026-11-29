@@ -1,0 +1,130 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"agentisland.local/core/gateway/ledger"
+)
+
+type billOutput struct {
+	SchemaVersion int `json:"schema_version"`
+	Tokens        []struct {
+		Token    string           `json:"Token"`
+		Group    string           `json:"Group"`
+		Requests int              `json:"Requests"`
+		Unpriced int              `json:"Unpriced"`
+		Micro    int64            `json:"Micro"`
+		Usage    map[string]int64 `json:"Usage"`
+	} `json:"tokens"`
+}
+
+// TestGatewayBillPricesRecordedUsage is the end-to-end shape: a journal on
+// disk, a config with prices, and the bill that comes out.
+func TestGatewayBillPricesRecordedUsage(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two served requests for one token: one priced, one with no usage record.
+	for i, model := range []string{"priced", "unpriced"} {
+		id := ledger.NewID("bill", fmt.Sprint(i))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: model, Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		var usage map[string]int64
+		if model == "priced" {
+			usage = map[string]int64{"input": 1_000_000}
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: usage}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An interrupted entry must not be billed at all.
+	orphan := ledger.NewID("bill", "orphan")
+	if err := journal.WriteIntent(ledger.Intent{ID: orphan, AtMS: 1, Token: "local", Model: "priced", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+    group: team
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+prices:
+  - model: priced
+    input_per_m: 1000000
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	captured, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil {
+		t.Fatalf("bill: %v", err)
+	}
+	var out billOutput
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("bill output is not JSON: %v %s", err, captured)
+	}
+	if out.SchemaVersion != 1 || len(out.Tokens) != 1 {
+		t.Fatalf("one token, one bill: %s", captured)
+	}
+	bill := out.Tokens[0]
+	// Two served requests; the interrupted one is skipped.
+	if bill.Requests != 2 {
+		t.Fatalf("requests: %+v", bill)
+	}
+	// The entry with no usage is listed as unpriced, not billed as zero.
+	if bill.Unpriced != 1 {
+		t.Fatalf("the entry with no usage must be listed as unpriced: %+v", bill)
+	}
+	// 1M input tokens at 1e6 micro-units per million.
+	if bill.Micro != 1_000_000 {
+		t.Fatalf("priced total: %+v", bill)
+	}
+	if bill.Group != "team" {
+		t.Fatalf("the token's group must travel with the bill: %+v", bill)
+	}
+}
+
+// captureStdout runs fn with stdout redirected to a pipe and returns what it
+// wrote.
+func captureStdout(fn func() int) (string, error) {
+	saved := os.Stdout
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return "", err
+	}
+	os.Stdout = writer
+	code := fn()
+	writer.Close()
+	os.Stdout = saved
+	if code != 0 {
+		reader.Close()
+		return "", fmt.Errorf("exited %d", code)
+	}
+	body, err := io.ReadAll(reader)
+	reader.Close()
+	return string(body), err
+}

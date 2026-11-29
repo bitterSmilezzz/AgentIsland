@@ -20,6 +20,10 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "serve" {
 		return runGatewayServe(args[2:])
 	}
+	// gateway bill reports what the ledger recorded, priced by the config.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "bill" {
+		return runGatewayBill(args[2:])
+	}
 	flags := flag.NewFlagSet("agentisland-core", flag.ContinueOnError)
 	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
 	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")

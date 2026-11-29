@@ -459,10 +459,12 @@
       "title": "令牌、配额与计费",
       "checks": [
         "gw13.token",
-        "gw13.budget"
+        "gw13.budget",
+        "gw13.pricing",
+        "gw13.bill"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素（预算/过期/模型/地址）与分组已落地并接入口，预算按账本已记录用量执行，非流式用法也已入账。待做：价格表与费用折算、分组级预算、令牌级账本导出、并发下预算预留。",
+      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算、非流式用法入账、分档价格表与整数微单位折算、按令牌账单导出（含未标价单列）已落地。待做：币种与汇率、会话或项目维度计费、价格历史版本、并发预算预留。",
       "status": "partial"
     },
     "GW-14": {
@@ -2878,6 +2880,64 @@
         "变异验证（隔离副本）：过期/预算/模型三条分别由 TestTokenAllowsAndRefuses 的子用例变红；入口侧另有 TestTokenExpiryIsRefused、TestTokenModelScopeIsRefused、TestTokenAddressScopeIsRefused、TestTokenBudgetCountsRecordedSpend、TestTokenBudgetSurvivesARestart。",
         "未做：并发下同一令牌的预算竞态（当前按账本读，两个在途请求可能同时通过边界，需令牌级预留，留到下一片）。"
       ]
+    },
+    "gw13.pricing": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestPricing|TestReasoningIs|TestUnpriced|TestFallbackTier|TestPriceTable|TestBillGroups)",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/pricing_test.go"
+      ],
+      "source": [
+        "2026-11-30 B4 二片：分档价格表与费用折算。金额用整数微单位（每百万 token 的单价），不经浮点——浮点计费迟早对不上账。",
+        "计价不重复：input 是总量，cached 与 cache_write 是其子集，先减出来再按各自单价计；reasoning 只在档位显式声明了自己的单价时才单独计费，否则它已在 output 里。",
+        "取整只向下：账单可以少算不到一个微单位，不可以多算。未标价的模型与没有用量记录的条目都单列为 unpriced，不当作 0 计入总额。",
+        "拒绝：负单价、重复档位（含重复的 fallback 档）。星号档为兜底，精确档优先于兜底。",
+        "变异验证（隔离副本五条，均实测变红）：缓存部分被重复计费、取整改为四舍五入、推理重复计费、未标价当零计入、中断条目也计费。",
+        "未做：币种与汇率、按会话或项目维度计费、价格变更的历史版本（当前按配置现价折算）。"
+      ]
+    },
+    "gw13.bill": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestGatewayBill",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cmd/agentisland-core/bill_test.go"
+      ],
+      "source": [
+        "2026-11-30 B4 二片：gateway bill 子命令从账本按令牌汇总并输出 JSON（schema_version 1）。",
+        "只计 ok 与 failed：interrupted（只有 intent）与 rejected 不参与计费，避免把没完成的请求算成消费。",
+        "每个令牌带分组；未标价与无用量记录单列，总额只汇总已计价条目——不让一个看着完整的数字掩盖缺口。",
+        "变异验证：把「中断条目不参与计费」去掉后 TestGatewayBillPricesRecordedUsage 变红。"
+      ]
     }
   },
   "agents": {
@@ -2993,7 +3053,9 @@
       "gw12.context",
       "gw07.adopt",
       "gw13.token",
-      "gw13.budget"
+      "gw13.budget",
+      "gw13.pricing",
+      "gw13.bill"
     ],
     "browser": [
       "not01.latencyui",
@@ -3117,7 +3179,9 @@
       "gw12.context",
       "gw07.adopt",
       "gw13.token",
-      "gw13.budget"
+      "gw13.budget",
+      "gw13.pricing",
+      "gw13.bill"
     ],
     "client": [
       "task04.claudeplanclient"
