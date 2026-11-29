@@ -83,11 +83,9 @@ func validateUpstreams(cfg Config, keys KeyResolver, add func(string, string)) {
 			add(path+".models", "declare models or models_from")
 		}
 		switch u.Protocol {
-		case "", gateway.ProtocolChat, gateway.ProtocolMessages, gateway.ProtocolResponses:
-		case gateway.ProtocolGemini:
-			add(path+".protocol", "gemini adapter is not wired yet; use chat/messages/responses")
+		case "", gateway.ProtocolChat, gateway.ProtocolMessages, gateway.ProtocolResponses, gateway.ProtocolGemini:
 		default:
-			add(path+".protocol", "must be chat/messages/responses")
+			add(path+".protocol", "must be chat/messages/responses/gemini")
 		}
 	}
 }

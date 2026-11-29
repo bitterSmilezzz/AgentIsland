@@ -72,11 +72,17 @@ func TestOmittedUpstreamProtocolDefaultsToChat(t *testing.T) {
 	}
 }
 
-func TestValidateRejectsGeminiUntilAdapterIsWired(t *testing.T) {
-	c := sample()
-	c.Upstreams[0].Protocol = gateway.ProtocolGemini
-	if err := Validate(c, nil); err == nil || !strings.Contains(err.Error(), "gemini") {
-		t.Fatalf("gemini must be rejected: %v", err)
+// TestValidateAcceptsEveryWiredProtocol pins the config side of the adapter
+// set: a protocol the converter implements must be configurable, and one it
+// does not must not be. The Gemini case used to be rejected here while the
+// adapter was missing.
+func TestValidateAcceptsEveryWiredProtocol(t *testing.T) {
+	for _, protocol := range gateway.AllProtocols() {
+		c := sample()
+		c.Upstreams[0].Protocol = protocol
+		if err := Validate(c, nil); err != nil {
+			t.Fatalf("%s is wired, so it must validate: %v", protocol, err)
+		}
 	}
 }
 

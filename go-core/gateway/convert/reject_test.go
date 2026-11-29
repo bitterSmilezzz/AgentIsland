@@ -13,10 +13,10 @@ import (
 // loudly, so these tests exist to keep the refusal paths alive.
 
 func TestRejectUnknownProtocol(t *testing.T) {
-	if _, err := Convert("bogus", gateway.ProtocolChat, []byte(`{}`)); !errors.Is(err, ErrUnsupported) {
+	if _, err := conv("bogus", gateway.ProtocolChat, []byte(`{}`)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("unknown source protocol must fail: %v", err)
 	}
-	if _, err := Convert(gateway.ProtocolChat, "bogus", []byte(`{"model":"m","messages":[]}`)); !errors.Is(err, ErrUnsupported) {
+	if _, err := conv(gateway.ProtocolChat, "bogus", []byte(`{"model":"m","messages":[]}`)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("unknown target protocol must fail: %v", err)
 	}
 	valid := `{"id":"r","choices":[{"message":{"content":"a"},"finish_reason":"stop"}]}`
@@ -26,10 +26,10 @@ func TestRejectUnknownProtocol(t *testing.T) {
 }
 
 func TestRejectInvalidJSON(t *testing.T) {
-	if _, err := Convert(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(`{`)); err == nil {
+	if _, err := conv(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(`{`)); err == nil {
 		t.Fatal("invalid JSON must fail")
 	}
-	if _, err := Convert(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(`{"model":"m"} {}`)); err == nil {
+	if _, err := conv(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(`{"model":"m"} {}`)); err == nil {
 		t.Fatal("trailing JSON must fail")
 	}
 }
@@ -41,14 +41,14 @@ func TestRejectUnknownRequestField(t *testing.T) {
 		"responses": `{"model":"m","input":"hi","include":["reasoning.encrypted_content"]}`,
 	}
 	for name, body := range cases {
-		if _, err := ParseRequest(gateway.Protocol(name), []byte(body)); !errors.Is(err, ErrUnsupported) {
+		if _, err := parse(gateway.Protocol(name), []byte(body)); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("%s: unknown field must be refused, got %v", name, err)
 		}
 	}
 }
 
 func TestRejectResponsesWithoutInput(t *testing.T) {
-	if _, err := ParseRequest(gateway.ProtocolResponses, []byte(`{"model":"m"}`)); !errors.Is(err, ErrUnsupported) {
+	if _, err := parse(gateway.ProtocolResponses, []byte(`{"model":"m"}`)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("missing input must be refused: %v", err)
 	}
 }
@@ -61,7 +61,7 @@ func TestRejectResponsesStatefulFields(t *testing.T) {
 		`{"model":"m","input":"hi","conversation":"conv_1"}`,
 		`{"model":"m","input":[{"type":"reasoning","summary":[]},{"type":"message","role":"user","content":"hi"}]}`,
 	} {
-		if _, err := ParseRequest(gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
+		if _, err := parse(gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("stateful field must be refused: %s", body)
 		}
 	}
@@ -75,7 +75,7 @@ func TestRejectToolFlowViolations(t *testing.T) {
 		"bad-args":   `{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"f","arguments":"not-json"}}]},{"role":"tool","tool_call_id":"c1","content":"x"}]}`,
 	}
 	for name, body := range cases {
-		if _, err := Convert(gateway.ProtocolChat, gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
+		if _, err := conv(gateway.ProtocolChat, gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("%s must be refused, got %v", name, err)
 		}
 	}
@@ -83,43 +83,43 @@ func TestRejectToolFlowViolations(t *testing.T) {
 
 func TestRejectTrailingAssistant(t *testing.T) {
 	body := `{"model":"m","max_tokens":8,"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"半句"}]}`
-	if _, err := Convert(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(body)); !errors.Is(err, ErrUnsupported) {
+	if _, err := conv(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(body)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("prefill semantics must be refused: %v", err)
 	}
 }
 
 func TestRejectReasoningWithoutEquivalent(t *testing.T) {
 	body := `{"model":"m","max_tokens":8,"thinking":{"type":"enabled","budget_tokens":1024},"messages":[{"role":"user","content":"hi"}]}`
-	if _, err := Convert(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(body)); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "reasoning") {
+	if _, err := conv(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(body)); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "reasoning") {
 		t.Fatalf("chat target must refuse reasoning by name: %v", err)
 	}
-	if _, err := Convert(gateway.ProtocolMessages, gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
+	if _, err := conv(gateway.ProtocolMessages, gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("reasoning settings have no equivalent: %v", err)
 	}
 }
 
 func TestRejectMessagesWithoutMaxTokens(t *testing.T) {
-	if _, err := Convert(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}]}`)); err == nil {
+	if _, err := conv(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}]}`)); err == nil {
 		t.Fatal("messages target requires max_tokens")
 	}
 }
 
 func TestRejectStopSequencesForResponses(t *testing.T) {
 	body := `{"model":"m","max_tokens":8,"stop":["END"],"messages":[{"role":"user","content":"hi"}]}`
-	if _, err := Convert(gateway.ProtocolChat, gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
+	if _, err := conv(gateway.ProtocolChat, gateway.ProtocolResponses, []byte(body)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("responses has no stop equivalent: %v", err)
 	}
 }
 
 func TestRejectMultipleChoices(t *testing.T) {
-	if _, err := ParseRequest(gateway.ProtocolChat, []byte(`{"model":"m","n":2,"messages":[{"role":"user","content":"hi"}]}`)); !errors.Is(err, ErrUnsupported) {
+	if _, err := parse(gateway.ProtocolChat, []byte(`{"model":"m","n":2,"messages":[{"role":"user","content":"hi"}]}`)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("n>1 must be refused: %v", err)
 	}
 }
 
 func TestRejectRemoteImageForMessages(t *testing.T) {
 	body := `{"model":"m","max_tokens":8,"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]}`
-	if _, err := Convert(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(body)); !errors.Is(err, ErrUnsupported) {
+	if _, err := conv(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(body)); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("messages needs base64 or a url source object: %v", err)
 	}
 }
@@ -163,7 +163,7 @@ func TestRejectUnusableCapability(t *testing.T) {
 }
 
 func TestRejectUnknownFieldNamesTheField(t *testing.T) {
-	_, err := ParseRequest(gateway.ProtocolChat, []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}],"seed":7}`))
+	_, err := parse(gateway.ProtocolChat, []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}],"seed":7}`))
 	if !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "seed") {
 		t.Fatalf("the field name must be reported: %v", err)
 	}

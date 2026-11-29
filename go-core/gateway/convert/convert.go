@@ -10,20 +10,36 @@ import (
 	"agentisland.local/core/gateway"
 )
 
-// Convert rewrites a request. Same-protocol requests retain their original bytes.
-func Convert(from, to gateway.Protocol, body []byte) ([]byte, error) {
+// Facts are the request attributes a protocol states outside the JSON body.
+// Gemini names both the model and the streaming mode in the URL path, so a
+// caller that received a Gemini request must pass them in. The other three
+// protocols state both in the body, and passing facts for them is a caller
+// bug: it is refused rather than ignored, because the body would win silently.
+type Facts struct {
+	Model  string
+	Stream bool
+}
+
+// Convert rewrites a request. Same-protocol requests retain their original
+// bytes, so a proxy that does not translate never re-serializes the client's
+// JSON.
+func Convert(from, to gateway.Protocol, facts Facts, body []byte) ([]byte, error) {
 	if from == to {
 		return body, nil
 	}
-	req, err := ParseRequest(from, body)
+	req, err := ParseRequest(from, facts, body)
 	if err != nil {
 		return nil, err
 	}
 	return EmitRequest(to, req)
 }
 
-// ParseRequest decodes a body in the given protocol.
-func ParseRequest(from gateway.Protocol, body []byte) (Request, error) {
+// ParseRequest decodes a body in the given protocol, filling in the facts the
+// wire format leaves outside the body.
+func ParseRequest(from gateway.Protocol, facts Facts, body []byte) (Request, error) {
+	if from != gateway.ProtocolGemini && (facts.Model != "" || facts.Stream) {
+		return Request{}, unsupported("request facts for a protocol that states them in the body")
+	}
 	switch from {
 	case gateway.ProtocolChat:
 		return parseChat(body)
@@ -31,6 +47,8 @@ func ParseRequest(from gateway.Protocol, body []byte) (Request, error) {
 		return parseMessages(body)
 	case gateway.ProtocolResponses:
 		return parseResponses(body)
+	case gateway.ProtocolGemini:
+		return parseGemini(body, facts)
 	default:
 		return Request{}, unsupported("request source protocol")
 	}
@@ -57,6 +75,8 @@ func EmitRequest(to gateway.Protocol, req Request) ([]byte, error) {
 		return emitMessages(req)
 	case gateway.ProtocolResponses:
 		return emitResponses(req)
+	case gateway.ProtocolGemini:
+		return emitGemini(req)
 	default:
 		return nil, unsupported("request target protocol")
 	}
@@ -85,6 +105,8 @@ func ParseResponse(from gateway.Protocol, body []byte) (Response, error) {
 		resp, err = parseMessagesResponse(body)
 	case gateway.ProtocolResponses:
 		resp, err = parseResponsesResponse(body)
+	case gateway.ProtocolGemini:
+		resp, err = parseGeminiResponse(body)
 	default:
 		return Response{}, unsupported("response source protocol")
 	}
@@ -107,6 +129,8 @@ func EmitResponse(to gateway.Protocol, resp Response) ([]byte, error) {
 		return emitMessagesResponse(resp)
 	case gateway.ProtocolResponses:
 		return emitResponsesResponse(resp)
+	case gateway.ProtocolGemini:
+		return emitGeminiResponse(resp)
 	default:
 		return nil, unsupported("response target protocol")
 	}

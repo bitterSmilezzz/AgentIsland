@@ -2,6 +2,7 @@ package convert
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -57,10 +58,23 @@ const responsesFull = `{
   "tool_choice": "auto"
 }`
 
+const geminiFull = `{
+  "systemInstruction": {"parts": [{"text": "你是助手"}]},
+  "generationConfig": {"maxOutputTokens": 512, "temperature": 0.2, "topP": 0.9},
+  "contents": [
+    {"role": "user", "parts": [{"text": "查一下订单"}]},
+    {"role": "model", "parts": [{"functionCall": {"name": "lookup", "args": {"id": "42"}}}]},
+    {"role": "user", "parts": [{"functionResponse": {"name": "lookup", "response": {"result": "已发货"}}}]}
+  ],
+  "tools": [{"functionDeclarations": [{"name": "lookup", "description": "查订单", "parameters": {"type": "object", "properties": {"id": {"type": "string"}}}}]}],
+  "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}}
+}`
+
 var bodies = map[gateway.Protocol]string{
 	gateway.ProtocolChat:      chatFull,
 	gateway.ProtocolMessages:  messagesFull,
 	gateway.ProtocolResponses: responsesFull,
+	gateway.ProtocolGemini:    geminiFull,
 }
 
 // TestProtocolMatrix walks all sixteen ordered pairs. Every cell is either a
@@ -75,29 +89,35 @@ func TestProtocolMatrix(t *testing.T) {
 				if body == nil {
 					body = []byte(`{"model":"m","contents":[{"parts":[{"text":"hi"}]}]}`)
 				}
-				out, err := Convert(from, to, body)
+				facts := factsFor(from)
+				out, err := Convert(from, to, facts, body)
 				if from == to {
 					if err != nil || string(out) != string(body) {
 						t.Fatalf("passthrough must be byte identical: %v", err)
 					}
 					return
 				}
-				if from == gateway.ProtocolGemini || to == gateway.ProtocolGemini {
-					if err == nil {
-						t.Fatal("gemini cell must be explicitly refused, not converted")
-					}
-					return
-				}
 				if err != nil {
 					t.Fatalf("conversion failed: %v", err)
 				}
-				want, err := ParseRequest(from, body)
+				geminiPair := from == gateway.ProtocolGemini || to == gateway.ProtocolGemini
+				want, err := ParseRequest(from, facts, body)
 				if err != nil {
 					t.Fatalf("parse source: %v", err)
 				}
-				got, err := ParseRequest(to, out)
+				got, err := ParseRequest(to, factsFor(to), out)
 				if err != nil {
 					t.Fatalf("emitted body must parse as %s: %v\n%s", to, err, out)
+				}
+				if geminiPair {
+					// Gemini invents tool-call ids, and a Gemini target keeps the
+					// model out of the body, so compare everything else: roles,
+					// text, tool names and args.
+					dropModel := to == gateway.ProtocolGemini
+					if !reflect.DeepEqual(geminiShape(canonical(t, want), dropModel), geminiShape(canonical(t, got), dropModel)) {
+						t.Fatalf("gemini round trip changed the request\nwant %+v\ngot  %+v", geminiShape(want, dropModel), geminiShape(got, dropModel))
+					}
+					return
 				}
 				if !reflect.DeepEqual(canonical(t, want), canonical(t, got)) {
 					t.Fatalf("round trip changed the request\nwant %+v\ngot  %+v", want, got)
@@ -105,6 +125,49 @@ func TestProtocolMatrix(t *testing.T) {
 			})
 		}
 	}
+}
+
+// factsFor is what the HTTP layer knows before it reads the body. Only Gemini
+// states any of it outside the body.
+func factsFor(p gateway.Protocol) Facts {
+	if p == gateway.ProtocolGemini {
+		return Facts{Model: "gemini-x"}
+	}
+	return Facts{}
+}
+
+// conv is Convert for a body that names its own model, which is every protocol
+// except Gemini.
+func conv(from, to gateway.Protocol, body []byte) ([]byte, error) {
+	return Convert(from, to, Facts{}, body)
+}
+
+// parse is ParseRequest for a body that names its own model.
+func parse(from gateway.Protocol, body []byte) (Request, error) {
+	return ParseRequest(from, Facts{}, body)
+}
+
+// geminiShape drops what Gemini cannot carry: the model when Gemini is the
+// target (it lives in the URL path) and tool-call ids (it identifies calls by
+// function name).
+func geminiShape(req Request, dropModel bool) Request {
+	if dropModel {
+		req.Model = ""
+	}
+	ids := map[string]string{}
+	for i := range req.Messages {
+		for j := range req.Messages[i].ToolCalls {
+			old := req.Messages[i].ToolCalls[j].ID
+			ids[old] = fmt.Sprintf("call_%d", len(ids))
+			req.Messages[i].ToolCalls[j].ID = ids[old]
+		}
+	}
+	for i := range req.Messages {
+		if req.Messages[i].ToolCallID != "" {
+			req.Messages[i].ToolCallID = ids[req.Messages[i].ToolCallID]
+		}
+	}
+	return req
 }
 
 // canonical compacts every raw JSON field so two encodings of the same schema
@@ -132,14 +195,14 @@ func canonical(t *testing.T, req Request) Request {
 
 func TestResponsesNativePassthrough(t *testing.T) {
 	body := []byte(`{"model":"m","input":"hi","store":false}`)
-	out, err := Convert(gateway.ProtocolResponses, gateway.ProtocolResponses, body)
+	out, err := conv(gateway.ProtocolResponses, gateway.ProtocolResponses, body)
 	if err != nil || string(out) != string(body) {
 		t.Fatalf("same protocol must not re-serialize: %v", err)
 	}
 }
 
 func TestResponsesInputString(t *testing.T) {
-	req, err := ParseRequest(gateway.ProtocolResponses, []byte(`{"model":"m","input":"hi"}`))
+	req, err := parse(gateway.ProtocolResponses, []byte(`{"model":"m","input":"hi"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,14 +214,14 @@ func TestResponsesInputString(t *testing.T) {
 func TestImageConversion(t *testing.T) {
 	data := "data:image/png;base64,AAAA"
 	chatBody := `{"model":"m","max_tokens":8,"messages":[{"role":"user","content":[{"type":"text","text":"看图"},{"type":"image_url","image_url":{"url":"` + data + `"}}]}]}`
-	out, err := Convert(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(chatBody))
+	out, err := conv(gateway.ProtocolChat, gateway.ProtocolMessages, []byte(chatBody))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(out), `"type":"base64"`) || !strings.Contains(string(out), `"media_type":"image/png"`) {
 		t.Fatalf("data URL must become a base64 source: %s", out)
 	}
-	back, err := Convert(gateway.ProtocolMessages, gateway.ProtocolChat, out)
+	back, err := conv(gateway.ProtocolMessages, gateway.ProtocolChat, out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +229,7 @@ func TestImageConversion(t *testing.T) {
 		t.Fatalf("base64 source must become a data URL: %s", back)
 	}
 	remote := `{"model":"m","max_tokens":8,"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}}]}]}`
-	if _, err := Convert(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(remote)); err != nil {
+	if _, err := conv(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(remote)); err != nil {
 		t.Fatalf("remote image is expressible in chat: %v", err)
 	}
 }
@@ -268,14 +331,14 @@ func TestToolErrorFlagIsPreservedWherePossible(t *testing.T) {
 		{"role":"assistant","content":[{"type":"tool_use","id":"c1","name":"lookup","input":{}}]},
 		{"role":"user","content":[{"type":"tool_result","tool_use_id":"c1","is_error":true,"content":"订单不存在"}]}
 	]}`
-	req, err := ParseRequest(gateway.ProtocolMessages, []byte(body))
+	req, err := parse(gateway.ProtocolMessages, []byte(body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(req.Messages) != 3 || !req.Messages[2].ToolError {
 		t.Fatalf("the error flag must survive parsing: %+v", req.Messages)
 	}
-	out, err := Convert(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(body))
+	out, err := conv(gateway.ProtocolMessages, gateway.ProtocolChat, []byte(body))
 	if err != nil {
 		t.Fatalf("a failed tool result must still convert: %v", err)
 	}

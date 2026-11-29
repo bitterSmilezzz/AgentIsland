@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -101,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/chat/completions", s.handleChat)
 	mux.HandleFunc("/v1/responses", s.handleResponses)
 	mux.HandleFunc("/v1/messages", s.handleMessages)
+	mux.HandleFunc("/v1beta/models/", s.handleGemini)
 	return mux
 }
 
@@ -115,12 +117,21 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// auth resolves the client token. Gemini SDKs send it in x-goog-api-key
+// instead of an Authorization header; both are checked against the same table,
+// and the token itself is still never stored. The ?key= query form is not
+// accepted, because a credential in a URL ends up in logs and referrers.
 func (s *Server) auth(r *http.Request) (string, bool) {
-	h := r.Header.Get("Authorization")
-	if !strings.HasPrefix(h, "Bearer ") {
+	secret := ""
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		secret = strings.TrimPrefix(h, "Bearer ")
+	} else if k := r.Header.Get("x-goog-api-key"); k != "" {
+		secret = k
+	}
+	if secret == "" {
 		return "", false
 	}
-	sum := sha256.Sum256([]byte(strings.TrimPrefix(h, "Bearer ")))
+	sum := sha256.Sum256([]byte(secret))
 	id, ok := s.tokens["sha256:"+hex.EncodeToString(sum[:])]
 	return id, ok
 }
@@ -141,24 +152,56 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 
 // handleChat is the Chat ingress.
 func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
-	s.serve(w, r, gateway.ProtocolChat)
+	s.serve(w, r, gateway.ProtocolChat, convert.Facts{})
 }
 
 // handleResponses is the Responses ingress.
 func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
-	s.serve(w, r, gateway.ProtocolResponses)
+	s.serve(w, r, gateway.ProtocolResponses, convert.Facts{})
 }
 
 // handleMessages is the Messages ingress.
 func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) {
-	s.serve(w, r, gateway.ProtocolMessages)
+	s.serve(w, r, gateway.ProtocolMessages, convert.Facts{})
+}
+
+// handleGemini is the Gemini ingress. Gemini names the model and the streaming
+// mode in the path, so both are read from the URL and handed to the converter
+// as facts instead of being looked for in the body.
+func (s *Server) handleGemini(w http.ResponseWriter, r *http.Request) {
+	model, stream, ok := geminiTarget(r.URL.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.serve(w, r, gateway.ProtocolGemini, convert.Facts{Model: model, Stream: stream})
+}
+
+// geminiTarget splits the Gemini path into the model and the streaming mode. A
+// path that names neither is not a Gemini request.
+func geminiTarget(path string) (model string, stream bool, ok bool) {
+	const prefix = "/v1beta/models/"
+	if !strings.HasPrefix(path, prefix) {
+		return "", false, false
+	}
+	model, method, found := strings.Cut(strings.TrimPrefix(path, prefix), ":")
+	if !found || model == "" || strings.Contains(model, "/") {
+		return "", false, false
+	}
+	switch method {
+	case "generateContent":
+		return model, false, true
+	case "streamGenerateContent":
+		return model, true, true
+	}
+	return "", false, false
 }
 
 // serve is the shared ingress path: the client protocol decides how the
 // request and reply are shaped, the upstream protocol decides where the
 // request goes. Conversion happens before redaction and before any header is
 // written, so a failure is still a clean local answer.
-func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Protocol) {
+func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Protocol, facts convert.Facts) {
 	token, ok := s.auth(r)
 	if !ok {
 		w.Header().Set("WWW-Authenticate", "Bearer")
@@ -178,7 +221,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		Model  string `json:"model"`
 		Stream bool   `json:"stream"`
 	}
-	if err := json.Unmarshal(body, &probe); err != nil || probe.Model == "" {
+	if err := json.Unmarshal(body, &probe); err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	// Gemini states the model and the streaming mode in the path. A body that
+	// disagrees with the path is a client bug, not a value to pick a winner for.
+	if facts.Model != "" {
+		if probe.Model != "" && probe.Model != facts.Model {
+			http.Error(w, "model disagrees with the request path", http.StatusBadRequest)
+			return
+		}
+		probe.Model, probe.Stream = facts.Model, facts.Stream
+	}
+	if probe.Model == "" {
 		http.Error(w, "invalid JSON body", http.StatusBadRequest)
 		return
 	}
@@ -198,7 +254,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	}
 	payload := body
 	if from != to {
-		payload, err = convert.Convert(from, to, body)
+		payload, err = convert.Convert(from, to, facts, body)
 		if err != nil {
 			http.Error(w, "request is not convertible to upstream protocol", http.StatusBadRequest)
 			return
@@ -221,7 +277,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	status, errClass, usage := s.forward(ctx, w, up, to, out, from, probe.Stream)
+	status, errClass, usage := s.forward(ctx, w, up, to, probe.Model, out, from, probe.Stream)
 	result := ledger.Result{ID: id, Status: status, DurationMS: time.Since(started).Milliseconds(), Usage: usage, ErrorClass: errClass}
 	if err := s.ledger.WriteResult(result); err != nil {
 		if !probe.Stream {
@@ -259,9 +315,25 @@ func allows(list []string, model string) bool {
 	return false
 }
 
-// upstreamPath maps a protocol to the path appended to the configured base
-// URL. A base URL that already ends in the protocol suffix is used as-is.
-func upstreamPath(protocol gateway.Protocol, baseURL string) (string, bool) {
+// upstreamPath maps a protocol to the URL the request is sent to. A base URL
+// that already names the endpoint is used as-is, so an operator can pin it.
+func upstreamPath(protocol gateway.Protocol, baseURL, model string, stream bool) (string, bool) {
+	trimmed := strings.TrimSuffix(baseURL, "/")
+	if protocol == gateway.ProtocolGemini {
+		// Gemini names the model and the streaming mode in the path, and returns
+		// a JSON array rather than SSE unless alt=sse is asked for.
+		if strings.Contains(trimmed, ":generateContent") || strings.Contains(trimmed, ":streamGenerateContent") {
+			return trimmed, true
+		}
+		if model == "" {
+			return "", false
+		}
+		method, query := "generateContent", ""
+		if stream {
+			method, query = "streamGenerateContent", "?alt=sse"
+		}
+		return trimmed + "/models/" + url.PathEscape(model) + ":" + method + query, true
+	}
 	var suffix string
 	switch protocol {
 	case gateway.ProtocolChat:
@@ -273,7 +345,6 @@ func upstreamPath(protocol gateway.Protocol, baseURL string) (string, bool) {
 	default:
 		return "", false
 	}
-	trimmed := strings.TrimSuffix(baseURL, "/")
 	if strings.HasSuffix(trimmed, suffix) {
 		return trimmed, true
 	}
@@ -296,8 +367,8 @@ func authorizeUpstream(req *http.Request, protocol gateway.Protocol, key string)
 // forward sends to the upstream and copies the response. Native Chat SSE
 // passes through verbatim; any unexpected SSE for a non-stream request, and
 // any cross-protocol reply, is converted or refused before headers are sent.
-func (s *Server) forward(ctx context.Context, w http.ResponseWriter, up config.Upstream, to gateway.Protocol, body []byte, from gateway.Protocol, stream bool) (ledger.Status, string, map[string]int64) {
-	endpoint, ok := upstreamPath(to, up.BaseURL)
+func (s *Server) forward(ctx context.Context, w http.ResponseWriter, up config.Upstream, to gateway.Protocol, model string, body []byte, from gateway.Protocol, stream bool) (ledger.Status, string, map[string]int64) {
+	endpoint, ok := upstreamPath(to, up.BaseURL, model, stream)
 	if !ok {
 		http.Error(w, "unsupported upstream protocol", http.StatusBadGateway)
 		return ledger.StatusFailed, "protocol_unsupported", nil

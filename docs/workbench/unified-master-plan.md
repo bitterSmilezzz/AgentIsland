@@ -285,7 +285,7 @@ client → /v1/chat/completions
 | **B0**（已完成） | 底座 | 判定规则 1814 行 + 561 夹具；脱敏引擎 S1；本文 | 注册表 96 项、ci 92 项 + package 绿 | — |
 | **B0.5**（✅ 已完成） | 需求可登记 | SEC-02、GW-11～17 已入 `registry.json`（45 需求 / 97 检查）；`sec02.redact` 进 fast+ci（12 条负例测试）；需求基线与测试矩阵同步补行；矩阵/状态重生成，pipeline 校验 valid | test-test-registry 23/23；sec02.redact 绿 | ✅ |
 | **B1** 单机闭环 | 本机接上客户端即可中转 | 见 §10.1 | 见 §10.1 | 5-7 |
-| **B2**（进行中） | 协议全矩阵 | 12 组合逐格；tools/reasoning/usage/cancel；不可逆显式拒绝。**已落地**：chat/responses/messages 非流式互转（十六格逐格，含同协议字节透传）、工具流不变量、能力门控与不可逆组合显式拒绝，门禁 `gw11.convert` + `gw11.reject`；**待做**：Gemini 适配器、跨协议流式事件互转 | 逐格正例 + 拒绝例 | 6-10 |
+| **B2**（进行中） | 协议全矩阵 | 12 组合逐格；tools/reasoning/usage/cancel；不可逆显式拒绝。**已落地**：chat/responses/messages 非流式互转（十六格逐格，含同协议字节透传）、工具流不变量、能力门控与不可逆组合显式拒绝，门禁 `gw11.convert` + `gw11.reject`；**Gemini 适配器与入口**（路径模型/流式方法名、函数名工具调用、thoughts 计入输出），门禁 `gw11.gemini`；**待做**：跨协议流式事件互转 | 逐格正例 + 拒绝例 | 6-10 |
 | **B3** 选路与接管 | 路由可信、Top-10 客户端可用 | 六策略接真实上游；条件/意图/黏性；别名；冷却/健康；客户端适配 | 选路确定性；连接→改→断开→恢复 | 5-8 |
 | **B4** 令牌与计费 | 多应用可用 | 令牌四要素 + 分组；价格表；预算执行；令牌级账本 | 超限/超预算/超范围负例 | 4-6 |
 | **B5** 观测与控制台 | 钱与问题都看得到 | 日志查询/分位/告警；CLI→Web；playground；缓存 | 分位口径；告警去重 | 4-6 |
@@ -318,7 +318,7 @@ client → /v1/chat/completions
 | :--- | :--- | :--- |
 | B0.5 | `automation.registry`（既有）+ `sec02.redact`（新，挂 SEC-02） | 未登记的检查项被流水线拒跑（validate-registry 已实测） |
 | B1 | `gw11.serve` `gw11.config` `gw08.ledger` `sec01.ssrf` `sec01.tls` `sec02.redact` | 放开 SSRF 白名单 → 红；账本写原文 → 红；关掉脱敏 → 红；账本丢一条 → 红 |
-| B2 | `gw11.convert` `gw11.reject` | 不可逆组合静默降级 → 红（已实测四处变异：短路能力门控、去掉未知字段严格解码、去掉未应答调用守卫、去掉收尾助手守卫，均使 `gw11.reject` 变红） |
+| B2 | `gw11.convert` `gw11.reject` `gw11.gemini` | 不可逆组合静默降级 → 红（已实测四处变异：短路能力门控、去掉未知字段严格解码、去掉未应答调用守卫、去掉收尾助手守卫，均使 `gw11.reject` 变红）；Gemini 差异被抹平 → 红（已实测四处变异：`emitGemini` 回写 `stream` 字段、去掉路径模型必填、去掉 part 五选一互斥、thoughts 不折入输出，分别使 `gw11.gemini` 的对应用例变红） |
 | B3 | `gw12.select` `gw12.context` `gw12.fallback` `gw16.adopt` | 权重恒等 → 分布不符即红 |
 | B4 | `gw13.pricing` `gw13.budget` `gw13.token` | 预算不生效 → 红 |
 | B5 | `gw14.metrics` `gw14.console` `gw15.cache` | 分位算错 → 红；缓存语义不等价 → 红 |
@@ -525,7 +525,18 @@ redaction:
 | 思考设置（`thinking`、`reasoning.effort`） | 三族语义不同（预算 / 摘要 / 无），无等价映射 |
 | `stop` → `responses`、`n>1`、远程图片 URL → `messages` | 目标协议没有该字段，或只接受 base64 |
 | 收尾助手轮次（prefill） | chat 视为续写、messages 视为 prefill、responses 视为历史，互相改写会改变模型被要求做的事 |
-| Gemini 全部方向、跨协议流式 | 适配器与流式事件互转尚未实现（B2 剩余项） |
+| Gemini 的 `topK`、`thinkingConfig`、`candidateCount>1`、`fileData`、thought 内容、`MALFORMED_FUNCTION_CALL` 等未映射的 finishReason | Gemini 独有或没有中立等价物（B2 第三片已落地，其余方向可用） |
+| 跨协议流式 | 事件级互转尚未实现（B2 剩余项） |
+
+**Gemini 适配器的三条硬差异（B2 第三片，门禁 `gw11.gemini`）**：
+
+| 差异 | 处理 |
+| :--- | :--- |
+| 模型与流式模式在 URL 路径（`models/{model}:generateContent` / `:streamGenerateContent?alt=sse`），不在 body | 引入 `convert.Facts{Model, Stream}` 承载；`emitGemini` 永不写 `model`/`stream` 字段（Gemini 没有这两个字段），由 `upstreamPath` 拼进 URL。Facts 传给「把这两项写在 body 里」的三族会被拒绝，避免调用方误以为生效 |
+| 工具调用只给函数名、不给 id；`functionResponse` 必须走 user 轮而非 model 轮 | 合成稳定 id `gemini_<turn>_<index>`；同名并行调用按「尚未被应答的调用」逐个匹配，否则一个调用被答两次、另一个悬空 |
+| `thoughtsTokenCount` 在 `candidatesTokenCount` 之外、却在 `totalTokenCount` 之内 | 输出计数 = candidates + thoughts，`reasoning_tokens` 回填 thoughts；`toolUsePromptTokenCount` 是**加性输入**类别，折入输入计数而不是拒绝——拒绝会让任何带工具的 Gemini 应答都不可用 |
+
+入口：`/v1beta/models/{model}:generateContent` 与 `:streamGenerateContent`；客户端 key 除 Bearer 外支持 `x-goog-api-key` 头，**`?key=` 查询形式拒收**（凭据进 URL 会被日志与 referrer 带走）。body 里的 `model` 与路径不一致直接 400——不挑一个赢家。上游 Gemini 的 URL 由 `upstreamPath` 按 `models/{model}:{method}` 构造，流式追加 `alt=sse`（不加则回的是 JSON 数组而不是事件流）。
 
 **唯一记录的损失**：Anthropic 的 `tool_result.is_error` 只有 Messages 有字段。失败的工具结果照常转换、文本保留、回到 Messages 时标志还原；写入 chat/responses 时标志丢失。这是刻意选择——拒绝会让 Claude Code 在任何一次工具失败后整段对话不可用。
 

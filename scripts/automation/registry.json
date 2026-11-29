@@ -314,9 +314,10 @@
         "gw03.protocolmatrix",
         "gateway.goparity",
         "gw11.convert",
-        "gw11.reject"
+        "gw11.reject",
+        "gw11.gemini"
       ],
-      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert 与 gw11.reject（chat/responses/messages 非流式互转 + 不可逆组合显式拒绝）。待做：gemini 适配器、跨协议流式事件互转。",
+      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert / gw11.reject / gw11.gemini（四协议非流式互转 + Gemini 适配器 + 不可逆组合显式拒绝）。待做：跨协议流式事件互转。",
       "status": "partial"
     },
     "GW-04": {
@@ -431,10 +432,11 @@
         "gw11.serve",
         "gw11.cli",
         "gw11.convert",
-        "gw11.reject"
+        "gw11.reject",
+        "gw11.gemini"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — B1 完成 config/serve/cli/ledger 与单实例锁；B2 完成 chat/responses/messages 非流式互转与不可逆组合显式拒绝（十六格逐格 + 变异验证）。待做：gemini 适配器、跨协议流式事件互转、KEYCHAIN 凭据适配器、真实上游 E2E。",
+      "coverage_note": "partial — B1 完成 config/serve/cli/ledger 与单实例锁；B2 完成 chat/responses/messages/gemini 非流式互转与不可逆组合显式拒绝（十六格逐格 + Gemini 专项 + 变异验证）。待做：跨协议流式事件互转、KEYCHAIN 凭据适配器、真实上游 E2E。",
       "status": "partial"
     },
     "GW-12": {
@@ -2462,7 +2464,8 @@
       "test_files": [
         "go-core/gateway/server/server_test.go",
         "go-core/gateway/server/protocol_test.go",
-        "go-core/gateway/server/bench_test.go"
+        "go-core/gateway/server/bench_test.go",
+        "go-core/gateway/server/gemini_test.go"
       ],
       "source": [
         "2026-11-29 B1 第二批：回环 serve——Bearer 令牌鉴权（sha256 哈希比对）、/v1/models、/v1/chat/completions、SSE 透传（[DONE] 收尾）、上游错误码透传、JSON 协议感知脱敏（只脱字符串值，数字/key 不动）、两段式账本、healthz。",
@@ -2470,7 +2473,8 @@
         "跨协议：请求先 convert.Convert、再脱敏、再出站；非流式应答先 convert.ConvertResponse、再写响应头，转换失败是 502 而不是半成品。",
         "出站鉴权按上游协议：messages 用 x-api-key + anthropic-version，其余用 Bearer；客户端自己的 key 不出站，凭据按请求解析且不驻留；带凭据的出站请求不跟随重定向。",
         "流式仅放行 chat→chat 原生 SSE；其他组合在接触上游前 400。非流式请求遇到上游 SSE 返回 502。",
-        "bench_test.go 同属本检查项，只跑 package 基准，不进 ci profile。"
+        "bench_test.go 同属本检查项，只跑 package 基准，不进 ci profile。",
+        "2026-11-29 B2 第三片：新增 Gemini 入口 /v1beta/models/{model}:generateContent 与 :streamGenerateContent（路径模型与流式模式进 Facts）；上游新增 gemini 目标，URL 按 models/{model}:{method} 构造，流式追加 alt=sse；客户端 key 支持 x-goog-api-key 头，?key= 查询形式拒收（会进日志）；body 与路径模型不一致直接 400，未知方法/路径 404。"
       ]
     },
     "gw08.ledger": {
@@ -2541,11 +2545,12 @@
         "go-core/gateway/convert/convert_test.go"
       ],
       "source": [
-        "2026-11-29 B2 第二片：三协议非流式互转——协议中立 IR，chat/responses/messages 十六格逐格覆盖（同协议字节透传、跨协议往返等价、gemini 显式拒绝）。",
+        "2026-11-29 B2 第二片：三协议非流式互转——协议中立 IR，chat/responses/messages 十六格逐格覆盖（同协议字节透传、跨协议往返等价）；Gemini 方向由 gw11.gemini 覆盖。",
         "请求侧：system/instructions 双向、tools（含 strict）、tool_choice（auto/required/none/指定函数）、parallel_tool_calls、max_tokens/max_output_tokens、temperature/top_p、stop/stop_sequences、图片（URL 与 data URL/base64 双向）。",
         "应答侧：text 与 tool_use/function_call 双向、finish_reason 与 stop_reason 映射、usage 三类输入（普通/缓存读/缓存写）与 reasoning_tokens 的聚合与拆分。",
         "同协议请求与应答都按原始字节透传，不重序列化，未知字段保留。",
-        "测试在 convert_test.go；拒绝路径与变异验证归 gw11.reject。"
+        "测试在 convert_test.go；拒绝路径与变异验证归 gw11.reject。",
+        "2026-11-29 B2 第三片：ParseRequest/Convert 增加 Facts 参数承载 URL 元信息（仅 Gemini 使用）；同一函数同时服务生产路径与矩阵测试，不另写一套分派。"
       ]
     },
     "gw11.reject": {
@@ -2574,6 +2579,37 @@
         "工具流不变量（未应答调用、孤儿工具结果、ID 不匹配、参数不是 JSON 对象）、收尾助手轮次（prefill 语义不可移植）、思考设置无等价物、messages 缺 max_tokens、stop 无 responses 等价物、n>1、远程图片写入 messages。",
         "能力门控按协议矩阵判定，Unknown 视为不可用；TestRejectUnusableCapability 直接钉住该门控本身。",
         "变异验证（隔离副本，四次都变红、恢复后复绿）：短路能力门控、去掉 DisallowUnknownFields、去掉未应答调用守卫、去掉收尾助手守卫。"
+      ]
+    },
+    "gw11.gemini": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-run",
+        "^(TestGemini|TestFacts)",
+        "./gateway/convert/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/convert/gemini_test.go"
+      ],
+      "source": [
+        "2026-11-29 B2 第三片：Gemini 适配器——模型与流式模式在 URL 路径而不在 body，故引入 Facts 承载；请求体永不写 model/stream。",
+        "三条硬差异各有断言：路径模型写入目标 body（缺模型即拒绝）、流式由方法名承载（body 无 stream 字段）、",
+        "工具调用以函数名识别（合成稳定 id，同名并行调用各自匹配到不同调用）。",
+        "用量口径：thoughtsTokenCount 在 candidatesTokenCount 之外而在 totalTokenCount 之内，故计入输出并回填 reasoning_tokens；",
+        "toolUsePromptTokenCount 是加性输入类别，折入输入计数而不是拒绝。",
+        "part 五选一强制互斥（多载荷/无载荷/文件引用/thought 非文本/未知角色一律拒绝），应答侧同样严格。",
+        "变异验证（隔离副本，均变红后复绿）：让 emitGemini 写回 stream 字段、去掉路径模型必填、去掉 part 互斥、去掉 thoughts 折入输出。",
+        "Facts 传给声明在 body 的协议会被拒绝，避免调用方以为 body 之外的元信息生效。"
       ]
     }
   },
@@ -2681,7 +2717,8 @@
       "gw08.ledger",
       "gw11.cli",
       "gw11.convert",
-      "gw11.reject"
+      "gw11.reject",
+      "gw11.gemini"
     ],
     "browser": [
       "not01.latencyui",
@@ -2796,7 +2833,8 @@
       "gw08.ledger",
       "gw11.cli",
       "gw11.convert",
-      "gw11.reject"
+      "gw11.reject",
+      "gw11.gemini"
     ],
     "client": [
       "task04.claudeplanclient"
