@@ -427,7 +427,8 @@
       "checks": [
         "gw11.config",
         "gw11.serve",
-        "gw11.cli"
+        "gw11.cli",
+        "gw11.convert"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — B1 第一批完成：gw11.config（go-core/gateway/config 11 条测试 + 变异验证）；待做：gw11.serve（回环 HTTP/SSE）、gw08.ledger（两段式账本）、sec01.ssrf/tls 与 sec02.redact 接线、8 类桩用例、单实例锁与停机。",
@@ -2556,6 +2557,33 @@
         "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
         "凭据解析仅 ENV:（KEYCHAIN: 在本构建显式失败关闭）。"
       ]
+    },
+    "gw11.convert": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "./gateway/convert/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/convert/convert_test.go"
+      ],
+      "source": [
+        "2026-11-29 B2 第一片：协议互转（chat <-> messages）——协议中立 IR；",
+        "system 消息与 messages 顶层 system 双向映射；tools/tool_choice 与 tool_use 双向映射；",
+        "usage/stop_reason 映射；同协议字节透传（不重序列化，未知字段保留）。",
+        "能力门控按「请求实际用到的能力」查协议矩阵，Unknown 视为不可用（thinking->chat 被拒）。",
+        "10 条测试含负例；变异验证：去掉能力检查后 TestReasoningRejectedForChatTarget 变红。",
+        "待做：responses 与 gemini 两族、流式事件互转、12 组合逐格夹具。"
+      ]
     }
   },
   "agents": {
@@ -2660,7 +2688,8 @@
       "gw11.config",
       "gw11.serve",
       "gw08.ledger",
-      "gw11.cli"
+      "gw11.cli",
+      "gw11.convert"
     ],
     "browser": [
       "not01.latencyui",
@@ -2773,7 +2802,8 @@
       "gw11.config",
       "gw11.serve",
       "gw08.ledger",
-      "gw11.cli"
+      "gw11.cli",
+      "gw11.convert"
     ],
     "client": [
       "task04.claudeplanclient"
