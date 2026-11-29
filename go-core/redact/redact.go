@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -164,20 +163,30 @@ func maskValue(value string, keep int) string {
 	return string(runes[:keep]) + strings.Repeat("*", len(runes)-keep-2) + string(runes[len(runes)-2:])
 }
 
-// Restore replaces known placeholders with their original values.
+// Restore replaces known placeholders in one linear pass. Placeholders are
+// written as [[KIND_N]], so the scanner only looks for that shape and falls
+// back to copying bytes verbatim. Unknown shapes are left untouched.
 func (r *Redactor) Restore(text string) string {
 	if len(r.byToken) == 0 {
 		return text
 	}
-	tokens := make([]string, 0, len(r.byToken))
-	for tok := range r.byToken {
-		tokens = append(tokens, tok)
+	var b strings.Builder
+	b.Grow(len(text))
+	for i := 0; i < len(text); {
+		if text[i] == '[' && i+1 < len(text) && text[i+1] == '[' {
+			if end := strings.Index(text[i:], "]]"); end > 0 && end <= 48 {
+				candidate := text[i : i+end+2]
+				if value, ok := r.byToken[candidate]; ok {
+					b.WriteString(value)
+					i += end + 2
+					continue
+				}
+			}
+		}
+		b.WriteByte(text[i])
+		i++
 	}
-	sort.Slice(tokens, func(i, j int) bool { return len(tokens[i]) > len(tokens[j]) })
-	for _, tok := range tokens {
-		text = strings.ReplaceAll(text, tok, r.byToken[tok])
-	}
-	return text
+	return b.String()
 }
 
 // Mapping returns a copy of the placeholder-to-value table.

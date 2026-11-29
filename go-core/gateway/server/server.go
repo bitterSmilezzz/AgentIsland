@@ -22,6 +22,9 @@ import (
 	"agentisland.local/core/redact"
 )
 
+// ErrServerClosed is returned by Serve after a normal Shutdown.
+var ErrServerClosed = http.ErrServerClosed
+
 const (
 	MaxBody     = 16 << 20
 	ConnTimeout = 5 * time.Second

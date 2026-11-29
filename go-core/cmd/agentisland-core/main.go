@@ -16,6 +16,10 @@ func main() {
 }
 
 func run(args []string) int {
+	// gateway serve is the B1 loopback HTTP entry point.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "serve" {
+		return runGatewayServe(args[2:])
+	}
 	flags := flag.NewFlagSet("agentisland-core", flag.ContinueOnError)
 	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
 	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")

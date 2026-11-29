@@ -426,7 +426,8 @@
       "title": "中转服务端与协议执行",
       "checks": [
         "gw11.config",
-        "gw11.serve"
+        "gw11.serve",
+        "gw11.cli"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — B1 第一批完成：gw11.config（go-core/gateway/config 11 条测试 + 变异验证）；待做：gw11.serve（回环 HTTP/SSE）、gw08.ledger（两段式账本）、sec01.ssrf/tls 与 sec02.redact 接线、8 类桩用例、单实例锁与停机。",
@@ -2456,13 +2457,55 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/server/server_test.go",
-        "go-core/gateway/server/redact_json.go"
+        "go-core/gateway/server/redact_json.go",
+        "go-core/gateway/server/bench_test.go"
       ],
       "source": [
         "2026-11-29 B1 第二批：回环 serve——Bearer 令牌鉴权（sha256 哈希比对）、/v1/models、/v1/chat/completions、",
         "SSE 透传（[DONE] 收尾）、上游错误码透传、JSON 协议感知脱敏（只脱字符串值，数字/key 不动）、",
         "两段式账本（intent fsync 后发响应头、result 流末写）、healthz。9 条桩用例含负例。",
-        "待补：取消传播的端到端验证（E2E）、单实例锁与停机排空、gwbench 基准。"
+        "待补：取消传播的端到端验证（E2E）、单实例锁与停机排空、gwbench 基准。",
+        " ",
+        "基",
+        "准",
+        "文",
+        "件",
+        "（",
+        "b",
+        "e",
+        "n",
+        "c",
+        "h",
+        "_",
+        "t",
+        "e",
+        "s",
+        "t",
+        ".",
+        "g",
+        "o",
+        "）",
+        "同",
+        "属",
+        "本",
+        "检",
+        "查",
+        "项",
+        "，",
+        "不",
+        "进",
+        " ",
+        "c",
+        "i",
+        " ",
+        "p",
+        "r",
+        "o",
+        "f",
+        "i",
+        "l",
+        "e",
+        "。"
       ]
     },
     "gw08.ledger": {
@@ -2488,6 +2531,30 @@
         "intent 无 result 读时判 incomplete（不冒充成功）；未知 schema 版本隔离到 quarantine 并拒绝服务；",
         "轮转 ledger-<seq>.jsonl（intent/result 可跨段配对）；单条 ≤2 KiB、总量 ≤64 MiB 或 7 天；导出 JSONL。",
         "8 条测试含负例。磁盘满行为与不完全用量口径随 B1 收尾接线。"
+      ]
+    },
+    "gw11.cli": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "./gateway/gatewaylock/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/gatewaylock/lock_test.go"
+      ],
+      "source": [
+        "2026-11-29 B1 收尾：单实例锁——flock（unix）/ LockFileEx（windows），第二实例立即失败、释放后可重新获取。",
+        "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
+        "凭据解析仅 ENV:（KEYCHAIN: 在本构建显式失败关闭）。"
       ]
     }
   },
@@ -2592,7 +2659,8 @@
       "sec02.redact",
       "gw11.config",
       "gw11.serve",
-      "gw08.ledger"
+      "gw08.ledger",
+      "gw11.cli"
     ],
     "browser": [
       "not01.latencyui",
@@ -2704,7 +2772,8 @@
       "sec02.redact",
       "gw11.config",
       "gw11.serve",
-      "gw08.ledger"
+      "gw08.ledger",
+      "gw11.cli"
     ],
     "client": [
       "task04.claudeplanclient"
