@@ -489,10 +489,11 @@
     "GW-15": {
       "title": "多模态与缓存",
       "checks": [
-        "gw15.cache"
+        "gw15.cache",
+        "gw03.multimodal"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 精确答案缓存已落地：键身份（上游/模型/协议/上游字节摘要）、配置修订失效、条目与字节双上限、入口命中不请求上游、流式不缓存与绕过头，均有正反用例与隔离变异。待做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、缓存节省统计、外部后端。",
+      "coverage_note": "partial — 精确答案缓存（gw15.cache）与多模态能力逐格登记 + 显式拒绝（gw03.multimodal）已落地。待做：images/audio/embeddings/rerank/tasks 端点本体（当前 audio/file/embedding 登记为 unknown 而非假装支持）、语义缓存、缓存节省统计、外部后端。",
       "status": "partial"
     },
     "GW-16": {
@@ -3221,6 +3222,35 @@
         "变异验证（隔离副本）：去掉入口的预留闸后，并发用例与两条预算用例同时变红，证明该用例区分的是预留行为而非时序巧合。",
         "未做：币种与汇率、会话或项目维度计费、价格历史版本、跨进程预留（当前预留是进程内状态）。"
       ]
+    },
+    "gw03.multimodal": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestModality|TestTextAndImage|TestUnimplemented|TestUnknownModality|TestRefuseModality)",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/modality_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-15 多模态能力逐格登记：新增独立的模态矩阵（4 协议 × 5 模态），不并入既有的 4×5 能力矩阵——后者与归档 Rust 实现逐字节对拍，改它就是改判据，需单独评审。",
+        "保守登记：只有本实现能解析且能按目标协议文档形状重新表达的模态才标 supported。当前 text 与 image 支持（IR 的 ImageURL 覆盖 URL 与 data URL）；audio/file/embedding 一律 unknown 并附一句话原因，因为 IR 里没有对应字段、也没有实现重新发出。",
+        "unknown 不可用（沿用既有 Usable 语义），并且拒绝时点名协议与模态（ModalityRefusal），不让内容静默丢失。",
+        "变异验证（隔离副本四条，均实测变红）：未实现模态标为支持、拒绝不点名协议、不可表达模态放行、未登记模态当支持。",
+        "未做：images/audio/embeddings/rerank/tasks 端点本体（本片只登记能力与拒绝，不宣称端点可用）、语义缓存。"
+      ]
     }
   },
   "agents": {
@@ -3347,7 +3377,8 @@
       "task10.mcp",
       "task12.tasks",
       "gw17.audit",
-      "gw13.reserve"
+      "gw13.reserve",
+      "gw03.multimodal"
     ],
     "browser": [
       "not01.latencyui",
@@ -3482,7 +3513,8 @@
       "task10.mcp",
       "task12.tasks",
       "gw17.audit",
-      "gw13.reserve"
+      "gw13.reserve",
+      "gw03.multimodal"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -3734,7 +3766,7 @@
       "title": "网关对拍夹具已冻结：Rust 真值归档后无法再生，改夹具等于改判据",
       "status": "open",
       "requirement": "GW-03",
-      "evidence": "ADR 0046 §4 要求 Go 与 Rust 对同一批 fixture 逐字节对拍，Rust 是真值。2026-11-29 Rust 实现归档到 archive/rust-final-2026-11-29 后，go-core/gateway/testdata/ 的 561 条夹具冻结入库，成为 Go 侧唯一的外部 oracle。后果：门禁现在只能证明「Go 与夹具一致」，不能证明「夹具仍然正确」——夹具被改错时两侧会一起变绿。仓内没有第二份真值可比对。缓解：改夹具必须按语义变更评审（已在 registry 的 gateway.goparity source 与 docs/workbench/go-desktop-shell.md 第 200 轮写明）。根治：ADR 0046 P4 重建发版链时，用 Go 自身产出的第二份夹具做双向对拍。"
+      "evidence": "ADR 0046 §4 要求 Go 与 Rust 对同一批 fixture 逐字节对拍，Rust 是真值。2026-11-29 Rust 实现归档到 archive/rust-final-2026-11-29 后，go-core/gateway/testdata/ 的 561 条夹具冻结入库，成为 Go 侧唯一的外部 oracle。后果：门禁现在只能证明「Go 与夹具一致」，不能证明「夹具仍然正确」——夹具被改错时两侧会一起变绿。仓内没有第二份真值可比对。缓解：改夹具必须按语义变更评审（已在 registry 的 gateway.goparity source 与 docs/workbench/go-desktop-shell.md 第 200 轮写明）。根治：ADR 0046 P4 重建发版链时，用 Go 自身产出的第二份夹具做双向对拍。 **2026-11-30 复验环境前置**：根治需要重新生成 Rust 真值，而生成器 app/src-tauri/src/gateway_fixture.rs 是归档分支 archive/rust-final-2026-11-29 的 #[test]；本机 rustup toolchain list 返回 no installed toolchains（Rust 已按文档清理），cargo 无法运行。故在当前环境无法根治，只能保持「改夹具按语义变更评审」的缓解。重启根治需要先装 Rust 工具链并在归档分支跑 AGENTISLAND_GATEWAY_FIXTURE_DIR=<dir> cargo test go_gateway_fixture。不得为关掉此条而伪造第二真值。"
     }
   ]
 }
