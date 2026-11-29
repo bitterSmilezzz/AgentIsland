@@ -2565,7 +2565,7 @@
       "automation.status",
       "not02.smtp"
     ],
-    "note": "Selected blocked checks never yield success. The Go main line packages a macOS .app (pkg01.bundle, ad-hoc signed) under the opt-in package profile; Developer ID signing, notarization, native-VM gates and the release chain (tag/publish) are still not built (ADR 0046 P4 second half). client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
+    "note": "Selected blocked checks never yield success. The Go main line packages a macOS .app (pkg01.bundle, ad-hoc signed) under the opt-in package profile; Developer ID signing and notarization are still not built; there is no automated release profile either — v0.1.0 was published manually via gh on 2026-11-29 (ADR 0046 P4 second half). client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
     "protocol": [
       "gw02.ifacemodels",
       "gw08.usagetrend",

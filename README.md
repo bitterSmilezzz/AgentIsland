@@ -39,7 +39,7 @@ Go 主线的实现范围以[需求状态](docs/需求状态.md)为准。
 
 - **核心库**在 `go-core/`，涵盖智能体监控、会话解析、用量、通知、任务、工作区和设置。
 - **桌面外壳**在 `go-desktop/`，通过 Wails 原生窗口运行内嵌 Web UI。
-- **macOS 本地打包**生成 ad-hoc 签名的 `AgentIsland.app`。Developer ID 签名、公证和公开发布流程待接入。
+- **macOS 本地打包**生成 ad-hoc 签名的 `AgentIsland.app` 与 zip/DMG 分发包；v0.1.0 已作为 GitHub Release 发布。Developer ID 签名与公证待接入。
 - **平台与入口**方面，Windows 与 Linux 安装包、`status --json` 等 CLI 子命令仍待交付。
 
 ## 安装与使用
@@ -54,7 +54,7 @@ open "dist/go-$(cat VERSION)/AgentIsland.app"
 
 应用包与分发包按构建机器的架构生成。DMG 使用拖入 Applications 的布局；zip 可解压取用。可在 Finder 中双击打开。Go 版首次启动使用 `~/Library/Application Support/AgentIsland Go/` 保存自己的配置和业务数据。已有同版本产物时可用 `bash scripts/package-app.sh --out "新目录"` 另存。
 
-公开的 [GitHub Releases](https://github.com/bitterSmilezzz/AgentIsland/releases) 仍提供归档版本的安装包。
+最简单的方式是从 [Releases](https://github.com/bitterSmilezzz/AgentIsland/releases/latest) 下载 v0.1.0 的 DMG 或 zip（arm64，ad-hoc 签名，未公证——首次打开需右键 → 打开）。[归档版本](https://github.com/bitterSmilezzz/AgentIsland/releases) 的安装包是 Rust 版产物。
 
 ## 构建与验证
 

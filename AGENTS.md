@@ -31,7 +31,8 @@
 
 ### 自动化提交与发版（每轮改造的收尾）
 
-> Go 主线已支持 macOS 本地打包。Developer ID 签名、公证和公开发版流程待建。
+> Go 主线已支持 macOS 本地打包与 zip/DMG 分发包；v0.1.0 已于 2026-11-29 作为 GitHub Release 发布
+> （tag + Release 用 gh CLI 手动执行，尚无自动发版 profile）。Developer ID 签名与公证待接入。
 > 一轮改造的收尾是：改完 → 测试全绿 → 脱敏扫描 → 提交 → 文档同步。
 
 ```sh
@@ -43,8 +44,9 @@ python3 scripts/automation/pipeline.py --profile package --check-timeout 600  # 
 - **扫描先于 commit**：一旦提交，泄漏的内容就进了 git 对象，删掉文件也拿不回来
 - 版本号唯一来源是根目录 `VERSION` 与 `go-desktop/internal/version/version.go` 的常量，
   两者必须一致，且与 CHANGELOG 首条、README 版本行一致（`scripts/check-version.py` 查这四处）
-- 版本语义：`VERSION` 是**下一次发布**要用的号，不是「已发布」的号。Go 主线还没发过版，
-  所以 `VERSION` 与 GitHub Releases 上最新的号**本来就不相等**——这不是漂移
+- 版本语义：`VERSION` 与最新一次发布同号。下一次发版时，在**同一个发布提交**里推进
+  `VERSION`、CHANGELOG 首条与 README 版本行，然后打 tag 发 Release（`scripts/check-version.py`
+  校验四处一致）
 - CHANGELOG 条目按既有风格写「改了什么 + 为什么 + 没做什么」；改 `requirements[].checks`
   后必须重跑 `render-matrix.py --write` 与 `render-status.py --write` 两个生成器
 

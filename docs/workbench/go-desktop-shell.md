@@ -558,7 +558,7 @@ Rust 全量回归 1882 passed / 0 failed。尚未迁的是流中失败状态机�
 
 主线切换时，注册表从 182 项检查收敛到 93 项：38 项 `cargo` 定向单测随实现归档，仍可用的改指 Go（新增 `go.core` 跑 go-core 全量单测，`gw03.protocolmatrix` 与 `not01.contracts` 是两项新建的 Go 门禁）。`package`/`native`/`soak`/`release`/`manual` 五个 profile 删除，并新增一条不变量：**profile 只能存在于它的驱动脚本还在时**。
 
-Go 主线的 macOS 本地打包由 `scripts/package-app.sh` 提供，使用 ad-hoc 签名。恢复后的 `package` profile 包含实际构建、隔离回归与分发包三项检查，注册表现有 96 项。Developer ID 签名、公证与公开发布待建。Rust 迁移前基线为 1882 passed / 0 failed / 17 ignored。
+Go 主线的 macOS 本地打包由 `scripts/package-app.sh` 与 `scripts/package-dist.sh` 提供，使用 ad-hoc 签名。恢复后的 `package` profile 包含实际构建、隔离回归与分发包三项检查，注册表现有 96 项；v0.1.0 已于 2026-11-29 手动发布为 GitHub Release。Developer ID 签名与公证待建。Rust 迁移前基线为 1882 passed / 0 failed / 17 ignored。
 
 ## 未确认提醒的重启恢复（第 194 轮）
 

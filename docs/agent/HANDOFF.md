@@ -1167,7 +1167,7 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 **硬边界（下一位必须知道）**：
 
 1. **Go 主线已支持 macOS 本地打包**。入口为 `scripts/package-app.sh`，应用包位于 `dist/go-<版本>/AgentIsland.app`。恢复的 `package` profile 包含三项检查（.app、回归、zip/DMG 分发包），注册表现有 96 项。P4 的 Developer ID 签名、公证和公开发布待建。
-2. **GitHub Releases 上 v0.0.438 及更早是 Rust 版产物**，功能比 Go 主线更全；Go 主线尚未发布过任何版本，`VERSION` 是「下一次发布要用的号」。
+2. **Go 主线首个版本 v0.1.0 已于 2026-11-29 发布**（GitHub Release，zip/DMG，ad-hoc 签名未公证）；v0.0.437 及更早的安装包是 Rust 版产物。`VERSION` 与最新发布同号；下一次发版在同一个发布提交里推进四处版本源，再打 tag 发 Release。
 3. **12 条需求在 Go 主线上是「未开始」**（NOT-03、NOT-04、TASK-07/09/10/11/12），另有多条从「已完成」降为「部分完成」——因为它们的 Rust 门禁随实现归档了。逐条口径见 `docs/需求状态.md`；Rust 版当时的详细口径在归档分支的同一文件里。
 4. **原生验收与 VM 门禁暂缺**：`native-gates-vm.py` 与 `ops01.nativegates` 随 Rust 归档，跨平台原生验收要等 P4 重建。
 5. **不要在共享工作树里做隔离实验**；本轮踩过的坑：`git checkout <branch> -- .` 会把已删除的文件一起带回来，删完必须再核对工作区。
