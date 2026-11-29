@@ -77,11 +77,11 @@ prices:
 		t.Fatal(err)
 	}
 
-	captured, err := captureStdout(func() int {
+	captured, code, err := captureStdout(func() int {
 		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
 	})
-	if err != nil {
-		t.Fatalf("bill: %v", err)
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v", code, err)
 	}
 	var out billOutput
 	if err := json.Unmarshal([]byte(captured), &out); err != nil {
@@ -109,22 +109,22 @@ prices:
 }
 
 // captureStdout runs fn with stdout redirected to a pipe and returns what it
-// wrote.
-func captureStdout(fn func() int) (string, error) {
+// wrote, together with the exit code.
+//
+// The earlier version dropped the output whenever fn failed, which made a
+// command's own refusal text unassertable: exactly the part worth testing. A
+// refusal is a successful capture of a non-zero exit.
+func captureStdout(fn func() int) (string, int, error) {
 	saved := os.Stdout
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	os.Stdout = writer
 	code := fn()
 	writer.Close()
 	os.Stdout = saved
-	if code != 0 {
-		reader.Close()
-		return "", fmt.Errorf("exited %d", code)
-	}
-	body, err := io.ReadAll(reader)
+	body, readErr := io.ReadAll(reader)
 	reader.Close()
-	return string(body), err
+	return string(body), code, readErr
 }

@@ -24,6 +24,15 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "bill" {
 		return runGatewayBill(args[2:])
 	}
+	// gateway stats aggregates the ledger: percentiles, error rate, classes.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "stats" {
+		return runGatewayStats(args[2:])
+	}
+	// gateway config is the read-only surface for the config itself: validate,
+	// preview a candidate and read the change trail.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "config" {
+		return runGatewayConfig(args[2:])
+	}
 	flags := flag.NewFlagSet("agentisland-core", flag.ContinueOnError)
 	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
 	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")

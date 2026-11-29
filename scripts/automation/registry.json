@@ -282,9 +282,10 @@
     "GW-09": {
       "title": "多界面、共享与备份同步",
       "checks": [
-        "gw09.encryptedbackup"
+        "gw09.encryptedbackup",
+        "gw09.configcli"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw09.encryptedbackup。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/audit，退出码区分拒绝与误用、只读不写）已落地。待做：配置写入的 CLI、GUI 同等入口、共享与同步。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -3251,6 +3252,37 @@
         "变异验证（隔离副本四条，均实测变红）：未实现模态标为支持、拒绝不点名协议、不可表达模态放行、未登记模态当支持。",
         "未做：images/audio/embeddings/rerank/tasks 端点本体（本片只登记能力与拒绝，不宣称端点可用）、语义缓存。"
       ]
+    },
+    "gw09.configcli": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestConfig",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cmd/agentisland-core/config_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-09 配置 CLI：gateway config validate / diff / audit。校验一次报全部问题；diff 只列变化路径；audit 读变更轨迹（空账本返回空数组而非报错）。",
+        "退出码分工明确：0 有效或成功，1 配置被拒（拒绝文本可读），2 调用方式错误。脚本因此能区分「配置不行」与「叫错了」。",
+        "只读：本命令不写配置。写入仍走 serve 路径，避免出现绕过桌面壳合并与加锁的第二写者。",
+        "拒绝文本不回显凭据引用值——有用例断言错误里不出现 auth_ref 的值。",
+        "修了一个测试辅助缺陷：captureStdout 原先在非零退出时丢弃输出，导致命令自己的拒绝文本不可断言（正是最该测的部分）；改为同时返回输出与退出码。",
+        "变异验证（隔离副本四条）：拒绝也返回 0、误用也返回 1、差异总是为空、错误回显凭据引用，均实测变红。其中「差异总是为空」最初因 Go 未使用变量无法编译，换成可编译等效变异后成立。",
+        "未做：配置写入的 CLI（publish 的合并与加锁故事）、GUI 侧的同等入口。"
+      ]
     }
   },
   "agents": {
@@ -3378,7 +3410,8 @@
       "task12.tasks",
       "gw17.audit",
       "gw13.reserve",
-      "gw03.multimodal"
+      "gw03.multimodal",
+      "gw09.configcli"
     ],
     "browser": [
       "not01.latencyui",
@@ -3514,7 +3547,8 @@
       "task12.tasks",
       "gw17.audit",
       "gw13.reserve",
-      "gw03.multimodal"
+      "gw03.multimodal",
+      "gw09.configcli"
     ],
     "client": [
       "task04.claudeplanclient"

@@ -32,11 +32,11 @@ func TestGatewayStatsReadsRecordedDurations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := captureStdout(func() int {
+	out, code, err := captureStdout(func() int {
 		return runGatewayStats([]string{"--state-dir", state})
 	})
-	if err != nil {
-		t.Fatalf("stats: %v", err)
+	if err != nil || code != 0 {
+		t.Fatalf("stats: code=%d err=%v", code, err)
 	}
 	var result struct {
 		Requests    int  `json:"requests"`
@@ -78,11 +78,11 @@ func TestGatewayStatsReportsNotMeasured(t *testing.T) {
 	if _, err := ledger.New(filepath.Join(state, "ledger")); err != nil {
 		t.Fatal(err)
 	}
-	out, err := captureStdout(func() int {
+	out, code, err := captureStdout(func() int {
 		return runGatewayStats([]string{"--state-dir", state})
 	})
-	if err != nil {
-		t.Fatalf("stats: %v", err)
+	if err != nil || code != 0 {
+		t.Fatalf("stats: code=%d err=%v", code, err)
 	}
 	var result struct {
 		Measured  bool     `json:"measured"`
