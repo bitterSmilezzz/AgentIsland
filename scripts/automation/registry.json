@@ -411,6 +411,64 @@
       "checks": [],
       "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
       "status": "planned"
+    },
+    "SEC-02": {
+      "title": "出站脱敏与可逆还原",
+      "checks": [
+        "sec02.redact"
+      ],
+      "audit_ref": "docs/workbench/redaction-subsystem.md",
+      "coverage_note": "partial — S1 引擎与 12 条测试已实现（go-core/redact：中文校验位、流式安全、AES-GCM 映射）；S2 待做：接入 gateway serve 出站/入站、JSON 协议感知（只脱字符串值，数字/key 命中即拒绝）、预览与白名单 UI、映射落盘（钥匙串密钥）。",
+      "status": "partial"
+    },
+    "GW-11": {
+      "title": "中转服务端与协议执行",
+      "checks": [],
+      "audit_ref": "docs/workbench/unified-master-plan.md",
+      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；回环 serve、OpenAI Chat 原生透传、SSE 事件边界、令牌鉴权最小版、8 类桩用例、单实例锁与停机、协议互转 12 组合（B2） 交付批次：B1/B2。Go 主线尚未实现，无门禁。",
+      "status": "planned"
+    },
+    "GW-12": {
+      "title": "路由与可靠性真实化",
+      "checks": [],
+      "audit_ref": "docs/workbench/unified-master-plan.md",
+      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；六策略接真实上游、条件/意图/黏性、模型别名链、429 冷却/健康摘除、重试禁区（已发工具 delta 不重试） 交付批次：B3。Go 主线尚未实现，无门禁。",
+      "status": "planned"
+    },
+    "GW-13": {
+      "title": "令牌、配额与计费",
+      "checks": [],
+      "audit_ref": "docs/workbench/unified-master-plan.md",
+      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；令牌四要素（额度/过期/模型/IP）、分组、价格表（分档）、预算执行、令牌级账本与导出 交付批次：B4。Go 主线尚未实现，无门禁。",
+      "status": "planned"
+    },
+    "GW-14": {
+      "title": "可观测与管理面",
+      "checks": [],
+      "audit_ref": "docs/workbench/unified-master-plan.md",
+      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；请求日志查询/延迟分位/错误率/告警、CLI→Web 控制台、playground 交付批次：B5。Go 主线尚未实现，无门禁。",
+      "status": "planned"
+    },
+    "GW-15": {
+      "title": "多模态与缓存",
+      "checks": [],
+      "audit_ref": "docs/workbench/unified-master-plan.md",
+      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；images/audio/embeddings/rerank/tasks 端点、精确与语义缓存、缓存隔离与失效 交付批次：B5/B6。Go 主线尚未实现，无门禁。",
+      "status": "planned"
+    },
+    "GW-16": {
+      "title": "客户端接管扩展与订阅共享",
+      "checks": [],
+      "audit_ref": "docs/workbench/unified-master-plan.md",
+      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；Top-10 客户端深度适配 + 长尾通用路径、订阅登录共享（显式授权 + 影响预览，ADR 0009） 交付批次：B3。Go 主线尚未实现，无门禁。",
+      "status": "planned"
+    },
+    "GW-17": {
+      "title": "治理与扩展机制",
+      "checks": [],
+      "audit_ref": "docs/workbench/unified-master-plan.md",
+      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；guardrails/middleware/transformer、MCP 网关、配置审计 交付批次：B6。Go 主线尚未实现，无门禁。",
+      "status": "planned"
     }
   },
   "checks": {
@@ -2188,7 +2246,6 @@
         "go-core/provider/testdata/models.json",
         "go-core/provider/testdata/mutations.json",
         "go-core/provider/testdata/status.json",
-        "go-core/redact/redact_test.go",
         "go-core/remote/export_test.go",
         "go-core/remote/latency_test.go",
         "go-core/remote/notifier_test.go",
@@ -2332,6 +2389,26 @@
         "scripts/test-package-dist.py"
       ],
       "source": "2026-11-29 新建：在已签名 .app 之上生成分发包——ditto 打包 zip（保留 bundle 属性），hdiutil 制作 UDZO DMG（拖入 Applications 布局）。校验链：unzip -t 完整性、解包后 codesign --verify --strict（证明签名穿过 zip 存活）、hdiutil verify 校验和与 imageinfo 格式核对；任一步失败即非零。回归测试（test-package-dist.py）以假应用包桩加真实 ditto/hdiutil/unzip 覆盖 9 条用例，包括未签名应用在 zip 往返后被拒、已有产物保护、版本分隔符必须是句点。UDZO/拖入布局与未公证提示沿用本地口径；上传 Release 待用户确认。"
+    },
+    "sec02.redact": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "./redact/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/redact/redact_test.go"
+      ],
+      "source": "2026-11-29 新建（SEC-02/S1）：可逆假名化引擎——身份证 GB 11643、统一社会信用代码 GB 32100、银行卡 Luhn 三道校验位（不过就不动，降误伤）；数字边界防订单号误伤；SSE 流式安全（缓冲到事件边界、UTF-8 不截半）；AES-GCM 加密映射（错密钥/篡改失败关闭）；姓名上下文门控默认关。12 条测试含负例与变异面：关掉校验位、放开数字边界、映射被篡改均变红。S2 接入 serve 出站/入站后补：JSON 协议感知、合成语料召回基线。"
     }
   },
   "agents": {
@@ -2431,7 +2508,8 @@
       "task08.page",
       "go.core",
       "not01.contracts",
-      "gw03.protocolmatrix"
+      "gw03.protocolmatrix",
+      "sec02.redact"
     ],
     "browser": [
       "not01.latencyui",
@@ -2539,7 +2617,8 @@
       "task08.page",
       "gateway.goparity",
       "go.core",
-      "not01.contracts"
+      "not01.contracts",
+      "sec02.redact"
     ],
     "client": [
       "task04.claudeplanclient"
