@@ -495,10 +495,12 @@
     },
     "GW-17": {
       "title": "治理与扩展机制",
-      "checks": [],
+      "checks": [
+        "gw17.guard"
+      ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；guardrails/middleware/transformer、MCP 网关、配置审计 交付批次：B6。Go 主线尚未实现，无门禁。",
-      "status": "planned"
+      "coverage_note": "partial — 治理平面开关、阶段声明（请求/响应 × 拒绝/标记/截断）、加载期拒绝与入口强制已落地，并以「关掉即不生效」的正反用例验收。待做：真实 body 改写与 transformer 链、MCP 网关、审计日志导出、插件注册。",
+      "status": "partial"
     }
   },
   "checks": {
@@ -3001,6 +3003,39 @@
         "空账本报 measured=false 且 error_rate 缺省，避免「没有数据」被读成「零错误」。",
         "未做：Web 控制台页面、告警触发到通知、跨模型对比。"
       ]
+    },
+    "gw17.guard": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestDisabledPlane|TestDenyStops|TestStagesOnlyRun|TestGovernanceRefusals|TestOrderIsDeclaration|TestGovernance)",
+        "./gateway/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/governance_test.go",
+        "go-core/gateway/server/governance_test.go"
+      ],
+      "source": [
+        "2026-11-30 B6 首片：治理开关与阶段注册。整个平面默认关闭；关闭时即使声明了阶段也不运行——这是本批验收的核心「关掉即不生效」。",
+        "阶段声明点（request/response）与类型（deny/tag/truncate）；deny 命中即拒绝并停止后续阶段——已拒绝的请求不该再被追加标记，否则账本里的原因与实际不符。",
+        "拒绝（加载期）：空名、重名、未知点、未知类型、缺 pattern、truncate 的 limit<=0。声明顺序即执行顺序。",
+        "双重防线刻意保留：加载时按开关决定阶段表，入口再检查一次开关。两者任意去掉一个都可以被注入路径绕过，因此有一个只走入口的用例专门证明入口那道存在。",
+        "入口拒绝返回 403 并点名阶段（不回显 pattern），不发上游、不写账本。",
+        "变异验证（隔离副本五条，均实测变红）：开关失效仍在跑、入口不检查开关、拒绝后继续跑、阶段不区分请求或响应、未知类型不被拒绝。",
+        "未做：真实改写（body 变换与 transformer 链）、MCP 网关、审计日志导出、插件注册机制。本片只交付可验证的开关与判定。"
+      ]
     }
   },
   "agents": {
@@ -3120,7 +3155,8 @@
       "gw13.pricing",
       "gw13.bill",
       "gw14.metrics",
-      "gw14.stats"
+      "gw14.stats",
+      "gw17.guard"
     ],
     "browser": [
       "not01.latencyui",
@@ -3248,7 +3284,8 @@
       "gw13.pricing",
       "gw13.bill",
       "gw14.metrics",
-      "gw14.stats"
+      "gw14.stats",
+      "gw17.guard"
     ],
     "client": [
       "task04.claudeplanclient"

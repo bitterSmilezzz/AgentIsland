@@ -37,6 +37,9 @@ type Config struct {
 	// which is not the same as billing zero.
 	Prices    []gateway.Price `yaml:"prices,omitempty"`
 	Redaction Redaction       `yaml:"redaction"`
+	// Governance is the transform plane. It is off unless declared, and a
+	// disabled plane runs nothing even when stages are listed.
+	Governance gateway.Governance `yaml:"governance,omitempty"`
 }
 
 type Listen struct {

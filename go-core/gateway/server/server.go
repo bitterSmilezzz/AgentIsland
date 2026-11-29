@@ -76,6 +76,8 @@ type Server struct {
 	// router turns the requested model into the declared one. It is pure, so it
 	// needs no locking and no per-request state.
 	router *gateway.Resolver
+	// stages is the validated governance list. Empty when the plane is off.
+	stages []gateway.StageConfig
 }
 
 // localMinutes returns the local time as minutes from midnight. The routing
@@ -160,6 +162,11 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 		return nil, err
 	}
 	s.router = router
+	stages, err := buildGovernance(cfg)
+	if err != nil {
+		return nil, err
+	}
+	s.stages = stages
 	return s, nil
 }
 
@@ -321,6 +328,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	}
 	if minutes, ok := localMinutes(s.now()); ok {
 		routeFacts.LocalMinutes = &minutes
+	}
+	// Governance runs before routing: a stage that denies a model must not
+	// spend a route lookup, a member selection or an upstream request.
+	if denied, stage := s.govern(gateway.StageRequest, requested, len(body)); denied {
+		http.Error(w, "refused by governance stage "+stage, http.StatusForbidden)
+		return
 	}
 	resolved := s.router.Resolve(requested, routeFacts)
 	if resolved.Unrouted {

@@ -1,0 +1,158 @@
+package gateway
+
+import (
+	"errors"
+	"strings"
+)
+
+// Governance is the switchboard for transforms that can change a request or a
+// reply on the way through. Every one of them is off unless declared, and each
+// declares what it costs: a middleware that quietly rewrites traffic is worse
+// than no middleware.
+//
+// The type is deliberately about declaration, not execution: the executor needs
+// a request and a body, and the gateway decides where. What is pinned here is
+// that nothing runs unless it was switched on, that the order is the operator's
+// declaration order, and that a broken middleware is refused at load rather than
+// at request time.
+type Governance struct {
+	// Enabled turns the whole governance plane on. False means every stage
+	// below is skipped, whatever was declared.
+	Enabled bool          `yaml:"enabled"`
+	Stages  []StageConfig `yaml:"stages,omitempty"`
+}
+
+// StageConfig is one declared transform.
+type StageConfig struct {
+	// Name is the stable identifier used in the ledger and in a refusal.
+	Name string `yaml:"name"`
+	// Point is where it runs: "request" or "response".
+	Point string `yaml:"point"`
+	// Kind is what it does: "deny", "tag" or "truncate".
+	Kind string `yaml:"kind"`
+	// Pattern is the match value: a model name, a substring or a limit,
+	// depending on Kind.
+	Pattern string `yaml:"pattern,omitempty"`
+	// Limit is the numeric bound for "truncate".
+	Limit int `yaml:"limit,omitempty"`
+}
+
+// The governance stage points and kinds.
+const (
+	StageRequest  = "request"
+	StageResponse = "response"
+
+	KindDeny     = "deny"
+	KindTag      = "tag"
+	KindTruncate = "truncate"
+)
+
+// The governance refusal codes.
+const (
+	GovernanceUnknownPoint   = "unknown_stage_point"
+	GovernanceUnknownKind    = "unknown_stage_kind"
+	GovernanceEmptyName      = "empty_stage_name"
+	GovernanceDuplicateName  = "duplicate_stage_name"
+	GovernanceMissingPattern = "stage_missing_pattern"
+	GovernanceBadLimit       = "stage_bad_limit"
+)
+
+// GovernanceRefusal is the reason a governance block was rejected.
+type GovernanceRefusal struct {
+	Code string
+	// Stage names the declared stage, never request content.
+	Stage string
+}
+
+func (e *GovernanceRefusal) Error() string {
+	if e.Stage == "" {
+		return e.Code
+	}
+	return e.Code + ": " + e.Stage
+}
+
+// Stages validates the block and returns the stages that will run, in
+// declaration order. When the plane is off the answer is empty: a declared but
+// disabled stage must not run, and asking for the list must show that.
+func (g Governance) ActiveStages() ([]StageConfig, error) {
+	if !g.Enabled {
+		return nil, nil
+	}
+	seen := make(map[string]bool, len(g.Stages))
+	out := make([]StageConfig, 0, len(g.Stages))
+	for _, stage := range g.Stages {
+		name := strings.TrimSpace(stage.Name)
+		if name == "" {
+			return nil, &GovernanceRefusal{Code: GovernanceEmptyName}
+		}
+		if seen[name] {
+			return nil, &GovernanceRefusal{Code: GovernanceDuplicateName, Stage: name}
+		}
+		seen[name] = true
+		switch stage.Point {
+		case StageRequest, StageResponse:
+		default:
+			return nil, &GovernanceRefusal{Code: GovernanceUnknownPoint, Stage: name}
+		}
+		switch stage.Kind {
+		case KindDeny, KindTag:
+			if strings.TrimSpace(stage.Pattern) == "" {
+				return nil, &GovernanceRefusal{Code: GovernanceMissingPattern, Stage: name}
+			}
+		case KindTruncate:
+			if stage.Limit <= 0 {
+				return nil, &GovernanceRefusal{Code: GovernanceBadLimit, Stage: name}
+			}
+		default:
+			return nil, &GovernanceRefusal{Code: GovernanceUnknownKind, Stage: name}
+		}
+		out = append(out, stage)
+	}
+	return out, nil
+}
+
+// StageVerdict is what a stage decided about one request.
+type StageVerdict struct {
+	// Name is the stage that decided.
+	Name string
+	// Denied means the request must not proceed.
+	Denied bool
+	// Tags are labels the stage attached.
+	Tags []string
+	// TruncatedTo is the byte limit the stage applied, 0 when it applied none.
+	TruncatedTo int
+}
+
+// Apply runs the declared stages at one point over a model name and a body
+// length. It is pure: it decides, the caller acts.
+//
+// A denied verdict stops the run at the first denying stage: later stages must
+// not add tags to a request that was already refused, otherwise the reason in
+// the ledger stops matching what would have happened.
+func ApplyStages(stages []StageConfig, point, model string, bodyBytes int) []StageVerdict {
+	out := make([]StageVerdict, 0, len(stages))
+	for _, stage := range stages {
+		if stage.Point != point {
+			continue
+		}
+		switch stage.Kind {
+		case KindDeny:
+			if strings.Contains(model, stage.Pattern) {
+				out = append(out, StageVerdict{Name: stage.Name, Denied: true})
+				return out
+			}
+		case KindTag:
+			if strings.Contains(model, stage.Pattern) {
+				out = append(out, StageVerdict{Name: stage.Name, Tags: []string{stage.Pattern}})
+			}
+		case KindTruncate:
+			if bodyBytes > stage.Limit {
+				out = append(out, StageVerdict{Name: stage.Name, TruncatedTo: stage.Limit})
+			}
+		}
+	}
+	return out
+}
+
+// ErrGovernanceDenied reports a request a stage refused.
+var ErrGovernanceDenied = errors.New("gateway: refused by governance")
