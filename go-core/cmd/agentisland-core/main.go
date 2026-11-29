@@ -37,6 +37,10 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "export" {
 		return runGatewayExport(args[2:])
 	}
+	// gateway alert evaluates thresholds and reports what would be sent.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "alert" {
+		return runGatewayAlert(args[2:])
+	}
 	flags := flag.NewFlagSet("agentisland-core", flag.ContinueOnError)
 	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
 	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")

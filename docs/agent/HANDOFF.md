@@ -1184,3 +1184,23 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 本轮修掉 8 个真实缺陷（前 7 个见下条之外，新增：预算只对照账本导致并发请求同时越过边界，且 ReservationLedger 未加锁被 -race 当场报出）。前 7 个为：非流式 usage 不入账、Entry 缺 DurationMS、请求 ID 跨进程重号、缓存命中留孤儿 intent、addUsage 溢出回绕、冷却早于计数与换候选死循环、快照门禁假通过。细节见各轮 `docs/code-review/`。
 - 仍未验收：真实上游 E2E、真实钥匙串生命周期、Windows DPAPI、`task04.claudeplanclient`、BUG-020 原生 VM、厂商价目录入。
 - 下一轮候选：多模态端点、意图路由与黏性、Web 控制台与告警通知、其余 9 个客户端接管、跨进程预算预留。三条无门禁需求（NOT-03/NOT-04/TASK-09）在拿到外部环境前不应开工——做完也无法验收。
+
+---
+
+## 35. 2026-12-01 追加：B5 告警决策层与只读账本入口
+
+> 第 34 节说「下一轮候选含告警通知」。本轮只做了决策层并明确停在决策层——原因写在下面，别把它当半成品去补。
+
+- 新增 `gateway alert check --state-dir --rule "metric:above|below:limit[:min_requests]" [--window-ms] [--now]`（`go-core/cmd/agentisland-core/alert.go`），规则解析在 `go-core/gateway/rule.go`，事件类与文案在 `go-core/gateway/alert.go`。输出 `delivered` **恒为 false**。
+- **为什么不做发送**：`remote.Notifier.Dispatch` 外面有四道用户显式选择的门（总开关、事件类开关、静默时段、仅离开时、节流）。CLI 若自己推消息，就是第二个发送者且规则不同。真接投递时必须走那条路径，不要另写一套。
+- 事件类**复用**通知子系统已声明的列表：`error_rate`/`completion_rate` → `failure`，`p95_ms` → `costSpike`；未知指标返回空载体（不发）。现在 `AlertEventKind` 返回 `render.EventKind`，编译期就跟那份列表绑在一起。
+- 本轮修掉的自造缺陷（都出在上一轮刚写的告警片上）：
+  1. **窗口是假的**——只按整本账本聚合，`--window-ms` 只影响去重键，`Threshold.WindowMS` 从未赋值。现只评估 `(now-window, now]`，`--now` 缺省取当前时钟；界上下限各有断言（未来记录、过早记录都不计入）。
+  2. **「没样本」写成 0**——`error_rate` 无请求时输出 `"value": 0` 且 `fired:false`，读起来像「0 错误率很健康」。现评估结果带 `Measured`，无样本时 `value` 整条缺省并给出 `reason`，实测的 0 才输出 0。
+  3. **去重键碰撞**——`AlertKey` 用 `%.4f` 截断限值，0.50001 与 0.50002 共键、互相压制；方向与最小请求数也不在键里。现按 `RuleString(threshold)` 全文生成。
+  4. **阈值接受 NaN / ±Inf**——合法 float 字面量，但比较会恒真或恒假。现归 `rule_bad_limit`。
+  5. **只读命令有写副作用**——告警用了 `Reconcile`，对不存在的 state-dir 会**建出** `ledger/`，对更高版本账本会把文件**搬去隔离区**。新增只读入口 `ledger.ReadEntries`（不建目录、未知版本只报错）；读失败退出 1，调用错误仍 2。
+- 变异验证（隔离副本八条，均实测变红后复绿）：未知指标也给载体、阈值接受 NaN、去重键退回四位小数、窗口不过滤、默认时钟落回纪元零点、谎报 `delivered`、无样本时反而输出值、只读入口退回 `Reconcile` 并留下隔离副本。
+- 门禁：新增 `gw14.alert`（registry **124 项**，42 个需求有门禁、3 条无门禁不变）。`gw14.metrics` 收录 `gateway/alert_test.go`；`gw14.stats` 收录 `cmd/agentisland-core/alert_test.go` 与 `gateway/rule_test.go`——一个测试文件只归一个检查项，所以没有把 `test_files` 塞进 `gw14.alert`。
+- **仍未做**：告警实际投递（须保留上述四道门）、跨进程告警状态持久化（当前只有内存 `AlertDedup`，CLI 每次进程都从空集合开始）、Web 控制台、真实采集端验收、滑动窗口聚合。
+- 隔离副本跑 Go 测试要把 `docs` 以只读软链挂进去：`go-core/gateway/protocol_doc_test.go` 会读 `../../docs/spec/协议兼容矩阵.md`，只复制 `go-core` 会让基线直接红，容易被误当成改动引入的失败。

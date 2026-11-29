@@ -482,10 +482,11 @@
       "checks": [
         "gw14.metrics",
         "gw14.stats",
-        "gw14.export"
+        "gw14.export",
+        "gw14.alert"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats）、OTLP 导出接线（gw14.export，含网关四项指标与「未测量不发0」）已落地。待做：真实采集端验收、告警接入通知通道、Web 控制台、滑动窗口聚合。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats）、OTLP 导出接线（gw14.export）、告警决策层（gw14.alert：阈值解析、窗口评估、事件类与文案预览，delivered 恒 false）已落地。待做：真实采集端验收、告警实际投递（须保留总开关/静默时段/仅离开时/节流四道门）、跨进程告警状态持久化、Web 控制台、滑动窗口聚合。",
       "status": "partial"
     },
     "GW-15": {
@@ -2978,7 +2979,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/observe_test.go"
+        "go-core/gateway/observe_test.go",
+        "go-core/gateway/alert_test.go"
       ],
       "source": [
         "2026-11-30 B5 首片：观测聚合为纯判定层。三类结局分开统计：ok、failed、interrupted——慢与没结束是不同问题。",
@@ -3009,7 +3011,9 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/cmd/agentisland-core/stats_test.go"
+        "go-core/cmd/agentisland-core/stats_test.go",
+        "go-core/cmd/agentisland-core/alert_test.go",
+        "go-core/gateway/rule_test.go"
       ],
       "source": [
         "2026-11-30 B5 首片：agentisland-core gateway stats --state-dir [--model] 输出账本聚合 JSON（schema_version 1）：计数、错误率、完成率、p50/p90/p95/p99、错误分类。",
@@ -3285,6 +3289,13 @@
         "未做：配置写入的 CLI（publish 的合并与加锁故事）、GUI 侧的同等入口。"
       ]
     },
+    "gw14.alert": {
+      "command": ["go", "-C", "go-core", "test", "-count=1", "-run", "^(TestAlert|TestParseThreshold|TestUnknownMetric|TestThresholdDirection|TestMinimumRequests)", "./gateway/", "./cmd/agentisland-core/"],
+      "host_os": ["darwin", "linux", "windows"],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "2026-12-01 B5 告警决策层：阈值规则解析、窗口评估与通知事件预览（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。只做决策层，delivered 恒 false；remote.Notifier.Dispatch 的总开关、静默时段、仅离开时与节流是用户的显式选择，CLI 绕过它们就成了第二发送者。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。变异验证（隔离副本八条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile 并留下隔离副本，均实测变红。未做：实际投递、跨进程告警状态持久化、Web 控制台。"
+    },
     "gw14.export": {
       "command": [
         "go",
@@ -3446,7 +3457,8 @@
       "gw13.reserve",
       "gw03.multimodal",
       "gw09.configcli",
-      "gw14.export"
+      "gw14.export",
+      "gw14.alert"
     ],
     "browser": [
       "not01.latencyui",
@@ -3584,7 +3596,8 @@
       "gw13.reserve",
       "gw03.multimodal",
       "gw09.configcli",
-      "gw14.export"
+      "gw14.export",
+      "gw14.alert"
     ],
     "client": [
       "task04.claudeplanclient"

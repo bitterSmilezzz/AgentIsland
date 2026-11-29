@@ -192,11 +192,25 @@ func (l *Ledger) Rotate() error {
 // Reconcile reads all segments and pairs intent/result by id. Unknown schema
 // versions are moved to quarantine instead of being silently dropped.
 func (l *Ledger) Reconcile() ([]Entry, error) {
-	files, err := filepath.Glob(filepath.Join(l.dir, "ledger-*.jsonl"))
+	return l.readEntries(true)
+}
+
+// ReadEntries reads a journal without creating directories or quarantining segments.
+func ReadEntries(dir string) ([]Entry, error) {
+	return (&Ledger{dir: dir}).readEntries(false)
+}
+
+func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
+	directory, err := os.ReadDir(l.dir)
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(files)
+	var files []string
+	for _, entry := range directory {
+		if matched, _ := filepath.Match("ledger-*.jsonl", entry.Name()); matched {
+			files = append(files, filepath.Join(l.dir, entry.Name()))
+		}
+	}
 	intents := map[string]Intent{}
 	results := map[string]Result{}
 	order := []string{}
@@ -224,6 +238,9 @@ func (l *Ledger) Reconcile() ([]Entry, error) {
 			}
 			if head.Version != SchemaVersion {
 				f.Close()
+				if !quarantine {
+					return nil, fmt.Errorf("%w: %d in %s", ErrUnknownVersion, head.Version, filepath.Base(file))
+				}
 				if err := l.quarantine(file); err != nil {
 					return nil, err
 				}

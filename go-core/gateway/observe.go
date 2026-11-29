@@ -140,10 +140,11 @@ const (
 
 // Evaluation is one threshold's verdict.
 type Evaluation struct {
-	Metric string
-	Value  float64
-	Limit  float64
-	Fired  bool
+	Metric   string
+	Value    float64
+	Measured bool
+	Limit    float64
+	Fired    bool
 	// Reason says why an otherwise-firing rule stayed quiet, so a silent
 	// alert is explainable.
 	Reason string
@@ -182,6 +183,7 @@ func (t Threshold) Evaluate(o Observation) Evaluation {
 		evaluation.Reason = "unknown metric " + t.Metric
 		return evaluation
 	}
+	evaluation.Measured = true
 	if t.Above {
 		evaluation.Fired = evaluation.Value > t.Limit
 	} else {
@@ -199,10 +201,9 @@ type Alert struct {
 	Limit  float64
 }
 
-// AlertKey identifies an alert by metric, limit and window. Two scans of the
-// same window therefore produce the same key, while the next window does not.
+// AlertKey identifies the rule and its window.
 func AlertKey(threshold Threshold, windowStartMS int64) string {
-	return fmt.Sprintf("%s|%.4f|%d|%d", threshold.Metric, threshold.Limit, threshold.WindowMS, windowStartMS)
+	return fmt.Sprintf("%s|%d|%d", RuleString(threshold), threshold.WindowMS, windowStartMS)
 }
 
 // AlertDedup keeps the alerts already raised so a repeated scan of the same
