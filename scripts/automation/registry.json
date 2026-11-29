@@ -381,9 +381,11 @@
     },
     "TASK-07": {
       "title": "Git 仓库与并行隔离",
-      "checks": [],
-      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
-      "status": "planned"
+      "checks": [
+        "task07.workspace"
+      ],
+      "coverage_note": "partial — Go 主线已有工作区模型与 journal 并做合入前校验与持久化（task07.workspace）。待做：真正的 Git 仓库操作与分支隔离。",
+      "status": "partial"
     },
     "TASK-08": {
       "title": "定时与触发",
@@ -403,9 +405,11 @@
     },
     "TASK-10": {
       "title": "MCP、Skills、Memory 与上下文",
-      "checks": [],
-      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
-      "status": "planned"
+      "checks": [
+        "task10.mcp"
+      ],
+      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包已落地（task10.mcp）。待做：Memory 子系统与上下文预算。",
+      "status": "partial"
     },
     "TASK-11": {
       "title": "团队、权限、Secrets 与审计",
@@ -415,9 +419,11 @@
     },
     "TASK-12": {
       "title": "多端完整工作台",
-      "checks": [],
-      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
-      "status": "planned"
+      "checks": [
+        "task12.tasks"
+      ],
+      "coverage_note": "partial — 任务模型、看板、项目归组、导航与校验已落地（task12.tasks）。待做：多端完整工作台与跨设备同步。",
+      "status": "partial"
     },
     "SEC-02": {
       "title": "出站脱敏与可逆还原",
@@ -3072,6 +3078,80 @@
         "变异验证（隔离副本六条，均实测变红）：键忽略上游、修订不参与命中、关了照样存取、条目上限失效、入口不查缓存、流式也进缓存。其中「流式也进缓存」第一次逃逸：流路径本就不产生可缓存应答，单看「未存」区分不出条件；改为用流式请求体本身做种、断言流不得被缓存应答后才变红。",
         "未做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、缓存统计与节省计量、Redis 等外部缓存后端。"
       ]
+    },
+    "task07.workspace": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./workspaces/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [],
+      "source": [
+        "Go 主线既有的工作区模型：目录、类型与操作（workspaces/ops.go）。",
+        "并行隔离靠 journal：合入前逐项校验（journal_validate.go）、按存储持久化并带恢复测试（journal_store.go）。",
+        "本门禁此前缺失——包已存在且有测试，但需求状态把 TASK-07 记成「未开始」，会让接手者误判。补登记后按实际测试口径验收。",
+        "未做：真正的 Git 仓库操作与分支隔离（本片只有工作区与 journal 层）。"
+      ]
+    },
+    "task10.mcp": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./mcp/",
+        "./prompts/",
+        "./skillspackage/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [],
+      "source": [
+        "MCP 配置的读取、预览与应用（mcp/inspect.go、preview.go、apply.go），带 Rust 对齐夹具（fixture_parity / apply_parity）。",
+        "Instructions 与 Skills 包：prompts 负责指令与备份，skillspackage 负责发布与还原（darwin 与非 darwin 分别实现）。",
+        "此前无门禁而实现已存在，补登记以保证这些包不会被静默改坏。",
+        "未做：Memory 子系统与上下文预算（本片不含）。"
+      ]
+    },
+    "task12.tasks": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [],
+      "source": [
+        "任务模型与看板（tasks/types.go、board.go）、项目归组、导航与编辑、校验。",
+        "已观测任务的读取（observed.go）与相关测试。",
+        "此前无门禁而实现已存在，补登记避免看板与导航被静默改坏。",
+        "未做：多端完整工作台与跨设备同步（TASK-12 的其余部分）。"
+      ]
     }
   },
   "agents": {
@@ -3193,7 +3273,10 @@
       "gw14.metrics",
       "gw14.stats",
       "gw17.guard",
-      "gw15.cache"
+      "gw15.cache",
+      "task07.workspace",
+      "task10.mcp",
+      "task12.tasks"
     ],
     "browser": [
       "not01.latencyui",
@@ -3323,7 +3406,10 @@
       "gw14.metrics",
       "gw14.stats",
       "gw17.guard",
-      "gw15.cache"
+      "gw15.cache",
+      "task07.workspace",
+      "task10.mcp",
+      "task12.tasks"
     ],
     "client": [
       "task04.claudeplanclient"
