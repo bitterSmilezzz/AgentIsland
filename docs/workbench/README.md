@@ -8,6 +8,8 @@
 
 **技术栈迁移（2026-11-19 起）：** Rust 弊端复盘见 [rust-stack-retrospective](../agent/rust-stack-retrospective.md)，决定见 [ADR 0046](../adr/0046-go-rewrite-migration.md)，框架与能力缺口调研见 [Go 框架调研](go-migration-research.md)、[Wails 原型实测](go-migration-spike.md)、[Go 排期快照](go-schedule-snapshot-parity.md)、[Go 排期写入](go-schedule-write.md)与[Go 常驻循环](go-schedule-resident.md)与[Go 桌面外壳](go-desktop-shell.md)。
 
+**中转整合主计划（2026-11-29）：** [中转「大一统」模块：全功能解构、去重与整体大计划](gateway-integrated-master-plan.md)——Magpie（40+ 客户端适配）与 New API（四协议/多租户/计费）逐项目全量解构、跨项目去重（167+58−63=162 项）、Gateway Hub 模块设计、可行性评估与 8 阶段主计划（M1-M8）。
+
 **中转功能计划（2026-11-29）：** [模型中转功能全景与实施计划](gateway-feature-plan.md)——12 域 167 项功能的市场调研（Magpie / one-api / New API / LiteLLM / OpenRouter / Portkey / Cloudflare AI Gateway / Bifrost / gpt-load / uni-api / claude-code-router / Helicone）、与 GW-01～GW-10 的差距映射、五期路线与门禁策略。是计划不是已实现清单。
 
 **当前需求入口：[Agent监工台完整需求](../需求.md)、[Magpie/Todos能力对齐](../功能对齐清单.md)、[可扩充测试框架](../测试框架.md)、[需求测试矩阵](../需求测试矩阵.md)。** 用户最新完整能力目标已由 [ADR 0040](../adr/0040-supervisor-full-integration-requirements.md)取代ADR0039的范围收窄，包含网关/智能路由与任务执行目标；上述文档不是实现通过证明。
