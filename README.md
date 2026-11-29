@@ -47,11 +47,12 @@ Go 主线的实现范围以[需求状态](docs/需求状态.md)为准。
 在 macOS 上安装 Go 与 Xcode Command Line Tools 后，在仓库根目录运行：
 
 ```sh
-bash scripts/package-app.sh
+bash scripts/package-app.sh     # 应用包
+bash scripts/package-dist.sh    # 分发包（zip + DMG）
 open "dist/go-$(cat VERSION)/AgentIsland.app"
 ```
 
-应用包按构建机器的架构生成，可在 Finder 中双击打开。Go 版首次启动使用 `~/Library/Application Support/AgentIsland Go/` 保存自己的配置和业务数据。已有同版本产物时可用 `bash scripts/package-app.sh --out "新目录"` 另存。
+应用包与分发包按构建机器的架构生成。DMG 使用拖入 Applications 的布局；zip 可解压取用。可在 Finder 中双击打开。Go 版首次启动使用 `~/Library/Application Support/AgentIsland Go/` 保存自己的配置和业务数据。已有同版本产物时可用 `bash scripts/package-app.sh --out "新目录"` 另存。
 
 公开的 [GitHub Releases](https://github.com/bitterSmilezzz/AgentIsland/releases) 仍提供归档版本的安装包。
 

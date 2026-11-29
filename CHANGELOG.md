@@ -6,7 +6,7 @@
 
 ## [0.1.0] - 2026-11-29 — Go 主线：Rust 实现归档与 macOS 打包
 
-- Go 桌面应用可打包为本机架构的 macOS `AgentIsland.app`。打包重新嵌入 UI、注入版本并校验 ad-hoc 签名。首次打开使用独立数据目录；Developer ID 签名、公证和公开发布仍待接入。
+- Go 桌面应用可打包为本机架构的 macOS `AgentIsland.app`，并可生成 zip 与 DMG 分发包（拖入 Applications 布局）。打包重新嵌入 UI、注入版本并校验 ad-hoc 签名；分发包的校验链覆盖 zip 解包后的签名存活与 DMG 校验和。首次打开使用独立数据目录；Developer ID 签名、公证和公开发布仍待接入。
 
 按 [ADR 0046](docs/adr/0046-go-rewrite-migration.md) 把主线实现换成 Go：Rust/Tauri 代码与只服务它的工具链从 main 上移除，完整状态留在归档分支 `archive/rust-final-2026-11-29`。
 

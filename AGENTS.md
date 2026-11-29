@@ -25,7 +25,8 @@
 
 ### macOS 本地打包
 
-运行 `bash scripts/package-app.sh` 生成当前架构的 `dist/go-<版本>/AgentIsland.app`。
+运行 `bash scripts/package-app.sh` 生成当前架构的 `dist/go-<版本>/AgentIsland.app`；
+`bash scripts/package-dist.sh` 在此之上产出 zip 与 DMG 分发包。
 已有同版本包时可用 `--out` 指定新目录。打包会重新嵌入 `app/ui/` 并校验版本和 ad-hoc 签名。
 
 ### 自动化提交与发版（每轮改造的收尾）

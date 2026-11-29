@@ -241,10 +241,11 @@
         "ops01.measuremem",
         "ops01.resourcesoak",
         "pkg01.bundle",
-        "pkg01.regressions"
+        "pkg01.regressions",
+        "pkg01.dist"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、pkg01.bundle、pkg01.regressions（macOS .app 打包及回归，profile package）。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、pkg01.bundle、pkg01.regressions、pkg01.dist（macOS .app 与 zip/DMG 分发包，profile package）。",
       "status": "partial"
     },
     "NOT-02": {
@@ -2313,6 +2314,23 @@
         "scripts/test-package-app.py"
       ],
       "source": "隔离夹具验证签名失败、构建失败、版本戳缺失或漂移、图标缺失和已有产物保护。"
+    },
+    "pkg01.dist": {
+      "command": [
+        "bash",
+        "scripts/package-dist.sh",
+        "--check"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/package-dist.sh",
+        "scripts/test-package-dist.py"
+      ],
+      "source": "2026-11-29 新建：在已签名 .app 之上生成分发包——ditto 打包 zip（保留 bundle 属性），hdiutil 制作 UDZO DMG（拖入 Applications 布局）。校验链：unzip -t 完整性、解包后 codesign --verify --strict（证明签名穿过 zip 存活）、hdiutil verify 校验和与 imageinfo 格式核对；任一步失败即非零。回归测试（test-package-dist.py）以假应用包桩加真实 ditto/hdiutil/unzip 覆盖 9 条用例，包括未签名应用在 zip 往返后被拒、已有产物保护、版本分隔符必须是句点。UDZO/拖入布局与未公证提示沿用本地口径；上传 Release 待用户确认。"
     }
   },
   "agents": {
@@ -2560,7 +2578,8 @@
     ],
     "package": [
       "pkg01.regressions",
-      "pkg01.bundle"
+      "pkg01.bundle",
+      "pkg01.dist"
     ]
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",

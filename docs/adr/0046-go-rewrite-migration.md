@@ -43,5 +43,5 @@ Rust/Tauri 技术栈的代价已在 [Rust 技术栈弊端复盘](../agent/rust-s
 - Rust/Tauri 实现与只服务它的工具链已从 `main` 移除，完整状态在分支 `archive/rust-final-2026-11-29`（9522ebe）。回退 = 切分支；彻底删除 = `git branch -D`。
 - §3 的「先固化 Rust 基线」已满足：迁移前 Rust 全量测试 **1882 passed / 0 failed / 17 ignored**，并落成可回退快照分支 `archive/pre-rust-cleanup-2026-11-29`。
 - §4 的对拍已完成**可回退的最后一步**：Rust 侧产出的 561 条夹具（`go-core/gateway/testdata/`）冻结入库，成为 Go 侧唯一的外部 oracle。Rust 实现归档后该能力不可再生——**改夹具等于改判据**，必须按语义变更评审。
-- §2 的 P4 已具备 macOS 本地 `.app` 组装、版本注入、ad-hoc 签名和独立 `package` 门禁。Developer ID 签名、公证和公开发布待接入。P1–P3 的核心库与桌面外壳已迁入 `go-core/` 与 `go-desktop/`。
+- §2 的 P4 已具备 macOS 本地 `.app` 组装、版本注入、ad-hoc 签名、zip/DMG 分发包和独立 `package` 门禁。Developer ID 签名、公证和公开发布待接入。P1–P3 的核心库与桌面外壳已迁入 `go-core/` 与 `go-desktop/`。
 - 与 Rust 源码文本绑定的门禁已按 Go 形态重建（协议矩阵核对、通知键名契约、界面命令接线不变量），其余随实现归档的门禁在 `docs/需求状态.md` 里如实标为「Go 侧未实现」。
