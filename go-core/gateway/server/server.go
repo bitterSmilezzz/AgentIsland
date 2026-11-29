@@ -5,6 +5,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -59,10 +60,27 @@ type Server struct {
 	selection *selector
 	// sequence disambiguates request ids created in the same millisecond.
 	sequence atomic.Uint64
+	// instance identifies this process's id space. The ledger outlives the
+	// process, so a bare sequence would repeat after a restart and pair one
+	// request's result with another request's intent.
+	instance string
 }
 
 // nextSequence returns a per-process increasing number for request identity.
 func (s *Server) nextSequence() uint64 { return s.sequence.Add(1) }
+
+// instanceID is a random per-process token. It is generated once and never
+// persisted, so two processes sharing one ledger directory cannot mint the
+// same request id even if both restart their sequence at 1.
+func instanceID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		// A predictable token would defeat the purpose; refuse to run instead
+		// of silently colliding.
+		panic("server: cannot read randomness for request identity")
+	}
+	return hex.EncodeToString(b[:])
+}
 
 // New builds a server from a validated config. Credentials are resolved by
 // the caller (keychain/env) and injected as a getter, never stored here.
@@ -89,7 +107,8 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 			Timeout:       0,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		redact: redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
+		redact:   redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
+		instance: instanceID(),
 	}
 	for _, t := range cfg.Tokens {
 		s.tokens[t.Hash] = t.ID
@@ -279,7 +298,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	}
 	// The id is unique per request: two requests in the same millisecond would
 	// otherwise collide and each line would pair with the other's result.
-	id := ledger.NewID(token, probe.Model, fmt.Sprint(s.nextSequence()))
+	id := ledger.NewID(token, probe.Model, s.instance, fmt.Sprint(s.nextSequence()))
 	started := time.Now()
 	if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: probe.Model, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
 		s.selection.release(route.Model, index)
