@@ -51,6 +51,13 @@ type Intent struct {
 	Upstream string         `json:"upstream"`
 	Strategy string         `json:"strategy,omitempty"`
 	Redacted map[string]int `json:"redacted,omitempty"`
+	// Requested is the model name the client asked for when an alias or a rule
+	// resolved it to a different one. It is omitted when nothing was rewritten,
+	// so an unchanged request keeps the record it always had.
+	Requested string `json:"requested,omitempty"`
+	// Routing is how the model was chosen: "direct", "alias:<name>" or
+	// "rule:<name>". Empty on records written before routing was recorded.
+	Routing string `json:"routing,omitempty"`
 }
 
 // Result is written after the stream ends (or fails before the header).
@@ -65,12 +72,17 @@ type Result struct {
 
 // Entry is a reconciled request view used by readers.
 type Entry struct {
-	ID         string
-	Status     Status // StatusInterrupted means intent without result
-	AtMS       int64
-	Model      string
-	Upstream   string
-	Token      string
+	ID       string
+	Status   Status // StatusInterrupted means intent without result
+	AtMS     int64
+	Model    string
+	Upstream string
+	Token    string
+	// Requested and Routing carry the routing trail: what the client asked for
+	// and how it was resolved. Both are empty on records written before the
+	// gateway recorded them.
+	Requested  string
+	Routing    string
 	Usage      map[string]int64
 	ErrorClass string
 }
@@ -242,7 +254,8 @@ func (l *Ledger) Reconcile() ([]Entry, error) {
 	entries := make([]Entry, 0, len(order))
 	for _, id := range order {
 		i := intents[id]
-		e := Entry{ID: id, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token}
+		e := Entry{ID: id, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token,
+			Requested: i.Requested, Routing: i.Routing}
 		if r, ok := results[id]; ok {
 			e.Status = r.Status
 			e.Usage = r.Usage

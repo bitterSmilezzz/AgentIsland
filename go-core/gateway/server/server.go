@@ -69,6 +69,19 @@ type Server struct {
 	// are measured with, so tests never sleep.
 	cooldownWindow time.Duration
 	now            func() time.Time
+	// router turns the requested model into the declared one. It is pure, so it
+	// needs no locking and no per-request state.
+	router *gateway.Resolver
+}
+
+// localMinutes returns the local time as minutes from midnight. The routing
+// layer does not read the clock, so the caller supplies the reading.
+func localMinutes(now time.Time) (uint16, bool) {
+	if now.IsZero() {
+		return 0, false
+	}
+	minutes := now.Hour()*60 + now.Minute()
+	return uint16(minutes), true
 }
 
 // nextSequence returns a per-process increasing number for request identity.
@@ -130,6 +143,13 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 		return nil, err
 	}
 	s.selection = selection.clock(s.now)
+	// The resolver is built here, not per request: a refusal is a load-time
+	// error, and an unset resolver would panic on the first request.
+	router, err := cfg.Resolver()
+	if err != nil {
+		return nil, err
+	}
+	s.router = router
 	return s, nil
 }
 
@@ -277,10 +297,41 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		http.Error(w, "invalid JSON body", http.StatusBadRequest)
 		return
 	}
-	route := s.findRoute(probe.Model, token)
+	// Routing resolves the requested name — through a condition rule, then an
+	// alias — into the model a route declares. Facts come from the bytes; the
+	// ones this surface cannot see (project, touched path) stay unknown, so a
+	// rule that needs them never matches.
+	requested := probe.Model
+	routeFacts, factErr := convert.RequestFacts(from, body)
+	if factErr != nil {
+		// Facts are routing input, not request validation: a body the converter
+		// cannot read is refused later with the converter's own answer. Only a
+		// protocol that has no fact reader is a local error.
+		routeFacts = gateway.Facts{}
+	}
+	if minutes, ok := localMinutes(s.now()); ok {
+		routeFacts.LocalMinutes = &minutes
+	}
+	resolved := s.router.Resolve(requested, routeFacts)
+	if resolved.Unrouted {
+		http.Error(w, "model not allowed", http.StatusForbidden)
+		return
+	}
+	model := resolved.Model
+	route := s.findRoute(model, token)
 	if route == nil {
 		http.Error(w, "model not allowed", http.StatusForbidden)
 		return
+	}
+	// An alias changes the name the upstream sees; the field has to travel.
+	// Skipping this would send the client's alias to an upstream that never
+	// declared it. When nothing changed the original bytes stay untouched.
+	if model != requested {
+		body, factErr = convert.RewriteModel(from, body, model)
+		if factErr != nil {
+			http.Error(w, "request body is not a JSON object", http.StatusBadRequest)
+			return
+		}
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -318,9 +369,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 				return
 			}
 		}
-		id := ledger.NewID(token, probe.Model, s.instance, fmt.Sprint(s.nextSequence()))
+		id := ledger.NewID(token, model, s.instance, fmt.Sprint(s.nextSequence()))
 		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: probe.Model, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
 			s.selection.release(route.Model, index)
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return
@@ -335,7 +386,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			}
 			out = redacted
 		}
-		resp, failure := s.attempt(ctx, up, to, convert.StreamMeta{Model: probe.Model, ID: id}, out, probe.Stream,
+		resp, failure := s.attempt(ctx, up, to, convert.StreamMeta{Model: model, ID: id}, out, probe.Stream,
 			func() { s.selection.dispatched(route.Model, index) },
 			func() { s.selection.release(route.Model, index) })
 		if failure != nil {
@@ -367,7 +418,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			if from == to {
 				status, errClass, usage = s.copySSE(w, resp.Body, to)
 			} else {
-				status, errClass, usage = s.copyConvertedSSE(w, resp.Body, from, to, convert.StreamMeta{Model: probe.Model, ID: id})
+				status, errClass, usage = s.copyConvertedSSE(w, resp.Body, from, to, convert.StreamMeta{Model: model, ID: id})
 			}
 		} else {
 			status, errClass, usage = s.writeJSON(w, resp.Body, from, to)

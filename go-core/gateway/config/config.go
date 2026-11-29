@@ -30,7 +30,10 @@ type Config struct {
 	Upstreams     []Upstream `yaml:"upstreams"`
 	Tokens        []Token    `yaml:"tokens"`
 	Routes        []Route    `yaml:"routes"`
-	Redaction     Redaction  `yaml:"redaction"`
+	// Routing is the optional facts-based block: aliases and rules. A config
+	// that declares neither keeps the plain "the model names a route" meaning.
+	Routing   RoutingRules `yaml:"routing,omitempty"`
+	Redaction Redaction    `yaml:"redaction"`
 }
 
 type Listen struct {

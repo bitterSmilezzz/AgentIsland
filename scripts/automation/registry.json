@@ -333,9 +333,9 @@
     "GW-05": {
       "title": "条件/意图/会话路由",
       "checks": [
-        "gateway.goparity"
+        "gw12.context"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gateway.goparity。",
+      "coverage_note": "partial — 条件规则（has_image/上下文提及/回合数/本地时间/项目/路径，均按事实是否可读）与模型别名已接 HTTP 入口，解析顺序、拒绝与账本留痕有门禁。未做：意图路由（需额外模型调用）、黏性与轮内一致性（HTTP 面无会话身份）。",
       "status": "partial"
     },
     "GW-06": {
@@ -447,10 +447,11 @@
       "title": "路由与可靠性真实化",
       "checks": [
         "gw04.select",
-        "gw12.fallback"
+        "gw12.fallback",
+        "gw12.context"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0、首字节前 fallback、429 冷却与连续失败摘除已落地。待做：条件/意图/黏性、别名链、客户端接管。",
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0、首字节前 fallback、429 冷却与连续失败摘除、条件规则与模型别名已落地。待做：意图路由、黏性、客户端接管。",
       "status": "partial"
     },
     "GW-13": {
@@ -2744,6 +2745,43 @@
         "变异验证（隔离副本）：任何失败都换候选、冷却不生效、连续失败不摘除、成功不清零，分别使 TestSelectionRequestErrorDoesNotFailOver / TestThrottledMemberServesItsCooldown / TestConsecutiveFailuresEvictForOneWindow / TestSuccessClearsConsecutiveFailures 变红。",
         "未做：条件/意图/黏性、别名链、客户端接管；冷却状态不跨重启。"
       ]
+    },
+    "gw12.context": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestResolve|^TestResolverSkips|^TestAliasChain|^TestResolverRefusals|^TestRequestFacts|^TestAliasResolves|^TestConditionRulePicks|^TestUnroutedModel|^TestNoRoutingKeeps|^TestRouting|^TestNoRoutingBlock)",
+        "./gateway/",
+        "./gateway/config/",
+        "./gateway/convert/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/resolve_test.go",
+        "go-core/gateway/convert/facts_test.go",
+        "go-core/gateway/server/routing_test.go",
+        "go-core/gateway/config/routing_test.go"
+      ],
+      "source": [
+        "2026-11-30 B3 三片：模型别名与条件规则。入口先按请求事实解析请求名（规则 → 别名 → 原名），再按解析结果查路由、选成员、写账本。",
+        "事实只取请求真带的：has_image、上下文文本（上限 8 KiB）、回合数；project 与 touched path 在 HTTP 面读不到，保持未知——按 Facts 契约，读不到的事实永不满足条件，不猜。",
+        "解析顺序：声明顺序第一条命中的规则优先，其次别名（支持链式，深度上限 8），最后是路由已声明的模型名本身；都不是则 403 且不发请求、不写账本。",
+        "拒绝（加载期，全部显式）：重复别名、空别名、别名与模型重名（歧义）、别名环、链过长、别名指向未声明模型、规则无目标、规则目标未声明、重复规则名、未知条件类型。",
+        "别名改了上游看到的名字，故解析名与请求名不同时重写 body 的 model 字段（Gemini 的模型在路径里，不写 body）；相同时保持原始字节，同协议逐字节透传的既有行为不变。账本同时记 model、requested 与 routing 来源，别名在事后可见。",
+        "变异验证（隔离副本四条，均实测变红）：忽略规则匹配 → TestConditionRulePicksTheTarget；别名不改写模型 → TestAliasResolvesAndRewritesTheModel；未知事实当作满足 → TestResolverSkipsRulesWithUnknownFacts；别名环不拒绝 → TestResolverRefusals/alias_cycle；未解析名称当直连 → TestResolveOrder。",
+        "未做：意图路由（需要额外一次模型调用，另定）、黏性/轮内一致（HTTP 面无会话身份，另定）。"
+      ]
     }
   },
   "agents": {
@@ -2855,7 +2893,8 @@
       "gw11.stream",
       "gw11.credential",
       "gw04.select",
-      "gw12.fallback"
+      "gw12.fallback",
+      "gw12.context"
     ],
     "browser": [
       "not01.latencyui",
@@ -2975,7 +3014,8 @@
       "gw11.stream",
       "gw11.credential",
       "gw04.select",
-      "gw12.fallback"
+      "gw12.fallback",
+      "gw12.context"
     ],
     "client": [
       "task04.claudeplanclient"
