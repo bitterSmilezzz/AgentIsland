@@ -69,6 +69,7 @@ func flatten(cfg Config) map[string]string {
 		out[p+".auth_ref"] = u.AuthRef
 		out[p+".models"] = strings.Join(u.Models, ",")
 		out[p+".models_from"] = u.ModelsAt
+		out[p+".protocol"] = string(ProtocolOf(u))
 	}
 	for i, t := range cfg.Tokens {
 		p := fmt.Sprintf("tokens[%d]", i)

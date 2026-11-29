@@ -39,11 +39,21 @@ type Listen struct {
 }
 
 type Upstream struct {
-	Name     string   `yaml:"name"`
-	BaseURL  string   `yaml:"base_url"`
-	AuthRef  string   `yaml:"auth_ref"`
-	Models   []string `yaml:"models"`
-	ModelsAt string   `yaml:"models_from"`
+	Name     string           `yaml:"name"`
+	BaseURL  string           `yaml:"base_url"`
+	AuthRef  string           `yaml:"auth_ref"`
+	Models   []string         `yaml:"models"`
+	ModelsAt string           `yaml:"models_from"`
+	Protocol gateway.Protocol `yaml:"protocol,omitempty"`
+}
+
+// ProtocolOf returns the upstream wire protocol. An omitted protocol means
+// Chat so configurations written before the field existed keep their meaning.
+func ProtocolOf(u Upstream) gateway.Protocol {
+	if u.Protocol == "" {
+		return gateway.ProtocolChat
+	}
+	return u.Protocol
 }
 
 type Token struct {

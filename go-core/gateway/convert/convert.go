@@ -1,25 +1,22 @@
 package convert
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"strings"
 
 	"agentisland.local/core/gateway"
 )
 
-// Convert rewrites a request body from one protocol to another. Same-protocol
-// conversion is a byte-for-byte passthrough: no re-serialization, so unknown
-// fields survive. Cross-protocol conversion is refused when the request uses
-// a capability the target does not support.
+// Convert rewrites a request. Same-protocol requests retain their original bytes.
 func Convert(from, to gateway.Protocol, body []byte) ([]byte, error) {
 	if from == to {
 		return body, nil
 	}
 	req, err := ParseRequest(from, body)
 	if err != nil {
-		return nil, err
-	}
-	if err := req.CheckTarget(to); err != nil {
 		return nil, err
 	}
 	return EmitRequest(to, req)
@@ -32,20 +29,36 @@ func ParseRequest(from gateway.Protocol, body []byte) (Request, error) {
 		return parseChat(body)
 	case gateway.ProtocolMessages:
 		return parseMessages(body)
+	case gateway.ProtocolResponses:
+		return parseResponses(body)
 	default:
-		return Request{}, fmt.Errorf("%w: no request parser for %s", ErrUnsupported, from)
+		return Request{}, unsupported("request source protocol")
 	}
 }
 
 // EmitRequest encodes the neutral request in the given protocol.
 func EmitRequest(to gateway.Protocol, req Request) ([]byte, error) {
+	if err := req.CheckTarget(to); err != nil {
+		return nil, err
+	}
+	if err := checkToolFlow(req.Messages); err != nil {
+		return nil, err
+	}
+	if err := checkTrailingAssistant(req.Messages); err != nil {
+		return nil, err
+	}
+	if req.Reasoning {
+		return nil, unsupported("reasoning settings have no equivalent")
+	}
 	switch to {
 	case gateway.ProtocolChat:
 		return emitChat(req)
 	case gateway.ProtocolMessages:
 		return emitMessages(req)
+	case gateway.ProtocolResponses:
+		return emitResponses(req)
 	default:
-		return nil, fmt.Errorf("%w: no request emitter for %s", ErrUnsupported, to)
+		return nil, unsupported("request target protocol")
 	}
 }
 
@@ -63,14 +76,26 @@ func ConvertResponse(from, to gateway.Protocol, body []byte) ([]byte, error) {
 
 // ParseResponse decodes a reply in the given protocol.
 func ParseResponse(from gateway.Protocol, body []byte) (Response, error) {
+	var resp Response
+	var err error
 	switch from {
 	case gateway.ProtocolChat:
-		return parseChatResponse(body)
+		resp, err = parseChatResponse(body)
 	case gateway.ProtocolMessages:
-		return parseMessagesResponse(body)
+		resp, err = parseMessagesResponse(body)
+	case gateway.ProtocolResponses:
+		resp, err = parseResponsesResponse(body)
 	default:
-		return Response{}, fmt.Errorf("%w: no response parser for %s", ErrUnsupported, from)
+		return Response{}, unsupported("response source protocol")
 	}
+	if err != nil {
+		return Response{}, err
+	}
+	if resp.InputTokens < 0 || resp.OutputTokens < 0 || resp.CachedInputTokens < 0 || resp.CacheWriteInputTokens < 0 || resp.ReasoningTokens < 0 ||
+		resp.CachedInputTokens > resp.InputTokens || resp.CacheWriteInputTokens > resp.InputTokens-resp.CachedInputTokens || resp.ReasoningTokens > resp.OutputTokens {
+		return Response{}, fmt.Errorf("convert: inconsistent token usage")
+	}
+	return resp, nil
 }
 
 // EmitResponse encodes the neutral reply in the given protocol.
@@ -80,137 +105,101 @@ func EmitResponse(to gateway.Protocol, resp Response) ([]byte, error) {
 		return emitChatResponse(resp)
 	case gateway.ProtocolMessages:
 		return emitMessagesResponse(resp)
+	case gateway.ProtocolResponses:
+		return emitResponsesResponse(resp)
 	default:
-		return nil, fmt.Errorf("%w: no response emitter for %s", ErrUnsupported, to)
+		return nil, unsupported("response target protocol")
 	}
 }
 
-func parseChatResponse(body []byte) (Response, error) {
-	var in struct {
-		ID      string `json:"id"`
-		Choices []struct {
-			Message struct {
-				Content   string `json:"content"`
-				ToolCalls []struct {
-					ID       string `json:"id"`
-					Function struct {
-						Name      string `json:"name"`
-						Arguments string `json:"arguments"`
-					} `json:"function"`
-				} `json:"tool_calls"`
-			} `json:"message"`
-			FinishReason string `json:"finish_reason"`
-		} `json:"choices"`
-		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-		} `json:"usage"`
-	}
-	if err := json.Unmarshal(body, &in); err != nil {
-		return Response{}, fmt.Errorf("convert: chat response: %w", err)
-	}
-	out := Response{ID: in.ID, InputTokens: in.Usage.PromptTokens, OutputTokens: in.Usage.CompletionTokens}
-	if len(in.Choices) > 0 {
-		choice := in.Choices[0]
-		if choice.Message.Content != "" {
-			out.Parts = append(out.Parts, Part{Type: "text", Text: choice.Message.Content})
+// Unknown request fields may change model behavior, so a cross-protocol
+// request rejects them. The field name is reported because it is what the
+// caller needs to act on; field values are never echoed.
+func decodeRequest(raw []byte, out any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(out); err != nil {
+		if name, ok := unknownField(err); ok {
+			return unsupported("unknown field " + name)
 		}
-		for _, call := range choice.Message.ToolCalls {
-			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: call.ID, Name: call.Function.Name, Args: json.RawMessage(call.Function.Arguments)})
-		}
-		out.FinishReason = choice.FinishReason
+		return unsupported("request contains an invalid or unsupported field")
 	}
-	return out, nil
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("convert: invalid request JSON")
+	}
+	return nil
 }
 
-func emitChatResponse(resp Response) ([]byte, error) {
-	msg := map[string]any{"role": "assistant", "content": ""}
-	var text string
-	for _, p := range resp.Parts {
-		if p.Type == "text" {
-			text += p.Text
-		}
+// unknownField extracts only the field name from a strict-decoding error, so a
+// caller learns which field to remove without the value being echoed back.
+func unknownField(err error) (string, bool) {
+	const prefix = "json: unknown field "
+	msg := err.Error()
+	if !strings.HasPrefix(msg, prefix) {
+		return "", false
 	}
-	msg["content"] = text
-	if len(resp.ToolCalls) > 0 {
-		calls := make([]map[string]any, 0, len(resp.ToolCalls))
-		for _, call := range resp.ToolCalls {
-			args := "{}"
-			if len(call.Args) > 0 {
-				args = string(call.Args)
-			}
-			calls = append(calls, map[string]any{"id": call.ID, "type": "function",
-				"function": map[string]any{"name": call.Name, "arguments": args}})
-		}
-		msg["tool_calls"] = calls
+	name := strings.TrimSpace(strings.TrimPrefix(msg, prefix))
+	if len(name) < 2 || name[0] != '"' || name[len(name)-1] != '"' {
+		return "", false
 	}
-	finish := resp.FinishReason
-	if finish == "" {
-		finish = "stop"
+	name = name[1 : len(name)-1]
+	if name == "" || strings.ContainsAny(name, "\"\\") {
+		return "", false
 	}
-	out := map[string]any{
-		"id": resp.ID, "object": "chat.completion", "model": "",
-		"choices": []map[string]any{{"index": 0, "message": msg, "finish_reason": finish}},
-		"usage": map[string]any{
-			"prompt_tokens": resp.InputTokens, "completion_tokens": resp.OutputTokens,
-			"total_tokens": resp.InputTokens + resp.OutputTokens},
-	}
-	return json.Marshal(out)
+	return name, true
 }
 
-func parseMessagesResponse(body []byte) (Response, error) {
-	var in struct {
-		ID      string `json:"id"`
-		Content []struct {
-			Type  string          `json:"type"`
-			Text  string          `json:"text"`
-			ID    string          `json:"id"`
-			Name  string          `json:"name"`
-			Input json.RawMessage `json:"input"`
-		} `json:"content"`
-		StopReason string `json:"stop_reason"`
-		Usage      struct {
-			InputTokens  int `json:"input_tokens"`
-			OutputTokens int `json:"output_tokens"`
-		} `json:"usage"`
-	}
-	if err := json.Unmarshal(body, &in); err != nil {
-		return Response{}, fmt.Errorf("convert: messages response: %w", err)
-	}
-	out := Response{ID: in.ID, FinishReason: in.StopReason, InputTokens: in.Usage.InputTokens, OutputTokens: in.Usage.OutputTokens}
-	for _, block := range in.Content {
-		switch block.Type {
-		case "text":
-			out.Parts = append(out.Parts, Part{Type: "text", Text: block.Text})
-		case "tool_use":
-			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: block.ID, Name: block.Name, Args: block.Input})
-		}
-	}
-	return out, nil
+func isNull(raw json.RawMessage) bool {
+	return len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
 }
 
-func emitMessagesResponse(resp Response) ([]byte, error) {
-	blocks := make([]map[string]any, 0, len(resp.Parts)+len(resp.ToolCalls))
-	for _, p := range resp.Parts {
-		if p.Type == "text" {
-			blocks = append(blocks, map[string]any{"type": "text", "text": p.Text})
+func object(raw json.RawMessage) bool {
+	raw = bytes.TrimSpace(raw)
+	return len(raw) > 0 && raw[0] == '{' && json.Valid(raw)
+}
+
+func validCall(call ToolCall) bool {
+	return call.ID != "" && call.Name != "" && object(call.Args)
+}
+
+func toolSchema(tool Tool) json.RawMessage {
+	if isNull(tool.Schema) {
+		return json.RawMessage(`{"type":"object"}`)
+	}
+	return tool.Schema
+}
+
+func textOutput(parts []Part) (string, error) {
+	var text []byte
+	for _, part := range parts {
+		if part.Type != "text" {
+			return "", unsupported("non-text tool output or assistant response")
 		}
+		text = append(text, part.Text...)
 	}
-	for _, call := range resp.ToolCalls {
-		input := call.Args
-		if len(input) == 0 {
-			input = json.RawMessage(`{}`)
-		}
-		blocks = append(blocks, map[string]any{"type": "tool_use", "id": call.ID, "name": call.Name, "input": input})
+	return string(text), nil
+}
+
+// addText keeps the neutral form canonical: an empty text part carries no
+// meaning and would otherwise make two equal conversations compare unequal.
+func addText(parts []Part, text string) []Part {
+	if text == "" {
+		return parts
 	}
-	stop := resp.FinishReason
-	if stop == "" {
-		stop = "end_turn"
+	return append(parts, Part{Type: "text", Text: text})
+}
+
+func addSystem(r *Request, parts []Part) error {
+	if len(r.Messages) != 0 {
+		return unsupported("system instructions after conversation messages")
 	}
-	out := map[string]any{
-		"id": resp.ID, "type": "message", "role": "assistant",
-		"content": blocks, "stop_reason": stop,
-		"usage": map[string]any{"input_tokens": resp.InputTokens, "output_tokens": resp.OutputTokens},
+	text, err := textOutput(parts)
+	if err != nil {
+		return err
 	}
-	return json.Marshal(out)
+	if r.System != "" && text != "" {
+		r.System += "\n\n"
+	}
+	r.System += text
+	return nil
 }

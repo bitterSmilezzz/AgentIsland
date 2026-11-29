@@ -312,9 +312,11 @@
       "title": "四类模型协议网关",
       "checks": [
         "gw03.protocolmatrix",
-        "gateway.goparity"
+        "gateway.goparity",
+        "gw11.convert",
+        "gw11.reject"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix、gateway.goparity。",
+      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert 与 gw11.reject（chat/responses/messages 非流式互转 + 不可逆组合显式拒绝）。待做：gemini 适配器、跨协议流式事件互转。",
       "status": "partial"
     },
     "GW-04": {
@@ -428,10 +430,11 @@
         "gw11.config",
         "gw11.serve",
         "gw11.cli",
-        "gw11.convert"
+        "gw11.convert",
+        "gw11.reject"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — B1 第一批完成：gw11.config（go-core/gateway/config 11 条测试 + 变异验证）；待做：gw11.serve（回环 HTTP/SSE）、gw08.ledger（两段式账本）、sec01.ssrf/tls 与 sec02.redact 接线、8 类桩用例、单实例锁与停机。",
+      "coverage_note": "partial — B1 完成 config/serve/cli/ledger 与单实例锁；B2 完成 chat/responses/messages 非流式互转与不可逆组合显式拒绝（十六格逐格 + 变异验证）。待做：gemini 适配器、跨协议流式事件互转、KEYCHAIN 凭据适配器、真实上游 E2E。",
       "status": "partial"
     },
     "GW-12": {
@@ -2458,55 +2461,16 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/server/server_test.go",
-        "go-core/gateway/server/redact_json.go",
+        "go-core/gateway/server/protocol_test.go",
         "go-core/gateway/server/bench_test.go"
       ],
       "source": [
-        "2026-11-29 B1 第二批：回环 serve——Bearer 令牌鉴权（sha256 哈希比对）、/v1/models、/v1/chat/completions、",
-        "SSE 透传（[DONE] 收尾）、上游错误码透传、JSON 协议感知脱敏（只脱字符串值，数字/key 不动）、",
-        "两段式账本（intent fsync 后发响应头、result 流末写）、healthz。9 条桩用例含负例。",
-        "待补：取消传播的端到端验证（E2E）、单实例锁与停机排空、gwbench 基准。",
-        " ",
-        "基",
-        "准",
-        "文",
-        "件",
-        "（",
-        "b",
-        "e",
-        "n",
-        "c",
-        "h",
-        "_",
-        "t",
-        "e",
-        "s",
-        "t",
-        ".",
-        "g",
-        "o",
-        "）",
-        "同",
-        "属",
-        "本",
-        "检",
-        "查",
-        "项",
-        "，",
-        "不",
-        "进",
-        " ",
-        "c",
-        "i",
-        " ",
-        "p",
-        "r",
-        "o",
-        "f",
-        "i",
-        "l",
-        "e",
-        "。"
+        "2026-11-29 B1 第二批：回环 serve——Bearer 令牌鉴权（sha256 哈希比对）、/v1/models、/v1/chat/completions、SSE 透传（[DONE] 收尾）、上游错误码透传、JSON 协议感知脱敏（只脱字符串值，数字/key 不动）、两段式账本、healthz。",
+        "2026-11-29 B2 第二片：新增 /v1/responses 与 /v1/messages 入口，与 chat 共用同一 serve()；上游新增可选 protocol（缺省 chat，gemini 显式拒绝）。",
+        "跨协议：请求先 convert.Convert、再脱敏、再出站；非流式应答先 convert.ConvertResponse、再写响应头，转换失败是 502 而不是半成品。",
+        "出站鉴权按上游协议：messages 用 x-api-key + anthropic-version，其余用 Bearer；客户端自己的 key 不出站，凭据按请求解析且不驻留；带凭据的出站请求不跟随重定向。",
+        "流式仅放行 chat→chat 原生 SSE；其他组合在接触上游前 400。非流式请求遇到上游 SSE 返回 502。",
+        "bench_test.go 同属本检查项，只跑 package 基准，不进 ci profile。"
       ]
     },
     "gw08.ledger": {
@@ -2577,12 +2541,39 @@
         "go-core/gateway/convert/convert_test.go"
       ],
       "source": [
-        "2026-11-29 B2 第一片：协议互转（chat <-> messages）——协议中立 IR；",
-        "system 消息与 messages 顶层 system 双向映射；tools/tool_choice 与 tool_use 双向映射；",
-        "usage/stop_reason 映射；同协议字节透传（不重序列化，未知字段保留）。",
-        "能力门控按「请求实际用到的能力」查协议矩阵，Unknown 视为不可用（thinking->chat 被拒）。",
-        "10 条测试含负例；变异验证：去掉能力检查后 TestReasoningRejectedForChatTarget 变红。",
-        "待做：responses 与 gemini 两族、流式事件互转、12 组合逐格夹具。"
+        "2026-11-29 B2 第二片：三协议非流式互转——协议中立 IR，chat/responses/messages 十六格逐格覆盖（同协议字节透传、跨协议往返等价、gemini 显式拒绝）。",
+        "请求侧：system/instructions 双向、tools（含 strict）、tool_choice（auto/required/none/指定函数）、parallel_tool_calls、max_tokens/max_output_tokens、temperature/top_p、stop/stop_sequences、图片（URL 与 data URL/base64 双向）。",
+        "应答侧：text 与 tool_use/function_call 双向、finish_reason 与 stop_reason 映射、usage 三类输入（普通/缓存读/缓存写）与 reasoning_tokens 的聚合与拆分。",
+        "同协议请求与应答都按原始字节透传，不重序列化，未知字段保留。",
+        "测试在 convert_test.go；拒绝路径与变异验证归 gw11.reject。"
+      ]
+    },
+    "gw11.reject": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-run",
+        "^TestReject",
+        "./gateway/convert/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/convert/reject_test.go"
+      ],
+      "source": [
+        "2026-11-29 B2 第二片：不可逆组合显式拒绝（统一总方案 §10.4 的 gw11.reject）——拒绝而不是静默降级。",
+        "拒绝项：未知协议、非法 JSON 与尾随内容、未知字段（DisallowUnknownFields）、responses 有状态字段（store/previous_response_id/conversation/text.format/reasoning 输入项）、",
+        "工具流不变量（未应答调用、孤儿工具结果、ID 不匹配、参数不是 JSON 对象）、收尾助手轮次（prefill 语义不可移植）、思考设置无等价物、messages 缺 max_tokens、stop 无 responses 等价物、n>1、远程图片写入 messages。",
+        "能力门控按协议矩阵判定，Unknown 视为不可用；TestRejectUnusableCapability 直接钉住该门控本身。",
+        "变异验证（隔离副本，四次都变红、恢复后复绿）：短路能力门控、去掉 DisallowUnknownFields、去掉未应答调用守卫、去掉收尾助手守卫。"
       ]
     }
   },
@@ -2689,7 +2680,8 @@
       "gw11.serve",
       "gw08.ledger",
       "gw11.cli",
-      "gw11.convert"
+      "gw11.convert",
+      "gw11.reject"
     ],
     "browser": [
       "not01.latencyui",
@@ -2803,7 +2795,8 @@
       "gw11.serve",
       "gw08.ledger",
       "gw11.cli",
-      "gw11.convert"
+      "gw11.convert",
+      "gw11.reject"
     ],
     "client": [
       "task04.claudeplanclient"

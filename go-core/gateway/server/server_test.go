@@ -161,3 +161,17 @@ func TestLedgerHasIntentAndResult(t *testing.T) {
 }
 
 func ReadAll(r io.Reader) []byte { b, _ := io.ReadAll(r); return b }
+
+func TestNewRejectsMissingLedgerOrResolver(t *testing.T) {
+	cfg := testConfig("https://example.com")
+	if _, err := New(cfg, nil, func(string) (string, error) { return "k", nil }); err == nil {
+		t.Fatal("a nil ledger must be rejected at construction")
+	}
+	l, err := ledger.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(cfg, l, nil); err == nil {
+		t.Fatal("a nil credential resolver must be rejected at construction")
+	}
+}

@@ -1,31 +1,45 @@
-// Package convert rewrites requests and responses between the four protocol
-// shapes. It never guesses: a conversion is allowed only when every
-// capability the request actually uses is supported by the target protocol,
-// and "unknown" counts as unsupported.
+// Package convert translates the common subset of model API wire formats.
 package convert
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"agentisland.local/core/gateway"
 )
 
-// ErrUnsupported reports a conversion the matrix does not allow.
-var ErrUnsupported = fmt.Errorf("convert: unsupported conversion")
+// Neutral finish reasons. Each adapter maps its own wire value to these.
+const (
+	finishStop     = "stop"
+	finishLength   = "length"
+	finishTool     = "tool_use"
+	finishFilter   = "content_filter"
+	finishSequence = "stop_sequence"
+)
+
+// ErrUnsupported reports a feature that cannot be converted without loss.
+var ErrUnsupported = errors.New("convert: unsupported conversion")
+
+func unsupported(feature string) error {
+	return fmt.Errorf("%w: %s", ErrUnsupported, feature)
+}
 
 // Request is the protocol-neutral request shape.
 type Request struct {
-	Model       string
-	System      string
-	Messages    []Message
-	Tools       []Tool
-	ToolChoice  string
-	MaxTokens   int
-	Temperature *float64
-	Stop        []string
-	Stream      bool
-	Reasoning   bool
+	Model             string
+	System            string
+	Messages          []Message
+	Tools             []Tool
+	ToolChoice        string
+	ToolChoiceName    string
+	ParallelToolCalls *bool
+	MaxTokens         int
+	Temperature       *float64
+	TopP              *float64
+	Stop              []string
+	Stream            bool
+	Reasoning         bool
 }
 
 // Message is one turn. Role is user, assistant or tool.
@@ -34,11 +48,15 @@ type Message struct {
 	Parts      []Part
 	ToolCalls  []ToolCall
 	ToolCallID string
+	// ToolError marks a tool result the provider reported as failed. Only
+	// Messages has a field for it; the other protocols keep the text and lose
+	// the flag, which is a deliberate, recorded loss rather than a refusal.
+	ToolError bool
 }
 
-// Part is one content fragment.
+// Part is a text fragment or an image represented by a URL or data URL.
 type Part struct {
-	Type     string // text or image
+	Type     string
 	Text     string
 	ImageURL string
 }
@@ -48,6 +66,7 @@ type Tool struct {
 	Name        string
 	Description string
 	Schema      json.RawMessage
+	Strict      *bool
 }
 
 // ToolCall is one assistant tool invocation.
@@ -63,13 +82,22 @@ func (r Request) UsedCapabilities() []gateway.Capability {
 	if r.Stream {
 		caps = append(caps, gateway.CapabilityStreaming)
 	}
-	if len(r.Tools) > 0 {
+	if len(r.Tools) > 0 || r.ToolChoice != "" || r.ParallelToolCalls != nil || hasToolHistory(r.Messages) {
 		caps = append(caps, gateway.CapabilityTools)
 	}
 	if r.Reasoning {
 		caps = append(caps, gateway.CapabilityReasoning)
 	}
 	return caps
+}
+
+func hasToolHistory(messages []Message) bool {
+	for _, m := range messages {
+		if len(m.ToolCalls) > 0 || m.Role == "tool" {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckTarget fails when any used capability is not supported by target.
@@ -82,12 +110,18 @@ func (r Request) CheckTarget(target gateway.Protocol) error {
 	return nil
 }
 
-// Response is the protocol-neutral reply shape.
+// Response is the protocol-neutral reply. Input tokens include cached input.
 type Response struct {
-	ID           string
-	Parts        []Part
-	ToolCalls    []ToolCall
-	FinishReason string
-	InputTokens  int
-	OutputTokens int
+	ID                    string
+	Model                 string
+	CreatedAt             int64
+	Parts                 []Part
+	ToolCalls             []ToolCall
+	FinishReason          string
+	UsageKnown            bool
+	InputTokens           int
+	OutputTokens          int
+	CachedInputTokens     int
+	CacheWriteInputTokens int
+	ReasoningTokens       int
 }

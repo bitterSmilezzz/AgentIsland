@@ -59,6 +59,35 @@ func TestValidateRejectsMetadataAndPrivateUpstreams(t *testing.T) {
 	}
 }
 
+func TestOmittedUpstreamProtocolDefaultsToChat(t *testing.T) {
+	c := sample()
+	if c.Upstreams[0].Protocol != "" {
+		t.Fatal("omitted protocol must stay empty in config")
+	}
+	if ProtocolOf(c.Upstreams[0]) != gateway.ProtocolChat {
+		t.Fatal("omitted protocol must default to chat")
+	}
+	if err := Validate(c, nil); err != nil {
+		t.Fatalf("defaulted protocol must validate: %v", err)
+	}
+}
+
+func TestValidateRejectsGeminiUntilAdapterIsWired(t *testing.T) {
+	c := sample()
+	c.Upstreams[0].Protocol = gateway.ProtocolGemini
+	if err := Validate(c, nil); err == nil || !strings.Contains(err.Error(), "gemini") {
+		t.Fatalf("gemini must be rejected: %v", err)
+	}
+}
+
+func TestValidateRejectsUnknownUpstreamProtocol(t *testing.T) {
+	c := sample()
+	c.Upstreams[0].Protocol = gateway.Protocol("bogus")
+	if err := Validate(c, nil); err == nil || !strings.Contains(err.Error(), "protocol") {
+		t.Fatalf("unknown protocol must be rejected: %v", err)
+	}
+}
+
 func TestValidateRejectsUnknownRouteAndPolicy(t *testing.T) {
 	c := sample()
 	c.Routes[0].Strategy = gateway.Strategy("bogus")

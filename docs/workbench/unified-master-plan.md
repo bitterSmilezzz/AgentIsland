@@ -285,7 +285,7 @@ client → /v1/chat/completions
 | **B0**（已完成） | 底座 | 判定规则 1814 行 + 561 夹具；脱敏引擎 S1；本文 | 注册表 96 项、ci 92 项 + package 绿 | — |
 | **B0.5**（✅ 已完成） | 需求可登记 | SEC-02、GW-11～17 已入 `registry.json`（45 需求 / 97 检查）；`sec02.redact` 进 fast+ci（12 条负例测试）；需求基线与测试矩阵同步补行；矩阵/状态重生成，pipeline 校验 valid | test-test-registry 23/23；sec02.redact 绿 | ✅ |
 | **B1** 单机闭环 | 本机接上客户端即可中转 | 见 §10.1 | 见 §10.1 | 5-7 |
-| **B2** 协议全矩阵 | 四协议互转 | 12 组合逐格；tools/reasoning/usage/cancel；不可逆显式拒绝 | 逐格正例 + 拒绝例 | 6-10 |
+| **B2**（进行中） | 协议全矩阵 | 12 组合逐格；tools/reasoning/usage/cancel；不可逆显式拒绝。**已落地**：chat/responses/messages 非流式互转（十六格逐格，含同协议字节透传）、工具流不变量、能力门控与不可逆组合显式拒绝，门禁 `gw11.convert` + `gw11.reject`；**待做**：Gemini 适配器、跨协议流式事件互转 | 逐格正例 + 拒绝例 | 6-10 |
 | **B3** 选路与接管 | 路由可信、Top-10 客户端可用 | 六策略接真实上游；条件/意图/黏性；别名；冷却/健康；客户端适配 | 选路确定性；连接→改→断开→恢复 | 5-8 |
 | **B4** 令牌与计费 | 多应用可用 | 令牌四要素 + 分组；价格表；预算执行；令牌级账本 | 超限/超预算/超范围负例 | 4-6 |
 | **B5** 观测与控制台 | 钱与问题都看得到 | 日志查询/分位/告警；CLI→Web；playground；缓存 | 分位口径；告警去重 | 4-6 |
@@ -318,7 +318,7 @@ client → /v1/chat/completions
 | :--- | :--- | :--- |
 | B0.5 | `automation.registry`（既有）+ `sec02.redact`（新，挂 SEC-02） | 未登记的检查项被流水线拒跑（validate-registry 已实测） |
 | B1 | `gw11.serve` `gw11.config` `gw08.ledger` `sec01.ssrf` `sec01.tls` `sec02.redact` | 放开 SSRF 白名单 → 红；账本写原文 → 红；关掉脱敏 → 红；账本丢一条 → 红 |
-| B2 | `gw11.convert` `gw11.reject` | 不可逆组合静默降级 → 红 |
+| B2 | `gw11.convert` `gw11.reject` | 不可逆组合静默降级 → 红（已实测四处变异：短路能力门控、去掉未知字段严格解码、去掉未应答调用守卫、去掉收尾助手守卫，均使 `gw11.reject` 变红） |
 | B3 | `gw12.select` `gw12.context` `gw12.fallback` `gw16.adopt` | 权重恒等 → 分布不符即红 |
 | B4 | `gw13.pricing` `gw13.budget` `gw13.token` | 预算不生效 → 红 |
 | B5 | `gw14.metrics` `gw14.console` `gw15.cache` | 分位算错 → 红；缓存语义不等价 → 红 |
@@ -511,4 +511,23 @@ redaction:
 
 > **v3 总评口径**：本轮补完后，设计层面已知的开工前置缺口清零；剩余不确定性只来自
 > 「预算须实测锁定」与「Windows 完整验收后置」——它们是**计划内的待办**，不是设计矛盾。
+
+### 14.9 B2 已落地口径与按设计的拒绝（2026-11-29）
+
+**已落地**：`gateway/convert` 用协议中立 IR 承载 chat / responses / messages 三族；十六格逐格覆盖（同协议请求与应答都按原始字节透传）；工具调用与工具结果、system/instructions、图片（URL 与 data URL/base64）、usage 三类输入（普通/缓存读/缓存写）与 reasoning_tokens 双向映射。`gateway/server` 新增 `/v1/responses`、`/v1/messages` 入口，上游按 `protocol` 选择；跨协议先转换、再脱敏、再出站，应答转换失败是 502 而不是半成品。
+
+**按设计拒绝（不是漏做）**：目标协议没有等价物、丢弃会改变语义或让上游拒收的输入一律显式失败；错误点名字段或能力，不回显字段值。
+
+| 拒绝项 | 理由 |
+| :--- | :--- |
+| 未知字段（`seed`、`frequency_penalty`、`presence_penalty`、`logprobs`、`response_format`、`metadata`、`include` 等） | 严格解码；丢弃会静默改变输出或上游行为。错误报字段名，便于调用方自行移除 |
+| `responses` 有状态字段（`store:true`、`previous_response_id`、`conversation`、`text.format`、`reasoning` 输入项） | 依赖服务端状态，无状态转换无法重建 |
+| 思考设置（`thinking`、`reasoning.effort`） | 三族语义不同（预算 / 摘要 / 无），无等价映射 |
+| `stop` → `responses`、`n>1`、远程图片 URL → `messages` | 目标协议没有该字段，或只接受 base64 |
+| 收尾助手轮次（prefill） | chat 视为续写、messages 视为 prefill、responses 视为历史，互相改写会改变模型被要求做的事 |
+| Gemini 全部方向、跨协议流式 | 适配器与流式事件互转尚未实现（B2 剩余项） |
+
+**唯一记录的损失**：Anthropic 的 `tool_result.is_error` 只有 Messages 有字段。失败的工具结果照常转换、文本保留、回到 Messages 时标志还原；写入 chat/responses 时标志丢失。这是刻意选择——拒绝会让 Claude Code 在任何一次工具失败后整段对话不可用。
+
+**门禁**：`gw11.convert`（十六格 + 应答转换）、`gw11.reject`（拒绝路径）。四处变异均实测使 `gw11.reject` 变红：短路能力门控、去掉 `DisallowUnknownFields`、去掉未应答调用守卫、去掉收尾助手守卫。
 
