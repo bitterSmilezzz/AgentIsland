@@ -6,7 +6,7 @@
 
 ## 当前文档与历史资料入口
 
-**统一总方案（2026-11-29，当前主入口）：** [AgentIsland 统一总方案](unified-master-plan.md)——三个能力域（监控/中转/执行）+ 四个横切（通知/凭据与脱敏/自动化/运维）、11 个核心名词单一归属、6 组导航（page key 零破坏）、三层系统架构与数据所有权、154 项功能归位表、7 个交付批次与门禁。它取代 [26 号](26-product-master-plan.md) 的定位与架构章节（品质与动效章节仍有效）。
+**统一总方案 v2（2026-11-29，当前主入口）：** [AgentIsland 统一总方案](unified-master-plan.md)——三份独立审查后重写：§1 一张总表闭合「需求→域→组→页→包→批次」；三个能力域 + 三个横切；9 个名词（避开 CONTEXT 已占用的 Agent Profile / tasks::Run）；6 组、12→15 个 page key；按导入路径四层；资源/延迟/并发预算（含脱敏热路径与账本持久性修正）；B0.5 需求登记 + B1 可开工范围 + 7 个批次与门禁。它取代 [26 号](26-product-master-plan.md) 的定位与架构章节（品质与动效仍有效）。
 
 **技术栈迁移（2026-11-19 起）：** Rust 弊端复盘见 [rust-stack-retrospective](../agent/rust-stack-retrospective.md)，决定见 [ADR 0046](../adr/0046-go-rewrite-migration.md)，框架与能力缺口调研见 [Go 框架调研](go-migration-research.md)、[Wails 原型实测](go-migration-spike.md)、[Go 排期快照](go-schedule-snapshot-parity.md)、[Go 排期写入](go-schedule-write.md)与[Go 常驻循环](go-schedule-resident.md)与[Go 桌面外壳](go-desktop-shell.md)。
 

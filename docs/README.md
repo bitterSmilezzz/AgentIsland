@@ -31,7 +31,7 @@ docs/
 | 文档 | 用途 |
 | :--- | :--- |
 | [README.md](workbench/README.md) | 跨平台工作台改造总览与历史资料入口 |
-| [unified-master-plan.md](workbench/unified-master-plan.md) | **统一总方案（当前主入口）**：三个能力域与四个横切、11 个名词单一归属、6 组导航、系统架构与数据所有权、154 项功能归位、7 个交付批次（2026-11-29） |
+| [unified-master-plan.md](workbench/unified-master-plan.md) | **统一总方案 v2（当前主入口）**：需求→域→组→页→包→批次总表、三域三横切、9 个名词、6 组 15 key、按导入路径分层、性能与并发预算、7 个交付批次与门禁（2026-11-29 三审后重写） |
 | [gateway-feature-plan.md](workbench/gateway-feature-plan.md) | **模型中转功能全景与实施计划**：12 域 167 项功能、市场调研、差距映射、五期路线（2026-11-29） |
 | [gateway-integrated-master-plan.md](workbench/gateway-integrated-master-plan.md) | **中转整合主计划**：Magpie/New API/Todos 全量解构、跨项目去重（154 项唯一功能）、Gateway Hub 与统一信息架构设计、8 阶段路线与可行性（2026-11-29） |
 | [go-desktop-shell.md](workbench/go-desktop-shell.md) | Go 桌面外壳的迁移现状与逐轮记录 |
