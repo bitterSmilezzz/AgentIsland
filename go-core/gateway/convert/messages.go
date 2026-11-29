@@ -399,18 +399,11 @@ func parseMessagesResponse(body []byte) (Response, error) {
 		return Response{}, fmt.Errorf("convert: invalid messages response envelope")
 	}
 	resp := Response{ID: in.ID, Model: in.Model}
-	switch in.StopReason {
-	case "end_turn":
-		resp.FinishReason = finishStop
-	case "max_tokens":
-		resp.FinishReason = finishLength
-	case "tool_use":
-		resp.FinishReason = finishTool
-	case "stop_sequence":
-		resp.FinishReason = finishSequence
-	default:
-		return Response{}, unsupported("messages stop reason")
+	finish, err := parseMessagesStop(in.StopReason)
+	if err != nil {
+		return Response{}, err
 	}
+	resp.FinishReason = finish
 	for _, block := range in.Content {
 		switch block.Type {
 		case "text":
@@ -454,16 +447,9 @@ func emitMessagesResponse(r Response) ([]byte, error) {
 	for _, call := range r.ToolCalls {
 		blocks = append(blocks, map[string]any{"type": "tool_use", "id": call.ID, "name": call.Name, "input": call.Args})
 	}
-	stop := r.FinishReason
-	switch stop {
-	case finishStop, finishSequence:
-		stop = "end_turn"
-	case finishLength:
-		stop = "max_tokens"
-	case finishTool:
-		stop = "tool_use"
-	default:
-		return nil, unsupported("finish reason for messages")
+	stop, err := emitMessagesStop(r.FinishReason)
+	if err != nil {
+		return nil, err
 	}
 	input := r.InputTokens - r.CachedInputTokens - r.CacheWriteInputTokens
 	if input < 0 {
@@ -480,4 +466,33 @@ func emitMessagesResponse(r Response) ([]byte, error) {
 		"id": r.ID, "type": "message", "role": "assistant", "model": r.Model,
 		"content": blocks, "stop_reason": stop, "stop_sequence": nil, "usage": usage,
 	})
+}
+
+// parseMessagesStop and emitMessagesStop are the single place the Messages
+// stop_reason vocabulary is mapped, shared by the non-streaming adapter and the
+// stream writer so the two can never drift apart.
+func parseMessagesStop(raw string) (string, error) {
+	switch raw {
+	case "end_turn":
+		return finishStop, nil
+	case "max_tokens":
+		return finishLength, nil
+	case "tool_use":
+		return finishTool, nil
+	case "stop_sequence":
+		return finishSequence, nil
+	}
+	return "", unsupported("messages stop reason")
+}
+
+func emitMessagesStop(finish string) (string, error) {
+	switch finish {
+	case finishStop, finishSequence:
+		return "end_turn", nil
+	case finishLength:
+		return "max_tokens", nil
+	case finishTool:
+		return "tool_use", nil
+	}
+	return "", unsupported("finish reason for messages")
 }

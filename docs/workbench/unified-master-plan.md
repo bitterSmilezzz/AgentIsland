@@ -285,7 +285,7 @@ client → /v1/chat/completions
 | **B0**（已完成） | 底座 | 判定规则 1814 行 + 561 夹具；脱敏引擎 S1；本文 | 注册表 96 项、ci 92 项 + package 绿 | — |
 | **B0.5**（✅ 已完成） | 需求可登记 | SEC-02、GW-11～17 已入 `registry.json`（45 需求 / 97 检查）；`sec02.redact` 进 fast+ci（12 条负例测试）；需求基线与测试矩阵同步补行；矩阵/状态重生成，pipeline 校验 valid | test-test-registry 23/23；sec02.redact 绿 | ✅ |
 | **B1** 单机闭环 | 本机接上客户端即可中转 | 见 §10.1 | 见 §10.1 | 5-7 |
-| **B2**（进行中） | 协议全矩阵 | 12 组合逐格；tools/reasoning/usage/cancel；不可逆显式拒绝。**已落地**：chat/responses/messages 非流式互转（十六格逐格，含同协议字节透传）、工具流不变量、能力门控与不可逆组合显式拒绝，门禁 `gw11.convert` + `gw11.reject`；**Gemini 适配器与入口**（路径模型/流式方法名、函数名工具调用、thoughts 计入输出），门禁 `gw11.gemini`；**待做**：跨协议流式事件互转 | 逐格正例 + 拒绝例 | 6-10 |
+| **B2**（进行中） | 协议全矩阵 | 12 组合逐格；tools/reasoning/usage/cancel；不可逆显式拒绝。**已落地**：chat/responses/messages 非流式互转（十六格逐格，含同协议字节透传）、工具流不变量、能力门控与不可逆组合显式拒绝，门禁 `gw11.convert` + `gw11.reject`；**Gemini 适配器与入口**（路径模型/流式方法名、函数名工具调用、thoughts 计入输出），门禁 `gw11.gemini`；**chat↔messages 跨协议流式事件互转**（增量 Delta 逐帧转换、按协议终止帧、断流不伪装成功），门禁 `gw11.stream`；**待做**：responses 与 gemini 的事件级流式互转 | 逐格正例 + 拒绝例 | 6-10 |
 | **B3** 选路与接管 | 路由可信、Top-10 客户端可用 | 六策略接真实上游；条件/意图/黏性；别名；冷却/健康；客户端适配 | 选路确定性；连接→改→断开→恢复 | 5-8 |
 | **B4** 令牌与计费 | 多应用可用 | 令牌四要素 + 分组；价格表；预算执行；令牌级账本 | 超限/超预算/超范围负例 | 4-6 |
 | **B5** 观测与控制台 | 钱与问题都看得到 | 日志查询/分位/告警；CLI→Web；playground；缓存 | 分位口径；告警去重 | 4-6 |
@@ -318,7 +318,7 @@ client → /v1/chat/completions
 | :--- | :--- | :--- |
 | B0.5 | `automation.registry`（既有）+ `sec02.redact`（新，挂 SEC-02） | 未登记的检查项被流水线拒跑（validate-registry 已实测） |
 | B1 | `gw11.serve` `gw11.config` `gw08.ledger` `sec01.ssrf` `sec01.tls` `sec02.redact` | 放开 SSRF 白名单 → 红；账本写原文 → 红；关掉脱敏 → 红；账本丢一条 → 红 |
-| B2 | `gw11.convert` `gw11.reject` `gw11.gemini` | 不可逆组合静默降级 → 红（已实测四处变异：短路能力门控、去掉未知字段严格解码、去掉未应答调用守卫、去掉收尾助手守卫，均使 `gw11.reject` 变红）；Gemini 差异被抹平 → 红（已实测四处变异：`emitGemini` 回写 `stream` 字段、去掉路径模型必填、去掉 part 五选一互斥、thoughts 不折入输出，分别使 `gw11.gemini` 的对应用例变红） |
+| B2 | `gw11.convert` `gw11.reject` `gw11.gemini` `gw11.stream` | 不可逆组合静默降级 → 红（已实测四处变异：短路能力门控、去掉未知字段严格解码、去掉未应答调用守卫、去掉收尾助手守卫，均使 `gw11.reject` 变红）；Gemini 差异被抹平 → 红（已实测四处变异：`emitGemini` 回写 `stream` 字段、去掉路径模型必填、去掉 part 五选一互斥、thoughts 不折入输出，分别使 `gw11.gemini` 的对应用例变红）；流式伪装成功 → 红（已实测四处变异：终止帧判定失效、把中断记成成功、去掉 usage 跨帧合并、不写客户端终止帧，分别使 `gw11.stream` 的对应用例变红） |
 | B3 | `gw12.select` `gw12.context` `gw12.fallback` `gw16.adopt` | 权重恒等 → 分布不符即红 |
 | B4 | `gw13.pricing` `gw13.budget` `gw13.token` | 预算不生效 → 红 |
 | B5 | `gw14.metrics` `gw14.console` `gw15.cache` | 分位算错 → 红；缓存语义不等价 → 红 |
@@ -526,7 +526,7 @@ redaction:
 | `stop` → `responses`、`n>1`、远程图片 URL → `messages` | 目标协议没有该字段，或只接受 base64 |
 | 收尾助手轮次（prefill） | chat 视为续写、messages 视为 prefill、responses 视为历史，互相改写会改变模型被要求做的事 |
 | Gemini 的 `topK`、`thinkingConfig`、`candidateCount>1`、`fileData`、thought 内容、`MALFORMED_FUNCTION_CALL` 等未映射的 finishReason | Gemini 独有或没有中立等价物（B2 第三片已落地，其余方向可用） |
-| 跨协议流式 | 事件级互转尚未实现（B2 剩余项） |
+| responses 与 gemini 参与的跨协议流式 | 这两族的事件词汇没有一对一的增量映射，尚未实现（B2 剩余项）；chat↔messages 已可用 |
 
 **Gemini 适配器的三条硬差异（B2 第三片，门禁 `gw11.gemini`）**：
 
@@ -537,6 +537,17 @@ redaction:
 | `thoughtsTokenCount` 在 `candidatesTokenCount` 之外、却在 `totalTokenCount` 之内 | 输出计数 = candidates + thoughts，`reasoning_tokens` 回填 thoughts；`toolUsePromptTokenCount` 是**加性输入**类别，折入输入计数而不是拒绝——拒绝会让任何带工具的 Gemini 应答都不可用 |
 
 入口：`/v1beta/models/{model}:generateContent` 与 `:streamGenerateContent`；客户端 key 除 Bearer 外支持 `x-goog-api-key` 头，**`?key=` 查询形式拒收**（凭据进 URL 会被日志与 referrer 带走）。body 里的 `model` 与路径不一致直接 400——不挑一个赢家。上游 Gemini 的 URL 由 `upstreamPath` 按 `models/{model}:{method}` 构造，流式追加 `alt=sse`（不加则回的是 JSON 数组而不是事件流）。
+
+**跨协议流式（B2 第四片，门禁 `gw11.stream`）**：流式转换走增量 `Delta`（`text` / `tool_start` / `tool_args` / `finish` / `usage`）——上游一帧解析成零个或多个 Delta，每个 Delta 按客户端协议写成它自己的帧。正文不跨帧缓冲，首字节延迟仍由上游决定。已覆盖 chat↔messages 双向（含工具调用：Messages 按内容块编号、Chat 按 `tool_calls` 编号，两侧各自重编号），以及四协议同协议流式透传。
+
+| 规则 | 做法 |
+| :--- | :--- |
+| 终止帧按协议判定 | chat `data: [DONE]`、messages `event: message_stop`、responses `response.completed/incomplete/failed`、gemini 无终止帧（流结束即完成）。终止帧到达时先写完当前事件再收尾，不把半帧交给客户端 |
+| 断流不伪装成功 | 上游没给终止帧就断流：**不写客户端终止帧**、账本记 `interrupted`。写终止帧等于替上游宣称「答案完整」 |
+| 无法转换的帧 | 写该协议自己的 error 事件（chat 用 `data: {error}`、messages 用 `event: error`），账本记 `failed`，不静默跳过 |
+| usage 跨帧合并 | Messages 在 `message_start` 报输入、`message_delta` 报输出，故多帧合并而不是后帧覆盖；合并结果记入账本，从未上报则账本留空（与零值区分） |
+
+**流式的两处保真限制（记录而非隐瞒）**：① Chat 上游最后一块才报 usage，因此 Messages 客户端的 `message_start.input_tokens` 为 0，真实值同时写进 `message_delta.usage`；拒绝这个组合会直接砍掉最主要的使用场景（Claude Code 走 Chat 上游），故选择保留并把缺口写在客户端可见的位置。② Gemini 把函数调用表达成完整 JSON 对象而非参数分片，Gemini 目标需要缓冲参数到调用完成——该族流式尚未实现，实现时按此处理。
 
 **唯一记录的损失**：Anthropic 的 `tool_result.is_error` 只有 Messages 有字段。失败的工具结果照常转换、文本保留、回到 Messages 时标志还原；写入 chat/responses 时标志丢失。这是刻意选择——拒绝会让 Claude Code 在任何一次工具失败后整段对话不可用。
 

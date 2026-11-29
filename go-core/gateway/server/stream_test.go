@@ -1,0 +1,180 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/ledger"
+)
+
+// This file is the HTTP half of the streaming gate. A translated stream has to
+// keep the client's frame vocabulary and its terminator, and an upstream that
+// stops early must not look like a finished answer.
+
+const messagesStreamBody = `{"model":"m","max_tokens":16,"stream":true,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`
+
+// sse joins frames the way a server writes them.
+func sse(frames ...string) string {
+	return strings.Join(frames, "\n\n") + "\n\n"
+}
+
+// TestStreamChatUpstreamToMessagesClient is the pair that matters most: a
+// Messages client (Claude Code) behind a Chat upstream.
+func TestStreamChatUpstreamToMessagesClient(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte(sse(
+			`data: {"choices":[{"delta":{"role":"assistant","content":"Hi"}}]}`,
+			`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`,
+			`data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`,
+			`data: [DONE]`,
+		)))
+	}))
+	defer up.Close()
+	s := newTestServer(t, protocolTestConfig(up.URL, gateway.ProtocolChat))
+	w := serveNoRedact(s, protocolReq("/v1/messages", messagesStreamBody))
+	if w.Code != http.StatusOK {
+		t.Fatalf("stream: %d %q", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	for _, want := range []string{"event: message_start", "text_delta", `"text":"Hi"`, "event: message_delta", "event: message_stop"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in:\n%s", want, body)
+		}
+	}
+	if !strings.HasSuffix(strings.TrimSpace(body), `{"type":"message_stop"}`) {
+		t.Fatalf("the stream must end with message_stop: %s", body)
+	}
+	if !strings.Contains(body, `"output_tokens":5`) {
+		t.Fatalf("the usage must reach the client: %s", body)
+	}
+	entries, err := s.ledger.Reconcile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != ledger.StatusOK {
+		t.Fatalf("ledger: %+v", entries)
+	}
+	if entries[0].Usage["input"] != 10 || entries[0].Usage["output"] != 5 {
+		t.Fatalf("stream usage must be recorded: %+v", entries[0].Usage)
+	}
+}
+
+// TestStreamMessagesUpstreamToChatClient covers the other direction, including
+// the terminator a Chat client waits for.
+func TestStreamMessagesUpstreamToChatClient(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte(sse(
+			`event: message_start`+"\n"+`data: {"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1}}}`,
+			`event: content_block_start`+"\n"+`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+			`event: content_block_delta`+"\n"+`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}`,
+			`event: content_block_stop`+"\n"+`data: {"type":"content_block_stop","index":0}`,
+			`event: message_delta`+"\n"+`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}`,
+			`event: message_stop`+"\n"+`data: {"type":"message_stop"}`,
+		)))
+	}))
+	defer up.Close()
+	s := newTestServer(t, protocolTestConfig(up.URL, gateway.ProtocolMessages))
+	w := serveNoRedact(s, protocolReq("/v1/chat/completions", `{"model":"m","stream":true,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("stream: %d %q", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, `"content":"Hi"`) || !strings.Contains(body, `"finish_reason":"stop"`) {
+		t.Fatalf("bad chat stream: %s", body)
+	}
+	if !strings.Contains(body, `"prompt_tokens":7`) {
+		t.Fatalf("the input count must survive the split usage: %s", body)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(body), "data: [DONE]") {
+		t.Fatalf("the stream must end with [DONE]: %s", body)
+	}
+}
+
+// TestStreamMessagesNativePassthrough keeps same-protocol streams byte-exact,
+// and uses the Messages terminator rather than Chat's [DONE].
+func TestStreamMessagesNativePassthrough(t *testing.T) {
+	native := sse(
+		`event: message_start`+"\n"+`data: {"type":"message_start","message":{"usage":{"input_tokens":7}}}`,
+		`event: message_stop`+"\n"+`data: {"type":"message_stop"}`,
+	)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte(native))
+	}))
+	defer up.Close()
+	s := newTestServer(t, protocolTestConfig(up.URL, gateway.ProtocolMessages))
+	w := serveNoRedact(s, protocolReq("/v1/messages", messagesStreamBody))
+	if w.Code != http.StatusOK {
+		t.Fatalf("native stream: %d %q", w.Code, w.Body.String())
+	}
+	if w.Body.String() != native {
+		t.Fatalf("same-protocol stream changed:\n got %q\nwant %q", w.Body.String(), native)
+	}
+	entries, err := s.ledger.Reconcile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != ledger.StatusOK {
+		t.Fatalf("a terminated stream must be recorded as ok: %+v", entries)
+	}
+}
+
+// TestStreamWithoutTerminatorIsInterrupted pins the honest ending: an upstream
+// that stops without its terminator is interrupted, not a success, and the
+// client is not handed a clean terminator for a truncated answer.
+func TestStreamWithoutTerminatorIsInterrupted(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte(sse(`data: {"choices":[{"delta":{"content":"半句"}}]}`)))
+	}))
+	defer up.Close()
+	s := newTestServer(t, protocolTestConfig(up.URL, gateway.ProtocolChat))
+	w := serveNoRedact(s, protocolReq("/v1/messages", messagesStreamBody))
+	if w.Code != http.StatusOK {
+		t.Fatalf("headers are already sent: %d", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "message_stop") {
+		t.Fatalf("a truncated stream must not claim completion: %s", w.Body.String())
+	}
+	entries, err := s.ledger.Reconcile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != ledger.StatusInterrupted {
+		t.Fatalf("ledger: %+v", entries)
+	}
+}
+
+// TestStreamUnconvertibleFrameEndsWithError covers a frame the neutral form
+// cannot carry: the client gets an error event, not a silent gap.
+func TestStreamUnconvertibleFrameEndsWithError(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write([]byte(sse(
+			`event: content_block_delta`+"\n"+`data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"想"}}`,
+			`event: message_stop`+"\n"+`data: {"type":"message_stop"}`,
+		)))
+	}))
+	defer up.Close()
+	s := newTestServer(t, protocolTestConfig(up.URL, gateway.ProtocolMessages))
+	w := serveNoRedact(s, protocolReq("/v1/chat/completions", `{"model":"m","stream":true,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`))
+	body := w.Body.String()
+	if !strings.Contains(body, "could not be converted") {
+		t.Fatalf("the client must be told: %s", body)
+	}
+	if strings.Contains(body, "data: [DONE]") {
+		t.Fatalf("a failed stream must not end with [DONE]: %s", body)
+	}
+	entries, err := s.ledger.Reconcile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != ledger.StatusFailed {
+		t.Fatalf("ledger: %+v", entries)
+	}
+}

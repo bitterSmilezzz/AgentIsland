@@ -211,14 +211,16 @@ func TestUnconvertibleRequestFailsBeforeUpstream(t *testing.T) {
 }
 
 func TestStreamingRefusedBeforeUpstream(t *testing.T) {
+	// Chat and Messages translate into each other; every pair that involves
+	// Responses or Gemini still has no event translator and is refused here.
 	cases := []struct {
 		name, path, body string
 		upstream         gateway.Protocol
 	}{
 		{"chat to responses", "/v1/chat/completions", `{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`, gateway.ProtocolResponses},
 		{"responses to chat", "/v1/responses", `{"model":"m","stream":true,"input":"hi"}`, gateway.ProtocolChat},
-		{"messages to chat", "/v1/messages", `{"model":"m","stream":true,"max_tokens":8,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`, gateway.ProtocolChat},
-		{"chat to messages", "/v1/chat/completions", `{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`, gateway.ProtocolMessages},
+		{"messages to responses", "/v1/messages", `{"model":"m","stream":true,"max_tokens":8,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`, gateway.ProtocolResponses},
+		{"chat to gemini", "/v1/chat/completions", `{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`, gateway.ProtocolGemini},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

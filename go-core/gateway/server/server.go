@@ -245,10 +245,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	}
 	up := s.upstreams[route.Members[0]]
 	to := config.ProtocolOf(up)
-	// Streaming translation is not implemented yet: only a Chat client
-	// talking to a Chat upstream is proxied. Every other combination is
-	// refused before the intent record and before contacting the upstream.
-	if probe.Stream && (from != gateway.ProtocolChat || to != gateway.ProtocolChat) {
+	// A refused streaming pair is refused before the intent record and before
+	// the upstream is contacted, so no credential is spent on it.
+	if probe.Stream && !streamSupported(from, to) {
 		http.Error(w, "streaming is not supported for this protocol pair", http.StatusBadRequest)
 		return
 	}
@@ -401,12 +400,13 @@ func (s *Server) forward(ctx context.Context, w http.ResponseWriter, up config.U
 	}
 	ct := resp.Header.Get("Content-Type")
 	if stream {
-		// Only native Chat SSE is proxied today: serve has already refused
-		// every other streaming combination.
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(http.StatusOK)
-		return s.copySSE(w, resp.Body)
+		if from == to {
+			return s.copySSE(w, resp.Body, to)
+		}
+		return s.copyConvertedSSE(w, resp.Body, from, to, model)
 	}
 	if strings.Contains(ct, "text/event-stream") {
 		http.Error(w, "unexpected streaming reply", http.StatusBadGateway)
@@ -415,24 +415,205 @@ func (s *Server) forward(ctx context.Context, w http.ResponseWriter, up config.U
 	return s.writeJSON(w, resp.Body, from, to)
 }
 
-// copySSE passes Chat SSE frames through verbatim, preserving [DONE].
-func (s *Server) copySSE(w http.ResponseWriter, body io.Reader) (ledger.Status, string, map[string]int64) {
+// streamSupported reports whether a streaming pair can be served. A stream that
+// stays in one protocol is passed through untouched; a translated stream exists
+// only between Chat and Messages, the two protocols whose event vocabularies
+// map onto each other.
+func streamSupported(from, to gateway.Protocol) bool {
+	if from == to {
+		return true
+	}
+	switch from {
+	case gateway.ProtocolChat, gateway.ProtocolMessages:
+		return to == gateway.ProtocolChat || to == gateway.ProtocolMessages
+	}
+	return false
+}
+
+// isTerminalFrame reports the frame that ends a protocol's stream. Gemini has
+// none: its stream simply ends.
+func isTerminalFrame(protocol gateway.Protocol, line string) bool {
+	switch protocol {
+	case gateway.ProtocolChat:
+		return strings.HasPrefix(line, "data: [DONE]")
+	case gateway.ProtocolMessages:
+		return strings.HasPrefix(line, "event: message_stop")
+	case gateway.ProtocolResponses:
+		return strings.HasPrefix(line, "event: response.completed") ||
+			strings.HasPrefix(line, "event: response.incomplete") ||
+			strings.HasPrefix(line, "event: response.failed")
+	}
+	return false
+}
+
+// copySSE passes same-protocol frames through verbatim, so a proxy that does not
+// translate never re-serializes the upstream's events. A stream that ends
+// without its terminator is reported as interrupted rather than complete.
+func (s *Server) copySSE(w http.ResponseWriter, body io.Reader, protocol gateway.Protocol) (ledger.Status, string, map[string]int64) {
 	sc := bufio.NewScanner(body)
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	terminal := false
 	for sc.Scan() {
 		line := sc.Text()
 		fmt.Fprintln(w, line)
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
-		if strings.HasPrefix(line, "data: [DONE]") {
+		if isTerminalFrame(protocol, line) {
+			// The event is not finished until its blank line, so the client is
+			// never handed half a frame.
+			terminal = true
+		}
+		if terminal && line == "" {
 			return ledger.StatusOK, "", nil
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return ledger.StatusInterrupted, "stream_read", nil
 	}
+	if terminal {
+		return ledger.StatusOK, "", nil
+	}
+	if protocol == gateway.ProtocolGemini {
+		// Gemini ends the stream without a terminator frame.
+		return ledger.StatusOK, "", nil
+	}
 	return ledger.StatusInterrupted, "stream_closed_without_done", nil
+}
+
+// copyConvertedSSE translates an upstream event stream frame by frame. Nothing
+// is buffered across frames beyond what the writer needs for its own frame
+// order, so time to first byte stays the upstream's. A frame that cannot be
+// translated ends the client stream with an error event and a failed ledger
+// entry: a half-converted stream is never reported as a success.
+func (s *Server) copyConvertedSSE(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol, model string) (ledger.Status, string, map[string]int64) {
+	// The upstream speaks "to" and the client speaks "from", so the parser
+	// reads the upstream protocol and the writer writes the client's.
+	parser, err := convert.NewStreamParser(to)
+	if err != nil {
+		return ledger.StatusFailed, "stream_parser", nil
+	}
+	writer, err := convert.NewStreamWriter(from, convert.StreamMeta{Model: model})
+	if err != nil {
+		return ledger.StatusFailed, "stream_writer", nil
+	}
+	usage := &convert.Usage{}
+	flush := func() {
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+	}
+	writeFrames := func(frames [][]byte) error {
+		for _, frame := range frames {
+			if _, err := w.Write(frame); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	translateErr := readSSE(body, func(payload []byte) error {
+		deltas, err := parser.Parse(payload)
+		if err != nil {
+			return err
+		}
+		for _, delta := range deltas {
+			usage.Merge(delta.Usage)
+			frames, err := writer.Write(delta)
+			if err != nil {
+				return err
+			}
+			if err := writeFrames(frames); err != nil {
+				return err
+			}
+		}
+		flush()
+		if parser.Done() {
+			return errStreamDone
+		}
+		return nil
+	})
+	if translateErr != nil && !errors.Is(translateErr, errStreamDone) {
+		// The client is told the stream failed instead of being left with a
+		// truncated answer that looks complete.
+		_, _ = w.Write(streamErrorFrame(from))
+		flush()
+		return ledger.StatusFailed, "stream_convert", usageMap(usage)
+	}
+	if !errors.Is(translateErr, errStreamDone) {
+		// The upstream stopped without its terminator. The client stream is left
+		// unterminated on purpose: writing the terminator here would claim a
+		// complete answer for a truncated one.
+		return ledger.StatusInterrupted, "stream_closed_without_done", usageMap(usage)
+	}
+	frames, err := writer.Close()
+	if err != nil {
+		_, _ = w.Write(streamErrorFrame(from))
+		flush()
+		return ledger.StatusFailed, "stream_close", usageMap(usage)
+	}
+	if err := writeFrames(frames); err != nil {
+		return ledger.StatusInterrupted, "stream_write", usageMap(usage)
+	}
+	flush()
+	return ledger.StatusOK, "", usageMap(usage)
+}
+
+// errStreamDone unwinds readSSE once the terminal frame has been translated.
+var errStreamDone = errors.New("stream done")
+
+// readSSE calls fn once per event with its data payload. The event name is not
+// passed on because every supported protocol states its type inside the payload.
+func readSSE(body io.Reader, fn func(payload []byte) error) error {
+	sc := bufio.NewScanner(body)
+	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	var data []string
+	for sc.Scan() {
+		line := sc.Text()
+		if line == "" {
+			if len(data) > 0 {
+				if err := fn([]byte(strings.Join(data, "\n"))); err != nil {
+					return err
+				}
+				data = data[:0]
+			}
+			continue
+		}
+		if rest, ok := strings.CutPrefix(line, "data:"); ok {
+			data = append(data, strings.TrimPrefix(rest, " "))
+		}
+	}
+	if len(data) > 0 {
+		if err := fn([]byte(strings.Join(data, "\n"))); err != nil {
+			return err
+		}
+	}
+	return sc.Err()
+}
+
+// streamErrorFrame is the protocol's own error event. The message names no
+// upstream data, because the client is not the place to leak it.
+func streamErrorFrame(protocol gateway.Protocol) []byte {
+	const message = "the upstream stream could not be converted"
+	if protocol == gateway.ProtocolMessages {
+		return []byte("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"" + message + "\"}}\n\n")
+	}
+	return []byte("data: {\"error\":{\"message\":\"" + message + "\",\"type\":\"upstream_error\"}}\n\n")
+}
+
+// usageMap records what the stream reported. A stream that never reported usage
+// records nothing, so "unknown" stays distinguishable from zero.
+func usageMap(usage *convert.Usage) map[string]int64 {
+	if usage == nil || (usage.InputTokens == 0 && usage.OutputTokens == 0) {
+		return nil
+	}
+	out := map[string]int64{"input": int64(usage.InputTokens), "output": int64(usage.OutputTokens)}
+	if usage.CachedInputTokens != 0 {
+		out["cached_input"] = int64(usage.CachedInputTokens)
+	}
+	if usage.ReasoningTokens != 0 {
+		out["reasoning"] = int64(usage.ReasoningTokens)
+	}
+	return out
 }
 
 // writeJSON reads the bounded upstream reply, converts it when the protocols

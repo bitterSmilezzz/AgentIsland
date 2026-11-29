@@ -315,9 +315,10 @@
         "gateway.goparity",
         "gw11.convert",
         "gw11.reject",
-        "gw11.gemini"
+        "gw11.gemini",
+        "gw11.stream"
       ],
-      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert / gw11.reject / gw11.gemini（四协议非流式互转 + Gemini 适配器 + 不可逆组合显式拒绝）。待做：跨协议流式事件互转。",
+      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert / gw11.reject / gw11.gemini / gw11.stream（四协议非流式互转 + Gemini 适配器 + chat<->messages 流式互转 + 不可逆组合显式拒绝）。待做：responses 与 gemini 的事件级流式互转。",
       "status": "partial"
     },
     "GW-04": {
@@ -433,10 +434,11 @@
         "gw11.cli",
         "gw11.convert",
         "gw11.reject",
-        "gw11.gemini"
+        "gw11.gemini",
+        "gw11.stream"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — B1 完成 config/serve/cli/ledger 与单实例锁；B2 完成 chat/responses/messages/gemini 非流式互转与不可逆组合显式拒绝（十六格逐格 + Gemini 专项 + 变异验证）。待做：跨协议流式事件互转、KEYCHAIN 凭据适配器、真实上游 E2E。",
+      "coverage_note": "partial — B1 完成 config/serve/cli/ledger 与单实例锁；B2 完成四协议非流式互转、Gemini 适配器与入口、chat<->messages 跨协议流式事件互转、不可逆组合显式拒绝（逐格 + 变异验证）。待做：responses 与 gemini 的事件级流式互转、KEYCHAIN 凭据适配器、真实上游 E2E。",
       "status": "partial"
     },
     "GW-12": {
@@ -2472,9 +2474,9 @@
         "2026-11-29 B2 第二片：新增 /v1/responses 与 /v1/messages 入口，与 chat 共用同一 serve()；上游新增可选 protocol（缺省 chat，gemini 显式拒绝）。",
         "跨协议：请求先 convert.Convert、再脱敏、再出站；非流式应答先 convert.ConvertResponse、再写响应头，转换失败是 502 而不是半成品。",
         "出站鉴权按上游协议：messages 用 x-api-key + anthropic-version，其余用 Bearer；客户端自己的 key 不出站，凭据按请求解析且不驻留；带凭据的出站请求不跟随重定向。",
-        "流式仅放行 chat→chat 原生 SSE；其他组合在接触上游前 400。非流式请求遇到上游 SSE 返回 502。",
         "bench_test.go 同属本检查项，只跑 package 基准，不进 ci profile。",
-        "2026-11-29 B2 第三片：新增 Gemini 入口 /v1beta/models/{model}:generateContent 与 :streamGenerateContent（路径模型与流式模式进 Facts）；上游新增 gemini 目标，URL 按 models/{model}:{method} 构造，流式追加 alt=sse；客户端 key 支持 x-goog-api-key 头，?key= 查询形式拒收（会进日志）；body 与路径模型不一致直接 400，未知方法/路径 404。"
+        "2026-11-29 B2 第三片：新增 Gemini 入口 /v1beta/models/{model}:generateContent 与 :streamGenerateContent（路径模型与流式模式进 Facts）；上游新增 gemini 目标，URL 按 models/{model}:{method} 构造，流式追加 alt=sse；客户端 key 支持 x-goog-api-key 头，?key= 查询形式拒收（会进日志）；body 与路径模型不一致直接 400，未知方法/路径 404。",
+        "2026-11-29 B2 第四片：流式放行 chat<->messages 事件互转；同协议流式按各协议终止帧判定完成，不再只认 [DONE]；上游断流不写客户端终止帧、账本记 interrupted；无法转换的帧写 error 事件并记 failed。"
       ]
     },
     "gw08.ledger": {
@@ -2611,6 +2613,39 @@
         "变异验证（隔离副本，均变红后复绿）：让 emitGemini 写回 stream 字段、去掉路径模型必填、去掉 part 互斥、去掉 thoughts 折入输出。",
         "Facts 传给声明在 body 的协议会被拒绝，避免调用方以为 body 之外的元信息生效。"
       ]
+    },
+    "gw11.stream": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-run",
+        "^TestStream",
+        "./gateway/convert/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/convert/stream_test.go",
+        "go-core/gateway/server/stream_test.go"
+      ],
+      "source": [
+        "2026-11-29 B2 第四片：跨协议流式事件互转——增量 Delta（text/tool_start/tool_args/finish/usage）逐帧转换，不跨帧缓冲正文，首字节延迟仍由上游决定。",
+        "覆盖 chat <-> messages 双向（含工具调用：Messages 按内容块编号、Chat 按 tool_calls 编号，转换时各自重编号），并覆盖同协议流式透传的按协议终止帧判定。",
+        "终止帧：chat 用 data: [DONE]、messages 用 event: message_stop、responses 用 response.completed/incomplete/failed、gemini 无终止帧（流结束即完成）。",
+        "不伪装成功：上游没给终止帧就断流时，不写客户端终止帧、账本记 interrupted；无法转换的帧写协议自己的 error 事件、账本记 failed。",
+        "usage 跨帧合并（Messages 在 message_start 报输入、message_delta 报输出），合并结果记入账本；从未上报则账本留空，与零值区分。",
+        "记录在案的保真限制：Chat 上游最后一块才报 usage，故 Messages 客户端 message_start 的 input_tokens 为 0，真实值同时写进 message_delta。",
+        "尚未实现：responses 与 gemini 的事件级互转，这两族参与跨协议流式时在接触上游前 400。",
+        "变异验证（隔离副本，均变红后复绿）：去掉终止帧判定、把中断当成功、去掉 usage 跨帧合并、去掉客户端终止帧。"
+      ]
     }
   },
   "agents": {
@@ -2718,7 +2753,8 @@
       "gw11.cli",
       "gw11.convert",
       "gw11.reject",
-      "gw11.gemini"
+      "gw11.gemini",
+      "gw11.stream"
     ],
     "browser": [
       "not01.latencyui",
@@ -2834,7 +2870,8 @@
       "gw11.cli",
       "gw11.convert",
       "gw11.reject",
-      "gw11.gemini"
+      "gw11.gemini",
+      "gw11.stream"
     ],
     "client": [
       "task04.claudeplanclient"
