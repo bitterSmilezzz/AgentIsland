@@ -1171,3 +1171,16 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 3. **12 条需求在 Go 主线上是「未开始」**（NOT-03、NOT-04、TASK-07/09/10/11/12），另有多条从「已完成」降为「部分完成」——因为它们的 Rust 门禁随实现归档了。逐条口径见 `docs/需求状态.md`；Rust 版当时的详细口径在归档分支的同一文件里。
 4. **原生验收与 VM 门禁暂缺**：`native-gates-vm.py` 与 `ops01.nativegates` 随 Rust 归档，跨平台原生验收要等 P4 重建。
 5. **不要在共享工作树里做隔离实验**；本轮踩过的坑：`git checkout <branch> -- .` 会把已删除的文件一起带回来，删完必须再核对工作区。
+
+---
+
+## 34. 2026-11-30 追加：网关 B2–B6 各片落地后的当前状态
+
+> 第 33 节末尾的「12 条未开始 / 96 项注册表」已被下面几轮推翻，以本节为准；完整内容另存 `docs/agent/handoff-append-2026-11-30.md`。
+
+- 分支 `main`，最新提交 `b3dfcd2`，已推送。registry **121 项检查**覆盖 41 个需求；无门禁只剩 4 条：NOT-03、NOT-04、TASK-09、TASK-11。
+- `verify-framework` 全绿（ci 通过、package 通过）；`client` profile 因前置条件缺失 **blocked 未验证**。`scan-secrets --release` 通过；版本四处一致（0.1.0）。
+- 已落地：B2 四协议流式互转；B3 选路/fallback/条件规则与别名/接管契约（Codex）；B4 令牌四要素与预算、价格表、`gateway bill`；B5 观测聚合与 `gateway stats`、精确缓存；B6 治理开关。
+- 本轮修掉 7 个真实缺陷（非流式 usage 不入账、Entry 缺 DurationMS、请求 ID 跨进程重号、缓存命中留孤儿 intent、addUsage 溢出回绕、冷却早于计数与换候选死循环、快照门禁假通过）。细节见各轮 `docs/code-review/2026-11-30-*.md`。
+- 仍未验收：真实上游 E2E、真实钥匙串生命周期、Windows DPAPI、`task04.claudeplanclient`、BUG-020 原生 VM、厂商价目录入。
+- 下一轮候选：多模态端点、意图路由与黏性、并发预算预留、Web 控制台与告警通知、其余 9 个客户端接管。
