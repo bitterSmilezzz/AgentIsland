@@ -1178,9 +1178,9 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 
 > 第 33 节末尾的「12 条未开始 / 96 项注册表」已被下面几轮推翻，以本节为准；完整内容另存 `docs/agent/handoff-append-2026-11-30.md`。
 
-- 分支 `main`，最新提交 `0839ede`，已推送。registry **122 项检查**覆盖 42 个需求；无门禁只剩 3 条：NOT-03（运营商 SMS）、NOT-04（手机推送与移动入口）、TASK-09（多机器与云执行）——三条都需要本机没有的外部基础设施。
+- 分支 `main`，最新提交 `0b026c9`，已推送。registry **123 项检查**覆盖 42 个需求；无门禁只剩 3 条：NOT-03（运营商 SMS）、NOT-04（手机推送与移动入口）、TASK-09（多机器与云执行）——三条都需要本机没有的外部基础设施。
 - `verify-framework` 全绿（ci 通过、package 通过）；`client` profile 因前置条件缺失 **blocked 未验证**。`scan-secrets --release` 通过；版本四处一致（0.1.0）。
 - 已落地：B2 四协议流式互转；B3 选路/fallback/条件规则与别名/接管契约（Codex）；B4 令牌四要素与预算、价格表、`gateway bill`；B5 观测聚合与 `gateway stats`、精确缓存；B6 治理开关与配置变更审计（只记差异、敏感路径不落值）。
-- 本轮修掉 7 个真实缺陷（非流式 usage 不入账、Entry 缺 DurationMS、请求 ID 跨进程重号、缓存命中留孤儿 intent、addUsage 溢出回绕、冷却早于计数与换候选死循环、快照门禁假通过）。细节见各轮 `docs/code-review/2026-11-30-*.md`。
+- 本轮修掉 8 个真实缺陷（前 7 个见下条之外，新增：预算只对照账本导致并发请求同时越过边界，且 ReservationLedger 未加锁被 -race 当场报出）。前 7 个为：非流式 usage 不入账、Entry 缺 DurationMS、请求 ID 跨进程重号、缓存命中留孤儿 intent、addUsage 溢出回绕、冷却早于计数与换候选死循环、快照门禁假通过。细节见各轮 `docs/code-review/`。
 - 仍未验收：真实上游 E2E、真实钥匙串生命周期、Windows DPAPI、`task04.claudeplanclient`、BUG-020 原生 VM、厂商价目录入。
-- 下一轮候选：多模态端点、意图路由与黏性、并发预算预留、Web 控制台与告警通知、其余 9 个客户端接管。三条无门禁需求（NOT-03/NOT-04/TASK-09）在拿到外部环境前不应开工——做完也无法验收。
+- 下一轮候选：多模态端点、意图路由与黏性、Web 控制台与告警通知、其余 9 个客户端接管、跨进程预算预留。三条无门禁需求（NOT-03/NOT-04/TASK-09）在拿到外部环境前不应开工——做完也无法验收。
