@@ -78,6 +78,8 @@ type Server struct {
 	router *gateway.Resolver
 	// stages is the validated governance list. Empty when the plane is off.
 	stages []gateway.StageConfig
+	// cache is nil when the cache is off; a nil cache is a miss, not a store.
+	cache *gateway.Cache
 }
 
 // localMinutes returns the local time as minutes from midnight. The routing
@@ -167,6 +169,7 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 		return nil, err
 	}
 	s.stages = stages
+	s.cache = buildCache(cfg)
 	return s, nil
 }
 
@@ -408,13 +411,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 				return
 			}
 		}
-		id := ledger.NewID(token, model, s.instance, fmt.Sprint(s.nextSequence()))
-		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
-			s.selection.release(route.Model, index)
-			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
-			return
-		}
+		// Redaction and the cache lookup both happen before any intent is
+		// written. A hit then produces exactly one record instead of an intent
+		// that never gets a result: the journal must not contain an entry for
+		// a request that was never sent.
 		out := payload
 		if s.cfg.Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
 			redacted, _, err := RedactJSON(payload, s.redact)
@@ -424,6 +424,26 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 				return
 			}
 			out = redacted
+		}
+		// The cache key is over the bytes that will actually go upstream: that
+		// is what determines the answer, and hashing the client's original
+		// bytes would miss a hit whenever redaction rewrote a value. A stream is
+		// never served from cache: its whole value is the arrival order of
+		// frames, and a stored copy would not be that.
+		var key gateway.CacheKey
+		if s.cache != nil && !probe.Stream && r.Header.Get("X-AgentIsland-No-Cache") != "1" {
+			key = gateway.NewCacheKey(up.Name, model, string(to), out)
+			if s.lookupCache(w, key, token, model) {
+				s.selection.release(route.Model, index)
+				return
+			}
+		}
+		id := ledger.NewID(token, model, s.instance, fmt.Sprint(s.nextSequence()))
+		started := time.Now()
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
+			s.selection.release(route.Model, index)
+			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
+			return
 		}
 		resp, failure := s.attempt(ctx, up, to, convert.StreamMeta{Model: model, ID: id}, out, probe.Stream,
 			func() { s.selection.dispatched(route.Model, index) },
@@ -450,6 +470,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		var status ledger.Status
 		var errClass string
 		var usage map[string]int64
+		// cacheable is the exact bytes the client received, and only set when
+		// the answer is complete. A stream never sets it.
+		var cacheable []byte
 		if probe.Stream {
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -460,7 +483,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 				status, errClass, usage = s.copyConvertedSSE(w, resp.Body, from, to, convert.StreamMeta{Model: model, ID: id})
 			}
 		} else {
-			status, errClass, usage = s.writeJSON(w, resp.Body, from, to)
+			status, errClass, usage, cacheable = s.writeJSON(w, resp.Body, from, to)
+		}
+		if cacheable != nil && status == ledger.StatusOK && len(key.BodyDigest) != 0 {
+			s.storeCache(key, cacheable, true)
 		}
 		result := ledger.Result{ID: id, Status: status, DurationMS: time.Since(started).Milliseconds(), Usage: usage, ErrorClass: errClass}
 		recorded := s.ledger.WriteResult(result) == nil
@@ -626,18 +652,21 @@ func (s *Server) attempt(ctx context.Context, up config.Upstream, to gateway.Pro
 // writeJSON reads the bounded upstream reply, converts it when the protocols
 // differ, and only then writes headers. A malformed or unconvertible upstream
 // body is a 502, not a partial success.
-func (s *Server) writeJSON(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol) (ledger.Status, string, map[string]int64) {
+// The fourth return is the answer the client received, present only when the
+// reply was complete and is therefore safe to reuse. A conversion failure
+// returns nil there: half an answer must never be stored as the whole one.
+func (s *Server) writeJSON(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol) (ledger.Status, string, map[string]int64, []byte) {
 	raw, err := io.ReadAll(io.LimitReader(body, MaxBody+1))
 	if err != nil || len(raw) > MaxBody {
 		http.Error(w, "upstream reply too large or unreadable", http.StatusBadGateway)
-		return ledger.StatusFailed, "upstream_body", nil
+		return ledger.StatusFailed, "upstream_body", nil, nil
 	}
 	out := raw
 	if from != to {
 		out, err = convert.ConvertResponse(to, from, raw)
 		if err != nil {
 			http.Error(w, "upstream reply is not convertible", http.StatusBadGateway)
-			return ledger.StatusFailed, "response_convert", nil
+			return ledger.StatusFailed, "response_convert", nil, nil
 		}
 	}
 	// The client always receives the upstream's own bytes here; the accounting
@@ -648,9 +677,9 @@ func (s *Server) writeJSON(w http.ResponseWriter, body io.Reader, from, to gatew
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(out); err != nil {
-		return ledger.StatusInterrupted, "body_write", usage
+		return ledger.StatusInterrupted, "body_write", usage, nil
 	}
-	return ledger.StatusOK, "", usage
+	return ledger.StatusOK, "", usage, out
 }
 
 // Serve starts the loopback listener. A second instance on the same state

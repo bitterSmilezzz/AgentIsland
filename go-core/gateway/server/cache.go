@@ -1,0 +1,61 @@
+package server
+
+import (
+	"net/http"
+
+	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/config"
+	"agentisland.local/core/gateway/ledger"
+)
+
+// cacheRevision is the identity of the configuration an entry was stored under.
+// It is the same value the apply/restore path uses, so a configuration change
+// invalidates stored answers instead of serving a stale routing decision.
+func (s *Server) cacheRevision() string {
+	return config.Describe(s.cfg)
+}
+
+// lookupCache asks for a stored answer and, on a hit, writes it to the client.
+//
+// A hit is recorded in the ledger with its own status: an answer served from
+// cache cost no upstream call, and a usage page that counted it as a request
+// would overstate spend. It is still a served request, so the entry exists.
+func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token, model string) bool {
+	if s.cache == nil {
+		return false
+	}
+	found := s.cache.Lookup(key, s.cacheRevision())
+	if !found.Hit {
+		return false
+	}
+	// The id names the request identity and the revision, not the answer bytes:
+	// two hits of the same entry must not look like two different requests.
+	id := ledger.NewID(token, model, s.instance, "cache", key.String(), s.cacheRevision())
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-AgentIsland-Cache", "hit")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(found.Answer); err != nil {
+		return true
+	}
+	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: "cache"})
+	_ = s.ledger.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 0})
+	return true
+}
+
+// storeCache keeps an answer for later, when the cache is on and the reply was
+// complete. Only a successful, fully converted answer is stored: a partial or
+// streamed reply is not the answer to the request.
+func (s *Server) storeCache(key gateway.CacheKey, answer []byte, ok bool) {
+	if s.cache == nil || !ok {
+		return
+	}
+	s.cache.Store(key, answer, s.cacheRevision(), s.now().UnixMilli())
+}
+
+// buildCache returns the cache the config declares, or nil when it is off.
+func buildCache(cfg config.Config) *gateway.Cache {
+	if !cfg.Cache.Enabled {
+		return nil
+	}
+	return gateway.NewCache(cfg.Cache.Policy())
+}

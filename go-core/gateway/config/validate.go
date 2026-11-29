@@ -30,6 +30,7 @@ func Validate(cfg Config, keys KeyResolver) error {
 	validateRouting(cfg, add)
 	validatePrices(cfg, add)
 	validateGovernance(cfg, add)
+	validateCache(cfg, add)
 	validateRedaction(cfg.Redaction, add)
 
 	if len(problems) > 0 {

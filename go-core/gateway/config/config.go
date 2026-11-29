@@ -40,6 +40,8 @@ type Config struct {
 	// Governance is the transform plane. It is off unless declared, and a
 	// disabled plane runs nothing even when stages are listed.
 	Governance gateway.Governance `yaml:"governance,omitempty"`
+	// Cache is the exact-answer cache. Off unless declared.
+	Cache Cache `yaml:"cache,omitempty"`
 }
 
 type Listen struct {
