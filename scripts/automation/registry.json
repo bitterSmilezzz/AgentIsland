@@ -217,7 +217,8 @@
         "gw08.budgets",
         "gw08.usagecontext",
         "gw08.usagetrend",
-        "gw08.reportpanel"
+        "gw08.reportpanel",
+        "gw08.ledger"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw08.budgets、gw08.usagecontext、gw08.usagetrend、gw08.reportpanel。",
@@ -2463,6 +2464,31 @@
         "两段式账本（intent fsync 后发响应头、result 流末写）、healthz。9 条桩用例含负例。",
         "待补：取消传播的端到端验证（E2E）、单实例锁与停机排空、gwbench 基准。"
       ]
+    },
+    "gw08.ledger": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "./gateway/ledger/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/ledger/ledger_test.go"
+      ],
+      "source": [
+        "2026-11-29 B1 第二批：两段式请求账本——intent 在响应头前 fsync、result 流末写；",
+        "intent 无 result 读时判 incomplete（不冒充成功）；未知 schema 版本隔离到 quarantine 并拒绝服务；",
+        "轮转 ledger-<seq>.jsonl（intent/result 可跨段配对）；单条 ≤2 KiB、总量 ≤64 MiB 或 7 天；导出 JSONL。",
+        "8 条测试含负例。磁盘满行为与不完全用量口径随 B1 收尾接线。"
+      ]
     }
   },
   "agents": {
@@ -2565,7 +2591,8 @@
       "gw03.protocolmatrix",
       "sec02.redact",
       "gw11.config",
-      "gw11.serve"
+      "gw11.serve",
+      "gw08.ledger"
     ],
     "browser": [
       "not01.latencyui",
@@ -2676,7 +2703,8 @@
       "not01.contracts",
       "sec02.redact",
       "gw11.config",
-      "gw11.serve"
+      "gw11.serve",
+      "gw08.ledger"
     ],
     "client": [
       "task04.claudeplanclient"

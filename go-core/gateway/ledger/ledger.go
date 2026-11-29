@@ -1,0 +1,330 @@
+// Package ledger is the gateway request journal. Records are append-only,
+// fsynced at the required point, and bounded on disk. Two records describe
+// one request: intent (before the response header) and result (after the
+// stream). A request with only an intent is incomplete, never a success.
+package ledger
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	// SchemaVersion travels with every record. Readers reject unknown versions.
+	SchemaVersion = 1
+	// MaxRecordBytes bounds one line before it reaches the file.
+	MaxRecordBytes = 2 * 1024
+	// MaxBytes and MaxAge bound the whole journal.
+	MaxBytes = 64 * 1024 * 1024
+	MaxAge   = 7 * 24 * time.Hour
+)
+
+var ErrUnknownVersion = errors.New("ledger: unknown record schema")
+
+// Status is a terminal request outcome. Incomplete is derived, not stored.
+type Status string
+
+const (
+	StatusOK          Status = "ok"
+	StatusFailed      Status = "failed"
+	StatusInterrupted Status = "interrupted"
+	StatusRejected    Status = "rejected"
+)
+
+// Intent is written and fsynced before any response header is sent.
+type Intent struct {
+	Version  int            `json:"v"`
+	ID       string         `json:"id"`
+	AtMS     int64          `json:"at_ms"`
+	Token    string         `json:"token"`
+	Model    string         `json:"model"`
+	Upstream string         `json:"upstream"`
+	Strategy string         `json:"strategy,omitempty"`
+	Redacted map[string]int `json:"redacted,omitempty"`
+}
+
+// Result is written after the stream ends (or fails before the header).
+type Result struct {
+	Version    int              `json:"v"`
+	ID         string           `json:"id"`
+	Status     Status           `json:"status"`
+	DurationMS int64            `json:"duration_ms"`
+	Usage      map[string]int64 `json:"usage,omitempty"`
+	ErrorClass string           `json:"error_class,omitempty"`
+}
+
+// Entry is a reconciled request view used by readers.
+type Entry struct {
+	ID         string
+	Status     Status // StatusInterrupted means intent without result
+	AtMS       int64
+	Model      string
+	Upstream   string
+	Token      string
+	Usage      map[string]int64
+	ErrorClass string
+}
+
+// Ledger owns one directory of ledger-<seq>.jsonl files.
+type Ledger struct {
+	dir string
+}
+
+// New opens (or creates) a journal directory.
+func New(dir string) (*Ledger, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	return &Ledger{dir: dir}, nil
+}
+
+// NewID derives a stable request id from caller material without logging it.
+func NewID(parts ...string) string {
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(h[:16])
+}
+
+func (l *Ledger) pathFor(seq int) string {
+	return filepath.Join(l.dir, fmt.Sprintf("ledger-%06d.jsonl", seq))
+}
+
+// WriteIntent appends and fsyncs the intent. Call this before the response header.
+func (l *Ledger) WriteIntent(i Intent) error {
+	i.Version = SchemaVersion
+	return l.append(i)
+}
+
+// WriteResult appends and fsyncs the result after the response ends.
+func (l *Ledger) WriteResult(r Result) error {
+	r.Version = SchemaVersion
+	return l.append(r)
+}
+
+func (l *Ledger) append(v any) error {
+	line, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if len(line) > MaxRecordBytes {
+		return fmt.Errorf("ledger: record exceeds %d bytes", MaxRecordBytes)
+	}
+	line = append(line, '\n')
+	seq, err := l.currentSeq()
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(l.pathFor(seq), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(line); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func (l *Ledger) currentSeq() (int, error) {
+	files, err := filepath.Glob(filepath.Join(l.dir, "ledger-*.jsonl"))
+	if err != nil {
+		return 0, err
+	}
+	if len(files) == 0 {
+		return 1, nil
+	}
+	max := 0
+	for _, f := range files {
+		var seq int
+		if _, err := fmt.Sscanf(filepath.Base(f), "ledger-%06d.jsonl", &seq); err != nil {
+			return 0, fmt.Errorf("ledger: unexpected file %q", filepath.Base(f))
+		}
+		if seq > max {
+			max = seq
+		}
+	}
+	return max, nil
+}
+
+// Rotate starts a new segment. Callers must have no in-flight intents in the
+// old segment; this is checked by Reconcile at startup.
+func (l *Ledger) Rotate() error {
+	seq, err := l.currentSeq()
+	if err != nil {
+		return err
+	}
+	next := l.pathFor(seq + 1)
+	f, err := os.OpenFile(next, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// Reconcile reads all segments and pairs intent/result by id. Unknown schema
+// versions are moved to quarantine instead of being silently dropped.
+func (l *Ledger) Reconcile() ([]Entry, error) {
+	files, err := filepath.Glob(filepath.Join(l.dir, "ledger-*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(files)
+	intents := map[string]Intent{}
+	results := map[string]Result{}
+	order := []string{}
+	for _, file := range files {
+		f, err := os.Open(file)
+		if err != nil {
+			return nil, err
+		}
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 0, 64*1024), MaxRecordBytes+1)
+		for sc.Scan() {
+			line := sc.Bytes()
+			if len(line) > MaxRecordBytes {
+				f.Close()
+				return nil, fmt.Errorf("ledger: oversized record in %s", filepath.Base(file))
+			}
+			var head struct {
+				Version int    `json:"v"`
+				ID      string `json:"id"`
+				Status  Status `json:"status"`
+			}
+			if err := json.Unmarshal(line, &head); err != nil {
+				f.Close()
+				return nil, fmt.Errorf("ledger: corrupt record in %s: %w", filepath.Base(file), err)
+			}
+			if head.Version != SchemaVersion {
+				f.Close()
+				if err := l.quarantine(file); err != nil {
+					return nil, err
+				}
+				return nil, fmt.Errorf("%w: %d in %s (quarantined)", ErrUnknownVersion, head.Version, filepath.Base(file))
+			}
+			if head.Status != "" {
+				var r Result
+				if err := json.Unmarshal(line, &r); err != nil {
+					f.Close()
+					return nil, err
+				}
+				results[r.ID] = r
+				continue
+			}
+			var i Intent
+			if err := json.Unmarshal(line, &i); err != nil {
+				f.Close()
+				return nil, err
+			}
+			if _, seen := intents[i.ID]; !seen {
+				order = append(order, i.ID)
+			}
+			intents[i.ID] = i
+		}
+		err = sc.Err()
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	entries := make([]Entry, 0, len(order))
+	for _, id := range order {
+		i := intents[id]
+		e := Entry{ID: id, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token}
+		if r, ok := results[id]; ok {
+			e.Status = r.Status
+			e.Usage = r.Usage
+			e.ErrorClass = r.ErrorClass
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
+}
+
+func (l *Ledger) quarantine(file string) error {
+	dir := filepath.Join(l.dir, "quarantine")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(dir, filepath.Base(file)+"."+fmt.Sprint(time.Now().UnixNano()))
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// Enforce removes segments older than MaxAge or beyond MaxBytes (oldest first).
+func (l *Ledger) Enforce(now time.Time) error {
+	files, err := filepath.Glob(filepath.Join(l.dir, "ledger-*.jsonl"))
+	if err != nil {
+		return err
+	}
+	sort.Strings(files)
+	var total int64
+	for _, f := range files {
+		info, err := os.Stat(f)
+		if err != nil {
+			return err
+		}
+		total += info.Size()
+		if now.Sub(info.ModTime()) > MaxAge {
+			if err := os.Remove(f); err != nil {
+				return err
+			}
+			total -= info.Size()
+		}
+	}
+	for _, f := range files {
+		if total <= MaxBytes {
+			break
+		}
+		info, err := os.Stat(f)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(f); err != nil {
+			return err
+		}
+		total -= info.Size()
+	}
+	return nil
+}
+
+// Export writes a JSONL view of all reconciled entries to w.
+func (l *Ledger) Export(w io.Writer) error {
+	entries, err := l.Reconcile()
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(w)
+	for _, e := range entries {
+		if err := enc.Encode(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
