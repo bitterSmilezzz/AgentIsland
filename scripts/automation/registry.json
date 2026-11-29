@@ -423,10 +423,12 @@
     },
     "GW-11": {
       "title": "中转服务端与协议执行",
-      "checks": [],
+      "checks": [
+        "gw11.config"
+      ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；回环 serve、OpenAI Chat 原生透传、SSE 事件边界、令牌鉴权最小版、8 类桩用例、单实例锁与停机、协议互转 12 组合（B2） 交付批次：B1/B2。Go 主线尚未实现，无门禁。",
-      "status": "planned"
+      "coverage_note": "partial — B1 第一批完成：gw11.config（go-core/gateway/config 11 条测试 + 变异验证）；待做：gw11.serve（回环 HTTP/SSE）、gw08.ledger（两段式账本）、sec01.ssrf/tls 与 sec02.redact 接线、8 类桩用例、单实例锁与停机。",
+      "status": "partial"
     },
     "GW-12": {
       "title": "路由与可靠性真实化",
@@ -2409,6 +2411,31 @@
         "go-core/redact/redact_test.go"
       ],
       "source": "2026-11-29 新建（SEC-02/S1）：可逆假名化引擎——身份证 GB 11643、统一社会信用代码 GB 32100、银行卡 Luhn 三道校验位（不过就不动，降误伤）；数字边界防订单号误伤；SSE 流式安全（缓冲到事件边界、UTF-8 不截半）；AES-GCM 加密映射（错密钥/篡改失败关闭）；姓名上下文门控默认关。12 条测试含负例与变异面：关掉校验位、放开数字边界、映射被篡改均变红。S2 接入 serve 出站/入站后补：JSON 协议感知、合成语料召回基线。"
+    },
+    "gw11.config": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/config/config_test.go"
+      ],
+      "source": [
+        "2026-11-29 B1 第一批：配置单写者——严格 YAML（未知字段拒绝）、全字段一次校验、回环与私有/元数据地址拒绝、",
+        "凭据只写 auth_ref（KEYCHAIN:/ENV:，明文拒收）、令牌只存 sha256、schema_version=1 与单向迁移、",
+        "diff 预览确定性、原子发布 fsync、备份独占创建、失败更新不动内存与文件。11 条测试含负例；",
+        "变异验证：放开私网上游检查 → TestValidateRejectsMetadataAndPrivateUpstreams 变红，恢复后绿。"
+      ]
     }
   },
   "agents": {
@@ -2509,7 +2536,8 @@
       "go.core",
       "not01.contracts",
       "gw03.protocolmatrix",
-      "sec02.redact"
+      "sec02.redact",
+      "gw11.config"
     ],
     "browser": [
       "not01.latencyui",
@@ -2618,7 +2646,8 @@
       "gateway.goparity",
       "go.core",
       "not01.contracts",
-      "sec02.redact"
+      "sec02.redact",
+      "gw11.config"
     ],
     "client": [
       "task04.claudeplanclient"
