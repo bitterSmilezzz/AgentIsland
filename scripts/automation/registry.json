@@ -206,10 +206,11 @@
       "title": "客户端接管、Profile 与恢复",
       "checks": [
         "gw07.workspaces",
-        "gw07.provfeedback"
+        "gw07.provfeedback",
+        "gw07.adopt"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw07.workspaces、gw07.provfeedback。",
+      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。待做：Codex 之外的客户端适配、订阅登录共享、会话重定位、Windows 双写。",
       "status": "partial"
     },
     "GW-08": {
@@ -477,10 +478,12 @@
     },
     "GW-16": {
       "title": "客户端接管扩展与订阅共享",
-      "checks": [],
+      "checks": [
+        "gw07.adopt"
+      ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；Top-10 客户端深度适配 + 长尾通用路径、订阅登录共享（显式授权 + 影响预览，ADR 0009） 交付批次：B3。Go 主线尚未实现，无门禁。",
-      "status": "planned"
+      "coverage_note": "partial — 接管框架与 Codex 闭环已落地（gw07.adopt）。待做：Top-10 其余客户端深度适配、长尾通用路径、订阅登录共享（需显式授权与影响预览）。",
+      "status": "partial"
     },
     "GW-17": {
       "title": "治理与扩展机制",
@@ -2782,6 +2785,36 @@
         "变异验证（隔离副本四条，均实测变红）：忽略规则匹配 → TestConditionRulePicksTheTarget；别名不改写模型 → TestAliasResolvesAndRewritesTheModel；未知事实当作满足 → TestResolverSkipsRulesWithUnknownFacts；别名环不拒绝 → TestResolverRefusals/alias_cycle；未解析名称当直连 → TestResolveOrder。",
         "未做：意图路由（需要额外一次模型调用，另定）、黏性/轮内一致（HTTP 面无会话身份，另定）。"
       ]
+    },
+    "gw07.adopt": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestAdapter",
+        "./provider/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/provider/adapter_test.go"
+      ],
+      "source": [
+        "2026-11-30 B3 四片：把客户端接管抽成通用适配器契约（ID、显示名、配置路径、渲染、拒绝原因）与注册表，闭环按适配器分派，而不是每个客户端复制一遍备份/复核/原子替换/还原序列。",
+        "闭环验收按需求写的形状做：连接→改字段→断开→还原，还原后与原始字节逐位相同；改写保留注释与键顺序（复用 capabilities 的文本级编辑）。",
+        "拒绝：未注册的客户端 ID、路径不是该适配器自己的配置文件、客户端正在使用原生 profile、配置不是有效 TOML、注册表出现重复 ID。未接入的客户端不出现在列表里——「列出来」等于「闭环存在」。",
+        "本片只接入 Codex：它的备份、revision 复核、原子替换与还原前再备份此前已实现并有 Rust 对齐夹具；其余 Top-10 客户端需要各自的原生契约与真实客户端验收，未做也不假装。",
+        "变异验证（隔离副本四条，均实测变红）：跳过路径校验 → TestAdapterRefusesAnotherClientsPath；未知客户端回落到 Codex → TestAdapterUnknownClientIsRefused；原生 profile 不拒绝 → TestAdapterRefusesNativeProfile；空 ID 也解析 → TestAdapterRegistryIsConsistent。",
+        "未做：Codex 之外的 9 个客户端适配、订阅登录共享、会话重定位、Windows MSIX 双写。"
+      ]
     }
   },
   "agents": {
@@ -2894,7 +2927,8 @@
       "gw11.credential",
       "gw04.select",
       "gw12.fallback",
-      "gw12.context"
+      "gw12.context",
+      "gw07.adopt"
     ],
     "browser": [
       "not01.latencyui",
@@ -3015,7 +3049,8 @@
       "gw11.credential",
       "gw04.select",
       "gw12.fallback",
-      "gw12.context"
+      "gw12.context",
+      "gw07.adopt"
     ],
     "client": [
       "task04.claudeplanclient"
