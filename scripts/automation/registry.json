@@ -413,9 +413,11 @@
     },
     "TASK-11": {
       "title": "团队、权限、Secrets 与审计",
-      "checks": [],
-      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
-      "status": "planned"
+      "checks": [
+        "gw17.audit"
+      ],
+      "coverage_note": "partial — 配置变更审计已落地（gw17.audit）：只记差异、敏感路径只记「变了」而不落值、截断与未知版本报错。待做：人/Agent/机器/API key 分层权限、密钥注入、人类操作双轨日志、远程 shell 双授权（均需外部身份与审批系统）。",
+      "status": "partial"
     },
     "TASK-12": {
       "title": "多端完整工作台",
@@ -504,10 +506,11 @@
     "GW-17": {
       "title": "治理与扩展机制",
       "checks": [
-        "gw17.guard"
+        "gw17.guard",
+        "gw17.audit"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 治理平面开关、阶段声明（请求/响应 × 拒绝/标记/截断）、加载期拒绝与入口强制已落地，并以「关掉即不生效」的正反用例验收。待做：真实 body 改写与 transformer 链、MCP 网关、审计日志导出、插件注册。",
+      "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）已落地。待做：真实 body 改写与 transformer 链、MCP 网关、插件注册；TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。",
       "status": "partial"
     }
   },
@@ -3152,6 +3155,38 @@
         "此前无门禁而实现已存在，补登记避免看板与导航被静默改坏。",
         "未做：多端完整工作台与跨设备同步（TASK-12 的其余部分）。"
       ]
+    },
+    "gw17.audit": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestAudit|TestAppendAudit|TestPublishWithAudit)",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/config/audit_test.go",
+        "go-core/gateway/config/audit_publish_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-17 配置审计：每次被接受的配置变更写一条记录（谁、何时、为什么、改了什么）。",
+        "只记差异不记整份文件：整份复制会在第二个地方再存一遍全部凭据引用。敏感路径（auth_ref/token/hash/password/secret/key）只登记「该路径变了」，不写取值——有专门用例断言审计文件里不出现任何引用值。",
+        "写入即在写入器内部拆分敏感值，不依赖调用方记得先过滤；记录落盘后 fsync，只留在页缓存里的审计不算审计。",
+        "可读侧保真：截断的尾行报错而不是静默丢弃（「没有更多条目」与「最后一条坏了」必须能分开）；未知版本拒读而不是猜含义。",
+        "发布与审计的顺序：配置先落地再写记录，拒绝的发布不留记录（有用例断言无效配置被拒后审计仍为空）；无变更不写记录。",
+        "变异验证（隔离副本六条，均实测变红）：敏感路径不被识别、拆分不拦截敏感路径、截断尾行不报错、未知版本不拒绝、空变更记录（两处防线一起消融才可达）、拒绝后仍写记录。",
+        "未做：变更的人类操作双轨日志、远程 shell 双授权、团队与密钥分层权限（TASK-11 的其余部分需外部身份系统）。"
+      ]
     }
   },
   "agents": {
@@ -3276,7 +3311,8 @@
       "gw15.cache",
       "task07.workspace",
       "task10.mcp",
-      "task12.tasks"
+      "task12.tasks",
+      "gw17.audit"
     ],
     "browser": [
       "not01.latencyui",
@@ -3409,7 +3445,8 @@
       "gw15.cache",
       "task07.workspace",
       "task10.mcp",
-      "task12.tasks"
+      "task12.tasks",
+      "gw17.audit"
     ],
     "client": [
       "task04.claudeplanclient"
