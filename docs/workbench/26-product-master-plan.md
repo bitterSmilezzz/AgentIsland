@@ -1,5 +1,9 @@
 # AgentIsland 整体产品与技术方案
 
+> **部分被取代（2026-11-29）**：定位、能力版图与系统架构章节已由 [统一总方案](unified-master-plan.md) 取代
+> （本文的 Rust/Tauri 技术栈已被 [ADR 0046](../adr/0046-go-rewrite-migration.md) 归档）。
+> **仍然有效**：UI 风格（§6）、动效方案（§7）、关键交互闭环（§8）、分平台顺序（§9）与 M 阶段出口（§10）。
+
 2026-10-03。综合当前 main 实现、用户确定的平台路线及外部功能调研。本文是整体方案入口；功能融合细节见 [25 号](25-feature-integration-plan.md)，品质验收见 [24 号](24-interface-quality.md)。标为“目标”的内容尚未交付。
 
 具体模块、数据/命令契约、页面生命周期及交付批次见 [实现文档](implementation/README.md)。正式开工前按 [方向与门槛](implementation/08-direction-and-readiness.md)核对，存量能力按 [追溯表](implementation/09-baseline-and-traceability.md)保留。
