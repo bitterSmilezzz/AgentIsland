@@ -190,8 +190,9 @@ client → /v1/chat/completions
   2 路由判定（用**原文**：意图/关键词/图片条件不能被占位符破坏）
   3 脱敏（redact，会话级；只在此处发生一次）
   4 执行（上游 HTTP；连接/首字节/空闲超时；首字节前 fallback）
+  4.5 账本 intent：在发送响应头之前 append + fsync（失败则 503，不伪造成功）
   5 流式回写（SSE 透传；按 SSE 事件边界脱敏，不按字节窗口）
-  6 账本（脱敏后的记录；每请求 append + fsync 后才结束响应）
+  6 账本 result：流结束时写结果记录（成功/失败）；**断开且无法写 result 时不硬写**，由读账本时按孤立 intent 判 incomplete，见 §14.5
   7 可选还原（仅本地展示，不回传上游）
 ```
 
@@ -210,7 +211,7 @@ client → /v1/chat/completions
 | 空闲 CPU（serve） | <0.5% 单核 | 无请求 5 分钟采样 |
 | 空闲 RSS（serve） | <80 MiB | 同上（不加载 tokens 采样器、不载入 561 夹具） |
 | 双进程合计 RSS | <300 MiB | 桌面壳 + serve 同时空闲 |
-| 账本写入 | 每请求 O_APPEND + fsync（SSD 目标 ≤2ms）；聚合计数可批量 ≤100ms；单条 ≤2 KiB | 计数器 + 文件大小 |
+| 账本写入 | 意图记录 fsync 后才发响应头；结果记录在流结束/断开时写（SSD 目标 ≤2ms）；聚合计数可批量 ≤100ms；单条 ≤2 KiB | 计数器 + 文件大小 |
 | 账本保留 | ≤64 MiB 或 7 天，先到者轮转 | 启动检查 + 日志 |
 | 映射容量 | 每会话 ≤5000 条 LRU，超出淘汰最旧 | 单元测试 |
 | 事件队列 | 沿用 8 MiB / 64 pending / 1024 身份 | 既有实现 |
@@ -233,9 +234,9 @@ client → /v1/chat/completions
 | 请求体上限 | 16 MiB | 超限 413，不读入内存 |
 | 响应流上限 | 32 MiB | 超限断开并记账 |
 | 取消传播 | 客户端断开 → 上游 ctx 取消 | 不重试已取消请求 |
-| 账本持久性 | 每请求 fsync；启动时把未完成记录标为 unknown | 崩溃后逐条核对，不静默丢 |
+| 账本持久性 | 意图记录 fsync 后发响应头；启动时把无结果的意图记录标为 incomplete | 崩溃后逐条核对，不静默丢 |
 | 单实例锁 | 状态目录锁文件 | 第二个 `serve` 直接退出并提示 |
-| 优雅停机 | 停止接单 → 排空 ≤30s → 取消 SSE → 刷账 → 解锁 | SIGTERM/SIGINT 同路径 |
+| 优雅停机 | 停止接单 → 排空 ≤30s → 取消 SSE → 补写未完成 result（意图记录已 fsync，无需再刷）→ 解锁 | SIGTERM/SIGINT 同路径 |
 
 > 审查指出的 B1 缺口：v1 没有单实例锁与停机验收，v2 列为 B1 必做项。
 
@@ -301,7 +302,7 @@ client → /v1/chat/completions
 **协议范围**：只做 `POST /v1/chat/completions` 与 `GET /v1/models`；SSE **透传**（不转换）。
 跨协议转换与 `/v1/messages`、`/v1/responses`、Gemini 入口全部留到 B2。
 
-**账本**：单条 ≤2 KiB（超长截断并标记）、总量 ≤64 MiB 或 7 天、O_APPEND + 每请求 fsync（响应结束前完成）。
+**账本**：单条 ≤2 KiB（超长截断并标记）、总量 ≤64 MiB 或 7 天、O_APPEND；**两段式**——intent 在响应头前 fsync，result 在流末写（§14.5）。
 
 **桩上游 8 类用例**：非流式、流式、工具调用、客户端取消、首字节超时、429、5xx、畸形响应。
 
@@ -387,4 +388,127 @@ client → /v1/chat/completions
 | 执行域指向被作废的 26 号 | §10 并行轨道 E，并注明 26 号 §10 仍有效 |
 | 重复 gateway-integrated §7.3-7.8 | 本文只留差异与决策，细则链接 |
 | 包表错误（mcpconfig 路径、plan 重复、漏 placement/chiefresource/update） | §1 包列按实际路径校正 |
+
+## 14. v3 补完：协议正确性、配置契约与生命周期（B1 前置）
+
+> 第四轮定向审查（协议正确性 / 配置与运维）两路均判 FAIL，列出 12 项开工前置缺口。
+> 本节逐条补完；补齐后 B1 才允许开工。v3 只加约束，不改 §0-§13 的结论。
+
+### 14.1 JSON 协议感知脱敏（必须）
+
+- `redact.Redact` 是**纯文本**替换。直接对请求体替换会把 JSON 数字（11 位手机号形态）
+  变成 `[[PHONE_1]]` → **非法 JSON**；替换 key 会改变协议结构。
+- **规则**：B1 在网关层做**协议感知脱敏**——解析 JSON，只对**字符串值**脱敏；
+  key、数字/布尔/null、结构本身不动。敏感值若出现在 key 或数字字段里：**拒绝请求并给出明确原因**，
+  不猜测、不强转字符串（强转等于篡改语义）。
+- 非 JSON 负载（SSE 文本、form-data）才用纯文本路径，且按 SSE 事件边界切分（§5.3）。
+- **占位符转义**：模型可能输出 `\[\[PHONE_1\]\]`；`Restore` 先归一约定转义形态再还原，
+  代码块内原样保留。单测补：转义还原、JSON 字符串内还原、数字字段拒绝。
+- **usage 与缓存**：账本记上游实报 usage，缺报记 unknown，不按脱敏后文本重算；
+  占位符改变前缀可能降低上游 prompt cache 命中率——会话内确定性占位符（同值同号）是缓解手段，
+  该代价写进 §6 预算说明，不隐瞒。
+- **保留期对齐**：账本必须**独立可读**——即便映射已淘汰/过期，账本仍能用「类别 + 占位符」解释；
+  映射缺失时明确标为「不可还原」，不丢记录。账本不依赖映射存活。
+
+### 14.2 SSE 透传规格（B1 只透传，不转换）
+
+| 项 | 规则 |
+| :--- | :--- |
+| `[DONE]` | 原样透传，必须是最后一个 payload；之后不得再有内容 |
+| `event:` 类型 | `message` / `error` / 心跳注释行（`:` 开头）原样透传 |
+| 末块 usage | 若上游给 `usage`，原样透传给客户端并记入账本；缺报记 unknown |
+| `event: error` | 透传错误事件并记账为失败；不伪装成功 |
+| 提前断流 | 没收到 `[DONE]` 就断开 → 能写 result 就写 `failed/interrupted`；写不进则由读取侧按孤立 intent 判 `incomplete`；通知事件流，不让客户端挂起 |
+| 脱敏切点 | 按 SSE 事件边界（`\n\n`），事件内一次检测 + 替换 |
+
+### 14.3 重试禁区（补 §7）
+
+以下情况**禁止重试或 fallback**，即使错误分类允许：
+
+1. 已向下游发出任何 tool_call delta（重试会重复执行工具）。
+2. 已向下游发出部分正文（重试会重复计费/拼接回答）。
+3. 请求非幂等（如任务型提交、图片生成已受理）。
+4. 上游已计费（有 usage 或部分响应证据）。
+5. 客户端已取消（ctx 取消后不重试）。
+
+只有「首字节前的连接失败/429/5xx」才允许换候选，且与 §7 超时预算一致。
+
+### 14.4 B1 配置最小字段表（开工契约）
+
+```yaml
+schema_version: 1                    # 必须有；单向迁移链；校验失败保留原字节并拒写
+listen: { host: 127.0.0.1, port: 3425 }   # 默认只回环；显式配置
+upstreams:
+  - name: openai-main                # 稳定 ID
+    base_url: https://api.openai.com/v1
+    auth_ref: KEYCHAIN:openai-main   # 只存引用，不存明文（SEC-01）
+    models: [gpt-5]                  # 或 models_from: list 端点
+tokens:
+  - id: local                        # 网关签发令牌
+    hash: sha256:...                 # 只存哈希
+    allow_models: ["*"]              # 最小版；B4 加配额/IP/分组
+routes:
+  - model: gpt-5
+    strategy: smart                  # smart/order/rotate/usage/pace/weight
+    members: [openai-main]
+    conditions: []                   # Condition/Sticky 形状由 go-core/gateway 定义
+redaction:
+  enabled: true
+  policies: { phone: pseudonym, id_card: pseudonym, secret: mask, person_name: off }
+```
+
+- 字段形状直接映射现有类型：`routing.go` 的 `Strategy`/`Candidate`、`protocol.go` 的 `Protocol`、
+  `conditions.go` 的 `Condition`/`Sticky`。**不从零发明字段**。
+- 凭据只写 `auth_ref`（钥匙串/环境变量引用），**禁止明文入库**（SEC-01）。
+- schema 版本 + 单向迁移链；校验失败拒写并保留原字节（对齐 `provider/apply.go` 的备份/拒写惯例）。
+- **单写者**：`gateway/config` 是唯一写入者。桌面壳与 serve 若要改配置，统一经同一进程的文件锁 + revision CAS；
+  其余进程只读。跨平台锁（Windows 用 LockFileEx，不用 darwin 专用 flock）。
+- 热更失败回退上一版并保留现场（配置 + 摘要），不静默重载。
+
+### 14.5 账本与监听生命周期（补 §6/§7）
+
+| 项 | 规则 |
+| :--- | :--- |
+| 记录形态 | **两段式**：`intent`（请求 ID、令牌、模型、路由、时间、脱敏计数）与 `result`（状态、耗时、上游 usage、错误分类）；同一 ID 两行，按序追加 |
+| 崩溃语义 | 只有 `intent` 没有 `result` → 标 `incomplete`（不是成功、不是失败）；不重试、不推断；**判定发生在读账本时**，不依赖写盘 |
+| 轮转配对 | intent 与 result 必须落在**同一** `ledger-<seq>` 文件：轮转只在无在途请求时发生，或把未收尾的 intent 复制到新段并标注 |
+| incomplete 用量口径 | 记 **unknown**（不是 0），用量页单列不计入合计；B4 计费同样按 unknown 处理 |
+| 记录 schema 版本 | 每条记录带 `v`；升级只读已知版本，未知版本隔离并拒绝服务，不清空 |
+| 轮转文件 | `ledger-<seq>.jsonl`；完成后更新索引；保留 ≤64 MiB 或 7 天 |
+| 磁盘满 | **响应头之前**失败 → 拒绝请求（503，不伪造成功）；**流中**失败 → 以 `event: error` 收尾，**不尝试写 result**（盘已满），崩溃/重启后按「intent 无 result」判 `incomplete`，绝不静默丢条目 |
+| 启动校验 | 损坏段移入隔离目录 + 明确错误；不自动清空账本 |
+| 导出格式 | JSONL（逐行记录）+ CSV 摘要（与既有用量导出一致） |
+| health/ready | 仅回环 `/healthz`，无鉴权（不泄密）；返回 `{status, config_version, ledger_ok}`；ready 区分配置是否加载成功 |
+
+### 14.6 跨平台（Windows 最小差异）
+
+1. 监听：显式回环 TCP + 令牌鉴权（或具名管道）；**不用 unix socket**（`plan/receiver.go` 仅 macOS）。
+2. 凭据后端抽象：钥匙串 / DPAPI / 环境变量；不可用时 **fail-closed**，不回退明文文件。
+3. 文件锁：Windows `LockFileEx`，不用 darwin flock；临时路径走状态目录，不硬编码 `/private/tmp`。
+4. 这些差异写进 B1 的验收边界：B1 先在 macOS 完成，Windows 仅做「不阻塞编译 + 差异清单登记」，
+   完整验收在 Windows 阶段（26 号 §9 顺序仍有效）。
+
+### 14.7 基准与门禁锁定（补 §6）
+
+- **谁来测**：B1 新增 `gwbench` 基准文件（Go `testing.B`），不进 ci profile，单独跑；
+  结果写入 run 证据，作为 B1 验收附件。
+- **测什么**：`BenchmarkGatewayOverhead`（1 KiB，桩上游）、`BenchmarkRedact1MiB`（100 实体）、
+  `BenchmarkRestore（5k 映射）、`BenchmarkTTFB`（首个 SSE 事件）、`BenchmarkIdleRSS`（无请求 5 分钟）。
+- **门禁**：上述数字未达标 → B1 失败；基准文件缺失 → B1 blocked，不用「没跑就是过」。
+- **锁定流程**：B1 实测后把 §6 初始预算改为实测锁定值，写进 `docs/workbench/redaction-subsystem.md` 与本节。
+
+### 14.8 B1 Definition of Done（可逐条验收）
+
+- [ ] `gateway/config` schema 与 §14.4 字段一致；版本/迁移/校验失败拒写有测试。
+- [ ] `gateway serve` 只监听 127.0.0.1:port；单实例锁；SIGTERM 排空 ≤30s 后退出。
+- [ ] `/v1/chat/completions` 与 `/v1/models` 可用；SSE 按 §14.2 透传，`[DONE]` 与 error 正确。
+- [ ] 8 类桩用例全绿（非流式/流式/工具/取消/首字节超时/429/5xx/畸形）。
+- [ ] JSON 请求只脱敏字符串值；数字/key 命中敏感值时拒绝；转义还原有测试。
+- [ ] 账本：两段式（intent fsync → result）；崩溃后 intent 无 result 标 incomplete；磁盘满两时点行为有测试；§14.5 生命周期项齐；写原文即门禁变红。
+- [ ] SSRF/TLS/请求体上限有负例；密钥在日志 0 出现。
+- [ ] §14.7 五项基准跑完并达 §6 初始预算；未达标不得宣称 B1 完成。
+- [ ] SEC-02/GW-11 已登记 registry，B1 门禁可挂且能拒错。
+
+> **v3 总评口径**：本轮补完后，设计层面已知的开工前置缺口清零；剩余不确定性只来自
+> 「预算须实测锁定」与「Windows 完整验收后置」——它们是**计划内的待办**，不是设计矛盾。
 
