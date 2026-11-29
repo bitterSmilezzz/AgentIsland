@@ -64,6 +64,11 @@ type Server struct {
 	// process, so a bare sequence would repeat after a restart and pair one
 	// request's result with another request's intent.
 	instance string
+	// cooldownWindow is how long a member is skipped after a retryable failure;
+	// zero means the package default. now is the injected clock cooldown windows
+	// are measured with, so tests never sleep.
+	cooldownWindow time.Duration
+	now            func() time.Time
 }
 
 // nextSequence returns a per-process increasing number for request identity.
@@ -109,6 +114,7 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 		},
 		redact:   redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
 		instance: instanceID(),
+		now:      time.Now,
 	}
 	for _, t := range cfg.Tokens {
 		s.tokens[t.Hash] = t.ID
@@ -123,7 +129,7 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 	if err != nil {
 		return nil, err
 	}
-	s.selection = selection
+	s.selection = selection.clock(s.now)
 	return s, nil
 }
 
@@ -276,62 +282,113 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		http.Error(w, "model not allowed", http.StatusForbidden)
 		return
 	}
-	// The strategy picks among the declared members; every other part of the
-	// request path (protocol, credential, conversion, ledger) still comes from
-	// the chosen upstream's own declaration.
-	index, member, err := s.selection.pick(route.Model)
-	if err != nil {
-		http.Error(w, "no candidate available", http.StatusServiceUnavailable)
-		return
-	}
-	up := s.upstreams[member.Name]
-	to := config.ProtocolOf(up)
-	payload := body
-	if from != to {
-		payload, err = convert.Convert(from, to, facts, body)
-		if err != nil {
-			// Nothing left this process: the selection never became a request.
-			s.selection.release(route.Model, index)
-			http.Error(w, "request is not convertible to upstream protocol", http.StatusBadRequest)
-			return
-		}
-	}
-	// The id is unique per request: two requests in the same millisecond would
-	// otherwise collide and each line would pair with the other's result.
-	id := ledger.NewID(token, probe.Model, s.instance, fmt.Sprint(s.nextSequence()))
-	started := time.Now()
-	if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: probe.Model, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
-		s.selection.release(route.Model, index)
-		http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	out := payload
-	if s.cfg.Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
-		redacted, _, err := RedactJSON(payload, s.redact)
-		if err != nil {
-			// The intent is already durable and now has no result: it reads as
-			// incomplete, which is the honest shape for a locally refused request.
-			s.selection.release(route.Model, index)
-			http.Error(w, "invalid JSON body", http.StatusBadRequest)
-			return
-		}
-		out = redacted
-	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	status, errClass, usage := s.forward(ctx, w, up, to, convert.StreamMeta{Model: probe.Model, ID: id}, out, from, probe.Stream,
-		func() { s.selection.dispatched(route.Model, index) },
-		func() { s.selection.release(route.Model, index) })
-	result := ledger.Result{ID: id, Status: status, DurationMS: time.Since(started).Milliseconds(), Usage: usage, ErrorClass: errClass}
-	recorded := s.ledger.WriteResult(result) == nil
-	if !recorded && !probe.Stream {
-		http.Error(w, "ledger write failed", http.StatusInternalServerError)
+	// The route is walked while nothing has been written to the client. The
+	// first attempt that produces a reply owns this request; a member that
+	// fails with a retryable class before any byte is emitted is cooled and the
+	// next member is tried. Every attempt is its own ledger record.
+	// Every member this request already tried is excluded, so a route with two
+	// failing candidates stops instead of alternating between them.
+	tried := make(map[string]bool, len(route.Members))
+	lastClass, lastStatus := "no_candidate", http.StatusServiceUnavailable
+	attempts := 0
+	for {
+		index, member, err := s.selection.pick(route.Model, tried)
+		if err != nil {
+			code, status := "no_candidate", http.StatusServiceUnavailable
+			if attempts > 0 {
+				code, status = lastClass, lastStatus
+			}
+			http.Error(w, code, status)
+			return
+		}
+		attempts++
+		up := s.upstreams[member.Name]
+		to := config.ProtocolOf(up)
+		payload := body
+		if from != to {
+			payload, err = convert.Convert(from, to, facts, body)
+			if err != nil {
+				// Nothing left this process: the selection never became a
+				// request, so this is not the upstream's failure and no other
+				// candidate can fix a request that cannot be converted.
+				s.selection.release(route.Model, index)
+				http.Error(w, "request is not convertible to upstream protocol", http.StatusBadRequest)
+				return
+			}
+		}
+		id := ledger.NewID(token, probe.Model, s.instance, fmt.Sprint(s.nextSequence()))
+		started := time.Now()
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: probe.Model, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
+			s.selection.release(route.Model, index)
+			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		out := payload
+		if s.cfg.Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
+			redacted, _, err := RedactJSON(payload, s.redact)
+			if err != nil {
+				s.selection.release(route.Model, index)
+				http.Error(w, "invalid JSON body", http.StatusBadRequest)
+				return
+			}
+			out = redacted
+		}
+		resp, failure := s.attempt(ctx, up, to, convert.StreamMeta{Model: probe.Model, ID: id}, out, probe.Stream,
+			func() { s.selection.dispatched(route.Model, index) },
+			func() { s.selection.release(route.Model, index) })
+		if failure != nil {
+			status := ledger.StatusFailed
+			recorded := s.ledger.WriteResult(ledger.Result{ID: id, Status: status, DurationMS: time.Since(started).Milliseconds(), ErrorClass: failure.code}) == nil
+			// observe first: it is the single place that counts a consecutive
+			// failure, and the cooldown reads that count.
+			s.selection.observe(route.Model, index, status, failure.code, r.Context().Err() != nil, recorded, nil)
+			failure.cool(s, route.Model, index)
+			// Only a retryable class may try another member, and only while the
+			// client has seen nothing: a 400 travels to the client unchanged.
+			if !failure.retryable || r.Context().Err() != nil {
+				http.Error(w, "upstream error", failure.status)
+				return
+			}
+			lastClass, lastStatus = failure.code, failure.status
+			tried[member.Name] = true
+			continue
+		}
+		deferred := resp.Body
+		defer deferred.Close()
+		var status ledger.Status
+		var errClass string
+		var usage map[string]int64
+		if probe.Stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.WriteHeader(http.StatusOK)
+			if from == to {
+				status, errClass, usage = s.copySSE(w, resp.Body, to)
+			} else {
+				status, errClass, usage = s.copyConvertedSSE(w, resp.Body, from, to, convert.StreamMeta{Model: probe.Model, ID: id})
+			}
+		} else {
+			status, errClass, usage = s.writeJSON(w, resp.Body, from, to)
+		}
+		result := ledger.Result{ID: id, Status: status, DurationMS: time.Since(started).Milliseconds(), Usage: usage, ErrorClass: errClass}
+		recorded := s.ledger.WriteResult(result) == nil
+		if !recorded && !probe.Stream {
+			http.Error(w, "ledger write failed", http.StatusInternalServerError)
+		}
+		s.selection.observe(route.Model, index, status, errClass, r.Context().Err() != nil, recorded, usage)
+		if status != ledger.StatusOK && errClass != "" && r.Context().Err() == nil && retryableClass(errClass) {
+			// The reply may already have reached the client; the member still
+			// earns the cooldown, because the failure was the upstream's.
+			if s.selection.failed(route.Model, index, failureThreshold) || errClass == "http_429" {
+				s.selection.cooldown(route.Model, index, s.window())
+			}
+		} else if status == ledger.StatusOK {
+			s.selection.recovered(route.Model, index)
+		}
+		return
 	}
-	// The strategy state follows the request it selected: an outcome the
-	// process saw, plus usage only once the ledger holds it. A client that
-	// went away is not the upstream's failure.
-	clientGone := r.Context().Err() != nil
-	s.selection.observe(route.Model, index, status, errClass, clientGone, recorded, usage)
 }
 
 func (s *Server) findRoute(model, token string) *config.Route {
@@ -414,30 +471,32 @@ func authorizeUpstream(req *http.Request, protocol gateway.Protocol, key string)
 	}
 }
 
-// forward sends to the upstream and copies the response. Native Chat SSE
-// passes through verbatim; any unexpected SSE for a non-stream request, and
-// any cross-protocol reply, is converted or refused before headers are sent.
-func (s *Server) forward(ctx context.Context, w http.ResponseWriter, up config.Upstream, to gateway.Protocol, meta convert.StreamMeta, body []byte, from gateway.Protocol, stream bool, onSend, onAbort func()) (ledger.Status, string, map[string]int64) {
+// attempt sends one request to one upstream and returns the reply without
+// writing anything to the client. Only after this succeeds does the caller emit
+// it, which is what makes "no bytes written yet" a real precondition for trying
+// another candidate rather than a hopeful assumption.
+//
+// Every early exit here is a local refusal or an upstream failure that no
+// client has seen: the caller may try the next member, and onAbort drops the
+// pace reservation this attempt was holding.
+func (s *Server) attempt(ctx context.Context, up config.Upstream, to gateway.Protocol, meta convert.StreamMeta, body []byte, stream bool, onSend, onAbort func()) (*http.Response, *attemptError) {
 	// Every exit before onSend is a local refusal: the request never left the
 	// process, so onAbort drops the pace reservation it was holding.
 	endpoint, ok := upstreamPath(to, up.BaseURL, meta.Model, stream)
 	if !ok {
 		onAbort()
-		http.Error(w, "unsupported upstream protocol", http.StatusBadGateway)
-		return ledger.StatusFailed, "protocol_unsupported", nil
+		return nil, &attemptError{code: "protocol_unsupported", status: http.StatusBadGateway}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		onAbort()
-		http.Error(w, "upstream request could not be built", http.StatusBadGateway)
-		return ledger.StatusFailed, "request_build", nil
+		return nil, &attemptError{code: "request_build", status: http.StatusBadGateway, retryable: true}
 	}
 	key, err := s.resolve(up.AuthRef)
 	if err != nil {
 		// The message names the reference, never the secret.
 		onAbort()
-		http.Error(w, "upstream credential unavailable", http.StatusBadGateway)
-		return ledger.StatusFailed, "credential_missing", nil
+		return nil, &attemptError{code: "credential_missing", status: http.StatusBadGateway, retryable: true}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	authorizeUpstream(req, to, key)
@@ -451,34 +510,27 @@ func (s *Server) forward(ctx context.Context, w http.ResponseWriter, up config.U
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		http.Error(w, "upstream connection failed", http.StatusBadGateway)
-		return ledger.StatusFailed, "upstream_connection", nil
+		return nil, &attemptError{code: "upstream_connection", status: http.StatusBadGateway, retryable: ctx.Err() == nil, dial: true}
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		http.Error(w, "upstream error", resp.StatusCode)
-		return ledger.StatusFailed, fmt.Sprintf("http_%d", resp.StatusCode), nil
+		resp.Body.Close()
+		return nil, &attemptError{
+			code: fmt.Sprintf("http_%d", resp.StatusCode), status: resp.StatusCode,
+			retryable: retryableStatus(resp.StatusCode), dial: true, retryAfter: retryAfter(resp),
+		}
 	}
 	ct := resp.Header.Get("Content-Type")
 	if stream {
 		mediaType, _, _ := mime.ParseMediaType(ct)
 		if mediaType != "text/event-stream" {
-			http.Error(w, "expected upstream event stream", http.StatusBadGateway)
-			return ledger.StatusFailed, "unexpected_stream_content_type", nil
+			resp.Body.Close()
+			return nil, &attemptError{code: "unexpected_stream_content_type", status: http.StatusBadGateway, retryable: true}
 		}
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.WriteHeader(http.StatusOK)
-		if from == to {
-			return s.copySSE(w, resp.Body, to)
-		}
-		return s.copyConvertedSSE(w, resp.Body, from, to, meta)
+	} else if strings.Contains(ct, "text/event-stream") {
+		resp.Body.Close()
+		return nil, &attemptError{code: "unexpected_stream", status: http.StatusBadGateway}
 	}
-	if strings.Contains(ct, "text/event-stream") {
-		http.Error(w, "unexpected streaming reply", http.StatusBadGateway)
-		return ledger.StatusFailed, "unexpected_stream", nil
-	}
-	return s.writeJSON(w, resp.Body, from, to)
+	return resp, nil
 }
 
 // writeJSON reads the bounded upstream reply, converts it when the protocols

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"sync"
+	"time"
 
 	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/config"
@@ -41,6 +42,17 @@ var ErrNoCandidate = errors.New("server: no candidate available")
 type selector struct {
 	mu     sync.Mutex
 	routes map[string]*routeState
+	// now is injected so cooldown windows are testable without sleeping and
+	// without a wall clock inside the selector.
+	now func() time.Time
+}
+
+// newSelector takes the clock the cooldown windows are measured with.
+func (s *selector) clock(now func() time.Time) *selector {
+	if now != nil {
+		s.now = now
+	}
+	return s
 }
 
 type routeState struct {
@@ -53,6 +65,8 @@ type routeState struct {
 	usageSet []bool              // a recorded reading exists; absent is not 0
 	passed   []bool              // last attributable outcome per member
 	observed []bool              // an outcome is known; absent is not neutral
+	failures []uint32            // consecutive attributable failures per member
+	until    []time.Time         // cooldown end per member; zero means "selectable now"
 }
 
 // newSelector builds route state from a validated config. It fails closed: a
@@ -73,6 +87,8 @@ func newSelector(cfg config.Config) (*selector, error) {
 			strategy: r.Strategy,
 			members:  members,
 			reserved: make([]uint64, len(members)),
+			failures: make([]uint32, len(members)),
+			until:    make([]time.Time, len(members)),
 			issued:   make([]uint64, len(members)),
 			usage:    make([]uint64, len(members)),
 			usageSet: make([]bool, len(members)),
@@ -93,14 +109,21 @@ func newSelector(cfg config.Config) (*selector, error) {
 // the computing part only: reading counters, running Select, advancing the
 // round, and reserving the pace slot. No I/O and no window/tray call happens
 // here.
-func (sel *selector) pick(model string) (int, gateway.Candidate, error) {
+// pick runs the route's strategy over the members that are selectable right
+// now, skipping any member serving a cooldown. The skip is a selection input,
+// not a config error: the member is still declared and comes back when the
+// window ends.
+//
+// skip names a member that was already tried for this request; the caller walks
+// the route while nothing has been written to the client yet.
+func (sel *selector) pick(model string, tried map[string]bool) (int, gateway.Candidate, error) {
 	state, ok := sel.routes[model]
 	if !ok {
 		return 0, gateway.Candidate{}, ErrNoCandidate
 	}
 	sel.mu.Lock()
 	defer sel.mu.Unlock()
-	choice := state.strategy.Select(state.candidates(), state.rounds)
+	choice := state.strategy.Select(state.candidates(sel.now(), tried), state.rounds)
 	if choice.Exhausted {
 		return 0, gateway.Candidate{}, ErrNoCandidate
 	}
@@ -109,6 +132,59 @@ func (sel *selector) pick(model string) (int, gateway.Candidate, error) {
 		state.reserved[choice.Index]++
 	}
 	return choice.Index, state.members[choice.Index], nil
+}
+
+// cooldown marks a member unselectable until the window ends. The reason is
+// only a class name, never an upstream body: the operator can see why the
+// member is out without seeing a response the gateway refused to store.
+func (sel *selector) cooldown(model string, index int, window time.Duration) {
+	if window <= 0 {
+		return
+	}
+	state, ok := sel.routes[model]
+	if !ok || index < 0 || index >= len(state.until) {
+		return
+	}
+	sel.mu.Lock()
+	state.until[index] = sel.now().Add(window)
+	sel.mu.Unlock()
+}
+
+// failed reports whether the member has reached the consecutive-failure
+// threshold that takes it out for a window. The count itself lives in observe,
+// so there is one place that decides what a failure is.
+func (sel *selector) failed(model string, index int, threshold uint32) bool {
+	state, ok := sel.routes[model]
+	if !ok || index < 0 || index >= len(state.failures) {
+		return false
+	}
+	sel.mu.Lock()
+	defer sel.mu.Unlock()
+	return state.failures[index] >= threshold
+}
+
+// recovered clears the consecutive-failure count after a success: the
+// threshold counts consecutive failures, not a lifetime total.
+func (sel *selector) recovered(model string, index int) {
+	state, ok := sel.routes[model]
+	if !ok || index < 0 || index >= len(state.failures) {
+		return
+	}
+	sel.mu.Lock()
+	state.failures[index] = 0
+	sel.mu.Unlock()
+}
+
+// cooled reports whether the member is serving a cooldown right now. A member
+// is never cooled for a locally refused request: those do not reach here.
+func (sel *selector) cooled(model string, index int) bool {
+	state, ok := sel.routes[model]
+	if !ok || index < 0 || index >= len(state.until) {
+		return false
+	}
+	sel.mu.Lock()
+	defer sel.mu.Unlock()
+	return !state.until[index].IsZero() && sel.now().Before(state.until[index])
 }
 
 // selectionOf reports the member the strategy would choose for a model with no
@@ -121,7 +197,7 @@ func (sel *selector) selectionOf(model string) (int, bool) {
 	}
 	sel.mu.Lock()
 	defer sel.mu.Unlock()
-	choice := state.strategy.Select(state.candidates(), state.rounds)
+	choice := state.strategy.Select(state.candidates(sel.now(), nil), state.rounds)
 	if choice.Exhausted {
 		return 0, false
 	}
@@ -132,13 +208,17 @@ func (sel *selector) selectionOf(model string) (int, bool) {
 // a member with no attributable outcome has a nil health score, and a member
 // with no recorded usage has a nil reading, which the strategies treat as
 // unknown. Pace reads sent plus still-in-flight reservations.
-func (st *routeState) candidates() []gateway.Candidate {
+func (st *routeState) candidates(now time.Time, tried map[string]bool) []gateway.Candidate {
 	out := make([]gateway.Candidate, len(st.members))
 	for i, member := range st.members {
+		cooling := !st.until[i].IsZero() && now.Before(st.until[i])
 		candidate := gateway.Candidate{
 			Name:   member.Name,
 			Weight: member.Weight,
-			Paused: member.Paused,
+			// A cooling member is presented as paused for this decision only:
+			// pausing is already the "takes no work now" state the strategies
+			// honour, and the declared pause flag itself is untouched.
+			Paused: member.Paused || cooling || tried[member.Name],
 			Issued: st.issued[i] + st.reserved[i],
 		}
 		if st.usageSet[i] {
@@ -205,6 +285,14 @@ func (sel *selector) observe(model string, index int, status ledger.Status, errC
 	defer sel.mu.Unlock()
 	if attributable {
 		state.passed[index], state.observed[index] = pass, true
+		// Consecutive means exactly that: a success resets the count, a
+		// failure advances it. A local refusal or an abandoned request is
+		// neither, so the count stays where it was.
+		if pass {
+			state.failures[index] = 0
+		} else {
+			state.failures[index]++
+		}
 	}
 	if !recorded || usage == nil {
 		return

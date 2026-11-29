@@ -341,9 +341,9 @@
     "GW-06": {
       "title": "fallback、退避与错误分类",
       "checks": [
-        "gateway.goparity"
+        "gw12.fallback"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gateway.goparity。",
+      "coverage_note": "partial — 错误分类、首字节前 fallback、冷却与连续失败摘除已接 HTTP 入口；流中失败不拼接、不重复工具/计费由 gw11.stream 的断流用例覆盖。",
       "status": "partial"
     },
     "TASK-02": {
@@ -446,10 +446,11 @@
     "GW-12": {
       "title": "路由与可靠性真实化",
       "checks": [
-        "gw04.select"
+        "gw04.select",
+        "gw12.fallback"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0 已落地；429 冷却/健康摘除、fallback 链、条件/意图/黏性与客户端接管待做。",
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0、首字节前 fallback、429 冷却与连续失败摘除已落地。待做：条件/意图/黏性、别名链、客户端接管。",
       "status": "partial"
     },
     "GW-13": {
@@ -2471,7 +2472,8 @@
         "go-core/gateway/server/server_test.go",
         "go-core/gateway/server/protocol_test.go",
         "go-core/gateway/server/bench_test.go",
-        "go-core/gateway/server/gemini_test.go"
+        "go-core/gateway/server/gemini_test.go",
+        "go-core/gateway/server/identity_test.go"
       ],
       "source": [
         "2026-11-29 B1 第二批：回环 serve——Bearer 令牌鉴权（sha256 哈希比对）、/v1/models、/v1/chat/completions、SSE 透传（[DONE] 收尾）、上游错误码透传、JSON 协议感知脱敏（只脱字符串值，数字/key 不动）、两段式账本、healthz。",
@@ -2480,7 +2482,8 @@
         "出站鉴权按上游协议：messages 用 x-api-key + anthropic-version，其余用 Bearer；客户端自己的 key 不出站，凭据按请求解析且不驻留；带凭据的出站请求不跟随重定向。",
         "bench_test.go 同属本检查项，只跑 package 基准，不进 ci profile。",
         "2026-11-29 B2 第三片：新增 Gemini 入口 /v1beta/models/{model}:generateContent 与 :streamGenerateContent（路径模型与流式模式进 Facts）；上游新增 gemini 目标，URL 按 models/{model}:{method} 构造，流式追加 alt=sse；客户端 key 支持 x-goog-api-key 头，?key= 查询形式拒收（会进日志）；body 与路径模型不一致直接 400，未知方法/路径 404。",
-        "2026-11-29 B2 第五片：流式放行四协议全部方向；同协议按各协议终止帧判定完成并逐字节透传，跨协议走事件转换；上游非 text/event-stream 视为 502。"
+        "2026-11-29 B2 第五片：流式放行四协议全部方向；同协议按各协议终止帧判定完成并逐字节透传，跨协议走事件转换；上游非 text/event-stream 视为 502。",
+        "请求 ID 由随机进程实例标识加进程内序列构成：账本比进程活得久，只用序列会在重启或双实例共用账本时重号并互配。回归用两个实例并发打同一账本，必须 8 条且全为 ok；去掉实例标识该用例变红。"
       ]
     },
     "gw08.ledger": {
@@ -2710,6 +2713,37 @@
         "账本记录实际选中上游，每个策略逐格断言所记上游与真正收到请求的上游一致。本轮不包含嵌套组、别名、条件/意图/黏性、冷却摘除与客户端接管。",
         "变异验证（隔离副本）：权重恒等使 160 轮 3:1 变 80:80 时 TestSelectionWeightFollowsRoundDistribution 变红；暂停被忽略、账本写错上游、未知用量当 0 分别由对应用例拒绝。"
       ]
+    },
+    "gw12.fallback": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-run",
+        "^(TestSelection|TestThrottled|TestConsecutive|TestSuccessClears|TestClientCancel)",
+        "-count=1",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/fallback_test.go"
+      ],
+      "source": [
+        "2026-11-30 B3 二片：首字节前 fallback。转发拆成「尝试」与「写出」两段，尝试不碰客户端字节，因此「还没写过任何字节」是可验证的前提而不是假设；写出后才算这一次请求的结局。",
+        "只有可重试类才换候选：连接失败、429、500/502/503/504。请求型错误（400/404/422）同一份字节换谁都一样，原样回给客户端且只发一次。",
+        "已试成员集合保证终止：每个成员最多一次，全部失败后按最后一次的状态结束，不会在两成员间来回循环。",
+        "冷却：429 优先用上游 Retry-After（上限 10 分钟），缺失用策略窗口；其他可重试失败需连续达到阈值才摘除。客户端取消与本地拒绝不计入，成功清零。时钟可注入，测试不 sleep。",
+        "账本每次尝试一条 intent/result 且 ID 各不相同；失败尝试不写成功，客户端只看到最后成功那跳。",
+        "变异验证（隔离副本）：任何失败都换候选、冷却不生效、连续失败不摘除、成功不清零，分别使 TestSelectionRequestErrorDoesNotFailOver / TestThrottledMemberServesItsCooldown / TestConsecutiveFailuresEvictForOneWindow / TestSuccessClearsConsecutiveFailures 变红。",
+        "未做：条件/意图/黏性、别名链、客户端接管；冷却状态不跨重启。"
+      ]
     }
   },
   "agents": {
@@ -2820,7 +2854,8 @@
       "gw11.gemini",
       "gw11.stream",
       "gw11.credential",
-      "gw04.select"
+      "gw04.select",
+      "gw12.fallback"
     ],
     "browser": [
       "not01.latencyui",
@@ -2939,7 +2974,8 @@
       "gw11.gemini",
       "gw11.stream",
       "gw11.credential",
-      "gw04.select"
+      "gw04.select",
+      "gw12.fallback"
     ],
     "client": [
       "task04.claudeplanclient"

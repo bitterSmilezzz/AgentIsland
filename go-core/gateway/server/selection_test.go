@@ -25,6 +25,9 @@ import (
 
 const chatAsk = "{\"model\":\"m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":8}"
 
+// chatStreamAsk is the same request with stream:true.
+const chatStreamAsk = `{"model":"m","stream":true,"max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`
+
 // upstreamProbe is one stub upstream: it records how many requests it received
 // and answers with its own usage numbers.
 type upstreamProbe struct {
@@ -355,27 +358,135 @@ func TestSelectionSmartFollowsObservedOutcomes(t *testing.T) {
 
 // TestSelectionSmartUnobservedIsNotANeutralScore is the smart negative case.
 // A member that never produced an outcome has no score at all, so it must not
-// quietly outrank a member whose score is known — even a known failure. An
-// implementation that filled the silence with a neutral 50 would rank the
-// unobserved member above a recorded failure and send the next request there.
+// quietly outrank a member whose score is known.
+//
+// With fallback in place (B3 slice 2) one request can produce outcomes for more
+// than one member: the first candidate fails, the next one answers it. So this
+// test states the selector's view directly instead of inferring it from a
+// single request's status code.
 func TestSelectionSmartUnobservedIsNotANeutralScore(t *testing.T) {
 	failing := probeWithHandler(t, "failing", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "upstream exploded", http.StatusBadGateway)
 	})
 	unobserved := newProbe(t, "unobserved", 1, 1)
 	s := newTestServer(t, selectionConfig([]*upstreamProbe{failing, unobserved}, gateway.StrategySmart))
-	// Declaration order decides while nothing is known, and that request
-	// records a failure against the first member.
-	if w := ask(t, s, chatAsk); w.Code != http.StatusBadGateway {
-		t.Fatalf("first round: %d", w.Code)
+	// Nothing is known yet, so declaration order decides the first request.
+	if got, ok := s.selection.selectionOf("m"); !ok || got != 0 {
+		t.Fatalf("declaration order must decide before anything is observed, got %d ok=%v", got, ok)
 	}
-	// One member now has a known score of 0; the other has never been watched,
-	// so it has no score. Known beats unknown, and the selection stays put.
+	// Seed exactly one attributable failure and leave the other unobserved.
+	s.selection.observe("m", 0, ledger.StatusFailed, "http_502", false, true, nil)
+	state := s.selection.routes["m"]
+	if !state.observed[0] || state.observed[1] {
+		t.Fatalf("only the failing member may be observed: %v", state.observed)
+	}
+	// A known score of 0 still beats "never watched": the silence is not a
+	// neutral 50, and the selection must not drift to the unobserved member.
 	if got, ok := s.selection.selectionOf("m"); !ok || got != 0 {
 		t.Fatalf("an unobserved member must not outrank a known score, got %d ok=%v", got, ok)
 	}
-	if unobserved.count() != 0 {
-		t.Fatalf("no request should have been sent while asserting: %d", unobserved.count())
+	if unobserved.count() != 0 || failing.count() != 0 {
+		t.Fatalf("asserting the selection must not send anything: failing=%d unobserved=%d", failing.count(), unobserved.count())
+	}
+}
+
+// TestSelectionFailsOverBeforeAnyByte is the failover contract: a retryable
+// failure on the first candidate is tried on the next one, and the client sees
+// only the successful answer. Two ledger records describe the two attempts.
+func TestSelectionFailsOverBeforeAnyByte(t *testing.T) {
+	broken := probeWithHandler(t, "broken", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "upstream exploded", http.StatusServiceUnavailable)
+	})
+	healthy := newProbe(t, "healthy", 4, 2)
+	s := newTestServer(t, selectionConfig([]*upstreamProbe{broken, healthy}, gateway.StrategyOrder))
+	w := ask(t, s, chatAsk)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "healthy") {
+		t.Fatalf("a retryable failure must fail over: %d %q", w.Code, w.Body.String())
+	}
+	if broken.count() != 1 || healthy.count() != 1 {
+		t.Fatalf("each candidate is tried once: broken=%d healthy=%d", broken.count(), healthy.count())
+	}
+	entries := reconcile(t, s)
+	if len(entries) != 2 {
+		t.Fatalf("each attempt needs its own record: %+v", entries)
+	}
+	served := map[string]ledger.Status{}
+	for _, e := range entries {
+		served[e.Upstream] = e.Status
+	}
+	if served["broken"] != ledger.StatusFailed || served["healthy"] != ledger.StatusOK {
+		t.Fatalf("the failed attempt must not be recorded as a success: %v", served)
+	}
+	// Non-streaming JSON replies do not carry an accounting envelope today
+	// (writeJSON returns none), so the usage claim is out of scope here; the
+	// stream path is where usage is recorded and where it is asserted.
+	if entries[1].Upstream != "healthy" {
+		t.Fatalf("the second record belongs to the member that answered: %+v", entries[1])
+	}
+}
+
+// TestSelectionNoFailoverAfterOutput pins the forbidden case: once any byte has
+// reached the client, a failure stays that request's ending. Trying another
+// member would concatenate two answers.
+func TestSelectionNoFailoverAfterOutput(t *testing.T) {
+	alpha := probeWithHandler(t, "alpha", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, sse(`data: {"choices":[{"delta":{"content":"half"}}]}`))
+	})
+	beta := newProbe(t, "beta", 1, 1)
+	cfg := selectionConfig([]*upstreamProbe{alpha, beta}, gateway.StrategyOrder)
+	s := newTestServer(t, cfg)
+	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(chatStreamAsk))
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	r.Header.Set("X-AgentIsland-No-Redact", "1")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if beta.count() != 0 {
+		t.Fatalf("a truncated stream must not be retried on another member: beta=%d", beta.count())
+	}
+	entries := reconcile(t, s)
+	if len(entries) != 1 || entries[0].Upstream != "alpha" || entries[0].Status == ledger.StatusOK {
+		t.Fatalf("the truncated attempt is not a success: %+v", entries)
+	}
+}
+
+// TestSelectionRequestErrorDoesNotFailOver pins the request-side rule: a 400 is
+// the same answer from every member, so it travels to the client unchanged and
+// only one attempt is made.
+func TestSelectionRequestErrorDoesNotFailOver(t *testing.T) {
+	alpha := probeWithHandler(t, "alpha", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "bad request", http.StatusBadRequest)
+	})
+	beta := newProbe(t, "beta", 1, 1)
+	s := newTestServer(t, selectionConfig([]*upstreamProbe{alpha, beta}, gateway.StrategyOrder))
+	if w := ask(t, s, chatAsk); w.Code != http.StatusBadRequest {
+		t.Fatalf("a request error is passed through: %d", w.Code)
+	}
+	if beta.count() != 0 {
+		t.Fatalf("a 400 must not be retried elsewhere: beta=%d", beta.count())
+	}
+	if entries := reconcile(t, s); len(entries) != 1 || entries[0].ErrorClass != "http_400" {
+		t.Fatalf("one attempt, recorded as http_400: %+v", entries)
+	}
+}
+
+// TestSelectionRotateStopsAfterEveryMemberFails is the loop guard: with every
+// candidate failing, the request ends after one attempt per member instead of
+// cycling forever.
+func TestSelectionRotateStopsAfterEveryMemberFails(t *testing.T) {
+	alpha := probeWithHandler(t, "alpha", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusInternalServerError)
+	})
+	beta := probeWithHandler(t, "beta", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusInternalServerError)
+	})
+	s := newTestServer(t, selectionConfig([]*upstreamProbe{alpha, beta}, gateway.StrategyRotate))
+	if w := ask(t, s, chatAsk); w.Code != http.StatusInternalServerError {
+		t.Fatalf("the last attempt's status is reported: %d", w.Code)
+	}
+	if alpha.count() != 1 || beta.count() != 1 {
+		t.Fatalf("each member is tried once, then the request ends: alpha=%d beta=%d", alpha.count(), beta.count())
 	}
 }
 
@@ -407,8 +518,11 @@ func TestSelectionReleasedReservationIsNotTraffic(t *testing.T) {
 		}
 		return http.DefaultTransport.RoundTrip(req)
 	})}
-	if w := ask(t, s, chatAsk); w.Code != http.StatusBadGateway {
-		t.Fatalf("a connection failure is reported as a gateway failure: %d %q", w.Code, w.Body.String())
+	// A dial failure is retryable, so the request fails over to beta and the
+	// client gets a normal answer. The attempt against alpha still reached the
+	// send point, which is exactly what the pace count must record.
+	if w := ask(t, s, chatAsk); w.Code != http.StatusOK {
+		t.Fatalf("a retryable dial failure fails over: %d %q", w.Code, w.Body.String())
 	}
 	state := s.selection.routes["m"]
 	if state.issued[0] != 1 {
@@ -416,7 +530,7 @@ func TestSelectionReleasedReservationIsNotTraffic(t *testing.T) {
 	}
 	// A release without a send leaves no traffic behind: this is the local
 	// refusal path (unconvertible body, unwritable ledger, missing credential).
-	s.selection.pick("m")
+	s.selection.pick("m", nil)
 	s.selection.release("m", 0)
 	if state.issued[0] != 1 || state.reserved[0] != 0 {
 		t.Fatalf("a released reservation must not become traffic: issued=%v reserved=%v", state.issued, state.reserved)
