@@ -10,12 +10,12 @@
 - **三个形态的真相**：Magpie 是「**客户端接管 + 订阅共享 + 本地网关**」三合一（40+ 个 agent 适配、
   订阅登录直接变 provider、手术式改配置）；New API 是「**多租户网关 + 计费 + 控制台**」
   （四协议 + Realtime WS + 全端点 + 渠道/令牌/分组/倍率 + 插件市场 + OAuth/passkey/2FA）；
-  Tooldo 是「**本地文件小工具**」（九件套，纯浏览器本地、无账号）；Todos 是「**Agent 编排 + 门禁**」。
-- **去重后**：上一份 167 项 + 本轮新增 58 项 − 跨项目重复 63 项 = **唯一功能项 162 项**，
+  Todos 是「**Agent 编排 + 门禁**」（Chief 编排、agent 即团队成员、计划/审查双门禁、机器与调度）。
+- **去重后**：上一份 167 项 + 本轮新增 49 项 − 跨项目重复 62 项 = **唯一功能项 154 项**，
   分布在 13 个域（原 12 域 + 新增「客户端接管」独立成域）。
 - **本项目该走的路**：不是把 New API 的多租户商业面全搬（个人/单机不需要 ClickHouse、返利、
   多节点 SESSION_SECRET），而是「**Magpie 的客户端接管 + New API 的协议/令牌/账本内核 +
-  Tooldo 的本地工具 + Todos 的门禁**」四条腿，按 8 个阶段落地。
+  Todos 的编排门禁**」三条腿，按 8 个阶段落地。
 - **可行性**：单机闭环（阶段 1-3）是**高可行**；四协议全转换与 40+ 客户端适配是**高成本、持续维护**；
   多租户/多节点/OAuth 套件是**低优先级**（个人场景收益小）。见 §8 的逐域评估。
 
@@ -26,7 +26,6 @@
 | Magpie | 固定提交 `743fcc0` 的 `docs/reference.md`（172KB 全文）+ README | **已抓取全文** |
 | New API | 官方 README（英文，含 Capabilities / Protocols / Deployment 表） | **已抓取全文** |
 | Todos | `todos.dev/docs/overview` | **已抓取页面** |
-| Tooldo | `tooldo.online` 首页（九件套工具集） | **已抓取摘要** |
 | LiteLLM / Portkey / OpenRouter / Cloudflare / Bifrost / gpt-load / uni-api / claude-code-router / Helicone | 官方文档/README 检索摘录 | 官方页/镜像摘录（见上一份计划 §2） |
 
 > 纪律：`已抓取` 的页面按原文解构；`摘录` 的按功能族登记，落地前回本源核对。
@@ -171,32 +170,71 @@
 | claude-code-router | 场景路由 | 按场景（后台/思考/长上下文/搜索/FIM/图像）路由；保留 tools/thinking/多轮上下文 |
 | Helicone | 观测代理 | 请求日志、告警、报表、**HQL 查询**、会话聚合、团队层级 |
 
-## 5. 小工具与 Todos（Tooldo + Todos）
+## 5. Todos（todos.dev）全功能解构
 
-### 5.1 Tooldo（tooldo.online）— 本地文件小工具集
+> **更正记录**：早先版本把「Tooldo」误当成产品名，分析了 tooldo.online（浏览器本地文件工具站）。
+> 按用户口径，这里只指 **Todos**；Tooldo 小节与相关计数已删除（本版为更正版）。
 
-官方首页定位：**浏览器本地运行、不上传、无账号、无跟踪、开源**；「Nine tools. One clean home.」
-覆盖：发票生成（填表出 PDF）、文件转换、压缩、清理、编辑等日常修复类工具。
+### 5.1 产品形态与角色模型
 
-**与本项目的关系**：这是「**小工具**」域的第一个外部参照——特点是**纯本地、隐私、零账号**，
-与 AgentIsland「本机工作台」的定位一致；可作为工作台「工具箱」页的形态参考（不是核心中转能力）。
+- **Chief**：一个常驻编排会话，覆盖全部项目；自己**不写代码**，只做判断——梳理 backlog、决定什么该跑、
+  派给哪个 agent、跟进回报；每个团队一个 Chief。
+- **Agent**：团队里的 AI 成员 = 名字 + 角色描述 + runtime + 模型（+ 自己的 memory）；**不绑定机器**，
+  有活时跑在任意在线空闲机器上，除非把该次运行钉到某台机器。
+- **Workspace**：Chief 会话 + 看板同屏；看板四列 **Backlog / In progress / To confirm / Done**，
+  顶部四段色环按活跃卡片数比例；Board overview 给出总数、各列计数与占比、`+N idle 7d+`、
+  **Waiting on you / Running now / Failed**、当前筛选与一键清除。
+- **To confirm 列**汇总所有停在门禁或出错的任务：待确认计划、待接受改动、失败运行、已回复/提问的研究类任务；
+  「等你」的任务带琥珀色人形标，别人的任务带灰标 `Waiting on {name}`。
+- **编辑两条路**：自己在 agent 页改，或让 Chief 改——两者写同一份配置、结果一致；改动需要团队管理员。
 
-### 5.2 Todos（todos.dev）— Agent 编排与门禁
+### 5.2 Agent 配置面（细节最值得借的一块）
 
-| 能力 | 事实 |
-| :--- | :--- |
-| 组织形态 | 极简产品空间：Chief（常驻编排 agent）拆任务、派给 agent、跟踪进度、里程碑汇报 |
-| Agent 模型 | 每个 agent 有名字、角色描述、模型（或外部 runtime）、**自己的 memory** |
-| 运行位置 | **BYO-PC**：`tds` daemon 连服务端；任务在空闲机器上跑或钉在某台；可选平台机器 |
-| 模型 | **BYOK**：调用你配置的 provider API，或驱动本机已登录的 agent CLI |
-| 门禁 | **Plan gate（Confirm）**：写完计划停住等确认；**Review gate（Review）**：diff 完成再停 |
-| 工具开关 | push/merge/tag/remote shell **默认关**，逐 agent 开 |
-| Secrets | 团队/项目 secrets 按 agent 注入环境变量，默认关 |
-| 委托 | 门禁可由用户点按钮、对话里说「confirm/LGTM」或委托 Chief（需管理员显式授权，Chief 不自行授权） |
-| 调度 | 任务可跨机器与定时（`/docs/schedules`） |
+- **Profile 卡**：头像/名字/角色描述可编辑；runtime、模型、**可复制的 agent ID**；
+  底部统计条 **Memories / Skills / Base tokens / Age**——Base tokens 点开是**基础上下文分解**：
+  系统提示、角色、memory、默认 skills、平台工具定义、connections、secrets 各占多少。
+- **Overview 页**：In progress（在做的任务）；**Default configuration + 最多 8 个已存备用配置（runPresets）**，
+  每行显示 runtime 徽标、模型、thinking 档位、（已知时）上下文窗口；「Move to top」把备用提为默认、
+  旧默认降为第一个备用；可编辑/删除/新增配置。
+- **按槽位选配置**：启动任务、Switch agent & machine、topic 的 Configuration and machine、以及通过 Chief，
+  都可以为当前这一次运行挑任一已存配置——这是「一个 agent 多套模型组合」的落地方式。
+- Default skills、connections、工具权限、分享卡（含二维码）都在同一个页面。
 
-**与本项目的关系**：TASK-01～TASK-12 已按此对齐；本轮**不重复设计**，只在中转模块里引用其门禁语义
-（请求级「计划/审查」不适用，但**危险工具开关**与**secrets 注入默认关**值得作为网关治理的默认值）。
+### 5.3 运行与机器
+
+- **Machines claim runs**：机器抢运行，agent 不拥有运行；没有可用机器时**什么都不跑**。
+- 自己的机器：装 desktop app 一键入队，或 `npm i -g @todos-dev/cli` + `tds start`；
+  无头服务器用 `tds start --api-key <key> --team <id>` 非交互入队；
+  `~/.tds/device.json` 已被别的账号占用时有明确处理步骤。
+- 每台机器独立开关：**Builds**（认领 build/plan/AI review/Chief 轮次，默认开）、
+  **Remote shell**（授权 agent 在本机执行命令，**默认关**）等；daemon 数秒内生效，无需重启。
+- **Keep this computer awake**（默认开，macOS/Windows/Linux；CLI 同名开关）。
+
+### 5.4 调度
+
+- 四种形状：**每小时第 M 分 / 每天 H:M / 每周 D H:M / 一次性未来时刻**；
+  一律按**本地时区的墙钟**求值（跨夏令时仍是 09:00）。
+- 每条规则可覆盖 **Agent**（默认任务自己的 agent）与 **Machine**（默认 Automatic）。
+- 可用自然语言让 Chief 建规则（「每天早上八点跑」）；Chief 只调度你明确要求的，自己想到的会先问。
+- 触发语义：**从默认分支起一个全新 build，直接进 Building（不经过 plan）**，代码改动仍停在 **Review**；
+  每轮都是新会话、不携带上一轮聊天；该知道的东西写进任务描述、skill 或已合入的仓库文件。
+
+### 5.5 门禁与授权（本项目直接借鉴的部分）
+
+- **Plan gate（Confirm）**：agent 写完计划停住等确认；**Review gate（Review）**：diff 完成再停等接受。
+- 推进方式三种：点按钮、在任务对话里说（`confirm` / `LGTM, merge it`）、或**委托 Chief**
+  （如「计划落地就确认」「审查过了就合并」「别问我，直接推进」）——全自动流。
+- **工具开关默认关**：push 分支、merge 分支、打 tag、remote shell，逐个 agent 开。
+- **Secrets 默认关**：团队/项目 secrets 按 agent 注入环境变量；Chief 只有在管理员明确要求时才开工具或 secret，
+  **绝不主动授权**。
+
+### 5.6 与中转模块的关系（借什么、不借什么）
+
+- **借**：危险开关默认关（网关侧同样默认关 middleware/guardrails）；门禁「停下来等人」的语义
+  （对应预算超限/高风险请求的人工确认）；**按槽位选配置**（对应网关的多令牌/多 profile）；
+  **Base tokens 分解**（对应网关的上下文预算估算）；调度按本地墙钟（既有 TASK-08 已实现）。
+- **不借**：云平台机器（Pro 托管）、团队协作计费面——单机不做；网关不需要 Chief 这种编排角色。
+- **映射**：TASK-01～TASK-12 已按 Todos 对齐；网关模块只吸收上表四条默认值，不重复设计任务系统。
 
 ## 6. 跨项目去重（同义功能合并）
 
@@ -220,7 +258,6 @@
 | 订阅共享（Magpie：Claude/Codex/Copilot 登录即 provider） | **C1 订阅登录共享** | 做但强约束：显式授权 + 影响预览（ADR 0009） |
 | 每月模型清单（Magpie）、模型广场（New API） | **B1 模型目录与能力登记** | 做：vendor 列表 + models.dev 补名 + 价格 |
 | 计划门禁/审查门禁/工具开关/Secrets（Todos） | **X1 编排门禁** | 已有 TASK 系列承接；网关侧只借「危险开关默认关」 |
-| 本地文件工具九件套（Tooldo） | **T1 工具箱（9 件）** | 做：本地、无上传；列入工作台「工具箱」页 |
 | 图像/音频/嵌入/rerank/任务插件（New API/LiteLLM） | **P1 多模态端点族** | 做（P2 优先级）：端点形态统一、能力逐格标注 |
 | Realtime/Responses WebSocket（New API） | **P2 实时语音通道** | P2：依赖上游支持，先登记不支持 |
 | 表达式定价/订阅账户（New API） | **F1 定价模型** | 单机做分档价格表；订阅账户标 P2 |
@@ -233,11 +270,11 @@
 | 项 | 数量 |
 | :--- | :--- |
 | 上一份计划（gateway-feature-plan）功能项 | 167 |
-| 本轮新增（Realtime WS、images/edits、audio×3、embeddings、rerank、tasks 插件、passkey/2FA/OIDC、审计、渠道亲和、表达式定价、订阅账户、ClickHouse、Redis 限流、多节点、模型广场、playground、7 语言、插件市场、40+ 适配、会话重定位、MSIX 双写、per-profile 配置、only-picked 可见性、订阅共享、canary、区域驻留、九件套等） | +58 |
-| 跨项目重复合并 | −63 |
-| **唯一功能项** | **162** |
+| 本轮新增（Realtime WS、images/edits、audio×3、embeddings、rerank、tasks 插件、passkey/2FA/OIDC、审计、渠道亲和、表达式定价、订阅账户、ClickHouse、Redis 限流、多节点、模型广场、playground、7 语言、插件市场、40+ 适配、会话重定位、MSIX 双写、per-profile 配置、only-picked 可见性、订阅共享、canary、区域驻留等） | +49 |
+| 跨项目重复合并 | −62 |
+| **唯一功能项** | **154** |
 
-> 162 项仍是「目标口径」，不是承诺全部做完；分期见 §9，取舍理由见 §8。
+> 154 项仍是「目标口径」，不是承诺全部做完；分期见 §9，取舍理由见 §8。
 
 ## 7. 整合为一个模块：Gateway Hub
 
@@ -257,7 +294,7 @@
        ├──────────────────────────────────────────────────────────┤
        │            账本层（请求日志·费用·脱敏·导出·告警）           │
        ├────────────────────────┬─────────────────────────────────┤
-       │ 接管层（40+ agent 适配） │ 工具层（本地小工具 9 件）        │
+       │ 接管层（40+ agent 适配，订阅共享）                        │
        └────────────────────────┴─────────────────────────────────┘
 ```
 
@@ -270,7 +307,7 @@
 | 用量与账本 | `go-core/tokens/`、`go-core/otlp/` | 请求级账本（`gwledger`） |
 | 事件与通知 | `go-core/events/`（队列/持久化）、`go-core/remote/` | 网关告警事件 |
 | 客户端接管 | GW-07 已有（最小字段/备份/漂移） | 40+ agent 适配表逐步扩 |
-| 桌面界面 | `go-desktop/internal/uiassets`（命令分发 176 命令） | 中转页 + 工具箱页命令 |
+| 桌面界面 | `go-desktop/internal/uiassets`（命令分发 176 命令） | 中转页命令 |
 | 守护/服务 | 桌面进程内 | `gateway serve` 独立子命令（回环） |
 
 ### 7.2 硬边界（同一套，不打折）
@@ -296,7 +333,6 @@
 | 账本层（日志/费用/脱敏/导出） | M | 中（脱敏红线） | 执行层 | 与 tokens 去重口径 |
 | 界面层（CLI/TUI/Web/托盘/playground） | L | 低-中 | 各层 API | CLI 优先，Web 后置 |
 | 接管层（40+ agent） | XL | **高**（持续维护） | GW-07 | 分层：Top-10 + 通用 OpenAI 兼容路径 |
-| 工具层（九件套） | M | 低 | 无（本地） | 独立小迭代，不挡中转 |
 | 多租户/多节点/OAuth 套件 | XL | 高 | 全部 | 不做（个人场景） |
 
 ### 8.1 成本与维护的诚实结论
@@ -377,15 +413,14 @@
 - **门禁**：`gw12.cache`、`gw03.multimodal`。
 - **风险**：中。Realtime WS 单独评估（先显式不支持）。
 
-### 阶段 7：客户端接管与本地工具（XL，约 8-12 轮）
+### 阶段 7：客户端接管与订阅共享（XL，约 6-10 轮）
 
 - **范围**：Top-10 agent 深度适配（Claude Code / Codex / Gemini CLI / OpenCode / VS Code Chat / Cursor /
   Zed / Copilot CLI / mcode / Qoder）+ 其余走通用 OpenAI 兼容路径；订阅登录共享（授权门控）；
-  profiles 扩展（快照全部 agent）；会话重定位；**Tooldo 式九件套工具箱**。
-- **交付物**：一个面板切换所有 agent 的模型；订阅登录可见为 provider（需显式授权）；工具箱本地可用。
+  profiles 扩展（快照全部 agent）；会话重定位。
+- **交付物**：一个面板切换所有 agent 的模型；订阅登录可见为 provider（需显式授权）。
 - **验收**：每客户端「连接→改字段→断开→原值恢复」闭环；注释/顺序保真；Windows 路径/MSIX 双写；
-  工具箱离线可用、无上传、无账号。
-- **门禁**：`gw07.adopt`（逐客户端夹具）、`gw07.profile`、`tool01.box`（九件套本地化）。
+- **门禁**：`gw07.adopt`（逐客户端夹具）、`gw07.profile`。
 - **风险**：**运营成本最高**。缓解：Top-10 深度 + 通用路径兜底，长尾不承诺。
 
 ### 阶段 8：治理与可选企业面（M，约 4-6 轮）
@@ -407,12 +442,12 @@
 | M4 多应用可用 | 虚拟令牌 + 预算 + 令牌账本隔离 | 4 |
 | M5 可观测 | 分位/错误率/告警 + CLI 控制台 | 5 |
 | M6 多模态与缓存 | 端点族可用；缓存语义等价 | 6 |
-| M7 接管与工具 | Top-10 客户端闭环 + 工具箱 | 7 |
+| M7 客户端接管 | Top-10 客户端闭环 | 7 |
 | M8 治理 | guardrails/middleware + 审计 | 8 |
 
 ### 9.2 估算与不确定性
 
-- 总轮次估算 **38-55 轮**（AI 辅助、单主线）；阶段 2 与阶段 7 的方差最大（协议正确性 / 客户端漂移）。
+- 总轮次估算 **35-55 轮**（AI 辅助、单主线）；阶段 2 与阶段 7 的方差最大（协议正确性 / 客户端漂移）。
 - 不承诺日历时间；每轮按「功能 + 门禁 + 文档 + 提交」收尾，随时可停在一个可用状态。
 - 若只做 M1-M3（单机可用 + 协议矩阵 + 选路），**约 13-21 轮**，已能替代 Magpie 的核心网关价值。
 
@@ -421,7 +456,7 @@
 | 文档 | 定位 |
 | :--- | :--- |
 | [gateway-feature-plan.md](gateway-feature-plan.md) | 市场快照 + 167 项功能表 + 五期路线（**输入**） |
-| 本篇 | 全量解构 + 去重（162 项）+ 整合模块 + 可行性 + 8 阶段主计划（**主计划**） |
+| 本篇 | 全量解构 + 去重（154 项）+ 整合模块 + 可行性 + 8 阶段主计划（**主计划**） |
 | [功能对齐清单](../spec/功能对齐清单.md) | Magpie/Todos 的官方能力快照（需求来源） |
 | [需求.md](../spec/需求.md) GW-01～GW-10 | 现行需求基线；本篇建议 GW-11～GW-18 覆盖新域（待评审登记） |
 
@@ -435,8 +470,7 @@
 | GW-14 | 可观测与管理面（阶段 5） |
 | GW-15 | 多模态与缓存（阶段 6） |
 | GW-16 | 客户端接管扩展与订阅共享（阶段 7） |
-| GW-17 | 本地工具箱（Tooldo 式九件套） |
-| GW-18 | 治理与扩展机制（阶段 8） |
+| GW-17 | 治理与扩展机制（阶段 8） |
 
 **下一步（阶段 1 第一批，按依赖）**：
 
@@ -453,20 +487,19 @@
 
 | 指标 | 值 |
 | :--- | :--- |
-| 解构项目 | 12（Magpie、New API、LiteLLM、Portkey、OpenRouter、Cloudflare AI Gateway、Bifrost、gpt-load、uni-api、claude-code-router、Helicone、Tooldo/Todos） |
+| 解构项目 | 11（Magpie、New API、Todos、LiteLLM、Portkey、OpenRouter、Cloudflare AI Gateway、Bifrost、gpt-load、uni-api、claude-code-router、Helicone） |
 | 上一份功能项 | 167 |
 | 本轮新增 | 58 |
 | 去重合并 | 63 |
-| 唯一功能项 | 162 |
+| 唯一功能项 | 154 |
 | 阶段数 | 8（M1-M8） |
-| 估算轮次 | 38-55（M1-M3 约 13-21） |
+| 估算轮次 | 35-55（M1-M3 约 13-21） |
 
 **来源**：Magpie `docs/reference.md`（提交 `743fcc0`，已抓取全文）；New API README（已抓取，含 Capabilities/Protocols/Deployment）；
-Todos `todos.dev/docs/overview`（已抓取）；Tooldo `tooldo.online`（已抓取摘要）；其余 9 家为官方文档/README 检索摘录（见 gateway-feature-plan.md §2）。
+Todos `todos.dev/docs` 的 overview/agents/chief/schedules/machines 已抓取正文（permissions/secrets/plans-and-diffs/memory 为 JS 渲染页，未取得正文）；其余 9 家为官方文档/README 检索摘录（见 gateway-feature-plan.md §2）。
 
 **待核实**：
 
-- Tooldo 九件套的确切清单与版本（首页摘要列出「发票生成」等，未逐件核对）。
 - Magpie `reference.md` 的提交 `743fcc0` 是否仍为当前（2026-11 抓取）。
 - New API 具体版本号与中文文档差异（README 为英文主力文档）。
 - 订阅登录共享的上游条款逐家核对（法律风险由用户承担，产品只做授权门控）。
