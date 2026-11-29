@@ -67,6 +67,45 @@ type Route struct {
 	Strategy   gateway.Strategy    `yaml:"strategy"`
 	Members    []string            `yaml:"members"`
 	Conditions []gateway.Condition `yaml:"conditions"`
+	// Candidates carries the optional weight and pause attributes of members,
+	// keyed by name. A route with no attributes keeps the plain
+	// `members: [name]` form, and an entry that is left out keeps the
+	// strategy default: weight 1, not paused.
+	Candidates []CandidateAttributes `yaml:"candidates,omitempty"`
+}
+
+// CandidateAttributes is one member's declared selection attributes. It is
+// the same shape gateway.Candidate already defines, restricted to the values a
+// configuration may set: health, usage and issued counts are runtime readings
+// and must not be declarable.
+//
+// Weight is relative and only the weight strategy reads it; a nil weight
+// counts as 1. Paused takes the member out of selection. Neither field is a
+// second source of truth — the strategy still decides; these only describe the
+// candidate it decides about.
+type CandidateAttributes struct {
+	Name   string  `yaml:"name"`
+	Weight *uint32 `yaml:"weight,omitempty"`
+	Paused bool    `yaml:"paused,omitempty"`
+}
+
+// ResolvedCandidates returns the route's members in declaration order with
+// their declared attributes applied. Runtime readings stay zero and unknown
+// here; the server fills them from what it observes.
+func (r Route) ResolvedCandidates() []gateway.Candidate {
+	attrs := make(map[string]CandidateAttributes, len(r.Candidates))
+	for _, a := range r.Candidates {
+		attrs[a.Name] = a
+	}
+	out := make([]gateway.Candidate, 0, len(r.Members))
+	for _, name := range r.Members {
+		candidate := gateway.Candidate{Name: name}
+		if a, ok := attrs[name]; ok {
+			candidate.Weight, candidate.Paused = a.Weight, a.Paused
+		}
+		out = append(out, candidate)
+	}
+	return out
 }
 
 type Redaction struct {

@@ -172,23 +172,6 @@ func TestGeminiModelDisagreementIsRejected(t *testing.T) {
 	}
 }
 
-// TestGeminiStreamingRefusedBeforeUpstream keeps the streaming gate honest for
-// the new ingress: the stream mode comes from the method name, and it is still
-// refused until event translation exists.
-func TestGeminiStreamingRefusedBeforeUpstream(t *testing.T) {
-	called := false
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true }))
-	defer up.Close()
-	s := newTestServer(t, protocolTestConfig(up.URL, gateway.ProtocolChat))
-	w := serveNoRedact(s, protocolReq("/v1beta/models/m:streamGenerateContent", geminiBody))
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("streaming must be 400: %d %q", w.Code, w.Body.String())
-	}
-	if called {
-		t.Fatal("upstream was contacted for a refused stream")
-	}
-}
-
 // TestGeminiUnconvertibleRequestFailsBeforeUpstream covers a Gemini input the
 // neutral form cannot carry, refused before any credential is used.
 func TestGeminiUnconvertibleRequestFailsBeforeUpstream(t *testing.T) {

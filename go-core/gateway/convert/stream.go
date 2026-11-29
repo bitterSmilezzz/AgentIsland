@@ -3,6 +3,7 @@ package convert
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"agentisland.local/core/gateway"
@@ -77,6 +78,58 @@ type Delta struct {
 	Usage  *Usage
 }
 
+// Some target formats need tool arguments in contiguous blocks. The buffer
+// keeps arrival order across calls while allowing their arguments to interleave.
+type streamToolBuffer struct {
+	calls   []*bufferedStreamTool
+	byIndex map[int]*bufferedStreamTool
+	ids     map[string]bool
+	bytes   int
+}
+
+type bufferedStreamTool struct {
+	id, name string
+	args     strings.Builder
+}
+
+func (b *streamToolBuffer) add(delta Delta) error {
+	const totalLimit = 1 << 20
+	switch delta.Kind {
+	case DeltaToolStart:
+		if delta.Index < 0 || delta.ID == "" || delta.Name == "" || len(b.calls) >= 1024 ||
+			b.byIndex[delta.Index] != nil || b.ids[delta.ID] || len(delta.ID)+len(delta.Name) > totalLimit-b.bytes {
+			return unsupported("invalid or oversize stream tool start")
+		}
+		if b.byIndex == nil {
+			b.byIndex = make(map[int]*bufferedStreamTool)
+			b.ids = make(map[string]bool)
+		}
+		call := &bufferedStreamTool{id: delta.ID, name: delta.Name}
+		b.calls = append(b.calls, call)
+		b.byIndex[delta.Index], b.ids[delta.ID] = call, true
+		b.bytes += len(delta.ID) + len(delta.Name)
+	case DeltaToolArgs:
+		call := b.byIndex[delta.Index]
+		if call == nil || len(delta.Args) > totalLimit-b.bytes {
+			return unsupported("invalid or oversize stream tool arguments")
+		}
+		call.args.WriteString(delta.Args)
+		b.bytes += len(delta.Args)
+	}
+	return nil
+}
+
+func (c *bufferedStreamTool) object() (json.RawMessage, error) {
+	args := json.RawMessage(c.args.String())
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	if !object(args) {
+		return nil, unsupported("stream tool arguments must be a JSON object")
+	}
+	return args, nil
+}
+
 // StreamParser decodes upstream SSE payloads into deltas. It keeps state,
 // because a protocol that numbers its content blocks has to map those numbers
 // onto the neutral tool-call positions.
@@ -94,6 +147,10 @@ func NewStreamParser(from gateway.Protocol) (StreamParser, error) {
 		return &chatStreamParser{}, nil
 	case gateway.ProtocolMessages:
 		return &messagesStreamParser{blocks: map[int]int{}}, nil
+	case gateway.ProtocolResponses:
+		return newResponsesStreamParser(), nil
+	case gateway.ProtocolGemini:
+		return &geminiStreamParser{}, nil
 	}
 	return nil, unsupported("streaming from " + string(from))
 }
@@ -118,6 +175,10 @@ func NewStreamWriter(to gateway.Protocol, meta StreamMeta) (StreamWriter, error)
 		return &chatStreamWriter{meta: meta, created: time.Now().Unix()}, nil
 	case gateway.ProtocolMessages:
 		return &messagesStreamWriter{meta: meta, open: -1}, nil
+	case gateway.ProtocolResponses:
+		return newResponsesStreamWriter(meta), nil
+	case gateway.ProtocolGemini:
+		return &geminiStreamWriter{meta: meta}, nil
 	}
 	return nil, unsupported("streaming to " + string(to))
 }
@@ -302,6 +363,7 @@ func (w *chatStreamWriter) Close() ([][]byte, error) {
 
 type messagesStreamParser struct {
 	blocks map[int]int // messages content-block index -> neutral tool position
+	usage  messagesStreamUsage
 	next   int
 	done   bool
 }
@@ -313,12 +375,7 @@ func (p *messagesStreamParser) Parse(payload []byte) ([]Delta, error) {
 		Type    string `json:"type"`
 		Index   int    `json:"index"`
 		Message struct {
-			Usage struct {
-				Input      int `json:"input_tokens"`
-				Output     int `json:"output_tokens"`
-				CacheRead  int `json:"cache_read_input_tokens"`
-				CacheWrite int `json:"cache_creation_input_tokens"`
-			} `json:"usage"`
+			Usage *messagesStreamUsage `json:"usage"`
 		} `json:"message"`
 		ContentBlock struct {
 			Type string `json:"type"`
@@ -331,12 +388,7 @@ func (p *messagesStreamParser) Parse(payload []byte) ([]Delta, error) {
 			PartialJSON string `json:"partial_json"`
 			StopReason  string `json:"stop_reason"`
 		} `json:"delta"`
-		Usage *struct {
-			Input      int `json:"input_tokens"`
-			Output     int `json:"output_tokens"`
-			CacheRead  int `json:"cache_read_input_tokens"`
-			CacheWrite int `json:"cache_creation_input_tokens"`
-		} `json:"usage"`
+		Usage *messagesStreamUsage `json:"usage"`
 	}
 	if err := json.Unmarshal(payload, &in); err != nil {
 		return nil, fmt.Errorf("convert: invalid messages stream frame")
@@ -344,10 +396,9 @@ func (p *messagesStreamParser) Parse(payload []byte) ([]Delta, error) {
 	var out []Delta
 	switch in.Type {
 	case "message_start":
-		out = append(out, Delta{Kind: DeltaUsage, Usage: &Usage{
-			InputTokens: in.Message.Usage.Input, OutputTokens: in.Message.Usage.Output,
-			CachedInputTokens: in.Message.Usage.CacheRead, CacheWriteInputTokens: in.Message.Usage.CacheWrite,
-		}})
+		if usage := p.usage.observe(in.Message.Usage); usage != nil {
+			out = append(out, Delta{Kind: DeltaUsage, Usage: usage})
+		}
 	case "content_block_start":
 		if in.ContentBlock.Type == "tool_use" {
 			position := p.next
@@ -381,10 +432,9 @@ func (p *messagesStreamParser) Parse(payload []byte) ([]Delta, error) {
 			out = append(out, Delta{Kind: DeltaFinish, Finish: finish})
 		}
 		if in.Usage != nil {
-			out = append(out, Delta{Kind: DeltaUsage, Usage: &Usage{
-				InputTokens: in.Usage.Input, OutputTokens: in.Usage.Output,
-				CachedInputTokens: in.Usage.CacheRead, CacheWriteInputTokens: in.Usage.CacheWrite,
-			}})
+			if usage := p.usage.observe(in.Usage); usage != nil {
+				out = append(out, Delta{Kind: DeltaUsage, Usage: usage})
+			}
 		}
 	case "message_stop":
 		p.done = true
@@ -404,8 +454,8 @@ type messagesStreamWriter struct {
 	started   bool
 	nextBlock int
 	textBlock int
-	toolBlock map[int]int // neutral tool position -> messages block index
-	open      int         // block index currently open, -1 when none
+	tools     streamToolBuffer
+	open      int // block index currently open, -1 when none
 	usage     Usage
 	finish    string
 }
@@ -432,7 +482,7 @@ func (w *messagesStreamWriter) start() ([][]byte, error) {
 		"message": map[string]any{
 			"id": id, "type": "message", "role": "assistant", "model": w.meta.Model,
 			"content": []any{}, "stop_reason": nil, "stop_sequence": nil,
-			"usage": map[string]any{"input_tokens": w.usage.InputTokens, "output_tokens": 0},
+			"usage": messagesUsageFields(w.usage, 0),
 		},
 	})
 	if err != nil {
@@ -457,6 +507,9 @@ func (w *messagesStreamWriter) closeOpen() ([][]byte, error) {
 func (w *messagesStreamWriter) Write(delta Delta) ([][]byte, error) {
 	switch delta.Kind {
 	case DeltaText:
+		if len(w.tools.calls) != 0 {
+			return nil, unsupported("text after buffered Messages tool calls")
+		}
 		frames, err := w.start()
 		if err != nil {
 			return nil, err
@@ -487,45 +540,8 @@ func (w *messagesStreamWriter) Write(delta Delta) ([][]byte, error) {
 			return nil, err
 		}
 		return append(frames, piece), nil
-	case DeltaToolStart:
-		frames, err := w.start()
-		if err != nil {
-			return nil, err
-		}
-		closed, err := w.closeOpen()
-		if err != nil {
-			return nil, err
-		}
-		frames = append(frames, closed...)
-		if w.toolBlock == nil {
-			w.toolBlock = map[int]int{}
-		}
-		block := w.nextBlock
-		w.nextBlock++
-		w.toolBlock[delta.Index] = block
-		w.open = block
-		w.textBlock = -1
-		start, err := messagesFrame("content_block_start", map[string]any{
-			"type": "content_block_start", "index": block,
-			"content_block": map[string]any{"type": "tool_use", "id": delta.ID, "name": delta.Name, "input": map[string]any{}},
-		})
-		if err != nil {
-			return nil, err
-		}
-		return append(frames, start), nil
-	case DeltaToolArgs:
-		block, ok := w.toolBlock[delta.Index]
-		if !ok {
-			return nil, unsupported("tool arguments without a started call")
-		}
-		piece, err := messagesFrame("content_block_delta", map[string]any{
-			"type": "content_block_delta", "index": block,
-			"delta": map[string]any{"type": "input_json_delta", "partial_json": delta.Args},
-		})
-		if err != nil {
-			return nil, err
-		}
-		return [][]byte{piece}, nil
+	case DeltaToolStart, DeltaToolArgs:
+		return nil, w.tools.add(delta)
 	case DeltaFinish:
 		w.finish = delta.Finish
 		return nil, nil
@@ -557,20 +573,42 @@ func (w *messagesStreamWriter) Close() ([][]byte, error) {
 		// so a missing stop reason is a normal end rather than an unknown one.
 		finish = finishStop
 	}
+	if (len(w.tools.calls) != 0) != (finish == finishTool) {
+		return nil, unsupported("Messages tool finish disagrees with output")
+	}
+	for _, call := range w.tools.calls {
+		args, err := call.object()
+		if err != nil {
+			return nil, err
+		}
+		index := w.nextBlock
+		w.nextBlock++
+		start, err := messagesFrame("content_block_start", map[string]any{
+			"type": "content_block_start", "index": index,
+			"content_block": map[string]any{"type": "tool_use", "id": call.id, "name": call.name, "input": map[string]any{}},
+		})
+		if err != nil {
+			return nil, err
+		}
+		piece, err := messagesFrame("content_block_delta", map[string]any{
+			"type": "content_block_delta", "index": index,
+			"delta": map[string]any{"type": "input_json_delta", "partial_json": string(args)},
+		})
+		if err != nil {
+			return nil, err
+		}
+		w.open = index
+		end, err := w.closeOpen()
+		if err != nil {
+			return nil, err
+		}
+		frames = append(append(frames, start, piece), end...)
+	}
 	stop, err := emitMessagesStop(finish)
 	if err != nil {
 		return nil, err
 	}
-	usage := map[string]any{
-		"input_tokens":  w.usage.InputTokens - w.usage.CachedInputTokens - w.usage.CacheWriteInputTokens,
-		"output_tokens": w.usage.OutputTokens,
-	}
-	if w.usage.CachedInputTokens != 0 {
-		usage["cache_read_input_tokens"] = w.usage.CachedInputTokens
-	}
-	if w.usage.CacheWriteInputTokens != 0 {
-		usage["cache_creation_input_tokens"] = w.usage.CacheWriteInputTokens
-	}
+	usage := messagesUsageFields(w.usage, w.usage.OutputTokens)
 	delta, err := messagesFrame("message_delta", map[string]any{
 		"type": "message_delta", "delta": map[string]any{"stop_reason": stop, "stop_sequence": nil}, "usage": usage,
 	})
@@ -582,6 +620,20 @@ func (w *messagesStreamWriter) Close() ([][]byte, error) {
 		return nil, err
 	}
 	return append(frames, delta, stop_), nil
+}
+
+func messagesUsageFields(usage Usage, output int) map[string]any {
+	fields := map[string]any{
+		"input_tokens":  usage.InputTokens - usage.CachedInputTokens - usage.CacheWriteInputTokens,
+		"output_tokens": output,
+	}
+	if usage.CachedInputTokens != 0 {
+		fields["cache_read_input_tokens"] = usage.CachedInputTokens
+	}
+	if usage.CacheWriteInputTokens != 0 {
+		fields["cache_creation_input_tokens"] = usage.CacheWriteInputTokens
+	}
+	return fields
 }
 
 func one(frame []byte, err error) ([][]byte, error) {

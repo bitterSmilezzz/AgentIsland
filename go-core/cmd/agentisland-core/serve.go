@@ -7,11 +7,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
 	"agentisland.local/core/gateway/config"
+	"agentisland.local/core/gateway/credential"
 	"agentisland.local/core/gateway/gatewaylock"
 	"agentisland.local/core/gateway/ledger"
 	"agentisland.local/core/gateway/server"
@@ -66,21 +66,7 @@ func runGatewayServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "gateway: ledger enforce:", err)
 		return 2
 	}
-	resolve := func(ref string) (string, error) {
-		switch {
-		case strings.HasPrefix(ref, "ENV:"):
-			name := strings.TrimPrefix(ref, "ENV:")
-			if name == "" || os.Getenv(name) == "" {
-				return "", fmt.Errorf("environment variable %s is unset", name)
-			}
-			return os.Getenv(name), nil
-		case strings.HasPrefix(ref, "KEYCHAIN:"):
-			return "", errors.New("KEYCHAIN credentials are not available in this build; use ENV: until the platform adapter lands")
-		default:
-			return "", errors.New("unsupported auth_ref shape")
-		}
-	}
-	srv, err := server.New(cfg, journal, resolve)
+	srv, err := server.New(cfg, journal, credential.Resolve)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gateway:", err)
 		return 2

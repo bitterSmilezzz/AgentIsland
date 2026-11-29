@@ -58,6 +58,20 @@ class SnapshotTests(unittest.TestCase):
         self.write(safety.SCANNER, (SCRIPTS / "scan-secrets.sh").read_bytes())
         self.write(safety.BASELINE, b"# synthetic approved rows\n")
 
+    def test_unrelated_mutant_failure_is_not_evidence(self):
+        run = subprocess.run
+
+        def fail_commit_tree(args, *positional, **options):
+            if args[:2] == ["git", "commit-tree"]:
+                return subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"")
+            return run(args, *positional, **options)
+
+        # The baseline refuses before commit-tree. Only the ablation reaches
+        # this failure, which provides no evidence of a successful snapshot.
+        with patch.object(subprocess, "run", side_effect=fail_commit_tree):
+            with self.assertRaisesRegex(SystemExit, "mutant snapshot did not complete"):
+                break_experiments()
+
     def unchanged_git(self):
         self.assertTrue((self.root / ".git/index").read_bytes() == self.index,
                         "main index changed")
@@ -343,7 +357,7 @@ def break_experiments() -> int:
     import json as _json
     import tempfile as _tempfile
     import pipeline
-    results = []
+    outcomes = {}
     for name in ("baseline_rejects_credential_bytes", "mutant_accepts_when_check_removed"):
         with _tempfile.TemporaryDirectory(prefix="snapshot-break-") as directory:
             root = Path(directory).resolve()
@@ -363,14 +377,19 @@ def break_experiments() -> int:
                     outcome = _snapshot_outcome(pipeline, root, parent)
             else:
                 outcome = _snapshot_outcome(pipeline, root, parent)
-            rejected = outcome == "snapshot_content_rejected"
-            results.append({"id": name, "baseline_rejected": rejected,
-                            "mutant_false_green": rejected})
-    if not any(row["baseline_rejected"] for row in results):
+            outcomes[name] = outcome
+    # Only the exact content rejection is evidence. Any other refusal in either
+    # branch means the experiment proved nothing: an unrelated git or copy
+    # failure must never be counted as "the mutant was caught".
+    baseline = outcomes["baseline_rejects_credential_bytes"] == "snapshot_content_rejected"
+    mutant = outcomes["mutant_accepts_when_check_removed"] == "accepted"
+    if not baseline:
         raise SystemExit("baseline did not reject")
+    if not mutant:
+        raise SystemExit("mutant snapshot did not complete")
     print(_json.dumps({"schema_version": 1, "experiments": [
-        {"id": results[0]["id"], "baseline_rejected": results[0]["baseline_rejected"],
-         "mutant_false_green": not results[1]["baseline_rejected"]}]}, sort_keys=True))
+        {"id": "baseline_rejects_credential_bytes", "baseline_rejected": True,
+         "mutant_false_green": True}]}, sort_keys=True))
     return 0
 
 

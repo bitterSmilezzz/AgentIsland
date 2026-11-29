@@ -172,9 +172,41 @@ func validateRoutes(cfg Config, add func(string, string)) {
 		if len(r.Members) == 0 {
 			add(path+".members", "must name at least one upstream")
 		}
+		members := map[string]bool{}
 		for j, m := range r.Members {
-			if !upstreams[m] {
-				add(fmt.Sprintf("%s.members[%d]", path, j), "unknown upstream "+m)
+			at := fmt.Sprintf("%s.members[%d]", path, j)
+			switch {
+			case strings.TrimSpace(m) == "":
+				add(at, "must not be empty")
+			case !upstreams[m]:
+				// A candidate that names no declared upstream would fail at
+				// request time with nothing selected, so it is refused here.
+				add(at, "unknown upstream "+m)
+			case members[m]:
+				add(at, "duplicate member "+m)
+			default:
+				members[m] = true
+			}
+		}
+		attributes := map[string]bool{}
+		for j, a := range r.Candidates {
+			at := fmt.Sprintf("%s.candidates[%d]", path, j)
+			switch {
+			case strings.TrimSpace(a.Name) == "":
+				add(at+".name", "must not be empty")
+			case !members[a.Name]:
+				// Attributes for a member the route does not list would
+				// describe a candidate that never runs.
+				add(at+".name", "names a member the route does not list: "+a.Name)
+			case attributes[a.Name]:
+				add(at+".name", "duplicate attributes for "+a.Name)
+			default:
+				attributes[a.Name] = true
+			}
+			// Weight 0 would give the member no share while looking active:
+			// pause is the way to take a candidate out, so 0 is refused.
+			if a.Weight != nil && *a.Weight == 0 {
+				add(at+".weight", "must be >= 1; leave it out or pause the member")
 			}
 		}
 	}

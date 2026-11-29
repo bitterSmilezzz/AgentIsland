@@ -169,7 +169,7 @@ func TestStreamChatToMessages(t *testing.T) {
 // chunk and the terminator that a Chat client waits for.
 func TestStreamMessagesToChat(t *testing.T) {
 	payloads := []string{
-		`{"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1}}}`,
+		`{"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}}}`,
 		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
 		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}`,
 		`{"type":"content_block_stop","index":0}`,
@@ -180,7 +180,7 @@ func TestStreamMessagesToChat(t *testing.T) {
 	requireFrames(t, got,
 		"chat:content:Hi",
 		"chat:finish:stop",
-		"chat:usage:7/3",
+		"chat:usage:12/3",
 		"chat:done",
 	)
 }
@@ -270,11 +270,8 @@ func TestStreamRefusesWhatItCannotCarry(t *testing.T) {
 	}
 }
 
-// TestStreamPairsWithoutATranslatorAreRefused pins the boundary: the two
-// protocols with an event translator are the two that have one, and the others
-// are refused rather than guessed at.
-func TestStreamPairsWithoutATranslatorAreRefused(t *testing.T) {
-	for _, p := range []gateway.Protocol{gateway.ProtocolResponses, gateway.ProtocolGemini} {
+func TestStreamUnknownProtocolIsRefused(t *testing.T) {
+	for _, p := range []gateway.Protocol{"", "other"} {
 		if _, err := NewStreamParser(p); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("no parser for %s yet: %v", p, err)
 		}

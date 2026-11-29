@@ -210,35 +210,6 @@ func TestUnconvertibleRequestFailsBeforeUpstream(t *testing.T) {
 	}
 }
 
-func TestStreamingRefusedBeforeUpstream(t *testing.T) {
-	// Chat and Messages translate into each other; every pair that involves
-	// Responses or Gemini still has no event translator and is refused here.
-	cases := []struct {
-		name, path, body string
-		upstream         gateway.Protocol
-	}{
-		{"chat to responses", "/v1/chat/completions", `{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`, gateway.ProtocolResponses},
-		{"responses to chat", "/v1/responses", `{"model":"m","stream":true,"input":"hi"}`, gateway.ProtocolChat},
-		{"messages to responses", "/v1/messages", `{"model":"m","stream":true,"max_tokens":8,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`, gateway.ProtocolResponses},
-		{"chat to gemini", "/v1/chat/completions", `{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`, gateway.ProtocolGemini},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			called := false
-			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true }))
-			defer up.Close()
-			s := newTestServer(t, protocolTestConfig(up.URL, tc.upstream))
-			w := serveNoRedact(s, protocolReq(tc.path, tc.body))
-			if w.Code != http.StatusBadRequest {
-				t.Fatalf("stream must be 400: %d %q", w.Code, w.Body.String())
-			}
-			if called {
-				t.Fatal("upstream was contacted for a refused stream")
-			}
-		})
-	}
-}
-
 func TestChatNativeStreamStillPassesThrough(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")

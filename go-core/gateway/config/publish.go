@@ -83,6 +83,16 @@ func flatten(cfg Config) map[string]string {
 		out[p+".strategy"] = string(r.Strategy)
 		out[p+".members"] = strings.Join(r.Members, ",")
 		out[p+".conditions"] = fmt.Sprintf("%d", len(r.Conditions))
+		for j, a := range r.Candidates {
+			q := fmt.Sprintf("%s.candidates[%d]", p, j)
+			out[q+".name"] = a.Name
+			if a.Weight == nil {
+				out[q+".weight"] = ""
+			} else {
+				out[q+".weight"] = fmt.Sprint(*a.Weight)
+			}
+			out[q+".paused"] = fmt.Sprint(a.Paused)
+		}
 	}
 	out["redaction.enabled"] = fmt.Sprint(cfg.Redaction.Enabled)
 	if cfg.Redaction.Policies == nil {

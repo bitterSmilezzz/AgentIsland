@@ -80,10 +80,11 @@
     "SEC-01": {
       "title": "数据与凭据边界",
       "checks": [
-        "sec01.scansecrets"
+        "sec01.scansecrets",
+        "gw11.credential"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sec01.scansecrets。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sec01.scansecrets。 网关凭据只使用配置指定的 ENV 或 macOS 钥匙串引用，解析失败时拒绝转发。",
       "status": "partial"
     },
     "SUP-01": {
@@ -318,15 +319,15 @@
         "gw11.gemini",
         "gw11.stream"
       ],
-      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert / gw11.reject / gw11.gemini / gw11.stream（四协议非流式互转 + Gemini 适配器 + chat<->messages 流式互转 + 不可逆组合显式拒绝）。待做：responses 与 gemini 的事件级流式互转。",
+      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert / gw11.reject / gw11.gemini / gw11.stream（四协议非流式互转 + Gemini 适配器 + 四协议流式互转 + 不可逆组合显式拒绝）。",
       "status": "partial"
     },
     "GW-04": {
       "title": "路由组与候选策略",
       "checks": [
-        "gateway.goparity"
+        "gw04.select"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gateway.goparity。",
+      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游；嵌套组、别名、冷却与配额仍待后续片。",
       "status": "partial"
     },
     "GW-05": {
@@ -435,18 +436,21 @@
         "gw11.convert",
         "gw11.reject",
         "gw11.gemini",
-        "gw11.stream"
+        "gw11.stream",
+        "gw11.credential"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — B1 完成 config/serve/cli/ledger 与单实例锁；B2 完成四协议非流式互转、Gemini 适配器与入口、chat<->messages 跨协议流式事件互转、不可逆组合显式拒绝（逐格 + 变异验证）。待做：responses 与 gemini 的事件级流式互转、KEYCHAIN 凭据适配器、真实上游 E2E。",
+      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发用量记账、服务端配置、CLI、单实例锁与两段式账本已接通。CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。待验：真实钥匙串生命周期与真实上游 E2E；Windows DPAPI 待接。",
       "status": "partial"
     },
     "GW-12": {
       "title": "路由与可靠性真实化",
-      "checks": [],
+      "checks": [
+        "gw04.select"
+      ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；六策略接真实上游、条件/意图/黏性、模型别名链、429 冷却/健康摘除、重试禁区（已发工具 delta 不重试） 交付批次：B3。Go 主线尚未实现，无门禁。",
-      "status": "planned"
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0 已落地；429 冷却/健康摘除、fallback 链、条件/意图/黏性与客户端接管待做。",
+      "status": "partial"
     },
     "GW-13": {
       "title": "令牌、配额与计费",
@@ -1532,7 +1536,7 @@
       "requires_spending": false,
       "requires_python": "3.11",
       "test_files": [],
-      "note": "Execute the declared snapshot counterexample in a disposable current-source copy: credential-shaped bytes must be refused before any Git object write."
+      "note": "Execute the declared snapshot counterexample in a disposable current-source copy: credential-shaped bytes must be refused before any Git object write. 验收同时要求消融后确实完成快照，变异分支 commit-tree 失败会判失败。"
     },
     "not06.update-state": {
       "command": [
@@ -2476,7 +2480,7 @@
         "出站鉴权按上游协议：messages 用 x-api-key + anthropic-version，其余用 Bearer；客户端自己的 key 不出站，凭据按请求解析且不驻留；带凭据的出站请求不跟随重定向。",
         "bench_test.go 同属本检查项，只跑 package 基准，不进 ci profile。",
         "2026-11-29 B2 第三片：新增 Gemini 入口 /v1beta/models/{model}:generateContent 与 :streamGenerateContent（路径模型与流式模式进 Facts）；上游新增 gemini 目标，URL 按 models/{model}:{method} 构造，流式追加 alt=sse；客户端 key 支持 x-goog-api-key 头，?key= 查询形式拒收（会进日志）；body 与路径模型不一致直接 400，未知方法/路径 404。",
-        "2026-11-29 B2 第四片：流式放行 chat<->messages 事件互转；同协议流式按各协议终止帧判定完成，不再只认 [DONE]；上游断流不写客户端终止帧、账本记 interrupted；无法转换的帧写 error 事件并记 failed。"
+        "2026-11-29 B2 第五片：流式放行四协议全部方向；同协议按各协议终止帧判定完成并逐字节透传，跨协议走事件转换；上游非 text/event-stream 视为 502。"
       ]
     },
     "gw08.ledger": {
@@ -2525,7 +2529,7 @@
       "source": [
         "2026-11-29 B1 收尾：单实例锁——flock（unix）/ LockFileEx（windows），第二实例立即失败、释放后可重新获取。",
         "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
-        "凭据解析仅 ENV:（KEYCHAIN: 在本构建显式失败关闭）。"
+        "CLI 使用网关凭据解析器。后端及失败路径由 gw11.credential 验收。"
       ]
     },
     "gw11.convert": {
@@ -2621,7 +2625,7 @@
         "go-core",
         "test",
         "-run",
-        "^TestStream",
+        "^(TestStream|TestResponsesStream)",
         "./gateway/convert/",
         "./gateway/server/"
       ],
@@ -2634,17 +2638,77 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/convert/stream_test.go",
-        "go-core/gateway/server/stream_test.go"
+        "go-core/gateway/server/stream_test.go",
+        "go-core/gateway/convert/stream_gemini_test.go",
+        "go-core/gateway/convert/stream_responses_test.go",
+        "go-core/gateway/server/stream_matrix_test.go"
       ],
       "source": [
-        "2026-11-29 B2 第四片：跨协议流式事件互转——增量 Delta（text/tool_start/tool_args/finish/usage）逐帧转换，不跨帧缓冲正文，首字节延迟仍由上游决定。",
-        "覆盖 chat <-> messages 双向（含工具调用：Messages 按内容块编号、Chat 按 tool_calls 编号，转换时各自重编号），并覆盖同协议流式透传的按协议终止帧判定。",
-        "终止帧：chat 用 data: [DONE]、messages 用 event: message_stop、responses 用 response.completed/incomplete/failed、gemini 无终止帧（流结束即完成）。",
-        "不伪装成功：上游没给终止帧就断流时，不写客户端终止帧、账本记 interrupted；无法转换的帧写协议自己的 error 事件、账本记 failed。",
-        "usage 跨帧合并（Messages 在 message_start 报输入、message_delta 报输出），合并结果记入账本；从未上报则账本留空，与零值区分。",
-        "记录在案的保真限制：Chat 上游最后一块才报 usage，故 Messages 客户端 message_start 的 input_tokens 为 0，真实值同时写进 message_delta。",
-        "尚未实现：responses 与 gemini 的事件级互转，这两族参与跨协议流式时在接触上游前 400。",
-        "变异验证（隔离副本，均变红后复绿）：去掉终止帧判定、把中断当成功、去掉 usage 跨帧合并、去掉客户端终止帧。"
+        "2026-11-29 B2 第五片：跨协议流式事件互转覆盖四协议全部 12 个跨协议方向——增量 Delta（text/tool_start/tool_args/finish/usage）逐帧转换，正文不跨帧缓冲，首字节延迟由上游决定。",
+        "四套合成上游事件逐格验证 12 个跨协议方向的正文、终止和用量，并逐字节比对 4 个同协议方向。16 格都断言账本状态和用量。",
+        "同协议流保留 CRLF、BOM、心跳和扩展事件的原始字节，只观察终止信号与用量。终止判定按协议为 Chat [DONE]、Messages message_stop、Responses response.completed/incomplete、Gemini finishReason。Gemini 可在终止后追加用量快照。",
+        "不伪装成功：上游未给终止帧即断流→账本 interrupted 且不写客户端终止帧；无法转换的帧→写该协议自己的 error 事件并记 failed；responses.failed / 上游 error 事件→failed；上游响应不是 text/event-stream→502，不向客户端发送成功的 SSE 响应。",
+        "工具参数缓冲：Messages 内容块、Responses function_call 项、Gemini functionCall 对象都要求参数连续完整，故这三类目标按到达顺序缓冲各调用的参数分片（上限 1 MiB、1024 个调用），正文仍即时下发；Chat 目标无需缓冲。",
+        "Gemini：functionCall.id 存在时沿用上游 ID，缺失才合成，functionResponse 按 ID 优先、名字兜底配对；thought、thoughtSignature、grounding/citation/logprobs/urlContext、continuationToken、MALFORMED_FUNCTION_CALL 等无中立等价物一律拒绝。",
+        "Responses：校验 sequence_number 递增、output_index 连续、item/call ID 唯一，终止快照必须与已流出的正文和参数一致，usage 只发一次。",
+        "usage 跨帧合并（Messages 在 message_start 报输入、message_delta 报输出），合并结果写账本；从未上报则账本留空，与零值区分。",
+        "记录在案的保真限制：Chat 上游最后一块才报 usage，故 Messages 客户端 message_start 的 input_tokens 为 0，真实值同时写进 message_delta；Gemini 线上没有参数分片，故 Gemini 目标只在调用完成时下发完整 functionCall。",
+        "未做：真实上游 E2E（需用户提供测试 key）。",
+        "变异验证（隔离副本，均变红后复绿）：去掉终止帧判定、把中断当成功、去掉 usage 跨帧合并、不写客户端终止帧、去掉 Gemini finishReason 终止判定、去掉工具参数缓冲。"
+      ]
+    },
+    "gw11.credential": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "./gateway/credential/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/credential/resolver_test.go"
+      ],
+      "source": [
+        "解析仅调用配置指定的后端。伪造后端覆盖 ENV、KEYCHAIN 账户映射、引用格式、空值、控制字符和后端错误，读取失败即拒绝。",
+        "macOS 构建通过 Security.framework 读取用户域默认钥匙串的 com.agentisland.gateway.v1 服务，账户为 KEYCHAIN: 后缀，查询禁止交互。非 macOS 或 cgo 禁用时钥匙串路径失败关闭。原生钥匙串访问控制仍需平台验收。"
+      ]
+    },
+    "gw04.select": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-run",
+        "^TestSelection",
+        "-count=1",
+        "./gateway/server/",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/selection_test.go",
+        "go-core/gateway/config/config_selection_test.go"
+      ],
+      "source": [
+        "2026-11-29 B3 首片：六种策略（smart/order/rotate/usage/pace/weight）经真实 HTTP 入口选择候选。既有 members 列表原样可用；weight 与 paused 以 routes 下的 candidates 声明，未声明即 weight 1、未暂停。",
+        "拒绝：未知上游、重复成员、为空、为未列出成员声明属性、weight 为 0（暂停才是移出选择的手段）。全部候选暂停返回 503，不发请求、不写账本。",
+        "读数只用本进程实际观测到的：rotate/weight 用路由轮次；pace 用已发出的请求（选择时占位、本地拒绝释放，客户端取消不计入上游健康）；smart 用本进程看到的结果，未观测即未知而非 0 或 100；usage 用已写入账本的用量，从未上报保持未知。",
+        "账本记录实际选中上游，每个策略逐格断言所记上游与真正收到请求的上游一致。本轮不包含嵌套组、别名、条件/意图/黏性、冷却摘除与客户端接管。",
+        "变异验证（隔离副本）：权重恒等使 160 轮 3:1 变 80:80 时 TestSelectionWeightFollowsRoundDistribution 变红；暂停被忽略、账本写错上游、未知用量当 0 分别由对应用例拒绝。"
       ]
     }
   },
@@ -2754,7 +2818,9 @@
       "gw11.convert",
       "gw11.reject",
       "gw11.gemini",
-      "gw11.stream"
+      "gw11.stream",
+      "gw11.credential",
+      "gw04.select"
     ],
     "browser": [
       "not01.latencyui",
@@ -2871,7 +2937,9 @@
       "gw11.convert",
       "gw11.reject",
       "gw11.gemini",
-      "gw11.stream"
+      "gw11.stream",
+      "gw11.credential",
+      "gw04.select"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -2917,6 +2985,13 @@
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
+    {
+      "id": "BUG-030",
+      "title": "快照门禁把变异分支的无关失败算成反例成立",
+      "status": "closed",
+      "requirement": "AUTO-01",
+      "evidence": "独立复现：仅令消融分支的 git commit-tree 失败，旧脚本仍给出 mutant_false_green=true。现要求基线以 snapshot_content_rejected 拒绝，且消融后确实完成快照。定向故障注入通过，快照测试 34 条通过。"
+    },
     {
       "id": "BUG-028",
       "title": "Go 窗口历史的默认修订与校验规则偏离 Rust",

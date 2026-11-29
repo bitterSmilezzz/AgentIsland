@@ -99,7 +99,9 @@ func TestStreamMessagesUpstreamToChatClient(t *testing.T) {
 // and uses the Messages terminator rather than Chat's [DONE].
 func TestStreamMessagesNativePassthrough(t *testing.T) {
 	native := sse(
-		`event: message_start`+"\n"+`data: {"type":"message_start","message":{"usage":{"input_tokens":7}}}`,
+		`event: message_start`+"\n"+`data: {"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":0,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}}}`,
+		`event: content_block_delta`+"\n"+`data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"native extension"}}`,
+		`event: message_delta`+"\n"+`data: {"type":"message_delta","usage":{"output_tokens":4}}`,
 		`event: message_stop`+"\n"+`data: {"type":"message_stop"}`,
 	)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,6 +123,10 @@ func TestStreamMessagesNativePassthrough(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Status != ledger.StatusOK {
 		t.Fatalf("a terminated stream must be recorded as ok: %+v", entries)
+	}
+	usage := entries[0].Usage
+	if usage["input"] != 12 || usage["output"] != 4 || usage["cached_input"] != 2 || usage["cache_write_input"] != 3 {
+		t.Fatalf("native stream ledger usage: %+v", usage)
 	}
 }
 

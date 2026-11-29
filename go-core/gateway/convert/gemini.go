@@ -12,10 +12,8 @@ import (
 //     (models/{model}:generateContent, models/{model}:streamGenerateContent).
 //     They arrive in Facts and are never written back into the body, so a
 //     caller that emits Gemini has to put them in the URL itself.
-//   - A tool call is identified by function name, not by an id, and a function
-//     response must travel in a user turn. Ids are synthesized so the other
-//     protocols keep working, and each result is matched back to its call by
-//     name.
+//   - Function responses travel in a user turn. Calls with provider IDs use
+//     those IDs. Older responses without them use names and synthesized IDs.
 //   - thoughtsTokenCount is counted outside candidatesTokenCount but inside
 //     totalTokenCount, so the neutral output count has to add it back in.
 //
@@ -23,14 +21,12 @@ import (
 // field with no neutral equivalent is refused, not dropped.
 
 type geminiPart struct {
-	Text         *string `json:"text"`
-	Thought      *bool   `json:"thought"`
-	FunctionCall *struct {
-		Name string          `json:"name"`
-		Args json.RawMessage `json:"args"`
-	} `json:"functionCall"`
+	Text             *string             `json:"text"`
+	Thought          *bool               `json:"thought"`
+	FunctionCall     *geminiFunctionCall `json:"functionCall"`
 	FunctionResponse *struct {
 		Name     string          `json:"name"`
+		ID       string          `json:"id"`
 		Response json.RawMessage `json:"response"`
 	} `json:"functionResponse"`
 	InlineData *struct {
@@ -41,6 +37,22 @@ type geminiPart struct {
 		MimeType string `json:"mimeType"`
 		FileURI  string `json:"fileUri"`
 	} `json:"fileData"`
+}
+
+type geminiFunctionCall struct {
+	Name string          `json:"name"`
+	ID   string          `json:"id,omitempty"`
+	Args json.RawMessage `json:"args"`
+}
+
+func (c geminiFunctionCall) toolCall(fallbackID string) ToolCall {
+	if c.ID == "" {
+		c.ID = fallbackID
+	}
+	if len(c.Args) == 0 {
+		c.Args = json.RawMessage("{}")
+	}
+	return ToolCall{ID: c.ID, Name: c.Name, Args: c.Args}
 }
 
 type geminiContent struct {
@@ -233,6 +245,7 @@ func geminiPartsToIR(parts []geminiPart) ([]Part, error) {
 }
 
 type geminiResult struct {
+	id   string
 	name string
 	text string
 }
@@ -259,7 +272,7 @@ func appendGeminiContent(r *Request, content geminiContent) error {
 				if err != nil {
 					return err
 				}
-				results = append(results, geminiResult{name: part.FunctionResponse.Name, text: text})
+				results = append(results, geminiResult{id: part.FunctionResponse.ID, name: part.FunctionResponse.Name, text: text})
 			case "functionCall":
 				return unsupported("gemini function call in a user turn")
 			default:
@@ -293,12 +306,11 @@ func appendGeminiContent(r *Request, content geminiContent) error {
 				if part.Thought != nil && *part.Thought {
 					return unsupported("gemini thought on a non-text part")
 				}
-				if part.FunctionCall.Name == "" || !object(part.FunctionCall.Args) {
+				call := part.FunctionCall.toolCall(geminiCallID(len(r.Messages), len(msg.ToolCalls)))
+				if !validCall(call) {
 					return unsupported("gemini function call")
 				}
-				msg.ToolCalls = append(msg.ToolCalls, ToolCall{
-					ID:   geminiCallID(len(r.Messages), len(msg.ToolCalls)),
-					Name: part.FunctionCall.Name, Args: part.FunctionCall.Args})
+				msg.ToolCalls = append(msg.ToolCalls, call)
 			case "text":
 				if part.Thought != nil && *part.Thought {
 					return unsupported("gemini thought content")
@@ -327,7 +339,7 @@ func appendGeminiResults(r *Request, results []geminiResult) error {
 	turn := len(r.Messages) - 1
 	used := make(map[string]bool, len(results))
 	for _, result := range results {
-		id, err := geminiPendingCall(r.Messages[turn].ToolCalls, result.name, used)
+		id, err := geminiPendingCall(r.Messages[turn].ToolCalls, result.name, result.id, used)
 		if err != nil {
 			return err
 		}
@@ -345,12 +357,12 @@ func geminiCallID(turn, index int) string {
 // geminiPendingCall finds the first call with this function name that no
 // earlier result has already answered, so two parallel calls to the same
 // function each get their own answer.
-func geminiPendingCall(calls []ToolCall, name string, used map[string]bool) (string, error) {
+func geminiPendingCall(calls []ToolCall, name, id string, used map[string]bool) (string, error) {
 	if name == "" {
 		return "", unsupported("gemini function response name")
 	}
 	for _, call := range calls {
-		if call.Name == name && !used[call.ID] {
+		if call.Name == name && (id == "" || id == call.ID) && !used[call.ID] {
 			used[call.ID] = true
 			return call.ID, nil
 		}
@@ -490,6 +502,15 @@ func geminiCallName(calls []ToolCall, id string) (string, error) {
 	return "", unsupported("gemini tool output without a matching call")
 }
 
+type geminiUsage struct {
+	Prompt     *int `json:"promptTokenCount"`
+	Candidates *int `json:"candidatesTokenCount"`
+	Total      *int `json:"totalTokenCount"`
+	Cached     int  `json:"cachedContentTokenCount"`
+	Thoughts   int  `json:"thoughtsTokenCount"`
+	ToolUse    int  `json:"toolUsePromptTokenCount"`
+}
+
 func parseGeminiResponse(body []byte) (Response, error) {
 	var in struct {
 		Candidates []struct {
@@ -497,16 +518,9 @@ func parseGeminiResponse(body []byte) (Response, error) {
 			FinishReason string        `json:"finishReason"`
 		} `json:"candidates"`
 		PromptFeedback json.RawMessage `json:"promptFeedback"`
-		UsageMetadata  *struct {
-			Prompt     *int `json:"promptTokenCount"`
-			Candidates *int `json:"candidatesTokenCount"`
-			Total      *int `json:"totalTokenCount"`
-			Cached     int  `json:"cachedContentTokenCount"`
-			Thoughts   int  `json:"thoughtsTokenCount"`
-			ToolUse    int  `json:"toolUsePromptTokenCount"`
-		} `json:"usageMetadata"`
-		ModelVersion string `json:"modelVersion"`
-		ResponseID   string `json:"responseId"`
+		UsageMetadata  *geminiUsage    `json:"usageMetadata"`
+		ModelVersion   string          `json:"modelVersion"`
+		ResponseID     string          `json:"responseId"`
 	}
 	if json.Unmarshal(body, &in) != nil || len(in.Candidates) != 1 {
 		return Response{}, fmt.Errorf("convert: invalid gemini response envelope")
@@ -531,7 +545,7 @@ func parseGeminiResponse(body []byte) (Response, error) {
 		}
 		switch kind {
 		case "functionCall":
-			call := ToolCall{ID: geminiCallID(0, len(resp.ToolCalls)), Name: part.FunctionCall.Name, Args: part.FunctionCall.Args}
+			call := part.FunctionCall.toolCall(geminiCallID(0, len(resp.ToolCalls)))
 			if !validCall(call) {
 				return Response{}, unsupported("gemini function call output")
 			}
