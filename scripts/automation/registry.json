@@ -328,7 +328,7 @@
       "checks": [
         "gw04.select"
       ],
-      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游；嵌套组、别名、冷却与配额仍待后续片。",
+      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。待做：嵌套组与组间配额、别名链与更细的候选属性。",
       "status": "partial"
     },
     "GW-05": {
@@ -441,7 +441,7 @@
         "gw11.credential"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发用量记账、服务端配置、CLI、单实例锁与两段式账本已接通。CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。待验：真实钥匙串生命周期与真实上游 E2E；Windows DPAPI 待接。",
+      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。待验：真实钥匙串生命周期、真实上游 E2E；Windows DPAPI 待接。",
       "status": "partial"
     },
     "GW-12": {
@@ -452,7 +452,7 @@
         "gw12.context"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0、首字节前 fallback、429 冷却与连续失败摘除、条件规则与模型别名已落地。待做：意图路由、黏性、客户端接管。",
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0、首字节前 fallback、429 冷却与连续失败摘除、条件规则与模型别名均已落地。待做：意图路由、黏性/轮内一致（HTTP 面无会话身份）、客户端接管。",
       "status": "partial"
     },
     "GW-13": {
