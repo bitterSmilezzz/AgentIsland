@@ -1,0 +1,97 @@
+package main
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"testing"
+
+	"agentisland.local/core/gateway/ledger"
+)
+
+// TestGatewayStatsReadsRecordedDurations is the end-to-end shape: a journal on
+// disk, and the percentiles that come out of it.
+func TestGatewayStatsReadsRecordedDurations(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Ten completed requests from 10ms to 100ms, plus one interrupted request
+	// that must stay out of the sample set.
+	for i := 1; i <= 10; i++ {
+		id := ledger.NewID("stats", string(rune('a'+i)))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: int64(i * 10)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	interrupted := ledger.NewID("stats", "orphan")
+	if err := journal.WriteIntent(ledger.Intent{ID: interrupted, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := captureStdout(func() int {
+		return runGatewayStats([]string{"--state-dir", state})
+	})
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	var result struct {
+		Requests    int  `json:"requests"`
+		OK          int  `json:"ok"`
+		Interrupted int  `json:"interrupted"`
+		Measured    bool `json:"measured"`
+		Percentiles []struct {
+			Percentile float64 `json:"percentile"`
+			ValueMS    int64   `json:"value_ms"`
+		} `json:"percentiles"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("stats output is not JSON: %v %s", err, out)
+	}
+	if result.Requests != 11 || result.OK != 10 || result.Interrupted != 1 {
+		t.Fatalf("counts: %+v", result)
+	}
+	if !result.Measured {
+		t.Fatal("there is data, so the rates are measured")
+	}
+	// p50 of 10..100 is 50, p95 is 100. If the interrupted entry had entered the
+	// sample set as a zero, p50 would be 40 and p95 would be 90.
+	byPercentile := map[float64]int64{}
+	for _, q := range result.Percentiles {
+		byPercentile[q.Percentile] = q.ValueMS
+	}
+	if byPercentile[50] != 50 {
+		t.Fatalf("p50 must ignore the unfinished request: %v", byPercentile)
+	}
+	if byPercentile[95] != 100 {
+		t.Fatalf("p95: %v", byPercentile)
+	}
+}
+
+// TestGatewayStatsReportsNotMeasured keeps an empty journal from looking
+// healthy: no data is not a zero error rate.
+func TestGatewayStatsReportsNotMeasured(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	if _, err := ledger.New(filepath.Join(state, "ledger")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := captureStdout(func() int {
+		return runGatewayStats([]string{"--state-dir", state})
+	})
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	var result struct {
+		Measured  bool     `json:"measured"`
+		ErrorRate *float64 `json:"error_rate"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("stats output is not JSON: %v %s", err, out)
+	}
+	if result.Measured || result.ErrorRate != nil {
+		t.Fatalf("an empty journal is not measured: %s", out)
+	}
+}

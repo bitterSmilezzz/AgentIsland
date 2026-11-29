@@ -85,6 +85,9 @@ type Entry struct {
 	Routing    string
 	Usage      map[string]int64
 	ErrorClass string
+	// DurationMS is the recorded elapsed time. It is 0 for an entry that never
+	// produced a result, which callers must treat as "unknown", not as "fast".
+	DurationMS int64
 }
 
 // Ledger owns one directory of ledger-<seq>.jsonl files.
@@ -260,6 +263,7 @@ func (l *Ledger) Reconcile() ([]Entry, error) {
 			e.Status = r.Status
 			e.Usage = r.Usage
 			e.ErrorClass = r.ErrorClass
+			e.DurationMS = r.DurationMS
 		}
 		entries = append(entries, e)
 	}

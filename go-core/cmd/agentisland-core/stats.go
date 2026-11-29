@@ -1,0 +1,91 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/ledger"
+)
+
+// runGatewayStats is the B5 CLI entry: agentisland-core gateway stats
+// --state-dir <dir>. It prints one JSON summary of what the journal recorded.
+//
+// Percentiles are computed only from requests that produced a result; the
+// interrupted count is reported separately so a stuck request never looks fast.
+func runGatewayStats(args []string) int {
+	flags := flag.NewFlagSet("gateway stats", flag.ContinueOnError)
+	stateDir := flags.String("state-dir", "", "state directory holding the ledger")
+	model := flags.String("model", "", "restrict to one model")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if *stateDir == "" || flags.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "usage: agentisland-core gateway stats --state-dir <dir> [--model <name>]")
+		return 2
+	}
+	journal, err := ledger.New(filepath.Join(*stateDir, "ledger"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gateway:", err)
+		return 2
+	}
+	entries, err := journal.Reconcile()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gateway: ledger reconcile:", err)
+		return 2
+	}
+	var observation gateway.Observation
+	for _, entry := range entries {
+		if *model != "" && entry.Model != *model {
+			continue
+		}
+		observation.Add(string(entry.Status), durationOf(entry), entry.ErrorClass)
+	}
+	type metric struct {
+		Percentile float64 `json:"percentile"`
+		ValueMS    int64   `json:"value_ms"`
+	}
+	out := struct {
+		SchemaVersion int    `json:"schema_version"`
+		Model         string `json:"model,omitempty"`
+		Requests      int    `json:"requests"`
+		OK            int    `json:"ok"`
+		Failed        int    `json:"failed"`
+		Interrupted   int    `json:"interrupted"`
+		// Measured reports whether there was data to compute the rates from.
+		// False means "not measured", never "healthy".
+		Measured     bool           `json:"measured"`
+		ErrorRate    *float64       `json:"error_rate,omitempty"`
+		CompletRate  *float64       `json:"completion_rate,omitempty"`
+		Percentiles  []metric       `json:"percentiles"`
+		ErrorClasses map[string]int `json:"error_classes,omitempty"`
+	}{SchemaVersion: 1, Model: *model, Requests: observation.Requests, OK: observation.OK,
+		Failed: observation.Failed, Interrupted: observation.Interrupted,
+		ErrorClasses: observation.ErrorClasses}
+	if rate, ok := observation.ErrorRate(); ok {
+		out.Measured = true
+		out.ErrorRate = &rate
+	}
+	if rate, ok := observation.CompletionRate(); ok {
+		out.CompletRate = &rate
+	}
+	for _, q := range observation.Percentiles(50, 90, 95, 99) {
+		out.Percentiles = append(out.Percentiles, metric{Percentile: q.Percentile})
+		out.Percentiles[len(out.Percentiles)-1].ValueMS = q.ValueMS
+	}
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(out); err != nil {
+		fmt.Fprintln(os.Stderr, "gateway:", err)
+		return 1
+	}
+	return 0
+}
+
+// durationOf reads the elapsed time of a reconciled entry. The ledger's Entry
+// keeps the status and usage but not the duration, so a missing duration is
+// reported as 0 for percentile purposes rather than invented.
+func durationOf(entry ledger.Entry) int64 { return entry.DurationMS }

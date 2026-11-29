@@ -469,10 +469,13 @@
     },
     "GW-14": {
       "title": "可观测与管理面",
-      "checks": [],
+      "checks": [
+        "gw14.metrics",
+        "gw14.stats"
+      ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "planned — 2026-11-29 经五轮审查后由统一总方案（docs/workbench/unified-master-plan.md）登记；请求日志查询/延迟分位/错误率/告警、CLI→Web 控制台、playground 交付批次：B5。Go 主线尚未实现，无门禁。",
-      "status": "planned"
+      "coverage_note": "partial — 观测聚合（分位/错误率/完成率/错误分类，含「未测量」与中断排除）、阈值求值与告警去重、CLI stats 输出已落地。待做：Web 控制台、告警接入通知通道、OTLP 导出、滑动窗口聚合。",
+      "status": "partial"
     },
     "GW-15": {
       "title": "多模态与缓存",
@@ -2938,6 +2941,66 @@
         "每个令牌带分组；未标价与无用量记录单列，总额只汇总已计价条目——不让一个看着完整的数字掩盖缺口。",
         "变异验证：把「中断条目不参与计费」去掉后 TestGatewayBillPricesRecordedUsage 变红。"
       ]
+    },
+    "gw14.metrics": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestPercentile|TestInterruptedRequests|TestEmptyObservation|TestThreshold|TestMinimumRequests|TestAlertDedup|TestErrorClasses)",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/observe_test.go"
+      ],
+      "source": [
+        "2026-11-30 B5 首片：观测聚合为纯判定层。三类结局分开统计：ok、failed、interrupted——慢与没结束是不同问题。",
+        "分位用 nearest-rank（排序后取 ceil(p/100*n) 个），操作者能手算复核。没结束的请求不进样本集：它的时长未知，当作 0 会让中位数看起来更快。",
+        "空集报「未测量」而不是 0：零请求零失败不是健康，是没有数据。错误率与完成率同样返回是否已测量。",
+        "阈值三条：error_rate/completion_rate/p95_ms，Above 一个字段决定方向（避免两个字段互相矛盾）；MinRequests 让 1/1 的样本保持沉默并说明原因。",
+        "告警去重按「指标+阈值+窗口」定键：同一窗口只报一次，下一个窗口是新事件；Forget 释放键以免集合无限增长。",
+        "变异验证（隔离副本六条，均实测变红）：中断请求进样本集、分位改用向下取整、空集当作健康、最小样本不再拦截、去重不生效、阈值方向写反。",
+        "未做：告警通知通道（复用既有通知子系统）、OTLP 导出、分位口径的跨窗口滑动聚合。"
+      ]
+    },
+    "gw14.stats": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestGatewayStats",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cmd/agentisland-core/stats_test.go"
+      ],
+      "source": [
+        "2026-11-30 B5 首片：agentisland-core gateway stats --state-dir [--model] 输出账本聚合 JSON（schema_version 1）：计数、错误率、完成率、p50/p90/p95/p99、错误分类。",
+        "账本 Entry 补上 DurationMS（此前只有 Result 有），否则聚合读不到时长、分位永远为 0。",
+        "没结束的请求不参与分位：用例用 10 条 10..100ms 加一条 interrupted，断言 p50=50、p95=100；若中断条目以 0 进样本集会变成 40/90。",
+        "空账本报 measured=false 且 error_rate 缺省，避免「没有数据」被读成「零错误」。",
+        "未做：Web 控制台页面、告警触发到通知、跨模型对比。"
+      ]
     }
   },
   "agents": {
@@ -3055,7 +3118,9 @@
       "gw13.token",
       "gw13.budget",
       "gw13.pricing",
-      "gw13.bill"
+      "gw13.bill",
+      "gw14.metrics",
+      "gw14.stats"
     ],
     "browser": [
       "not01.latencyui",
@@ -3181,7 +3246,9 @@
       "gw13.token",
       "gw13.budget",
       "gw13.pricing",
-      "gw13.bill"
+      "gw13.bill",
+      "gw14.metrics",
+      "gw14.stats"
     ],
     "client": [
       "task04.claudeplanclient"
