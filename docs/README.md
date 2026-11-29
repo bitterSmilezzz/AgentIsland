@@ -32,7 +32,7 @@ docs/
 | :--- | :--- |
 | [README.md](workbench/README.md) | 跨平台工作台改造总览与历史资料入口 |
 | [gateway-feature-plan.md](workbench/gateway-feature-plan.md) | **模型中转功能全景与实施计划**：12 域 167 项功能、市场调研、差距映射、五期路线（2026-11-29） |
-| [gateway-integrated-master-plan.md](workbench/gateway-integrated-master-plan.md) | **中转整合主计划**：Magpie/New API/Todos 全量解构、跨项目去重（154 项唯一功能）、Gateway Hub 设计、8 阶段路线与可行性（2026-11-29） |
+| [gateway-integrated-master-plan.md](workbench/gateway-integrated-master-plan.md) | **中转整合主计划**：Magpie/New API/Todos 全量解构、跨项目去重（154 项唯一功能）、Gateway Hub 与统一信息架构设计、8 阶段路线与可行性（2026-11-29） |
 | [go-desktop-shell.md](workbench/go-desktop-shell.md) | Go 桌面外壳的迁移现状与逐轮记录 |
 
 ### `spec/` — 要做什么、做到什么算完
