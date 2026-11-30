@@ -3381,7 +3381,9 @@
         "**复核发现并修掉一个会让本轮计费改动形同虚设的缺陷**：`flatten()` 只列出 token 的 id/hash/allow_models，完全没有 price/price_history/project/budget/group/cache/governance/routing。于是只改价格或项目时 diff 为空，Publish 照常应用，但 ReadAudit 把空 diff 的记录丢掉——「已发布但审计说没发生」。补齐所有这些字段的扁平化。",
         "**敏感路径规则误伤**：sensitivePath 用整条路径做子串匹配，tokens[0].project 和 tokens[0].budget 因容器名叫 tokens 被判为敏感，值被写进 Redacted、Diff 为空。改为只看最后一段字段名，凭据仍被遮，项目与预算正常入 diff。",
         "新增用例 TestConfigPublishSeesBillingOnlyChanges，覆盖 token 项目、预算、价格表、价格历史、缓存块五类「只改计费字段」的场景：预览必须点名路径，应用后必须恰好留一条带 diff 的审计记录。变异 3/3 变红并复绿（去掉项目、去掉价格、恢复整路径敏感匹配）。",
-        "发布备份与审计使用同一把配置锁。每次从磁盘读取变更前原始字节，以独占方式发布带唯一后缀的备份，审计写本次实际生成的基名。按配置文件保留最近 20 份新格式备份，过期名称不再使用，旧格式文件原样保留。CLI 连续发布 24 次核对保留窗口和每条审计的原始字节，配置包另验陈旧 Store 的差异以锁内读取为准。"
+        "发布备份与审计使用同一把配置锁。每次从磁盘读取变更前原始字节，以独占方式发布带唯一后缀的备份，审计写本次实际生成的基名。按配置文件保留最近 20 份新格式备份，过期名称不再使用，旧格式文件原样保留。CLI 连续发布 24 次核对保留窗口和每条审计的原始字节，配置包另验陈旧 Store 的差异以锁内读取为准。",
+        "**移除第二写者**：PublishWithAudit 零生产调用者、只在测试里用，而且它直接 Publish（不取锁）并硬编码 config.backup，与真实入口（Store.UpdateWithAudit 的唯一后缀备份）已经分叉。删除该函数，审计路径只留一条；三个只测它的用例改写成走 Store.UpdateWithAudit 的真实入口断言（凭据只记名不记值、无变更不记、拒绝候选不留记录）。audit_publish.go 只保留 AuditPathFor。",
+        "隔离变异：跳过审计追加变红（两条用例）；关掉敏感路径判定变红（凭据值进 diff）。**「不取文件锁」在本层不可观察**——包内用例串行执行，反例仍绿；同类行为由 CLI 层 TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock 覆盖，记为本层不可覆盖，不算通过。"
       ]
     },
     "gw14.alert": {
