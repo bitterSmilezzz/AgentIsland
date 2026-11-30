@@ -1285,3 +1285,22 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 判据修正：第一条用例原本只测「off 不留占位符」，没测原文是否出站，因此不足以区分 off 与阻断。补成同时断言原文到达输出。
 - 门禁 sec02.redact 收录 go-core/redact/allowlist_test.go。registry 仍 **128 项**。
 - **仍未做**：按会话白名单与跨轮占位符引用（需真实会话身份）、预览 UI、真实钥匙串生命周期验收。
+
+---
+
+## 41. 2026-12-01 追加：GW-15 多模态端点首片——三类 JSON 端点与显式拒绝的三族
+
+> 阶段 6 的端点本体此前只有「能力登记 + 显式拒绝」（gw03.multimodal），没有一条端点是真的能调的。
+> 本片把端点族做成一张表，先让三类 JSON 请求端点真的可用，其余显式拒绝并点名理由。
+
+- **端点是一张表，不是一个开关**（`go-core/gateway/endpoint.go`）：每格声明客户端路径、上游路径、请求与回复的字节形态、模态、用量口径、以及本实现是否真的服务它。表里保留三族未实现（`images/edits`、`audio/transcriptions`、`audio/translations`）并给出理由——multipart 请求体没有实现，原样转发会绕过 JSON 感知的脱敏。
+- **「没实现」与「不存在」必须分开**：已声明但未实现的路径答 `501` 并带回理由；只有这个网关从没听说过的路径才是 404。混成一个会让调用方以为是自己把路径写错了。
+- **按字节形态分派，不做通用 JSON 代理**：`audio/speech` 的回复是二进制（`audio/mpeg` 等），走 JSON 路径会把它当非法 JSON 拒掉。二进制回复单独读取并原样转发，带上上游的 `Content-Type` 与 `Content-Length`；读取有上限（`MaxBinaryReply` 32 MiB），且**在任何字节写给客户端之前**完成——半张图片比一次干净的拒绝更糟。
+- **端点不做协议互转，成员必须是 OpenAI 兼容**：三类端点都是 OpenAI 形状，所以成员上游的 `protocol` 必须是 chat。混合路由里指向 Messages 的成员被**本地拒绝**（`endpoint_unsupported_upstream`，502），而不是把一个 chat 形状的请求发给你们从未声明过它的协议。该类已登记进 `localFailure`，不算上游的健康信号。
+- **用量只记录回复里真实读到的**：embeddings 读 `usage.prompt_tokens`（output 记 0 是**形状事实**，不是对未计费工作的测量）；images 读 `input/output/total_tokens` 三者自洽，`total` 与两者之和对不上就整条不采用；二进制回复没有 usage 信封，于是**不记录任何用量**——写 0 会把「没测」说成「测得 0」。
+- **端点答复不进对话缓存**：精确答案缓存按对话字节做键并回放 JSON 答案；图片与语音是另一类值，语义复用是另一个特性、另一种失败模式。有专门用例钉住，且测试配置里 `MaxEntries` 必须是正数，否则「缓存开着」与「缓存存不进去」分不开（这条是我第一版测试写错、变异没变红才发现的）。
+- **同一套门禁全部继承**：令牌表认证、令牌 `allow_models`、治理阶段、路由解析与别名、预算预留与并发占用、账本 intent/result、失败分类与冷却摘除，都走既有路径而不是另写一套。端点入口的循环脚手架是单独的，但**判定策略**（`retryableStatus`、`retryableClass`、`failure.cool`、`failureThreshold`、`observe`）全部复用，没有第二份。
+- **脱敏承诺对端点同样成立**：JSON 请求体照常走 `RedactJSON`，回复照常按本次请求生成的占位符还原。要知道代价：对 embeddings，上游嵌入的是**占位符文本**而不是原文——这是「受保护的值不出进程」的必然结果，不是缺陷；关掉脱敏即可按原文嵌入。
+- 变异 **8/8** 实测变红并复绿：未实现族不再拒绝、非 OpenAI 成员不被拒、二进制回复走 JSON 路径、缺失用量被填成 0、回复不还原、不写 intent、「端点也进对话缓存」、表里声称 multipart 族已服务。其中缓存那条第一次**没变红**（测试把 `MaxEntries` 设成 0＝不存），改成 8 后才真正走到缓存查询。
+- 门禁新增 `gw15.endpoints`（registry **129 项**，42 个需求有门禁、3 条 planned 不变），收录 `gateway/endpoint_test.go`、`gateway/convert/endpoint_usage_test.go`、`gateway/server/endpoints_test.go`。`fast` 与 `ci` 两个 profile 都已纳入——新增检查项没有被任何被调用的 profile 覆盖时，`test-test-registry.py` 会直接报红，这次就是它拦住的。
+- **仍未做**：multipart 端点三族（当前 501）、`rerank` 与 `tasks` 端点（本仓无契约，不猜形状）、端点用量折算成金额（要价格表按张/按秒计价，属账单域）、语义缓存。

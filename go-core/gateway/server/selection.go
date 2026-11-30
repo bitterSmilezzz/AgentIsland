@@ -312,11 +312,12 @@ func (sel *selector) observe(model string, index int, status ledger.Status, errC
 // localFailure classes describe a request the gateway never completed for a
 // reason that is not the upstream's. They must not be read as a health signal.
 var localFailure = map[string]bool{
-	"credential_missing":   true,
-	"request_build":        true,
-	"protocol_unsupported": true,
-	"stream_write":         true,
-	"body_write":           true,
+	"credential_missing":            true,
+	"request_build":                 true,
+	"protocol_unsupported":          true,
+	"endpoint_unsupported_upstream": true,
+	"stream_write":                  true,
+	"body_write":                    true,
 }
 
 // outcomeOf maps a request result to "did the upstream pass" and "is this

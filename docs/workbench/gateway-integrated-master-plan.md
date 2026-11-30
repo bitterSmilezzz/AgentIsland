@@ -434,7 +434,7 @@ L2 专家（协议矩阵、表达式定价、middleware、多节点）收进「�
 | 配置层（schema/校验/预览/热载） | M | 低 | 无 | **先做**（第一批就绿） |
 | 渠道层（预设/多 key/健康/目录） | L | 中（预设维护量） | 配置层 | 做 Top-10 预设 + 自定义端点 |
 | 协议层（4 原生 + 12 转换） | XL | **高**（正确性） | 渠道层 | 分两步：先原生透传，再逐格转换 |
-| 多模态端点（images/audio/embeddings/rerank/tasks） | L | 中 | 协议层 | P2；先登记能力再实现 |
+| 多模态端点（images/audio/embeddings/rerank/tasks） | L | 中 | 协议层 | P2；先登记能力再实现。已落地首片：images/generations、embeddings、audio/speech（gw15.endpoints），multipart 三族与 rerank/tasks 仍未做 |
 | Realtime WS | M | 高（上游差异） | 协议层 + WS 基础设施 | P2；先显式不支持 |
 | 路由层（六策略/条件/意图/黏性/别名/灰度） | L | 中 | 决策规则已有 | 策略真实化是重点 |
 | 执行层（超时/重试/fallback/冷却/熔断） | M | 中 | 渠道层 | 与决策规则对拍 |

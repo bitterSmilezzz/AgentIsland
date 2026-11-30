@@ -494,10 +494,11 @@
       "title": "多模态与缓存",
       "checks": [
         "gw15.cache",
-        "gw03.multimodal"
+        "gw03.multimodal",
+        "gw15.endpoints"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 精确答案缓存（gw15.cache）与多模态能力逐格登记 + 显式拒绝（gw03.multimodal）已落地。待做：images/audio/embeddings/rerank/tasks 端点本体（当前 audio/file/embedding 登记为 unknown 而非假装支持）、语义缓存、缓存节省统计、外部后端。",
+      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族首片（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点，含二进制回复与端点用量口径）已落地。待做：multipart 端点（images/edits、audio/transcriptions、audio/translations，当前答 501 并点名理由）、rerank 与 tasks 端点（无契约）、语义缓存、端点用量折算金额、外部缓存后端。",
       "status": "partial"
     },
     "GW-16": {
@@ -3066,14 +3067,31 @@
       ]
     },
     "task10.memory": {
-      "command": ["go", "-C", "go-core", "test", "-count=1", "-run", "^(TestRemember|TestRecall|TestTopics|TestRefusal|TestCorrupt|TestMissing|TestSave|TestForget|TestSummary|TestMemory|TestEstimate|TestFit|TestDescribe)", "./memory/", "./cmd/agentisland-core/"],
-      "host_os": ["darwin", "linux", "windows"],
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestRemember|TestRecall|TestTopics|TestRefusal|TestCorrupt|TestMissing|TestSave|TestForget|TestSummary|TestMemory|TestEstimate|TestFit|TestDescribe)",
+        "./memory/",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
       "requires_live_service": false,
       "requires_spending": false,
-      "test_files": ["go-core/memory/store_test.go", "go-core/memory/budget_test.go", "go-core/cmd/agentisland-core/memory_test.go"],
+      "test_files": [
+        "go-core/memory/store_test.go",
+        "go-core/memory/budget_test.go",
+        "go-core/cmd/agentisland-core/memory_test.go"
+      ],
       "source": "2026-11-30 TASK-10 Memory 子系统首片：主题隔离的持久记忆（go-core/memory + memory remember/recall/forget/topics）。一条笔记 = id + 主题 + 正文 + 时间；主题是隔离单位，一次读取只返回它声明的主题。\"声明为空就什么都取不到\"是刻意的：任务忘了声明主题时不该被递给整个库。读取按最新优先、可用 limit 截断；id 由主题+正文+时间派生，同一毫秒重写同一条笔记只留一份（超时重试不产生重复）。文件原子发布、上限 512 条 / 4MiB / 单条 8KiB；缺失文件是空库不是错误、读取不创目录；损坏、未知版本与未知字段一律拒读并保留原字节。topics 只回计数不回正文——摘要可用而正文不外泄。变异（隔离副本八条，均实测变红）：空声明返回全部、主题过滤失效、条目上限失效、重复写入不判重、未知版本不拒绝、忘记不报缺、CLI 把空声明填成默认主题、摘要不计数。撤下一条无判别力变异：单条笔记超长检测有两道闸（CLI 读上限 + memory.Remember 的长度校验），只消融一处仍被另一处拦住，需两处同时消融才可达，本片未做该构造。上下文预算（memory.Fit：按估算 token 选最新条目、报告丢弃数与超预算，无预算不估算）已落地。未做：语义召回与排序、跨设备同步、按主题的访问控制。"
     },
-
     "gw15.cache": {
       "command": [
         "go",
@@ -3283,7 +3301,7 @@
         "保守登记：只有本实现能解析且能按目标协议文档形状重新表达的模态才标 supported。当前 text 与 image 支持（IR 的 ImageURL 覆盖 URL 与 data URL）；audio/file/embedding 一律 unknown 并附一句话原因，因为 IR 里没有对应字段、也没有实现重新发出。",
         "unknown 不可用（沿用既有 Usable 语义），并且拒绝时点名协议与模态（ModalityRefusal），不让内容静默丢失。",
         "变异验证（隔离副本四条，均实测变红）：未实现模态标为支持、拒绝不点名协议、不可表达模态放行、未登记模态当支持。",
-        "未做：images/audio/embeddings/rerank/tasks 端点本体（本片只登记能力与拒绝，不宣称端点可用）、语义缓存。"
+        "未做：multipart 端点族（images/edits、audio/transcriptions、audio/translations）与 rerank/tasks 端点；本轮已实现的三族（images/generations、embeddings、audio/speech）见 gw15.endpoints。语义缓存仍未做。"
       ]
     },
     "gw09.configcli": {
@@ -3318,8 +3336,24 @@
       ]
     },
     "gw14.alert": {
-      "command": ["go", "-C", "go-core", "test", "-count=1", "-run", "^(TestAlert|TestParseThreshold|TestUnknownMetric|TestThresholdDirection|TestMinimumRequests|TestSave|TestStale|TestLockExcludes|TestFailure|TestGated|TestRemove)", "./gateway/", "./gateway/alertstate/", "./cmd/agentisland-core/", "./remote/"],
-      "host_os": ["darwin", "linux", "windows"],
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestAlert|TestParseThreshold|TestUnknownMetric|TestThresholdDirection|TestMinimumRequests|TestSave|TestStale|TestLockExcludes|TestFailure|TestGated|TestRemove)",
+        "./gateway/",
+        "./gateway/alertstate/",
+        "./cmd/agentisland-core/",
+        "./remote/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
@@ -3358,6 +3392,43 @@
         "退出码分工：0 成功、1 上报失败、2 调用或端点错误，与前一个 CLI 片一致。",
         "变异验证（隔离副本三条，均实测变红）：未测量分位当 0 发送、中断并入错误、误用也返回 1。",
         "未做：真实 OTLP 采集端验收（本机无 collector）；告警接通知通道；Web 控制台。"
+      ]
+    },
+    "gw15.endpoints": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestEndpoint|TestLookupEndpoint)",
+        "./gateway/",
+        "./gateway/convert/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/endpoint_test.go",
+        "go-core/gateway/convert/endpoint_usage_test.go",
+        "go-core/gateway/server/endpoints_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-15 多模态端点首片：端点族从此是一张显式表（gateway/endpoint.go），每格声明客户端路径、上游路径、请求与回复字节形态、模态与用量口径，以及本实现是否真的服务它。",
+        "表里保留未实现的三族（images/edits、audio/transcriptions、audio/translations）并给出理由：multipart 请求体没有实现，原样转发会绕过 JSON 感知的脱敏。已声明的路径答 501 并点名理由，未声明的路径才是 404——「没实现」与「不存在」是两件事，混成一个会让调用方以为是自己写错了路径。",
+        "按字节形态分派而不是用通用 JSON 代理：audio/speech 的回复是二进制（audio/mpeg 等），走 JSON 路径会把它当非法 JSON 拒掉；因此二进制回复单独读取并原样转发，带上上游的 Content-Type 与 Content-Length。读取有上限（MaxBinaryReply 32 MiB），且在任何字节写给客户端之前完成——半张图片比一次干净的拒绝更糟。",
+        "端点不经过协议互转：每一族都是 OpenAI 形状，所以成员上游必须是 OpenAI 兼容（protocol=chat）。混合路由里指向 Messages 的成员会被本地拒绝（endpoint_unsupported_upstream，502），而不是把 chat 形状的请求发给一个从未声明过它的协议。该类已登记进 localFailure，不算上游的健康信号。",
+        "用量只记录回复里真实读到的：embeddings 的 usage.prompt_tokens（output 记 0 是形状事实，不是对未计费工作的测量）、images 的 input/output/total（三者必须自洽，total 与两者之和对不上就整条不采用）。二进制回复没有 usage 信封，于是不记录任何用量——写 0 会把「没测」说成「测得 0」。覆盖用例 TestEndpointImagesWithoutUsageStaysUnknown 与 TestEndpointSpeechForwardsBinaryWhole。",
+        "端点答复不进对话缓存：精确答案缓存按对话字节做键并回放 JSON 答案；图片与语音是另一类值，语义复用是另一个特性、另一种失败模式。有专门用例（TestEndpointIsNotCached）钉住，且配置里 MaxEntries 必须是正数，否则「缓存开着」与「缓存存不进去」分不开。",
+        "端点继承同一套门禁：令牌表认证、令牌 allow_models、治理阶段、路由解析与别名、预算预留与并发占用、账本 intent/result、失败分类与冷却摘除，全部走既有路径而不是另写一套。",
+        "变异验证（隔离副本八条，均实测变红并复绿）：未实现族不再拒绝、非 OpenAI 成员不被拒、二进制回复走 JSON 路径、缺失用量被填成 0、回复不还原、不写 intent、「端点也进对话缓存」、表里声称 multipart 族已服务。其中缓存那条第一次没变红：测试把 MaxEntries 设成 0（等于不存），改成 8 后才真正走到缓存查询。",
+        "未做：multipart 端点（images/edits、audio/transcriptions、audio/translations）、rerank 与 tasks 端点（无契约）、端点用量折算金额、语义缓存。"
       ]
     }
   },
@@ -3481,6 +3552,7 @@
       "gw14.stats",
       "gw17.guard",
       "gw15.cache",
+      "gw15.endpoints",
       "task07.workspace",
       "task10.mcp",
       "task10.memory",
@@ -3621,6 +3693,7 @@
       "gw14.stats",
       "gw17.guard",
       "gw15.cache",
+      "gw15.endpoints",
       "task07.workspace",
       "task10.mcp",
       "task10.memory",

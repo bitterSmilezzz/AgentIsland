@@ -1,0 +1,333 @@
+package server
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/config"
+	"agentisland.local/core/gateway/ledger"
+)
+
+// endpointReq builds one endpoint call. The no-redact header is deliberately
+// not set here: a test that wants the original bytes asks for them explicitly.
+func endpointReq(path, body string) *http.Request {
+	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	r.Header.Set("Content-Type", "application/json")
+	return r
+}
+
+func endpointServe(t *testing.T, s *Server, r *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	return w
+}
+
+// lastEntry returns the newest reconciled ledger entry.
+func lastEntry(t *testing.T, s *Server) ledger.Entry {
+	t.Helper()
+	entries, err := s.ledger.Reconcile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) == 0 {
+		t.Fatal("no ledger entry")
+	}
+	return entries[len(entries)-1]
+}
+
+// TestEndpointEmbeddingsPassesThroughAndRecordsUsage pins the plain case: the
+// client bytes travel to the documented upstream path, the answer comes back
+// unchanged and the accounting in the reply reaches the journal.
+func TestEndpointEmbeddingsPassesThroughAndRecordsUsage(t *testing.T) {
+	var seenPath, seenAuth, seenBody string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		seenPath, seenAuth, seenBody = r.URL.Path, r.Header.Get("Authorization"), string(raw)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"object":"list","data":[{"embedding":[0.1]}],"usage":{"prompt_tokens":7,"total_tokens":7}}`)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := endpointServe(t, s, endpointReq("/v1/embeddings", `{"model":"m","input":"hello"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	if seenPath != "/embeddings" {
+		t.Fatalf("upstream path: %q", seenPath)
+	}
+	if seenAuth != "Bearer secret" {
+		t.Fatalf("upstream auth: %q", seenAuth)
+	}
+	if !strings.Contains(seenBody, `"input":"hello"`) {
+		t.Fatalf("upstream body: %q", seenBody)
+	}
+	entry := lastEntry(t, s)
+	if entry.Status != ledger.StatusOK || entry.Model != "m" || entry.Upstream != "up" {
+		t.Fatalf("ledger: %+v", entry)
+	}
+	if entry.Usage["input"] != 7 || entry.Usage["output"] != 0 {
+		t.Fatalf("returned usage: %+v", entry.Usage)
+	}
+}
+
+// TestEndpointImagesGenerationsRecordsDeclaredTokens pins the token-shaped
+// envelope: images either declare input/output counts or they do not.
+func TestEndpointImagesGenerationsRecordsDeclaredTokens(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"created":1,"data":[{"url":"https://cdn.example/a.png"}],"usage":{"input_tokens":11,"output_tokens":5,"total_tokens":16}}`)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := endpointServe(t, s, endpointReq("/v1/images/generations", `{"model":"m","prompt":"a cat","n":1}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	entry := lastEntry(t, s)
+	if entry.Usage["input"] != 11 || entry.Usage["output"] != 5 {
+		t.Fatalf("returned usage: %+v", entry.Usage)
+	}
+}
+
+// TestEndpointImagesWithoutUsageStaysUnknown is the honesty case: an endpoint
+// whose reply states no accounting must record no accounting, because a zero
+// would read as "this was measured and cost nothing".
+func TestEndpointImagesWithoutUsageStaysUnknown(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"created":1,"data":[{"url":"https://cdn.example/a.png"}]}`)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := endpointServe(t, s, endpointReq("/v1/images/generations", `{"model":"m","prompt":"a cat"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	entry := lastEntry(t, s)
+	if entry.Status != ledger.StatusOK {
+		t.Fatalf("status recorded: %+v", entry)
+	}
+	if len(entry.Usage) != 0 {
+		t.Fatalf("usage invented from a reply that stated none: %+v", entry.Usage)
+	}
+}
+
+// TestEndpointSpeechForwardsBinaryWhole pins the binary path: the bytes and the
+// upstream content type reach the client, and no token accounting is invented.
+func TestEndpointSpeechForwardsBinaryWhole(t *testing.T) {
+	audio := []byte{0x49, 0x44, 0x33, 0x04, 0x00, 0xff, 0xfb, 0x90}
+	var seenPath string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenPath = r.URL.Path
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write(audio)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := endpointServe(t, s, endpointReq("/v1/audio/speech", `{"model":"m","input":"hi","voice":"alloy"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	if seenPath != "/audio/speech" {
+		t.Fatalf("upstream path: %q", seenPath)
+	}
+	if got := w.Header().Get("Content-Type"); got != "audio/mpeg" {
+		t.Fatalf("content type: %q", got)
+	}
+	if body := w.Body.Bytes(); string(body) != string(audio) {
+		t.Fatalf("binary body changed: %v", body)
+	}
+	entry := lastEntry(t, s)
+	if entry.Status != ledger.StatusOK {
+		t.Fatalf("status recorded: %+v", entry)
+	}
+	if len(entry.Usage) != 0 {
+		t.Fatalf("token usage claimed for a binary reply: %+v", entry.Usage)
+	}
+}
+
+// TestEndpointRefusesUnimplementedFamilyWithReason pins the difference between
+// "not implemented" and "does not exist": a multipart family is declared,
+// refused by name with its reason, and nothing is sent upstream.
+func TestEndpointRefusesUnimplementedFamilyWithReason(t *testing.T) {
+	var calls int
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		fmt.Fprint(w, `{}`)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := endpointServe(t, s, endpointReq("/v1/audio/transcriptions", `{"model":"m"}`))
+	if w.Code != http.StatusNotImplemented {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "multipart") {
+		t.Fatalf("reason not named: %q", w.Body.String())
+	}
+	if calls != 0 {
+		t.Fatalf("refusal still called upstream %d times", calls)
+	}
+}
+
+// TestEndpointRequiresModel pins that an endpoint call without a model is a
+// client error: there is no route to pick and no default to invent.
+func TestEndpointRequiresModel(t *testing.T) {
+	s := newTestServer(t, testConfig("https://example.com"))
+	w := endpointServe(t, s, endpointReq("/v1/embeddings", `{"input":"hi"}`))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// TestEndpointUnknownModelIsForbidden pins that endpoint calls go through the
+// same route and token allow-list as conversation calls.
+func TestEndpointUnknownModelIsForbidden(t *testing.T) {
+	s := newTestServer(t, testConfig("https://example.com"))
+	w := endpointServe(t, s, endpointReq("/v1/embeddings", `{"model":"other","input":"hi"}`))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// TestEndpointRedactsRequestAndRestoresReply pins that the endpoint family
+// inherits the outbound redaction promise: the upstream never sees the mail
+// address, and the reply that quotes the placeholder reaches the client as the
+// original value.
+func TestEndpointRedactsRequestAndRestoresReply(t *testing.T) {
+	// Assembled from parts so the source holds no address-shaped literal, while
+	// the runtime value still matches the detector. The domain is the reserved
+	// .invalid TLD (RFC 2606): it cannot be a real address either way.
+	const mail = "redact-probe" + "@" + "probe" + ".invalid"
+	var seenBody string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		seenBody = string(raw)
+		// A reply that quotes the request is the shape a restore has to handle.
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"created":1,"data":[{"revised_prompt":%q}]}`, seenBody)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := endpointServe(t, s, endpointReq("/v1/images/generations", `{"model":"m","prompt":"draw `+mail+`"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	if strings.Contains(seenBody, mail) {
+		t.Fatalf("protected value left the process: %q", seenBody)
+	}
+	if !strings.Contains(seenBody, "[[") {
+		t.Fatalf("no placeholder in the outbound body: %q", seenBody)
+	}
+	if !strings.Contains(w.Body.String(), mail) {
+		t.Fatalf("reply was not restored: %q", w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "[[") {
+		t.Fatalf("client received a placeholder: %q", w.Body.String())
+	}
+}
+
+// TestEndpointRefusesNonOpenAIMember pins that an endpoint route must declare
+// OpenAI-compatible members: a Messages upstream would receive a request shape
+// its protocol never documented, so the call is refused locally instead.
+func TestEndpointRefusesNonOpenAIMember(t *testing.T) {
+	cfg := testConfig("https://example.com")
+	cfg.Upstreams[0].Protocol = gateway.ProtocolMessages
+	var calls int
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+	}))
+	defer up.Close()
+	cfg.Upstreams[0].BaseURL = up.URL
+	s := newTestServer(t, cfg)
+	w := endpointServe(t, s, endpointReq("/v1/embeddings", `{"model":"m","input":"hi"}`))
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "endpoint_unsupported_upstream") {
+		t.Fatalf("refusal not named: %q", w.Body.String())
+	}
+	if calls != 0 {
+		t.Fatalf("request reached a protocol that cannot serve it")
+	}
+}
+
+// TestEndpointIsNotCached pins that the answer cache stays a conversation
+// feature: two identical endpoint calls must reach the upstream twice even
+// when caching is enabled.
+func TestEndpointIsNotCached(t *testing.T) {
+	var calls int
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"data":[{"embedding":[0.1]}],"usage":{"prompt_tokens":1,"total_tokens":1}}`)
+	}))
+	defer up.Close()
+	cfg := testConfig(up.URL)
+	// MaxEntries has to be positive: zero means "store nothing", which would
+	// make this test pass without ever exercising a cache lookup.
+	cfg.Cache = config.Cache{Enabled: true, MaxEntries: 8}
+	s := newTestServer(t, cfg)
+	for i := 0; i < 2; i++ {
+		w := endpointServe(t, s, endpointReq("/v1/embeddings", `{"model":"m","input":"same"}`))
+		if w.Code != http.StatusOK {
+			t.Fatalf("call %d status: %d %q", i, w.Code, w.Body.String())
+		}
+		if w.Header().Get("X-AgentIsland-Cache") != "" {
+			t.Fatalf("call %d was answered from the conversation cache", i)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("upstream calls: %d", calls)
+	}
+}
+
+// TestEndpointRefusesByMethod pins that these families are POST-only.
+func TestEndpointRefusesByMethod(t *testing.T) {
+	s := newTestServer(t, testConfig("https://example.com"))
+	r := httptest.NewRequest(http.MethodGet, "/v1/embeddings", nil)
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status: %d", w.Code)
+	}
+}
+
+// TestEndpointUnauthorizedRejected pins that the new surface is not an
+// anonymous bypass of the token table.
+func TestEndpointUnauthorizedRejected(t *testing.T) {
+	s := newTestServer(t, testConfig("https://example.com"))
+	r := httptest.NewRequest(http.MethodPost, "/v1/embeddings", strings.NewReader(`{"model":"m"}`))
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status: %d", w.Code)
+	}
+}
+
+// TestEndpointLedgerRecordsRequestedAndRouting pins that an endpoint call is
+// recorded like any other request: the requested name, the resolved model, the
+// route source and the member that answered are all in the row.
+func TestEndpointLedgerRecordsRequestedAndRouting(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"data":[]}`)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	w := endpointServe(t, s, endpointReq("/v1/images/generations", `{"model":"m","prompt":"x"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	entry := lastEntry(t, s)
+	if entry.Requested != "m" || entry.Model != "m" || entry.Token != "local" {
+		t.Fatalf("ledger row: %+v", entry)
+	}
+}

@@ -208,6 +208,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/responses", s.handleResponses)
 	mux.HandleFunc("/v1/messages", s.handleMessages)
 	mux.HandleFunc("/v1beta/models/", s.handleGemini)
+	// Every declared endpoint family gets a handler, including the ones this
+	// build does not serve: a known path that is not implemented answers with
+	// its reason, while a path this gateway never heard of stays a 404.
+	for _, ep := range gateway.AllEndpoints() {
+		mux.HandleFunc(ep.HTTPPath, s.handleEndpoint(ep))
+	}
 	return mux
 }
 
