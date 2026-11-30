@@ -153,23 +153,22 @@ func TestEndpointSpeechForwardsBinaryWhole(t *testing.T) {
 	}
 }
 
-// TestEndpointRefusesUnimplementedFamilyWithReason pins the difference between
-// "not implemented" and "does not exist": a multipart family is declared,
-// refused by name with its reason, and nothing is sent upstream.
-func TestEndpointRefusesUnimplementedFamilyWithReason(t *testing.T) {
+// TestEndpointMultipartRequiresABoundary pins the refusal a body the family
+// cannot parse gets: a multipart family called with a JSON body is a malformed
+// request, and the answer says so instead of inventing a missing model.
+func TestEndpointMultipartRequiresABoundary(t *testing.T) {
 	var calls int
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		fmt.Fprint(w, `{}`)
 	}))
 	defer up.Close()
 	s := newTestServer(t, testConfig(up.URL))
 	w := endpointServe(t, s, endpointReq("/v1/audio/transcriptions", `{"model":"m"}`))
-	if w.Code != http.StatusNotImplemented {
+	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status: %d %q", w.Code, w.Body.String())
 	}
 	if !strings.Contains(w.Body.String(), "multipart") {
-		t.Fatalf("reason not named: %q", w.Body.String())
+		t.Fatalf("refusal not named: %q", w.Body.String())
 	}
 	if calls != 0 {
 		t.Fatalf("refusal still called upstream %d times", calls)

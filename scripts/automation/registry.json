@@ -3424,7 +3424,8 @@
       "test_files": [
         "go-core/gateway/endpoint_test.go",
         "go-core/gateway/convert/endpoint_usage_test.go",
-        "go-core/gateway/server/endpoints_test.go"
+        "go-core/gateway/server/endpoints_test.go",
+        "go-core/gateway/server/multipart_test.go"
       ],
       "source": [
         "2026-12-01 GW-15 多模态端点首片：端点族从此是一张显式表（gateway/endpoint.go），每格声明客户端路径、上游路径、请求与回复字节形态、模态与用量口径，以及本实现是否真的服务它。",
@@ -3435,7 +3436,13 @@
         "端点答复不进对话缓存：精确答案缓存按对话字节做键并回放 JSON 答案；图片与语音是另一类值，语义复用是另一个特性、另一种失败模式。有专门用例（TestEndpointIsNotCached）钉住，且配置里 MaxEntries 必须是正数，否则「缓存开着」与「缓存存不进去」分不开。",
         "端点继承同一套门禁：令牌表认证、令牌 allow_models、治理阶段、路由解析与别名、预算预留与并发占用、账本 intent/result、失败分类与冷却摘除，全部走既有路径而不是另写一套。",
         "变异验证（隔离副本八条，均实测变红并复绿）：未实现族不再拒绝、非 OpenAI 成员不被拒、二进制回复走 JSON 路径、缺失用量被填成 0、回复不还原、不写 intent、「端点也进对话缓存」、表里声称 multipart 族已服务。其中缓存那条第一次没变红：测试把 MaxEntries 设成 0（等于不存），改成 8 后才真正走到缓存查询。",
-        "未做：multipart 端点（images/edits、audio/transcriptions、audio/translations）、rerank 与 tasks 端点（无契约）、端点用量折算金额、语义缓存。"
+        "未做：multipart 端点（images/edits、audio/transcriptions、audio/translations）、rerank 与 tasks 端点（无契约）、端点用量折算金额、语义缓存。",
+        "2026-12-01 GW-15 multipart 端点（images/edits、audio/transcriptions、audio/translations）：请求体按 multipart 解析后重建，只为兑现一条既有承诺——JSON 路径会脱敏，原样转发 multipart 会把同一份个人数据明文送上游。文本 part 走脱敏并记占位符，文件 part（带 filename 或非 text 内容类型）逐字节原样转发；文件不是文本，声称能脱敏它要么损坏媒体要么许下做不到的保证。边界写在类型注释里而不是留给使用者去发现。",
+        "回复形状从单一值改成集合（EndpointSpec.Replies），因为形状确实随请求字段变：audio 的 response_format=text/srt/vtt 回的是正文本身，json/verbose_json 回信封。只声明 JSON 会把一份正确回复当非法 JSON 拒成 502。ReplyShapeFor 对未知取值返回 false 而不是回落到默认值，并在发送前就拒绝——一个网关无法归类的回复形状，只能等上游做完并计费之后再被 mangled 或拒绝，那时已经晚了。",
+        "请求/回复上限按族声明（MaxRequest/MaxReply），不再共用会话入口的 16 MiB：images/edits 文档允许 50 MB 图片，共用小上限会拒掉上游认合法的请求，共用大上限会让一次对话请求缓冲 64 MB。上限仍是正数并被表测试钉住。",
+        "「声明了文本回复却声明 token 用量」是表级不变式，不是运行时分支：纯文本回复没有用量信封，运行时那个分支不可达，因此判定点在表里，测试红在表上。",
+        "新增用例：TestEndpointMultipartForwardsFileAndRedactsText（文件字节与文件名原样到达、prompt 里的地址未明文出站、回复被还原）、TestEndpointImagesEditsServesMultipart、TestEndpointTranslationsServesMultipart、TestEndpointTranscriptionPlainTextReply（拒成 502 的那种形状）、TestEndpointRejectsUnknownResponseFormat（未知取值在上游被调用之前就拒）、TestEndpointMultipartRequiresABoundary（替换原先断言 501 的用例）、表测试改为断言这三族已真的被服务，并新增回复形状解析与 DeclaresReply 的断言。",
+        "未做：rerank 与 tasks 端点（无契约）、multipart 端点用量折算金额（audio 目前没有可读的 token 信封）、语义缓存、外部缓存后端。"
       ]
     },
     "task07.gitworktree": {

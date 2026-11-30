@@ -14,6 +14,10 @@ func TestEndpointTableIsConsistent(t *testing.T) {
 	if len(specs) == 0 {
 		t.Fatal("no endpoints declared")
 	}
+	implemented := map[EndpointShape]bool{}
+	for _, shape := range AllEndpointShapes() {
+		implemented[shape] = true
+	}
 	names := map[Endpoint]bool{}
 	paths := map[string]bool{}
 	for _, ep := range specs {
@@ -37,14 +41,30 @@ func TestEndpointTableIsConsistent(t *testing.T) {
 		if !strings.HasPrefix(ep.HTTPPath, "/v1"+ep.UpstreamPath) {
 			t.Fatalf("%s: client %q and upstream %q disagree", ep.Name, ep.HTTPPath, ep.UpstreamPath)
 		}
-		if ep.Request != EndpointShapeJSON && ep.Request != EndpointShapeMultipart {
-			t.Fatalf("%s: request shape %q", ep.Name, ep.Request)
+		if !implemented[ep.Request] {
+			t.Fatalf("%s: request shape %q is not implemented", ep.Name, ep.Request)
 		}
-		if ep.Reply != EndpointShapeJSON && ep.Reply != EndpointShapeBinary {
-			t.Fatalf("%s: reply shape %q", ep.Name, ep.Reply)
+		if len(ep.Replies) == 0 {
+			t.Fatalf("%s: declares no reply shape", ep.Name)
+		}
+		for _, shape := range ep.Replies {
+			if !implemented[shape] {
+				t.Fatalf("%s: reply shape %q is not implemented", ep.Name, shape)
+			}
+			// A plain-text reply has no usage envelope, so a family that
+			// declares token accounting cannot honour that promise on this
+			// shape. Recording zero instead would claim a measurement nobody
+			// made, which is why this is a table invariant and not a runtime
+			// branch: the table must not describe a combination it cannot keep.
+			if shape == EndpointShapeText && ep.Usage != EndpointUsageNone {
+				t.Fatalf("%s: declares a text reply but token usage %q", ep.Name, ep.Usage)
+			}
 		}
 		if ep.Usage != EndpointUsagePrompt && ep.Usage != EndpointUsageTokens && ep.Usage != EndpointUsageNone {
 			t.Fatalf("%s: usage kind %q", ep.Name, ep.Usage)
+		}
+		if ep.MaxRequest <= 0 || ep.MaxReply <= 0 {
+			t.Fatalf("%s: ceilings must be positive: request=%d reply=%d", ep.Name, ep.MaxRequest, ep.MaxReply)
 		}
 		// An unsupported family must say why, and a supported one has nothing
 		// to explain. Both halves matter: a silent unsupported entry would look
@@ -58,17 +78,85 @@ func TestEndpointTableIsConsistent(t *testing.T) {
 	}
 }
 
-// TestEndpointSupportedOnlyWhenShapesAreImplemented pins that no family claims
-// support for a shape this build does not handle: multipart requests and
-// binary requests have no implementation yet.
-func TestEndpointSupportedOnlyWhenShapesAreImplemented(t *testing.T) {
-	for _, ep := range AllEndpoints() {
+// TestEndpointMultipartFamiliesAreServed pins the other half of the earlier
+// rule: these three families were refused by name while multipart was
+// unimplemented, and now that the ingress parses multipart the table must say
+// so. Leaving them unsupported after implementing the parser would keep a
+// working path answering 501 and make the reason text a lie.
+func TestEndpointMultipartFamiliesAreServed(t *testing.T) {
+	families := []Endpoint{EndpointImagesEdits, EndpointAudioTranscriptions, EndpointAudioTranslations}
+	for _, name := range families {
+		ep, ok := LookupEndpoint(name)
+		if !ok {
+			t.Fatalf("%s is not in the table", name)
+		}
+		if ep.Request != EndpointShapeMultipart {
+			t.Fatalf("%s: request shape %q, expected multipart", name, ep.Request)
+		}
 		if !ep.Supported {
-			continue
+			t.Fatalf("%s: still refused (%q) although the multipart ingress exists", name, ep.Reason)
 		}
-		if ep.Request != EndpointShapeJSON {
-			t.Fatalf("%s is served with an unimplemented request shape %q", ep.Name, ep.Request)
+	}
+	// images/edits answers one shape: it has no response_format field. The two
+	// audio families do, which is why they are the only ones needing the map.
+	for _, name := range []Endpoint{EndpointAudioTranscriptions, EndpointAudioTranslations} {
+		ep, _ := LookupEndpoint(name)
+		if ep.ReplyFormatField != "response_format" {
+			t.Fatalf("%s: reply format field %q", name, ep.ReplyFormatField)
 		}
+		if len(ep.ReplyFormats) < 2 {
+			t.Fatalf("%s: reply format map does not distinguish shapes", name)
+		}
+	}
+}
+
+// TestEndpointReplyShapeFollowsTheRequest pins the contract the reply writer
+// depends on: a documented value resolves to its shape, and a value this build
+// does not know resolves to nothing at all rather than to the default. Answering
+// an unknown format as JSON would hand the client a JSON body it did not ask
+// for after the upstream had already billed the work.
+func TestEndpointReplyShapeFollowsTheRequest(t *testing.T) {
+	ep, ok := LookupEndpoint(EndpointAudioTranscriptions)
+	if !ok {
+		t.Fatal("transcriptions not in the table")
+	}
+	cases := []struct {
+		format string
+		want   EndpointShape
+		ok     bool
+	}{
+		{"", EndpointShapeJSON, true},
+		{"json", EndpointShapeJSON, true},
+		{"verbose_json", EndpointShapeJSON, true},
+		{"text", EndpointShapeText, true},
+		{"srt", EndpointShapeText, true},
+		{"vtt", EndpointShapeText, true},
+		{"yaml", "", false},
+	}
+	for _, c := range cases {
+		shape, ok := ep.ReplyShapeFor(c.format)
+		if ok != c.ok || shape != c.want {
+			t.Fatalf("format %q: got (%q, %v), want (%q, %v)", c.format, shape, ok, c.want, c.ok)
+		}
+	}
+	// A family with one reply shape ignores the field entirely: images/edits
+	// has no response_format, and inventing one would let a client select a
+	// shape nothing implements.
+	edits, _ := LookupEndpoint(EndpointImagesEdits)
+	if shape, ok := edits.ReplyShapeFor("text"); !ok || shape != EndpointShapeJSON {
+		t.Fatalf("images/edits resolved to (%q, %v)", shape, ok)
+	}
+}
+
+// TestEndpointDeclaresReplyAcceptsOnlyDeclaredShapes pins the guard the reply
+// writers use: a shape the family never promised has no writer.
+func TestEndpointDeclaresReplyAcceptsOnlyDeclaredShapes(t *testing.T) {
+	ep, _ := LookupEndpoint(EndpointAudioTranscriptions)
+	if !ep.DeclaresReply(EndpointShapeText) {
+		t.Fatal("transcriptions does not declare the text shape it documents")
+	}
+	if ep.DeclaresReply(EndpointShapeBinary) {
+		t.Fatal("transcriptions declares a binary reply it never answers")
 	}
 }
 

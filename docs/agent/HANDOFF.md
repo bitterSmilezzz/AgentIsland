@@ -1343,3 +1343,20 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - git 调用统一带 `core.hooksPath=/dev/null`：构造 worktree 不该触发用户仓库的钩子。
 - 变异 **10/10** 实测变红并复绿。**撤下一条不可达变异**：「删除只核目录」——`Remove` 在 `worktree remove` 之后总跑 `worktree prune`，注册项由 git 自己清掉，因此「只核目录」与「核目录+注册项」在可观察行为上无法区分；构造可编译且变红的形态要伪造 git 注册表，属于改夹具而非测实现，故撤下不记为通过。
 - **仍未做**：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据，本机无法验收）、多 worktree 的调度与配额、与桌面 UI 的接线。需求原文里的 PR 部分因此仍记为未做，没有被 worktree 这一片遮盖。
+
+---
+
+## 44. 2026-12-01 追加：GW-15 multipart 端点——三族从 501 变成真实可用
+
+> 上一片把端点做成一张表，三族 multipart 留在表里答 501，并写明理由：原样转发会绕过 JSON 感知的脱敏。
+> 本片补的是解析器，让那三族真的可用，同时把那个理由兑现。
+
+- **实现 multipart 的理由只有一条**：JSON 路径会脱敏 prompt 里的个人数据，原样转发 multipart 会把同一份数据明文送上游。所以请求体必须解析后重建，而不是换一个 `Content-Type` 直接转发字节。
+- **文本 part 脱敏、文件 part 原样**：带 `filename` 或非 `text/*` 内容类型的 part 是文件。文件不是文本，声称能脱敏它要么损坏媒体，要么许下做不到的保证；边界写在 `multipart.go` 的类型注释里，不留给调用方猜。
+- **回复形状从单值改成集合**（`EndpointSpec.Replies`）：`audio/transcriptions` 与 `audio/translations` 的 `response_format=text/srt/vtt` 回的是正文本身，不是 JSON 信封。只声明 JSON 会把一份正确回复当非法 JSON 拒成 502。`ReplyShapeFor` 对未知取值返回 false，且**在调用上游之前**拒绝——上游做完并计费之后再拒，是把错误转嫁给账单。
+- **`text` 形状不许声明 token 用量**：纯文本回复没有用量信封。这条做成**表级不变式**（表测试红），不做运行时分支——运行时分支不可达，等于没有校验。
+- **上限按族声明**：`images/edits` 文档允许 50 MB 图片，而会话入口是 16 MiB。共用小上限会拒掉上游认合法的请求，共用大上限会让一次对话缓冲 64 MB，所以 `MaxRequest/MaxReply` 进表。
+- **「未实现族答 501」那条测试必须改写，不能删除**：`TestEndpointRefusesUnimplementedFamilyWithReason` 改成 `TestEndpointMultipartRequiresABoundary`（没有 boundary 的 multipart 请求体答 400 并点名），原先那条断言已经过时，留着会阻挡真实实现。
+- **变异 8/8** 实测变红并复绿：三族不再被服务、文本回复走 JSON writer、文件字节被篡改、文本 part 不脱敏、未知格式回落默认、回复形状在调用后才判、无 boundary 仍转发、第三族没接上 multipart 入口。过程中撤掉/改写了三条不可编译或不变红的变异形态，不记为通过。
+- registry 检查项数不变（**130 项**），`gw15.endpoints` 收录新增的 `go-core/gateway/server/multipart_test.go`；新增 6 个用例覆盖文件原样、文本脱敏还原、三族各自可用、纯文本回复、未知格式拒绝、无 boundary 拒绝。
+- **仍未做**：rerank 与 tasks 端点（本仓无契约）、multipart 端点用量折算金额（audio 没有可读的 token 信封）、语义缓存、外部缓存后端。

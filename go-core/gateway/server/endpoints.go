@@ -15,6 +15,7 @@ import (
 	"agentisland.local/core/gateway/config"
 	"agentisland.local/core/gateway/convert"
 	"agentisland.local/core/gateway/ledger"
+	"agentisland.local/core/redact"
 )
 
 // MaxBinaryReply bounds a binary endpoint answer. Like MaxBody it is checked
@@ -29,6 +30,27 @@ func (s *Server) handleEndpoint(ep gateway.EndpointSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.serveEndpoint(w, r, ep)
 	}
+}
+
+// endpointRequest is one endpoint call after its bytes have been read and made
+// safe to send. The JSON and multipart families differ in how the bytes are
+// produced, not in what happens next: the same governance, route, budget,
+// ledger, redaction and restore rules apply to both, which is the point of
+// reducing the two to one value here.
+type endpointRequest struct {
+	// Body is what goes upstream.
+	Body []byte
+	// ContentType is what the upstream is told the body is. A multipart body
+	// keeps a boundary, and the upstream cannot read it without that value.
+	ContentType string
+	// Model is the model the client asked for.
+	Model string
+	// OriginalBytes is the size of the request as it arrived, used for the
+	// governance ceiling: a stage's declared limit is about what the client
+	// sent, not about how much the gateway added while re-serialising.
+	OriginalBytes int
+	// Placeholders is the mapping this request produced.
+	Placeholders map[string]string
 }
 
 // serveEndpoint is the endpoint ingress. It shares the gateway's auth, token,
@@ -50,19 +72,38 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		http.Error(w, ep.Reason, http.StatusNotImplemented)
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
-	if err != nil || len(body) > MaxBody {
+	body, err := io.ReadAll(io.LimitReader(r.Body, ep.MaxRequest+1))
+	if err != nil || int64(len(body)) > ep.MaxRequest {
 		http.Error(w, "body too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
-	var probe struct {
-		Model string `json:"model"`
+	// A multipart body without a boundary cannot be parsed, and saying so here
+	// keeps the refusal honest instead of reporting a missing model field.
+	if ep.Request == gateway.EndpointShapeMultipart {
+		if _, ok := multipartBoundary(r.Header.Get("Content-Type")); !ok {
+			http.Error(w, string(ErrMultipartBoundary), http.StatusBadRequest)
+			return
+		}
 	}
-	if json.Unmarshal(body, &probe) != nil || probe.Model == "" {
-		http.Error(w, "model is required", http.StatusBadRequest)
+	// The reply shape is decided before anything is sent, because a request
+	// whose reply this build cannot classify can only be mangled or refused
+	// after the upstream has already done and billed the work.
+	var format string
+	if ep.Request == gateway.EndpointShapeMultipart {
+		format, _ = multipartTextPart(body, r.Header.Get("Content-Type"), ep.ReplyFormatField)
+	} else {
+		format = jsonStringField(body, ep.ReplyFormatField)
+	}
+	replyShape, ok := ep.ReplyShapeFor(format)
+	if !ok {
+		http.Error(w, "unsupported response_format", http.StatusBadRequest)
 		return
 	}
-	requested := probe.Model
+	requested, request, status, message := s.prepareEndpointRequest(body, r, ep)
+	if status != 0 {
+		http.Error(w, message, status)
+		return
+	}
 	// Endpoint bodies are not conversation bodies: RequestFacts would read chat
 	// fields that are not there. Only the local clock is a fact we really have;
 	// a rule that needs another fact never matches instead of matching by guess.
@@ -70,7 +111,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 	if minutes, ok := localMinutes(s.now()); ok {
 		facts.LocalMinutes = &minutes
 	}
-	decision, ok := s.governRequest(w, requested, len(body))
+	decision, ok := s.governRequest(w, requested, request.OriginalBytes)
 	if !ok {
 		return
 	}
@@ -79,7 +120,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		http.Error(w, "model not allowed", http.StatusForbidden)
 		return
 	}
-	claim, allowed, reason := s.reserveBudget(token, resolved.Model, r.RemoteAddr, budgetEstimate(len(body), maxOutputOf(body)))
+	claim, allowed, reason := s.reserveBudget(token, resolved.Model, r.RemoteAddr, budgetEstimate(len(request.Body), maxOutputOf(request.Body)))
 	if !allowed {
 		status := http.StatusForbidden
 		if reason == gateway.TokenBudgetExceeded {
@@ -99,11 +140,19 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		return
 	}
 	if model != requested {
-		body, err = convert.RewriteModel(gateway.ProtocolChat, body, model)
+		request.Body, err = rewriteEndpointModel(request.Body, request.ContentType, ep.Request, model)
 		if err != nil {
 			http.Error(w, "request body is not a JSON object", http.StatusBadRequest)
 			return
 		}
+	}
+	var restore *restorer
+	if len(request.Placeholders) > 0 {
+		if _, err := s.redactions.Add(request.Placeholders); err != nil {
+			http.Error(w, "redaction mapping unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		restore = restoreForRequest(request.Placeholders)
 	}
 	tried := make(map[string]bool, len(route.Members))
 	lastClass, lastStatus := "no_candidate", http.StatusServiceUnavailable
@@ -128,26 +177,6 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 			http.Error(w, "endpoint_unsupported_upstream", http.StatusBadGateway)
 			return
 		}
-		payload := body
-		var restore *restorer
-		if s.cfg.Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
-			s.redactMu.Lock()
-			redacted, result, err := RedactJSON(payload, s.redact)
-			s.redactMu.Unlock()
-			if err != nil {
-				s.selection.release(route.Model, index)
-				http.Error(w, "invalid JSON body", http.StatusBadRequest)
-				return
-			}
-			payload = redacted
-			placeholders := placeholdersOf(result.Spans)
-			if _, err := s.redactions.Add(placeholders); err != nil {
-				s.selection.release(route.Model, index)
-				http.Error(w, "redaction mapping unavailable", http.StatusServiceUnavailable)
-				return
-			}
-			restore = restoreForRequest(placeholders)
-		}
 		// No cache here. An exact-answer cache is keyed by conversation bytes
 		// and replays a JSON answer; an image or speech reply is a different
 		// kind of value, and semantic reuse is a separate feature with its own
@@ -159,7 +188,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		resp, failure := s.attemptEndpoint(r.Context(), up, ep.UpstreamPath, payload,
+		resp, failure := s.attemptEndpoint(r.Context(), up, ep.UpstreamPath, request.ContentType, request.Body,
 			func() { s.selection.dispatched(route.Model, index) },
 			func() { s.selection.release(route.Model, index) })
 		if failure != nil {
@@ -178,9 +207,12 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		var status ledger.Status
 		var errClass string
 		var usage map[string]int64
-		if ep.Reply == gateway.EndpointShapeBinary {
-			status, errClass, usage = s.writeBinaryReply(w, resp)
-		} else {
+		switch replyShape {
+		case gateway.EndpointShapeBinary:
+			status, errClass, usage = s.writeBinaryReply(w, resp, ep)
+		case gateway.EndpointShapeText:
+			status, errClass = s.writeEndpointText(w, resp, ep, restore)
+		default:
 			status, errClass, usage = s.writeEndpointJSON(w, resp.Body, ep, restore)
 		}
 		resp.Body.Close()
@@ -201,6 +233,119 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 	}
 }
 
+// prepareEndpointRequest reads the client's bytes into the shape the upstream
+// will receive, applying the same outbound redaction the conversation ingress
+// applies. It returns a status and message when the request must be refused;
+// otherwise status is 0.
+//
+// The two request shapes share this function so neither can quietly skip
+// redaction: a multipart body whose text parts were forwarded verbatim would
+// send a prompt upstream in the clear while the JSON path redacted the same
+// words.
+func (s *Server) prepareEndpointRequest(body []byte, r *http.Request, ep gateway.EndpointSpec) (string, endpointRequest, int, string) {
+	requested, wellFormed := endpointModel(body, r.Header.Get("Content-Type"), ep.Request)
+	if !wellFormed {
+		// A body the family's own shape cannot parse is a malformed request,
+		// which is a different answer from a readable body with no model.
+		return "", endpointRequest{}, http.StatusBadRequest, "request body is not readable"
+	}
+	if requested == "" {
+		return "", endpointRequest{}, http.StatusBadRequest, "model is required"
+	}
+	request := endpointRequest{Body: body, Model: requested, OriginalBytes: len(body), ContentType: "application/json"}
+	if ep.Request == gateway.EndpointShapeMultipart {
+		request.ContentType = r.Header.Get("Content-Type")
+	}
+	if !s.cfg.Redaction.Enabled || r.Header.Get("X-AgentIsland-No-Redact") == "1" {
+		return requested, request, 0, ""
+	}
+	if ep.Request == gateway.EndpointShapeMultipart {
+		rewritten, err := rewriteMultipart(request.Body, request.ContentType, s.redactText)
+		if err != nil {
+			return "", endpointRequest{}, http.StatusBadRequest, err.Error()
+		}
+		request.Body = rewritten.Body
+		request.ContentType = rewritten.ContentType
+		request.Placeholders = rewritten.Placeholders
+		return requested, request, 0, ""
+	}
+	s.redactMu.Lock()
+	redacted, result, err := RedactJSON(request.Body, s.redact)
+	s.redactMu.Unlock()
+	if err != nil {
+		return "", endpointRequest{}, http.StatusBadRequest, "invalid JSON body"
+	}
+	request.Body = redacted
+	request.Placeholders = placeholdersOf(result.Spans)
+	return requested, request, 0, ""
+}
+
+// redactText rewrites one text part and reports the placeholders it produced.
+// It holds the redactor lock for the span of one part rather than one request:
+// the redactor's numbering is shared, and two requests writing the same
+// placeholder for different values would corrupt both restores.
+func (s *Server) redactText(_, text string) (string, []redact.Match) {
+	s.redactMu.Lock()
+	result := s.redact.Redact(text)
+	s.redactMu.Unlock()
+	return result.Text, result.Spans
+}
+
+// endpointModel reads the model field of one request in its own shape.
+func endpointModel(body []byte, contentType string, shape gateway.EndpointShape) (string, bool) {
+	if shape == gateway.EndpointShapeMultipart {
+		return multipartTextPart(body, contentType, "model")
+	}
+	var probe struct {
+		Model string `json:"model"`
+	}
+	if json.Unmarshal(body, &probe) != nil {
+		return "", false
+	}
+	return probe.Model, true
+}
+
+// jsonStringField reads one string field of a JSON body. An absent field and an
+// empty field are the same answer: the documented default applies to both.
+func jsonStringField(body []byte, field string) string {
+	if field == "" {
+		return ""
+	}
+	var probe map[string]json.RawMessage
+	if json.Unmarshal(body, &probe) != nil {
+		return ""
+	}
+	raw, ok := probe[field]
+	if !ok {
+		return ""
+	}
+	var value string
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return value
+}
+
+// rewriteEndpointModel substitutes the resolved model into the request. The
+// multipart path rewrites the model field where it sits instead of re-parsing
+// the whole body: a re-encode would reorder fields the upstream may care about
+// and would have to duplicate the boundary handling.
+func rewriteEndpointModel(body []byte, contentType string, shape gateway.EndpointShape, model string) ([]byte, error) {
+	if shape == gateway.EndpointShapeMultipart {
+		rewritten, err := rewriteMultipart(body, contentType, func(field, text string) (string, []redact.Match) {
+			if field != "model" {
+				return text, nil
+			}
+			return model, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return rewritten.Body, nil
+	}
+	return convert.RewriteModel(gateway.ProtocolChat, body, model)
+}
+
 // endpointURL appends the family's path to a base URL. A base that already
 // names the exact endpoint is used as-is, so an operator can pin a provider
 // whose path is not the documented default.
@@ -216,7 +361,7 @@ func endpointURL(baseURL, suffix string) string {
 // per attempt and the client's own key is never forwarded. Redirects stay off
 // for the same reason as on the conversation path: a 30x would replay the
 // credential to a host the config did not name.
-func (s *Server) attemptEndpoint(ctx context.Context, up config.Upstream, suffix string, body []byte, onSend, onAbort func()) (*http.Response, *attemptError) {
+func (s *Server) attemptEndpoint(ctx context.Context, up config.Upstream, suffix, contentType string, body []byte, onSend, onAbort func()) (*http.Response, *attemptError) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpointURL(up.BaseURL, suffix), bytes.NewReader(body))
 	if err != nil {
 		onAbort()
@@ -227,7 +372,10 @@ func (s *Server) attemptEndpoint(ctx context.Context, up config.Upstream, suffix
 		onAbort()
 		return nil, &attemptError{code: "credential_missing", status: http.StatusBadGateway, retryable: true}
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if contentType == "" {
+		contentType = "application/json"
+	}
+	req.Header.Set("Content-Type", contentType)
 	authorizeUpstream(req, gateway.ProtocolChat, key)
 	if onSend != nil {
 		onSend()
@@ -255,8 +403,8 @@ func (s *Server) attemptEndpoint(ctx context.Context, up config.Upstream, suffix
 // success. Usage is read from the upstream bytes before any restore rewrites
 // them: what was billed is not what was displayed.
 func (s *Server) writeEndpointJSON(w http.ResponseWriter, body io.Reader, ep gateway.EndpointSpec, restore *restorer) (ledger.Status, string, map[string]int64) {
-	raw, err := io.ReadAll(io.LimitReader(body, MaxBody+1))
-	if err != nil || len(raw) > MaxBody {
+	raw, err := io.ReadAll(io.LimitReader(body, ep.MaxReply+1))
+	if err != nil || int64(len(raw)) > ep.MaxReply {
 		http.Error(w, "upstream reply too large or unreadable", http.StatusBadGateway)
 		return ledger.StatusFailed, "upstream_body", nil
 	}
@@ -277,12 +425,43 @@ func (s *Server) writeEndpointJSON(w http.ResponseWriter, body io.Reader, ep gat
 	return ledger.StatusOK, "", usage
 }
 
-// writeBinaryReply forwards speech bytes unchanged. It records no token
-// usage: this reply shape has no usage envelope, and writing zero would
-// claim a measurement nobody made.
-func (s *Server) writeBinaryReply(w http.ResponseWriter, resp *http.Response) (ledger.Status, string, map[string]int64) {
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxBinaryReply+1))
-	if err != nil || len(raw) > MaxBinaryReply {
+// writeEndpointText forwards a plain-text answer, which is a documented reply
+// shape for audio transcriptions and translations: with response_format=text
+// the upstream answers the words themselves, not a JSON envelope. Recording no
+// usage here is the shape's fact, not a measurement of zero.
+func (s *Server) writeEndpointText(w http.ResponseWriter, resp *http.Response, ep gateway.EndpointSpec, restore *restorer) (ledger.Status, string) {
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, ep.MaxReply+1))
+	if err != nil || int64(len(raw)) > ep.MaxReply {
+		http.Error(w, "upstream reply too large or unreadable", http.StatusBadGateway)
+		return ledger.StatusFailed, "upstream_body"
+	}
+	sent := raw
+	if restore.Active() {
+		sent = []byte(restore.Restore(string(raw)))
+	}
+	contentType := resp.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "text/plain; charset=utf-8"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(sent)))
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(sent); err != nil {
+		return ledger.StatusInterrupted, "body_write"
+	}
+	return ledger.StatusOK, ""
+}
+
+// writeBinaryReply forwards speech bytes unchanged. It records no token usage:
+// this reply shape has no usage envelope, and writing zero would claim a
+// measurement nobody made.
+func (s *Server) writeBinaryReply(w http.ResponseWriter, resp *http.Response, ep gateway.EndpointSpec) (ledger.Status, string, map[string]int64) {
+	limit := int64(MaxBinaryReply)
+	if ep.MaxReply > 0 && ep.MaxReply < limit {
+		limit = ep.MaxReply
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || int64(len(raw)) > limit {
 		http.Error(w, "upstream reply too large or unreadable", http.StatusBadGateway)
 		return ledger.StatusFailed, "upstream_body", nil
 	}
