@@ -63,7 +63,7 @@ func TestGovernanceEntryCheckIsItsOwnGuard(t *testing.T) {
 	// Inject the stages without turning the plane on: the load-time path would
 	// never produce this state, and the ingress must not honour it.
 	s.stages = []gateway.StageConfig{{Name: "deny-m", Point: gateway.StageRequest, Kind: gateway.KindDeny, Pattern: "m"}}
-	if denied, _ := s.govern(gateway.StageRequest, "m", 0); denied {
+	if decision := s.govern(gateway.StageRequest, "m", 0); decision.Denied {
 		t.Fatal("the ingress must not run stages while the plane is off")
 	}
 	if w := ask(t, s, chatAsk); w.Code != http.StatusOK {

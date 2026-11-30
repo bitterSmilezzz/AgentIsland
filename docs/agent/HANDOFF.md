@@ -1304,3 +1304,23 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 变异 **8/8** 实测变红并复绿：未实现族不再拒绝、非 OpenAI 成员不被拒、二进制回复走 JSON 路径、缺失用量被填成 0、回复不还原、不写 intent、「端点也进对话缓存」、表里声称 multipart 族已服务。其中缓存那条第一次**没变红**（测试把 `MaxEntries` 设成 0＝不存），改成 8 后才真正走到缓存查询。
 - 门禁新增 `gw15.endpoints`（registry **129 项**，42 个需求有门禁、3 条 planned 不变），收录 `gateway/endpoint_test.go`、`gateway/convert/endpoint_usage_test.go`、`gateway/server/endpoints_test.go`。`fast` 与 `ci` 两个 profile 都已纳入——新增检查项没有被任何被调用的 profile 覆盖时，`test-test-registry.py` 会直接报红，这次就是它拦住的。
 - **仍未做**：multipart 端点三族（当前 501）、`rerank` 与 `tasks` 端点（本仓无契约，不猜形状）、端点用量折算成金额（要价格表按张/按秒计价，属账单域）、语义缓存。
+
+---
+
+## 42. 2026-12-01 追加：GW-17 治理执行面——tag 落账、truncate 两侧都真的执行
+
+> 上一片（B6）明确只交付「开关与判定」。本片补的是判定之后：`tag` 与 `truncate`
+> 此前被算出来就地丢弃，`StageResponse` 从未被评估。
+
+- **问题是真的**：`ApplyStages` 返回 `Tags` 与 `TruncatedTo`，而 `govern` 只读 `Denied`。于是配置里写 `tag` 或 `truncate` 会被校验接受、被计算，然后什么都不发生。`StageResponse` 这个声明点同样从头到尾没有调用点。这类「配置接受、行为为空」比直接不实现更难发现——它看起来是支持的。
+- **truncate 两侧含义不同，差别写进类型注释而不是靠调用方猜**：
+  - 请求点：体超过上限 → **拒绝**（413，点名阶段）。JSON 体按字节切开就不再是 JSON，转发它等于把一条策略决定变成一个畸形请求。
+  - 响应点：答复装不进上限 → **不发送**（502，点名阶段），错误类 `governance_response_limit` 进账本。
+  - 两种都是「上限就是上限」，不是「发一半」。这是本片最重要的口径：截断在 HTTP 面上没有安全的中间态。
+- **tag 的落点是账本**：`ledger.Intent` 与 `ledger.Entry` 新增可选 `Tags []string`（`omitempty`，**不加 schema 版本**——旧记录读作空，新记录与无标签记录字节仍可比）。不落账的 tag 等于没打。
+- **两个入口共用 `governRequest`**：会话面与端点面不能对同一份阶段表给出不同答案。413 与 403 分开，因为运营者修的不是同一件事（一个是「体太大」，一个是「模型不允许」）。
+- **`governDecision` 取代 `(denied, stage)` 两元返回**：返回整个判定，让「某个声明没被用上」变成看得见的遗漏，而不是静默丢弃。
+- 变异 **6/6** 实测变红并复绿：请求上限回 403、请求上限当放行、tags 算了不落账、响应上限不检查、端点入口绕过共用判定、请求上限仍拒绝但丢掉限值。
+- 门禁 `gw17.guard` 扩到执行面（收录 `governance_enforce_test.go`），registry 仍 **129 项**、42 个需求有门禁、3 条 planned 不变。
+- **仍未做**：真实 body 改写（字段级 transformer 链，与 JSON 结构绑定的改写才是能执行的那种）、MCP 网关、插件注册；TASK-11 其余部分需外部身份系统。
+- 一条口径要记住：**「声明了上限」与「改写了内容」是两件事**。本片做的是前者（可执行、可拒绝、可审计）；后者需要结构感知的改写器，属另一片。不要把本片当 transformer 链的地基。

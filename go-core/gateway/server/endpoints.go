@@ -70,8 +70,8 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 	if minutes, ok := localMinutes(s.now()); ok {
 		facts.LocalMinutes = &minutes
 	}
-	if denied, stage := s.govern(gateway.StageRequest, requested, len(body)); denied {
-		http.Error(w, "refused by governance stage "+stage, http.StatusForbidden)
+	decision, ok := s.governRequest(w, requested, len(body))
+	if !ok {
 		return
 	}
 	resolved := s.router.Resolve(requested, facts)
@@ -154,7 +154,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		// failure modes rather than a side effect of adding a route.
 		id := ledger.NewID(token, model, s.instance, fmt.Sprint(s.nextSequence()))
 		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy), Tags: decision.Tags}); err != nil {
 			s.selection.release(route.Model, index)
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return

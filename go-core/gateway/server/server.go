@@ -366,8 +366,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	}
 	// Governance runs before routing: a stage that denies a model must not
 	// spend a route lookup, a member selection or an upstream request.
-	if denied, stage := s.govern(gateway.StageRequest, requested, len(body)); denied {
-		http.Error(w, "refused by governance stage "+stage, http.StatusForbidden)
+	decision, ok := s.governRequest(w, requested, len(body))
+	if !ok {
 		return
 	}
 	resolved := s.router.Resolve(requested, routeFacts)
@@ -488,7 +488,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		}
 		id := ledger.NewID(token, model, s.instance, fmt.Sprint(s.nextSequence()))
 		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy)}); err != nil {
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy), Tags: decision.Tags}); err != nil {
 			s.selection.release(route.Model, index)
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return
@@ -726,6 +726,15 @@ func (s *Server) writeJSONAnswer(w http.ResponseWriter, body io.Reader, from, to
 			http.Error(w, "upstream reply is not convertible", http.StatusBadGateway)
 			return ledger.StatusFailed, "response_convert", nil, nil, nil
 		}
+	}
+	// A response-side ceiling is enforced before anything is written. Cutting
+	// the finished answer at a byte offset would hand the client bytes that are
+	// no longer JSON, which is the same defect the request side refuses to
+	// commit: an upper bound means the answer does not fit, not that half of it
+	// is served.
+	if decision := s.govern(gateway.StageResponse, "", len(out)); decision.TruncatedTo > 0 {
+		http.Error(w, "upstream reply exceeds the governance ceiling of stage "+decision.Stage, http.StatusBadGateway)
+		return ledger.StatusFailed, "governance_response_limit", nil, nil, nil
 	}
 	// The client always receives the upstream's own bytes here; the accounting
 	// is read from those same bytes separately. Without this a non-streaming

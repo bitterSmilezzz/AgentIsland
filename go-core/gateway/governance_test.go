@@ -69,6 +69,17 @@ func TestStagesOnlyRunAtTheirPoint(t *testing.T) {
 	if got := ApplyStages(stages, StageResponse, "m", 5); len(got) != 0 {
 		t.Fatalf("a small body must pass: %+v", got)
 	}
+	// A ceiling declared at the request point refuses instead of cutting the
+	// body: a JSON body truncated at a byte offset is not JSON any more, and
+	// forwarding it would turn a policy decision into a malformed request.
+	requestCeiling := []StageConfig{{Name: "req-limit", Point: StageRequest, Kind: KindTruncate, Limit: 10}}
+	got := ApplyStages(requestCeiling, StageRequest, "m", 100)
+	if len(got) != 1 || !got[0].Denied || got[0].TruncatedTo != 10 {
+		t.Fatalf("a request-side ceiling must refuse: %+v", got)
+	}
+	if got := ApplyStages(requestCeiling, StageRequest, "m", 5); len(got) != 0 {
+		t.Fatalf("a body under the request ceiling must pass: %+v", got)
+	}
 }
 
 // TestGovernanceRefusals pins each load-time refusal: a stage that cannot run

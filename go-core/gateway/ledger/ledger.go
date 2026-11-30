@@ -58,6 +58,14 @@ type Intent struct {
 	// Routing is how the model was chosen: "direct", "alias:<name>" or
 	// "rule:<name>". Empty on records written before routing was recorded.
 	Routing string `json:"routing,omitempty"`
+	// Tags are the governance labels a matching stage attached. They are the
+	// only place a tag becomes evidence: a stage that tags a request and leaves
+	// no trace has changed nothing an operator can audit.
+	//
+	// Omitted when empty, so a record written before tags existed and one with
+	// no tags attached are byte-identical. No schema bump: the field is optional
+	// and readers that do not know it ignore it.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // Result is written after the stream ends (or fails before the header).
@@ -81,8 +89,12 @@ type Entry struct {
 	// Requested and Routing carry the routing trail: what the client asked for
 	// and how it was resolved. Both are empty on records written before the
 	// gateway recorded them.
-	Requested  string
-	Routing    string
+	Requested string
+	Routing   string
+	// Tags are the governance labels attached to this request. Empty means no
+	// stage labelled it, which is also what every record written before tags
+	// existed reads as.
+	Tags       []string
 	Usage      map[string]int64
 	ErrorClass string
 	// DurationMS is the recorded elapsed time. It is 0 for an entry that never
@@ -275,7 +287,7 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 	for _, id := range order {
 		i := intents[id]
 		e := Entry{ID: id, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token,
-			Requested: i.Requested, Routing: i.Routing}
+			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags}
 		if r, ok := results[id]; ok {
 			e.Status = r.Status
 			e.Usage = r.Usage

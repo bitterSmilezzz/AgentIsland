@@ -112,6 +112,12 @@ func (g Governance) ActiveStages() ([]StageConfig, error) {
 }
 
 // StageVerdict is what a stage decided about one request.
+//
+// Denied and TruncatedTo are deliberately different verdicts rather than one
+// "changed something" flag. A refusal means nothing is sent; a truncation means
+// something is sent, shorter. A caller that reads one as the other either
+// forwards a request it should have refused or cuts a reply it should have
+// passed.
 type StageVerdict struct {
 	// Name is the stage that decided.
 	Name string
@@ -129,6 +135,19 @@ type StageVerdict struct {
 // A denied verdict stops the run at the first denying stage: later stages must
 // not add tags to a request that was already refused, otherwise the reason in
 // the ledger stops matching what would have happened.
+//
+// Truncation means different things at the two points, and the difference is
+// not decoration:
+//
+//   - At the request point a body is JSON, a multipart part list or an SSE
+//     frame sequence. Cutting it at a byte limit produces bytes that are not
+//     that thing any more, so this function refuses oversized requests instead
+//     of pretending to shrink them. The refusal is the honest reading of "this
+//     stage declares a ceiling".
+//   - At the response point the body is the finished answer. Truncating it is a
+//     real, lossy operation the operator declared, so it is reported as one.
+//
+// A stage that declares no ceiling for its point never contributes a verdict.
 func ApplyStages(stages []StageConfig, point, model string, bodyBytes int) []StageVerdict {
 	out := make([]StageVerdict, 0, len(stages))
 	for _, stage := range stages {
@@ -146,9 +165,15 @@ func ApplyStages(stages []StageConfig, point, model string, bodyBytes int) []Sta
 				out = append(out, StageVerdict{Name: stage.Name, Tags: []string{stage.Pattern}})
 			}
 		case KindTruncate:
-			if bodyBytes > stage.Limit {
-				out = append(out, StageVerdict{Name: stage.Name, TruncatedTo: stage.Limit})
+			if bodyBytes <= stage.Limit {
+				continue
 			}
+			if point == StageRequest {
+				// Refuse before anything is sent; never emit half a JSON body.
+				out = append(out, StageVerdict{Name: stage.Name, Denied: true, TruncatedTo: stage.Limit})
+				return out
+			}
+			out = append(out, StageVerdict{Name: stage.Name, TruncatedTo: stage.Limit})
 		}
 	}
 	return out

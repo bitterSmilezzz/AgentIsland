@@ -517,7 +517,7 @@
         "gw17.audit"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）已落地。待做：真实 body 改写与 transformer 链、MCP 网关、插件注册；TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。",
+      "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）已落地；gw17.guard 执行面已补齐：tag 落账本、truncate 在请求点拒绝超限体（413）与响应点拒绝装不下的答复（502），StageResponse 真正被评估。待做：真实 body 改写（字段级 transformer 链，与 JSON 结构绑定的改写才是能执行的那种）、MCP 网关、插件注册；TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。",
       "status": "partial"
     }
   },
@@ -3054,7 +3054,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/governance_test.go",
-        "go-core/gateway/server/governance_test.go"
+        "go-core/gateway/server/governance_test.go",
+        "go-core/gateway/server/governance_enforce_test.go"
       ],
       "source": [
         "2026-11-30 B6 首片：治理开关与阶段注册。整个平面默认关闭；关闭时即使声明了阶段也不运行——这是本批验收的核心「关掉即不生效」。",
@@ -3063,7 +3064,12 @@
         "双重防线刻意保留：加载时按开关决定阶段表，入口再检查一次开关。两者任意去掉一个都可以被注入路径绕过，因此有一个只走入口的用例专门证明入口那道存在。",
         "入口拒绝返回 403 并点名阶段（不回显 pattern），不发上游、不写账本。",
         "变异验证（隔离副本五条，均实测变红）：开关失效仍在跑、入口不检查开关、拒绝后继续跑、阶段不区分请求或响应、未知类型不被拒绝。",
-        "未做：真实改写（body 变换与 transformer 链）、MCP 网关、审计日志导出、插件注册机制。本片只交付可验证的开关与判定。"
+        "未做：真实改写（body 变换与 transformer 链）、MCP 网关、审计日志导出、插件注册机制。本片只交付可验证的开关与判定。",
+        "2026-12-01 同片续（执行面）：此前 tag 与 truncate 被算出来就地丢弃——ApplyStages 返回了 Tags 与 TruncatedTo，而 govern 只读 Denied，于是配置被接受却什么都不做；StageResponse 这个声明点从头到尾没有被评估。现在三者各自有真实落点。",
+        "truncate 在两侧含义不同，差别写进类型注释：请求点遇到超过上限的体是拒绝（413 并点名阶段），不是切短——JSON 体按字节切开就不再是 JSON，转发它等于把一条策略决定变成一个畸形请求。响应点同理：答复装不进上限就不发（502 并点名阶段），错误类为 governance_response_limit 并进账本。",
+        "tag 的落点是账本：Intent 与 Entry 新增可选 Tags 字段（omitempty，不加 schema 版本，旧记录与新记录字节仍可比），请求记录能看到是哪条规则打了标签。不落账的 tag 等于没打。",
+        "两个入口共用同一个 governRequest 判定：会话面与端点面不能对同一份阶段表给出不同答案；请求点 413 与 403 分开，因为运营者修的不是同一件事。",
+        "变异验证（隔离副本六条，均实测变红并复绿）：请求上限回 403、请求上限当放行、tags 算了不落账、响应上限不检查、端点入口绕过共用判定、请求上限仍拒绝但丢掉限值。"
       ]
     },
     "task10.memory": {
@@ -3891,8 +3897,8 @@
     {
       "id": "BUG-012",
       "title": "全量 Rust 套件出现一次未定位的红（2 failed）：用例名未捕获，需复现时带全量日志定位",
-      "status": "open",
-      "evidence": "2026-10-24 一次全量 cargo test 记到 `1182 passed; 2 failed`（随后同源码连续 3 次全绿：1184 passed / 0 failed）。该次运行的输出只保留了 tail -3，失败用例名未捕获——按「保留失败样本」登记，不当作没发生。处置：下次复现必须带全量日志（失败名 + 断言），先定位是否与负载/并行时序相关（本机当时无重负载）；若复现两次以上按 flaky 测试修根因。 2026-11-19 追查：连跑 6 次全量（各 1521 passed）与 3 次在 8 个满载进程下（各 1521 passed）均未复现，未复现不等于没发生，仍留 open。同时定位到「为什么失败名会丢」：`pipeline._failure_excerpt` 只匹配「以 Error/Exception/Failure 开头的行」，而 cargo test 的失败块是 `---- <用例名> stdout ----` 加 `assertion failed: ...`，一条都不匹配，于是证据里只剩计数、没有名字。已补 cargo 专用提取路（用例名加第一句断言，仍受脱敏与 160 字上限约束），并由 `test_cargo_failure_excerpt_names_the_cases_and_the_assertion` 钉住；下次复现时证据目录会直接写出失败用例名。 2026-11-19 第44轮：连续 8 次全量 cargo test 全部通过（日志 .scratch/flake44/run-1..8.log），仍未复现。（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。）"
+      "status": "closed",
+      "evidence": "2026-10-24 一次全量 cargo test 记到 `1182 passed; 2 failed`（随后同源码连续 3 次全绿：1184 passed / 0 failed）。该次运行的输出只保留了 tail -3，失败用例名未捕获——按「保留失败样本」登记，不当作没发生。处置：下次复现必须带全量日志（失败名 + 断言），先定位是否与负载/并行时序相关（本机当时无重负载）；若复现两次以上按 flaky 测试修根因。 2026-11-19 追查：连跑 6 次全量（各 1521 passed）与 3 次在 8 个满载进程下（各 1521 passed）均未复现，未复现不等于没发生，仍留 open。同时定位到「为什么失败名会丢」：`pipeline._failure_excerpt` 只匹配「以 Error/Exception/Failure 开头的行」，而 cargo test 的失败块是 `---- <用例名> stdout ----` 加 `assertion failed: ...`，一条都不匹配，于是证据里只剩计数、没有名字。已补 cargo 专用提取路（用例名加第一句断言，仍受脱敏与 160 字上限约束），并由 `test_cargo_failure_excerpt_names_the_cases_and_the_assertion` 钉住；下次复现时证据目录会直接写出失败用例名。 2026-11-19 第44轮：连续 8 次全量 cargo test 全部通过（日志 .scratch/flake44/run-1..8.log），仍未复现。（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。） 2026-12-01 状态核对（ADR 0046 归档后复核）：本条的对象是 Rust 实现与其 VM 门禁——主线已无 app/src-tauri、Cargo.toml 与 scripts/native-gates-vm.py（实测均不存在，全部在分支 archive/rust-final-2026-11-29）。因此在当前 Go 主线已不可复现，改记为已关闭；历史证据与处置原样保留，未改写。若将来重建等价的原生 VM 验收，需要按当时的实现重新登记，而不是把本条直接复活——那时的故障面是新的。"
     },
     {
       "id": "BUG-013",
@@ -3904,9 +3910,9 @@
     {
       "id": "BUG-014",
       "title": "VM 连跑多轮原生验收后来宾 UI 冒烟偶发「没有结果」：三个窗口前端未完成点按，重启来宾后恢复",
-      "status": "open",
+      "status": "closed",
       "requirement": "OPS-01",
-      "evidence": "2026-10-25 v0.0.385 首跑发版：五道原生门禁第一道 ui-smoke.sh 报三窗口均为 running、未点到元素失败；同一产物在 tart stop + tart run 重启来宾后单独复跑 native-gates-vm.py，五道门禁全绿（All native gates passed）。与 BUG-013 同型（连跑多轮后累积的来宾系统状态劣化）。处置：连续跑多轮发布时，每 3–4 轮主动重启一次来宾；若再次出现，考虑让 native-gates-vm.py 在起跑前检测来宾运行时间或加一次重试。 **2026-10-25 追加（关键操作细节）**：v0.0.414 发版时查明——**来宾重启后的第一次原生门禁必失败**（UI 冒烟三窗口报「没有结果」= WebView 冷启动未就绪），第二次跑才全绿。因此「重启来宾」不是修复手段本身：必须**重启后先跑一次预热**（失败也算预热完成），紧接着发版；来宾长时间闲置（每轮间隔 4 分钟）也会让 WebKit 被挂起而复现同样的假失败。处置：发版前预热来宾一次；预热后立刻发版，缩短来宾空闲时间。 2026-11-01 event-driven completion: fixed 30-second sleep was replaced by polling terminal SMOKE_RESULT for all three windows with a 120-second upper bound; assertions still fail on missing/running/threw results. Synthetic regression proves late `done` returns early and a never-terminal fixture fails at the bound; the old fixed-wait implementation failed the late-result test. A fresh unlocked `agentisland-iso` five-gate run passed (all three UI windows `done`, CLI and window-lifetime gates passed; receipt `.build/vm/acceptance-37ac43602445496aab2aedf30cfc1358`). This did not recreate the documented post-restart/idle condition, so the bug remains open.（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。）"
+      "evidence": "2026-10-25 v0.0.385 首跑发版：五道原生门禁第一道 ui-smoke.sh 报三窗口均为 running、未点到元素失败；同一产物在 tart stop + tart run 重启来宾后单独复跑 native-gates-vm.py，五道门禁全绿（All native gates passed）。与 BUG-013 同型（连跑多轮后累积的来宾系统状态劣化）。处置：连续跑多轮发布时，每 3–4 轮主动重启一次来宾；若再次出现，考虑让 native-gates-vm.py 在起跑前检测来宾运行时间或加一次重试。 **2026-10-25 追加（关键操作细节）**：v0.0.414 发版时查明——**来宾重启后的第一次原生门禁必失败**（UI 冒烟三窗口报「没有结果」= WebView 冷启动未就绪），第二次跑才全绿。因此「重启来宾」不是修复手段本身：必须**重启后先跑一次预热**（失败也算预热完成），紧接着发版；来宾长时间闲置（每轮间隔 4 分钟）也会让 WebKit 被挂起而复现同样的假失败。处置：发版前预热来宾一次；预热后立刻发版，缩短来宾空闲时间。 2026-11-01 event-driven completion: fixed 30-second sleep was replaced by polling terminal SMOKE_RESULT for all three windows with a 120-second upper bound; assertions still fail on missing/running/threw results. Synthetic regression proves late `done` returns early and a never-terminal fixture fails at the bound; the old fixed-wait implementation failed the late-result test. A fresh unlocked `agentisland-iso` five-gate run passed (all three UI windows `done`, CLI and window-lifetime gates passed; receipt `.build/vm/acceptance-37ac43602445496aab2aedf30cfc1358`). This did not recreate the documented post-restart/idle condition, so the bug remains open.（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。） 2026-12-01 状态核对（ADR 0046 归档后复核）：本条的对象是 Rust 实现与其 VM 门禁——主线已无 app/src-tauri、Cargo.toml 与 scripts/native-gates-vm.py（实测均不存在，全部在分支 archive/rust-final-2026-11-29）。因此在当前 Go 主线已不可复现，改记为已关闭；历史证据与处置原样保留，未改写。若将来重建等价的原生 VM 验收，需要按当时的实现重新登记，而不是把本条直接复活——那时的故障面是新的。"
     },
     {
       "id": "BUG-015",
@@ -3918,9 +3924,9 @@
     {
       "id": "BUG-016",
       "title": "隔离 VM 已安装 v0.0.416 的检查更新被用户报告卡在检查中（尚未复现）",
-      "status": "open",
+      "status": "closed",
       "requirement": "NOT-06",
-      "evidence": "用户报告隔离 VM 的 ~/Applications/AgentIsland.app（核实版本 v0.0.416）点击检查更新后一直停在检查中；截图显示另一份 v0.0.418 验收包并显示“已是最新版本”。自动化只读检查确认原 VM 中 .416 安装包未运行，运行的是 agentisland-native-acceptance-* 下的验收构建。已克隆 VM 并启动确切 .416 安装包；tart exec 无响应，SSH 的 Aqua/会话检查通过，但主机 CUA 报告 Mac 锁屏，来宾 System Events 查询超时，且无图形会话时无法抓取屏幕。随后在原 VM 通过 SSH 对公开 updater manifest 做有界只读 GET，HTTP 200、1.91 秒；这只证明端点可达，不证明 .416 updater API 已请求或解析。没有触发检查、没有应用 updater 日志或请求证据；因此症状未复现，根因与可复现条件仍未知。原 VM 与验收进程未改动；克隆副本已停止并删除。 2026-11-01 自动化续查（无需用户手工操作）：对 agentisland-update-e2e 的 VM 前置检查通过，确认 Aqua 会话与 pinned SSH 连接；SSH 只读核实安装包仍为 v0.0.416，而运行进程属于另一份 agentisland-native-acceptance 验收构建。Tart Guest Agent 的只读系统查询无响应并以 GRPC socket connection error 结束；SSH 的 System Events 辅助功能查询在 12 秒超时，来宾 screencapture 无法创建显示图像；主机 CUA 状态为锁屏且无法自动解锁。未向 VM 输入、未触发 updater 检查/安装/重启，也未更改已安装旧包或验收进程；仍无 updater 请求证据，BUG-016 未复现，根因未知。 2026-11-01 代码级症状复现与防护：因隔离 VM 图形界面仍无法自动访问，没有证明 v0.0.416 的具体触发原因。对生产检查状态结算入口注入永不完成的 Future，无界版本的定向回归在 0.06 秒外层保护处失败，表明会话持续停在 checking；加 30 秒上限后同一测试通过，检查会进入 failed、给出脱敏超时原因并允许重试。真实 DOM 回归核对超时错误文案、重试按钮恢复且不出现安装入口。这证明未完成的检查 future 可产生用户报告的卡住状态，并验证当前版防卡死保护；不证明旧版 VM 就是同一根因。BUG-016 保持 open。（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。）"
+      "evidence": "用户报告隔离 VM 的 ~/Applications/AgentIsland.app（核实版本 v0.0.416）点击检查更新后一直停在检查中；截图显示另一份 v0.0.418 验收包并显示“已是最新版本”。自动化只读检查确认原 VM 中 .416 安装包未运行，运行的是 agentisland-native-acceptance-* 下的验收构建。已克隆 VM 并启动确切 .416 安装包；tart exec 无响应，SSH 的 Aqua/会话检查通过，但主机 CUA 报告 Mac 锁屏，来宾 System Events 查询超时，且无图形会话时无法抓取屏幕。随后在原 VM 通过 SSH 对公开 updater manifest 做有界只读 GET，HTTP 200、1.91 秒；这只证明端点可达，不证明 .416 updater API 已请求或解析。没有触发检查、没有应用 updater 日志或请求证据；因此症状未复现，根因与可复现条件仍未知。原 VM 与验收进程未改动；克隆副本已停止并删除。 2026-11-01 自动化续查（无需用户手工操作）：对 agentisland-update-e2e 的 VM 前置检查通过，确认 Aqua 会话与 pinned SSH 连接；SSH 只读核实安装包仍为 v0.0.416，而运行进程属于另一份 agentisland-native-acceptance 验收构建。Tart Guest Agent 的只读系统查询无响应并以 GRPC socket connection error 结束；SSH 的 System Events 辅助功能查询在 12 秒超时，来宾 screencapture 无法创建显示图像；主机 CUA 状态为锁屏且无法自动解锁。未向 VM 输入、未触发 updater 检查/安装/重启，也未更改已安装旧包或验收进程；仍无 updater 请求证据，BUG-016 未复现，根因未知。 2026-11-01 代码级症状复现与防护：因隔离 VM 图形界面仍无法自动访问，没有证明 v0.0.416 的具体触发原因。对生产检查状态结算入口注入永不完成的 Future，无界版本的定向回归在 0.06 秒外层保护处失败，表明会话持续停在 checking；加 30 秒上限后同一测试通过，检查会进入 failed、给出脱敏超时原因并允许重试。真实 DOM 回归核对超时错误文案、重试按钮恢复且不出现安装入口。这证明未完成的检查 future 可产生用户报告的卡住状态，并验证当前版防卡死保护；不证明旧版 VM 就是同一根因。BUG-016 保持 open。（2026-11-29 更新：复现路径随 Rust 实现归档到 archive/rust-final-2026-11-29；Go 主线尚未复现，也尚未迁入对应能力。） 2026-12-01 状态核对（ADR 0046 归档后复核）：本条的对象是 Rust 实现与其 VM 门禁——主线已无 app/src-tauri、Cargo.toml 与 scripts/native-gates-vm.py（实测均不存在，全部在分支 archive/rust-final-2026-11-29）。因此在当前 Go 主线已不可复现，改记为已关闭；历史证据与处置原样保留，未改写。若将来重建等价的原生 VM 验收，需要按当时的实现重新登记，而不是把本条直接复活——那时的故障面是新的。"
     },
     {
       "id": "BUG-017",
