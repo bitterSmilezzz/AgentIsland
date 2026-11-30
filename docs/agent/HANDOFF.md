@@ -1227,3 +1227,17 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 变异 **8/8** 实测变红并复绿：`Spans` 不收集、映射不落盘、SSE 前缀被吃、非 JSON 载荷被改写、缓存存还原字节、缓存命中不还原、无 key 不拒绝、错 key 不失败关闭。
 - **一条变异无判别力，已撤下并记录原因**：把 `os.Rename` 换成 `os.WriteFile`。只读目录下两种写法都会失败，用例无法区分；而要在正常目录下制造「写到一半失败」，需要注入 IO 错误，本片没有这样的探针。原子性靠代码形态与「上一版文件仍在」的断言保证，不靠这条变异。
 - **仍未做**：预览与白名单 UI、真实钥匙串生命周期验收（本机只有 ENV 路径实跑过）、`redaction.mapping_ref` 的桌面壳接线。
+
+---
+
+## 37. 2026-11-30 追加：GW-15 缓存节省统计——命中把「避开的用量」记进账本
+
+- 原先的缺口：缓存命中会写账本，但 `Usage` 是空的。于是「省了多少」只能从回复字节里猜。现在缓存条目连同该答案抓取时的用量一起存，命中时写回账本。
+- **节省量从账本算，不从内存计数器算**：计数器随进程重启归零，每次重启都会报「没有节省」。账本才是实际发生过的记录。
+- **未测量不折成 0**：有的答案本身不带 usage，这类命中单独计入 `unrecorded_hits`，避免一个残缺合计看起来像完整结果。
+- **拒绝与中断不计 miss**：它们根本没得到答案；把它们算进去会让命中率随「被截断多少」浮动。这条是我先写错、被自己的断言抓出来的。
+- 哨兵统一到 `gateway.CacheUpstreamSentinel`：服务端与统计共用一个常量，不再是两处 `"cache"` 字面量。
+- 新增 `gateway cache stats --state-dir`：输出 `hits`/`misses`/`measured`/`hit_rate`/`avoided_usage`/`unrecorded_hits`。无记录时 `measured=false` 且不打印 `hit_rate`（不是 0%）。读账本用 `ReadEntries`，查不存在的 state-dir 不建目录。
+- 门禁 `gw15.cache` 扩到 `./gateway/ ./gateway/server/ ./cmd/agentisland-core/`，收录三份新测试文件。registry 仍 **127 项**、42 个需求有门禁、3 条 planned。
+- 变异 **8/8** 实测变红并复绿：哨兵不匹配、未记录也进合计、中断计入 miss、条目用量按引用存、读取不校验修订、命中不记用量、无记录也打印 0%、只读入口退回 `Reconcile` 并建目录。
+- **仍未做**：按金额折算节省（要价格表与命中用量一起算，属于账单域）、语义缓存、多模态端点本体、`cached_input` 命中率的单独口径。

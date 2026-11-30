@@ -540,7 +540,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			status, errClass, usage, cacheable = s.writeJSON(w, resp.Body, from, to, restorer)
 		}
 		if cacheable != nil && status == ledger.StatusOK && len(key.BodyDigest) != 0 {
-			s.storeCache(key, cacheable, true)
+			s.storeCache(key, cacheable, true, usage)
 		}
 		result := ledger.Result{ID: id, Status: status, DurationMS: time.Since(started).Milliseconds(), Usage: usage, ErrorClass: errClass}
 		recorded := s.ledger.WriteResult(result) == nil

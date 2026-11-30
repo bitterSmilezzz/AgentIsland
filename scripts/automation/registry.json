@@ -3071,9 +3071,10 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestCache|TestCacheKey)",
+        "^(TestCache|TestCacheKey|TestStoredUsage|TestCacheSavings)",
         "./gateway/",
-        "./gateway/server/"
+        "./gateway/server/",
+        "./cmd/agentisland-core/"
       ],
       "host_os": [
         "darwin",
@@ -3084,7 +3085,10 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/cache_test.go",
-        "go-core/gateway/server/cache_test.go"
+        "go-core/gateway/cachestats_test.go",
+        "go-core/gateway/server/cache_test.go",
+        "go-core/gateway/server/cache_stats_test.go",
+        "go-core/cmd/agentisland-core/cache_test.go"
       ],
       "source": [
         "2026-11-30 GW-15 首片：精确答案缓存。键 = 上游 + 模型 + 协议 + 「真正要发往上游的字节」摘要；令牌不进键（同一问题同一答案，进键只会碎片化缓存而不隐藏任何东西）。",
@@ -3094,7 +3098,13 @@
         "入口行为：命中直接返回并标 X-AgentIsland-Cache: hit，不再请求上游；流式永不走缓存（流的价值是帧的到达顺序，存下来就不是它）；X-AgentIsland-No-Cache: 1 可绕过。",
         "一个必须修的顺序问题：缓存查询最初写在写 intent 之后，命中时留下一条没有 result 的孤儿 intent（账本读成 interrupted）。已把脱敏与缓存查询提到写 intent 之前，命中只留一条记录。",
         "变异验证（隔离副本六条，均实测变红）：键忽略上游、修订不参与命中、关了照样存取、条目上限失效、入口不查缓存、流式也进缓存。其中「流式也进缓存」第一次逃逸：流路径本就不产生可缓存应答，单看「未存」区分不出条件；改为用流式请求体本身做种、断言流不得被缓存应答后才变红。",
-        "未做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、缓存统计与节省计量、Redis 等外部缓存后端。"
+        "2026-11-30 同片续：缓存节省统计。缓存条目现在连同该答案抓取时的用量一起存（\"Usage\"），命中时把这份用量写进账本记录。原先命中记录不带用量，「省了多少」只能从回复字节里猜，算不出可核实的结果。",
+        "节省量从账本算而不是从内存计数器算：计数器随进程重启归零，每次重启都会报「没有节省」。账本才是实际发生过的记录。",
+        "「未测量」不折成 0：某些答案本身不带 usage，这类命中单独计入 unrecorded_hits，避免一个残缺合计看起来像完整结果。拒绝与中断的请求不计入 miss——它们根本没得到答案，把它们算进去会让命中率随「被截断多少」浮动。",
+        "哨兵口径统一：命中记录的 upstream 固定为 gateway.CacheUpstreamSentinel，服务端与统计共用同一个常量，避免两处字面量漂移。",
+        "新增 gateway cache stats 子命令：hits/misses/measured/hit_rate/avoided_usage/unrecorded_hits；无记录时报 measured=false 且不打印 hit_rate，而不是 0%。读账本用只读入口 ReadEntries，查不存在的 state-dir 不会创建目录。",
+        "变异验证（隔离副本八条，均实测变红）：哨兵不匹配、未记录用量也算进合计、中断计入 miss、条目用量按引用存（调用方改 map 会污染条目）、读取不校验修订、命中不记用量、无记录也打印 0% 命中率、只读入口退回 Reconcile 并建目录。",
+        "未做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、Redis 等外部缓存后端、按金额折算节省（需要价格表与命中用量一起算，属于账单域）。"
       ]
     },
     "task07.workspace": {

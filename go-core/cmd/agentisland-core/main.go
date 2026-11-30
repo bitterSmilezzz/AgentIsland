@@ -37,6 +37,10 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "export" {
 		return runGatewayExport(args[2:])
 	}
+	// gateway cache reports what the exact-answer cache avoided.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "cache" {
+		return runGatewayCache(args[2:])
+	}
 	// gateway alert evaluates thresholds and reports what would be sent.
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "alert" {
 		return runGatewayAlert(args[2:])

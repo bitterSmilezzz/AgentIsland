@@ -124,3 +124,43 @@ func TestCacheKeySeparatorCannotCollide(t *testing.T) {
 		t.Fatal("distinct keys must not serialize the same")
 	}
 }
+
+// TestStoredUsageIsCopiedAndReadable pins two things the savings figure needs:
+// the entry keeps its own copy of the usage (the caller's map may be reused),
+// and a lookup returns it so a hit can be counted.
+func TestStoredUsageIsCopiedAndReadable(t *testing.T) {
+	cache := NewCache(CachePolicy{Enabled: true, MaxEntries: 4})
+	usage := map[string]int64{"input": 10, "output": 2}
+	key := validTestKey(t)
+	if ok, reason := cache.StoreWithUsage(key, []byte("answer"), "rev", 1, usage); !ok {
+		t.Fatalf("store: %s", reason)
+	}
+	usage["input"] = 999
+	if got := cache.Usage(key, "rev"); got["input"] != 10 || got["output"] != 2 {
+		t.Fatalf("the entry aliased the caller's map: %+v", got)
+	}
+	got := cache.Usage(key, "rev")
+	got["input"] = 777
+	if again := cache.Usage(key, "rev"); again["input"] != 10 {
+		t.Fatalf("the reader aliased the stored map: %+v", again)
+	}
+	// A stale revision is not a hit, so its usage is not reported either: the
+	// answer would come from an upstream that the new config may not name.
+	if stale := cache.Usage(key, "other-rev"); len(stale) != 0 {
+		t.Fatalf("a wrong revision reported usage: %+v", stale)
+	}
+	// An entry stored without usage stays unrecorded rather than becoming zero.
+	empty := validTestKey(t)
+	empty.BodyDigest = "digest-2"
+	if ok, _ := cache.StoreWithUsage(empty, []byte("other"), "rev", 2, nil); !ok {
+		t.Fatal("store without usage")
+	}
+	if got := cache.Usage(empty, "rev"); len(got) != 0 {
+		t.Fatalf("no usage must not read as zero: %+v", got)
+	}
+}
+
+func validTestKey(t *testing.T) CacheKey {
+	t.Helper()
+	return CacheKey{Upstream: "up", Model: "m", Protocol: "chat", BodyDigest: "digest-1"}
+}

@@ -62,6 +62,11 @@ type CacheEntry struct {
 	Revision string
 	// CreatedAtMS is when it was stored, used only for the age bound.
 	CreatedAtMS int64
+	// Usage is what the stored answer cost when it was fetched. A hit replays
+	// the answer without calling upstream, and a savings figure that did not
+	// know this would have to be invented from the reply bytes. Empty means the
+	// answer's usage was not recorded, which is not the same as zero tokens.
+	Usage map[string]int64
 }
 
 // CachePolicy bounds what is stored and for how long.
@@ -147,6 +152,12 @@ func (c *Cache) Lookup(key CacheKey, revision string) CacheLookup {
 // A key that already exists is updated in place rather than duplicated, and an
 // oversize answer is refused instead of stored and later evicted by accident.
 func (c *Cache) Store(key CacheKey, answer []byte, revision string, nowMS int64) (bool, string) {
+	return c.StoreWithUsage(key, answer, revision, nowMS, nil)
+}
+
+// StoreWithUsage keeps an answer together with what it cost to fetch, so a
+// later hit can be counted as an avoided upstream call rather than guessed at.
+func (c *Cache) StoreWithUsage(key CacheKey, answer []byte, revision string, nowMS int64, usage map[string]int64) (bool, string) {
 	if !c.policy.Enabled {
 		return false, CacheDisabled
 	}
@@ -166,8 +177,35 @@ func (c *Cache) Store(key CacheKey, answer []byte, revision string, nowMS int64)
 		}
 		c.order = append(c.order, serialized)
 	}
-	c.entries[serialized] = CacheEntry{Key: key, Answer: answer, Revision: revision, CreatedAtMS: nowMS}
+	c.entries[serialized] = CacheEntry{Key: key, Answer: answer, Revision: revision, CreatedAtMS: nowMS,
+		Usage: copyUsage(usage)}
 	return true, ""
+}
+
+// copyUsage keeps the caller's map from being aliased into a stored entry.
+func copyUsage(usage map[string]int64) map[string]int64 {
+	if len(usage) == 0 {
+		return nil
+	}
+	out := make(map[string]int64, len(usage))
+	for k, v := range usage {
+		out[k] = v
+	}
+	return out
+}
+
+// Usage returns what the stored answer cost when it was fetched. A miss or an
+// entry stored without usage returns nil, which callers must report as "not
+// recorded" rather than as zero.
+func (c *Cache) Usage(key CacheKey, revision string) map[string]int64 {
+	if !c.policy.Enabled || !key.Valid() {
+		return nil
+	}
+	entry, ok := c.entries[key.String()]
+	if !ok || entry.Revision != revision {
+		return nil
+	}
+	return copyUsage(entry.Usage)
 }
 
 // evictOldest drops the oldest entry. Oldest is by insertion, not by use: a

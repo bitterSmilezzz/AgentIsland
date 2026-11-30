@@ -8,6 +8,11 @@ import (
 	"agentisland.local/core/gateway/ledger"
 )
 
+// cacheUpstream is the shared sentinel. It lives in the gateway package so the
+// server and the statistics read the same literal instead of two copies that
+// could drift apart.
+const cacheUpstream = gateway.CacheUpstreamSentinel
+
 // cacheRevision is the identity of the configuration an entry was stored under.
 // It is the same value the apply/restore path uses, so a configuration change
 // invalidates stored answers instead of serving a stale routing decision.
@@ -44,19 +49,24 @@ func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token,
 	if _, err := w.Write(answer); err != nil {
 		return true
 	}
-	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: "cache"})
-	_ = s.ledger.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 0})
+	// The usage is the one the stored answer cost upstream. Recording it is
+	// what makes "how much did the cache save" answerable from the journal: a
+	// hit spends nothing now, but the saving is exactly the call it avoided.
+	// Empty usage stays empty: an unrecorded figure must not read as zero.
+	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: cacheUpstream})
+	_ = s.ledger.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 0,
+		Usage: s.cache.Usage(key, s.cacheRevision())})
 	return true
 }
 
 // storeCache keeps an answer for later, when the cache is on and the reply was
 // complete. Only a successful, fully converted answer is stored: a partial or
 // streamed reply is not the answer to the request.
-func (s *Server) storeCache(key gateway.CacheKey, answer []byte, ok bool) {
+func (s *Server) storeCache(key gateway.CacheKey, answer []byte, ok bool, usage map[string]int64) {
 	if s.cache == nil || !ok {
 		return
 	}
-	s.cache.Store(key, answer, s.cacheRevision(), s.now().UnixMilli())
+	s.cache.StoreWithUsage(key, answer, s.cacheRevision(), s.now().UnixMilli(), usage)
 }
 
 // buildCache returns the cache the config declares, or nil when it is off.
