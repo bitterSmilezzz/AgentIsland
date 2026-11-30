@@ -141,6 +141,15 @@ func (r Route) ResolvedCandidates() []gateway.Candidate {
 type Redaction struct {
 	Enabled  bool                          `yaml:"enabled"`
 	Policies map[redact.Kind]redact.Policy `yaml:"policies"`
+	// MappingRef is where the placeholder mapping is sealed. Empty means
+	// in-memory only, which is the honest default for one conversation: a
+	// mapping that is never persisted cannot leak to disk, and a reply in the
+	// same request still restores from memory.
+	//
+	// It is an ENV: or KEYCHAIN: reference, the same two kinds the upstream
+	// credentials use. A third way to hold a key would be one more place to get
+	// wrong.
+	MappingRef string `yaml:"mapping_ref,omitempty"`
 }
 
 func Default() Config {

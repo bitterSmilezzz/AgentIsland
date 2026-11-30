@@ -25,6 +25,7 @@ import (
 	"agentisland.local/core/gateway/config"
 	"agentisland.local/core/gateway/convert"
 	"agentisland.local/core/gateway/ledger"
+	"agentisland.local/core/gateway/redactstore"
 	"agentisland.local/core/redact"
 )
 
@@ -59,6 +60,10 @@ type Server struct {
 	ln        net.Listener
 	srv       *http.Server
 	redact    *redact.Redactor
+	// redactions keeps the placeholder mapping across requests. Without it a
+	// reply that arrives on a later request, or after a restart, would reach the
+	// client with [[ID_CARD_1]] where a real value belongs.
+	redactions *redactstore.Store
 	// selection owns the per-route strategy state. Its lock only guards
 	// computation; no response header or network call happens under it.
 	selection *selector
@@ -93,6 +98,25 @@ func localMinutes(now time.Time) (uint16, bool) {
 	}
 	minutes := now.Hour()*60 + now.Minute()
 	return uint16(minutes), true
+}
+
+// UseRedactionStore points the server at the directory and key that seal the
+// placeholder mapping, so a reply can be restored by a later request or after
+// a restart. Without it the mapping stays in memory: a client still gets this
+// request's values back, but a new process cannot.
+//
+// A key is required to persist. An empty dir keeps the in-memory mode; a dir
+// without a key is refused rather than writing originals in clear.
+func (s *Server) UseRedactionStore(dir string, key []byte) error {
+	if dir == "" {
+		s.redactions = redactstore.Open("", nil)
+		return nil
+	}
+	if len(key) == 0 {
+		return redactstore.ErrNoKey
+	}
+	s.redactions = redactstore.Open(dir, key)
+	return nil
 }
 
 // nextSequence returns a per-process increasing number for request identity.
@@ -137,9 +161,10 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 			Timeout:       0,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		redact:   redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
-		instance: instanceID(),
-		now:      time.Now,
+		redact:     redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
+		redactions: redactstore.Open("", nil),
+		instance:   instanceID(),
+		now:        time.Now,
 	}
 	for _, t := range cfg.Tokens {
 		s.tokens[t.Hash] = t.ID
@@ -426,14 +451,32 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		// that never gets a result: the journal must not contain an entry for
 		// a request that was never sent.
 		out := payload
+		// restore says whether the reply must be turned back. It is decided by
+		// what actually left the machine: a request that was not redacted has no
+		// placeholders to restore, and restoring anyway would rewrite a reply
+		// that legitimately contains the shape [[KIND_N]].
+		restore := false
 		if s.cfg.Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
-			redacted, _, err := RedactJSON(payload, s.redact)
+			redacted, result, err := RedactJSON(payload, s.redact)
 			if err != nil {
 				s.selection.release(route.Model, index)
 				http.Error(w, "invalid JSON body", http.StatusBadRequest)
 				return
 			}
 			out = redacted
+			if placeholders := placeholdersOf(result.Spans); len(placeholders) != 0 {
+				// Persist before the request leaves: a reply may arrive in the
+				// same request, but a later request or a restart must still be
+				// able to restore it.
+				if _, err := s.redactions.Add(placeholders); err != nil {
+					// A mapping that cannot be stored is a reason not to send:
+					// the client would be left holding placeholders.
+					s.selection.release(route.Model, index)
+					http.Error(w, "redaction mapping unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				restore = true
+			}
 		}
 		// The cache key is over the bytes that will actually go upstream: that
 		// is what determines the answer, and hashing the client's original
@@ -443,7 +486,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		var key gateway.CacheKey
 		if s.cache != nil && !probe.Stream && r.Header.Get("X-AgentIsland-No-Cache") != "1" {
 			key = gateway.NewCacheKey(up.Name, model, string(to), out)
-			if s.lookupCache(w, key, token, model) {
+			if s.lookupCache(w, key, token, model, restorerFor(s, restore)) {
 				s.selection.release(route.Model, index)
 				return
 			}
@@ -483,17 +526,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		// cacheable is the exact bytes the client received, and only set when
 		// the answer is complete. A stream never sets it.
 		var cacheable []byte
+		restorer := s.restorer(restore)
 		if probe.Stream {
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
 			w.WriteHeader(http.StatusOK)
 			if from == to {
-				status, errClass, usage = s.copySSE(w, resp.Body, to)
+				status, errClass, usage = s.copySSE(w, resp.Body, to, restorer)
 			} else {
-				status, errClass, usage = s.copyConvertedSSE(w, resp.Body, from, to, convert.StreamMeta{Model: model, ID: id})
+				status, errClass, usage = s.copyConvertedSSE(w, resp.Body, from, to, convert.StreamMeta{Model: model, ID: id}, restorer)
 			}
 		} else {
-			status, errClass, usage, cacheable = s.writeJSON(w, resp.Body, from, to)
+			status, errClass, usage, cacheable = s.writeJSON(w, resp.Body, from, to, restorer)
 		}
 		if cacheable != nil && status == ledger.StatusOK && len(key.BodyDigest) != 0 {
 			s.storeCache(key, cacheable, true)
@@ -665,18 +709,28 @@ func (s *Server) attempt(ctx context.Context, up config.Upstream, to gateway.Pro
 // The fourth return is the answer the client received, present only when the
 // reply was complete and is therefore safe to reuse. A conversion failure
 // returns nil there: half an answer must never be stored as the whole one.
-func (s *Server) writeJSON(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol) (ledger.Status, string, map[string]int64, []byte) {
+func (s *Server) writeJSON(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol, restore *restorer) (ledger.Status, string, map[string]int64, []byte) {
+	// The fourth return is the answer as it stands after conversion, which is
+	// what goes in the cache: a hit is replayed to a different client, and that
+	// client never sent the values this request had restored. Storing the
+	// restored bytes would hand it the originals.
+	status, class, usage, stored, sent := s.writeJSONAnswer(w, body, from, to, restore)
+	_ = sent
+	return status, class, usage, stored
+}
+
+func (s *Server) writeJSONAnswer(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol, restore *restorer) (ledger.Status, string, map[string]int64, []byte, []byte) {
 	raw, err := io.ReadAll(io.LimitReader(body, MaxBody+1))
 	if err != nil || len(raw) > MaxBody {
 		http.Error(w, "upstream reply too large or unreadable", http.StatusBadGateway)
-		return ledger.StatusFailed, "upstream_body", nil, nil
+		return ledger.StatusFailed, "upstream_body", nil, nil, nil
 	}
 	out := raw
 	if from != to {
 		out, err = convert.ConvertResponse(to, from, raw)
 		if err != nil {
 			http.Error(w, "upstream reply is not convertible", http.StatusBadGateway)
-			return ledger.StatusFailed, "response_convert", nil, nil
+			return ledger.StatusFailed, "response_convert", nil, nil, nil
 		}
 	}
 	// The client always receives the upstream's own bytes here; the accounting
@@ -686,10 +740,20 @@ func (s *Server) writeJSON(w http.ResponseWriter, body io.Reader, from, to gatew
 	usage := usageMap(convert.ResponseUsage(to, raw))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write(out); err != nil {
-		return ledger.StatusInterrupted, "body_write", usage, nil
+	// The client sees the restored bytes and the cache keeps them: a later hit
+	// would otherwise replay placeholders into a client that never sent the
+	// secret. The accounting still reads the upstream's own bytes, because
+	// usage is what the upstream billed, not what was displayed.
+	var sent []byte
+	if restore.Active() {
+		sent = restoreJSON(out, restore)
+	} else {
+		sent = out
 	}
-	return ledger.StatusOK, "", usage, out
+	if _, err := w.Write(sent); err != nil {
+		return ledger.StatusInterrupted, "body_write", nil, nil, nil
+	}
+	return ledger.StatusOK, "", usage, out, sent
 }
 
 // Serve starts the loopback listener. A second instance on the same state

@@ -48,6 +48,10 @@ func walk(v any, r *redact.Redactor, total *redact.Result) any {
 		for k, n := range res.Counts {
 			total.Counts[k] += n
 		}
+		// The spans are the placeholder table: without them the caller can
+		// rewrite the request but never restore the reply, and a client would
+		// receive [[PHONE_1]] where a number belongs.
+		total.Spans = append(total.Spans, res.Spans...)
 		return res.Text
 	default:
 		return v

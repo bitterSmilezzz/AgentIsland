@@ -71,6 +71,20 @@ func runGatewayServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "gateway:", err)
 		return 2
 	}
+	// The mapping that makes a reply restorable is sealed under this key. A
+	// configured reference that cannot be resolved is a refusal, not a
+	// fallback: storing originals in clear would undo the redaction.
+	if cfg.Redaction.Enabled && cfg.Redaction.MappingRef != "" {
+		key, err := credential.Resolve(cfg.Redaction.MappingRef)
+		if err != nil || key == "" {
+			fmt.Fprintln(os.Stderr, "gateway: redaction mapping key is unavailable")
+			return 2
+		}
+		if err := srv.UseRedactionStore(*stateDir, []byte(key)); err != nil {
+			fmt.Fprintln(os.Stderr, "gateway:", err)
+			return 2
+		}
+	}
 	addr := fmt.Sprintf("%s:%d", cfg.Listen.Host, cfg.Listen.Port)
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)

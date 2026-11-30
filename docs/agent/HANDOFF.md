@@ -1209,3 +1209,21 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 变异累计 **12 条**全部实测变红并复绿（8 条决策/只读 + 4 条投递分类）。新门禁命令覆盖 `./gateway/alertstate/` 与 `./remote/`。
 - **仍未做**：真实通知通道端到端（本机未配置任何通道，只有 loopback 桩）、Web 控制台、真实采集端验收、滑动窗口聚合。
 - 隔离副本跑 Go 测试要把 `docs` 以只读软链挂进去：`go-core/gateway/protocol_doc_test.go` 会读 `../../docs/spec/协议兼容矩阵.md`，只复制 `go-core` 会让基线直接红，容易被误当成改动引入的失败。
+
+---
+
+## 36. 2026-11-30 追加：SEC-02 S2——出站脱敏之后的入站还原与映射落盘
+
+> 第 35 节把告警片做完。本节是 SEC-02 的 S2：出站早就改写，缺的是「改写的值怎么还回去」。
+
+- 三个真问题，都是本片实现时才暴露的：
+  1. **`RedactJSON` 从不收集 Spans**——`walk` 只累加 `Counts`，占位符表永远是空的。所以以前「出站改写」在那份表之外另有实现，而任何依赖它的还原都拿不到映射。现已收集 `res.Spans`。
+  2. **缓存存的是还原后的字节**——缓存被所有客户端共享，命中会回放给没发过这条原文的调用方。现 `writeJSON` 返回两个字节：`out`（脱敏，进缓存）与 `sent`（还原，给本次客户端）。
+  3. **SSE 还原会吃掉 `data:` 前缀**——拆分行时把前缀当载荷一起处理，写出的是裸 JSON 行，客户端读到的是坏流。现 `splitSSELine` 返回 prefix/payload/terminator 三段，只替换 payload。
+- 新增 `go-core/gateway/redactstore`：占位符映射跨请求留存。AES-GCM 密封后落盘，原子发布，上限 4 MiB，未知版本/错 key **失败关闭**（不回退成空表，因为空表会让占位符永远留在回复里）。没有 key 就拒绝持久化——宁可只保留内存态，也不把原文写到盘上。
+- 密钥来源不另开通道：`redaction.mapping_ref` 写 `ENV:` 或 `KEYCHAIN:` 引用，复用 `gateway/credential` 的解析。配置了引用却解析不到 = 拒绝启动，不做降级。
+- 还原三处接线：非流式（只还原 JSON 字符串值，数字与 key 不碰）、流式（只还原 `data:` 行且保留帧结构与非 JSON 载荷）、缓存命中（用读者自己的映射还原，而非写者当时的映射）。
+- 门禁：`sec02.redact` 扩到 `./redact/ ./gateway/redactstore/ ./gateway/server/` 三个包，收录两份新测试文件。registry 仍 **127 项**、42 个需求有门禁、3 条 planned。
+- 变异 **8/8** 实测变红并复绿：`Spans` 不收集、映射不落盘、SSE 前缀被吃、非 JSON 载荷被改写、缓存存还原字节、缓存命中不还原、无 key 不拒绝、错 key 不失败关闭。
+- **一条变异无判别力，已撤下并记录原因**：把 `os.Rename` 换成 `os.WriteFile`。只读目录下两种写法都会失败，用例无法区分；而要在正常目录下制造「写到一半失败」，需要注入 IO 错误，本片没有这样的探针。原子性靠代码形态与「上一版文件仍在」的断言保证，不靠这条变异。
+- **仍未做**：预览与白名单 UI、真实钥匙串生命周期验收（本机只有 ENV 路径实跑过）、`redaction.mapping_ref` 的桌面壳接线。

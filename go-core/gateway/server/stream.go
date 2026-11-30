@@ -148,14 +148,16 @@ func flushStream(w http.ResponseWriter) {
 	}
 }
 
-func (s *Server) copySSE(w http.ResponseWriter, body io.Reader, protocol gateway.Protocol) (ledger.Status, string, map[string]int64) {
+func (s *Server) copySSE(w http.ResponseWriter, body io.Reader, protocol gateway.Protocol, restore *restorer) (ledger.Status, string, map[string]int64) {
 	var finished bool
 	var usage convert.NativeStreamUsage
 	err := readSSE(body, func(event sseEvent) error {
 		if event.complete && len(event.data) != 0 {
 			usage.Observe(protocol, event.data)
 		}
-		if _, err := w.Write(event.wire); err != nil {
+		// The frame is rewritten, not the whole event: data lines carry the
+		// placeholders and every other line must keep its original bytes.
+		if _, err := w.Write(restoreBytes(event.wire, restore)); err != nil {
 			return errStreamWrite
 		}
 		flushStream(w)
@@ -190,7 +192,7 @@ func (s *Server) copySSE(w http.ResponseWriter, body io.Reader, protocol gateway
 	}
 }
 
-func (s *Server) copyConvertedSSE(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol, meta convert.StreamMeta) (ledger.Status, string, map[string]int64) {
+func (s *Server) copyConvertedSSE(w http.ResponseWriter, body io.Reader, from, to gateway.Protocol, meta convert.StreamMeta, restore *restorer) (ledger.Status, string, map[string]int64) {
 	parser, err := convert.NewStreamParser(to)
 	if err != nil {
 		return ledger.StatusFailed, "stream_parser", nil
@@ -202,7 +204,7 @@ func (s *Server) copyConvertedSSE(w http.ResponseWriter, body io.Reader, from, t
 	var usage *convert.Usage
 	writeFrames := func(frames [][]byte) error {
 		for _, frame := range frames {
-			if _, err := w.Write(frame); err != nil {
+			if _, err := w.Write(restoreBytes(frame, restore)); err != nil {
 				return errStreamWrite
 			}
 		}

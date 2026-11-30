@@ -20,7 +20,7 @@ func (s *Server) cacheRevision() string {
 // A hit is recorded in the ledger with its own status: an answer served from
 // cache cost no upstream call, and a usage page that counted it as a request
 // would overstate spend. It is still a served request, so the entry exists.
-func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token, model string) bool {
+func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token, model string, restore *restorer) bool {
 	if s.cache == nil {
 		return false
 	}
@@ -34,7 +34,14 @@ func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token,
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-AgentIsland-Cache", "hit")
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write(found.Answer); err != nil {
+	// The stored answer is the redacted bytes that went upstream, so a hit that
+	// skipped the restore would hand this client placeholders for values it
+	// never sent, and the secrets would never come back.
+	answer := found.Answer
+	if restore.Active() {
+		answer = restoreJSON(answer, restore)
+	}
+	if _, err := w.Write(answer); err != nil {
 		return true
 	}
 	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: "cache"})
