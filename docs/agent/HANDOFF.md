@@ -2054,3 +2054,16 @@ GW-04 的待做里有一项「更细的候选属性（候选级模型名覆盖�
 **门禁**：`gw04.subgroups`（`go-core/gateway/config/subgroups_test.go`）。
 
 **仍未做**：组间配额（需要先定配额语义：按组累计用量？按组并发？与既有 token budget 的关系）。
+
+## NOT-02 投递状态三态（2026-12-01）
+
+需求要求「受理与退信/**到达**分开」。此前 `Attempt.Delivery` 是自由字符串，只有 `accepted` 与 `unknown` 两种取值；SMTP 的全部 5xx 被混为一类，RCPT 阶段与 DATA 阶段的拒收无法区分。
+
+**新增 `DeliveryState` 三态**：`unknown` / `accepted` / `bounced`，带 `Label()`。
+
+- `bounced` 的来源是本构建**能观测到的唯一退信**：RCPT 阶段的 5xx——服务器明确拒绝了收件地址。它与「消息内容被拒」（DATA 5xx）、「连不上服务器」都不是一回事，三者修法不同。
+- `accepted` 的文案是**「已受理，未确认送达」**。本构建收不到退信通知（要运行 SMTP 服务端接 DSN），所以 `delivered` 这个状态无法观测。**写成 delivered 就是猜**。用例断言三个标签都不含「已送达 / 已到达 / 送达成功」。
+
+**变异两条均变红**：`bounced` 判定不区分阶段 → DATA 554 与 MAIL 552 被判为退信；`accepted` 标签改成「已送达」→ 文案断言红。
+
+**仍未做**：真正的到达确认——需要运行 SMTP 服务端接收 DSN 退信通知，那是另一子系统，不是这一层能观测的；摘要/报告类邮件的模板。

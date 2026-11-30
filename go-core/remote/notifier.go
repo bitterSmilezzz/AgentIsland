@@ -48,14 +48,45 @@ const (
 	ResultFailed ResultKind = "failed"
 )
 
+// DeliveryState is how far a message is known to have got. Three states, because
+// the trade press question "did they receive it" has exactly three honest answers
+// on a plain SMTP submission.
+type DeliveryState string
+
+const (
+	// DeliveryUnknown means nothing is known. It is the state before a send and
+	// the state after a failure that says nothing about the recipient.
+	DeliveryUnknown DeliveryState = "unknown"
+	// DeliveryAccepted means the receiving server took the message. That is not
+	// delivery: the same 250 also covers "queued and later rejected", and only a
+	// bounce would say otherwise — which this build cannot receive.
+	DeliveryAccepted DeliveryState = "accepted"
+	// DeliveryBounced means the receiving server refused the recipient with a
+	// 5xx at RCPT. The address is wrong or the mailbox is closed.
+	DeliveryBounced DeliveryState = "bounced"
+)
+
+// Label is the operator-facing wording. Accepted never claims delivery, because
+// no part of this build can observe delivery.
+func (s DeliveryState) Label() string {
+	switch s {
+	case DeliveryAccepted:
+		return "已受理，未确认送达"
+	case DeliveryBounced:
+		return "已退信，地址被拒"
+	default:
+		return "未确认"
+	}
+}
+
 // Attempt is the redacted result shown in recent notifications.
 type Attempt struct {
-	AtMS          int64  `json:"atMs"`
-	Title         string `json:"title"`
-	Text          string `json:"text"`
-	Accepted      bool   `json:"accepted"`
-	Delivery      string `json:"delivery"`
-	DeliveryLabel string `json:"deliveryLabel"`
+	AtMS          int64         `json:"atMs"`
+	Title         string        `json:"title"`
+	Text          string        `json:"text"`
+	Accepted      bool          `json:"accepted"`
+	Delivery      DeliveryState `json:"delivery"`
+	DeliveryLabel string        `json:"deliveryLabel"`
 }
 
 // Notifier owns the process-local history and retry state for notification sends.
@@ -148,7 +179,7 @@ func (n *Notifier) attempt(inputs render.Inputs, policy settings.Policy, channel
 func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence, now time.Time, test bool) Result {
 	policy = Normalize(policy)
 	message := render.Render(inputs, config)
-	attempt := Attempt{AtMS: now.UnixMilli(), Title: message.Title, Delivery: "unknown", DeliveryLabel: "未确认"}
+	attempt := Attempt{AtMS: now.UnixMilli(), Title: message.Title, Delivery: DeliveryUnknown, DeliveryLabel: DeliveryUnknown.Label()}
 	// A gate that declines is not a failure: nothing was attempted. Keeping the
 	// three outcomes apart here is what lets a caller decide whether to try
 	// again later without parsing the sentence.
@@ -203,8 +234,15 @@ func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, 
 	if result.accepted {
 		kind = ResultAccepted
 		attempt.Accepted = true
-		attempt.Delivery = "accepted"
-		attempt.DeliveryLabel = "已受理，未确认送达"
+		attempt.Delivery = DeliveryAccepted
+		attempt.DeliveryLabel = DeliveryAccepted.Label()
+	} else if result.bounced {
+		// The server refused the recipient, which is a delivery verdict rather
+		// than a transport failure: something did answer, and it said no to this
+		// address. Recording it as plain "failed" would hide the one bounce the
+		// submission conversation actually reports.
+		attempt.Delivery = DeliveryBounced
+		attempt.DeliveryLabel = DeliveryBounced.Label()
 	}
 	text := attemptText(result, tries)
 	attempt.Text = text

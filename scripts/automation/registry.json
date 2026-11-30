@@ -257,9 +257,10 @@
     "NOT-02": {
       "title": "邮箱通知",
       "checks": [
-        "not02.smtp"
+        "not02.smtp",
+        "not02.delivery"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not02.smtp。",
+      "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。待做：真正的到达确认——需要运行 SMTP 服务端接收 DSN 退信通知，是另一子系统；摘要/报告类邮件的模板。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -4060,6 +4061,34 @@
         "环与超深嵌套在加载期拒绝，绝不等到请求时——一个自包含的组在选路时会爆栈。",
         "变异三条：去掉跨组去重 → 共享叶子出现两次；Decode 不再展开 → 只有经 Decode 的用例能抓到（前三条用例直接调 ExpandGroups 抓不到，为此专门补了一条 Decode 全路径用例）；环不拒绝 → 环用例红。"
       ]
+    },
+    "not02.delivery": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestBounceIsARecipientVerdictNotATransportFailure|TestDeliveryLabelsNeverClaimDelivery)",
+        "./remote/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/remote/bounce_test.go"
+      ],
+      "source": [
+        "2026-12-01 NOT-02「受理与退信/到达分开」：此前 Attempt.Delivery 是自由字符串，只有 accepted 与 unknown 两种取值；SMTP 的全部 5xx 被混为一类，RECPT 阶段与 DATA 阶段的拒收无法区分。",
+        "新增 DeliveryState 三态（unknown / accepted / bounced）与 Label()。bounced 的来源是本轮能观测到的唯一退信：RCPT 阶段的 5xx——服务器明确拒绝了收件地址，与「消息内容被拒」（DATA 5xx）和「连不上服务器」都不是一回事，三者的修法不同。",
+        "标签明确不声称送达：accepted 的文案是「已受理，未确认送达」。本构建收不到退信通知（需要运行 SMTP 服务端接 DSN），所以 delivered 这个状态无法观测——写成 delivered 就是猜。用例断言三个标签都不含「已送达/已到达/送达成功」。",
+        "变异两条均变红：bounced 判定不区分阶段 → DATA 554 与 MAIL 552 被判为退信；accepted 标签改成「已送达」→ 文案断言红。"
+      ]
     }
   },
   "agents": {
@@ -4210,7 +4239,8 @@
       "gw08.noadd",
       "gw13.address",
       "gw04.candmodel",
-      "gw04.subgroups"
+      "gw04.subgroups",
+      "not02.delivery"
     ],
     "browser": [
       "not01.latencyui",
@@ -4369,7 +4399,8 @@
       "gw08.noadd",
       "gw13.address",
       "gw04.candmodel",
-      "gw04.subgroups"
+      "gw04.subgroups",
+      "not02.delivery"
     ],
     "client": [
       "task04.claudeplanclient"

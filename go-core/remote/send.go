@@ -24,6 +24,11 @@ type outcome struct {
 	permanent bool
 	throttled bool
 	text      string
+	// bounced marks a message the receiving server refused for its address: a
+	// 5xx answered at RCPT. It is a delivery verdict about the recipient, not a
+	// failure to reach the server, and the two fix differently — one is a wrong
+	// address, the other is a wrong server or a network problem.
+	bounced bool
 }
 
 const (
@@ -184,7 +189,12 @@ func performSMTP(request render.Request, now time.Time) outcome {
 func smtpFailure(stage string, err error) outcome {
 	var reply *textproto.Error
 	if errors.As(err, &reply) {
-		return outcome{permanent: reply.Code >= 500 && reply.Code < 600, text: fmt.Sprintf("SMTP %s返回 %d", stage, reply.Code)}
+		permanent := reply.Code >= 500 && reply.Code < 600
+		// A permanent refusal of the recipient is a bounce. A permanent refusal
+		// of the content (DATA) is not: the address was fine and the message was
+		// rejected, which the operator fixes by changing what is sent.
+		bounced := permanent && stage == "RCPT"
+		return outcome{permanent: permanent, bounced: bounced, text: fmt.Sprintf("SMTP %s返回 %d", stage, reply.Code)}
 	}
 	return outcome{text: "SMTP " + stage + "失败"}
 }
