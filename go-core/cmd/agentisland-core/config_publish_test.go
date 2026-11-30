@@ -365,8 +365,14 @@ func TestConfigPublishStatesTheRuntimeScope(t *testing.T) {
 	if json.Unmarshal([]byte(out), &answer) != nil || !answer.Applied {
 		t.Fatalf("apply must report that it applied: %s", out)
 	}
-	if !strings.Contains(answer.RunTime, "restart") {
-		t.Fatalf("the answer must name what still has to happen: %q", answer.RunTime)
+	// Both effects must be named. serve handles SIGHUP since the reload work,
+	// so an answer that only says "restart" sends the operator into downtime it
+	// does not need; an answer that only says "SIGHUP" would claim a routing
+	// change takes effect without a restart, which ApplyConfig refuses.
+	for _, want := range []string{"SIGHUP", "restart"} {
+		if !strings.Contains(answer.RunTime, want) {
+			t.Fatalf("the answer must name %q: %q", want, answer.RunTime)
+		}
 	}
 	// A preview never claims a runtime effect at all.
 	preview, _, _ := captureStdout(func() int {

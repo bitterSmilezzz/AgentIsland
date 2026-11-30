@@ -100,10 +100,13 @@ func configPublish(args []string) int {
 	if auditErr != nil {
 		out.Audit = auditErr.Error()
 	}
-	// A running gateway reads its configuration at startup only: this command
-	// has no way to reach it (the state directory holding the instance lock
-	// is not part of the config path) and no reload signal exists to send.
-	out.RunTime = "configuration file written; a running gateway keeps its startup configuration until restarted"
+	// The running gateway is not reachable from here: the state directory
+	// holding the instance lock is not part of the config path, so this command
+	// cannot signal the process it would have to signal. What it can do is state
+	// the truth about the two ways the file takes effect, because the earlier
+	// wording ("until restarted") was written before serve handled SIGHUP and
+	// now sends an operator into an unnecessary downtime.
+	out.RunTime = "configuration file written; a running gateway reloads it on SIGHUP, and still needs a restart for routing or member changes"
 	encode(out)
 	return 0
 }

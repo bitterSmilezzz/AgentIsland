@@ -1827,3 +1827,17 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **门禁**：`sup04.sustained` 纳入 `fast` 与 `ci`。SUP-04 的 checks 从「只有内存测量」变成「内存测量 + 持续观测」。
 
 **仍未做**：CPU/增长/卡死三类证据在界面上的分开呈现、内存连续增长趋势（需接入 procmon 采样序列）、失败可定位的界面入口。
+
+## GW-09 修正 publish 的 runtime 文案（2026-12-01）
+
+`gateway config publish --apply` 的 `runtime` 字段一直在说「a running gateway keeps its startup configuration **until restarted**」，注释还写着「no reload signal exists to send」。**这两句在 SIGHUP 重载落地那一天就已经过期了**：`serve` 现在处理 SIGHUP，失败保留旧配置，只有路由/成员变更才被 `ApplyConfig` 拒绝、仍需重启。
+
+这不是文案洁癖。运维读到「直到重启」会有两种代价：多做一次本来不必的停机；或者根本不知道可以发 HUP，于是每次改上游地址都停一次服务。
+
+**新文案同时说明两件事**：「reloads it on SIGHUP」+「still needs a restart for routing or member changes」。只说前者会让人以为改路由也能热更（`ApplyConfig` 会拒绝）；只说后者就是原来的错。
+
+**能说的到此为止**：命令侧拿不到 state-dir（实例锁在状态目录里，而它不在 config 路径里），所以不能给出具体 `kill -HUP <pid>` 的 pid。文案只说明机制，不猜路径或进程号——猜错的指引比没有更糟。
+
+**用例加强**：`TestConfigPublishStatesTheRuntimeScope` 原来只断言含 `restart`，现在要求 `SIGHUP` 与 `restart` 两个词都在。变异（把文案退回旧版）直接变红于「must name "SIGHUP"」。
+
+**登记**：并入既有 `gw09.configcli`（其 `-run ^TestConfig` 已覆盖该用例），只补一条 `source` 说明，不新建检查项。
