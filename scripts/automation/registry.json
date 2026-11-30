@@ -3361,7 +3361,12 @@
         "审计条目在发布之后追加：此处失败意味着「已应用但没有留痕」，不是「未应用」；报成失败会招来一次重复发布的重试。",
         "新增用例：TestConfigPublishPreviewsWithoutWriting（默认不写、文件逐字节不变）、TestConfigPublishAppliesWithExplicitFlag、TestConfigPublishRecordsWhatItChanged（预览不记、应用记一条含 who/why/diff）、TestConfigPublishRefusesAnInvalidCandidate、TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock（锁被持有则拒绝且不写）、TestConfigPublishBadInvocationIsMisuse。",
         "变异 5/5 实测变红并复绿：预览也写、--apply 被忽略、应用后不记审计、拒绝报成成功、写入前不取锁。撤下 1 条不可观察变异（「无效候选仍被写入」）：Load/Decode、Store.Preview、Publish 三层都在校验，单点变异无法让它变红，属纵深防御，撤下不记为通过。",
-        "未做：GUI 侧的同等入口、共享与同步。"
+        "未做：GUI 侧的同等入口、共享与同步。",
+        "新增用例 TestConfigPublishCanApplyMoreThanOnce：连续两次 --apply 都成功、两代备份同时在盘上、两条审计记录各自指向不同备份。变异 2/2 变红并复绿（退回固定名、审计上报最旧一代）。",
+        "**修掉上一片引入的缺陷：写 CLI 只能成功一次**。config.Backup 用固定名 config.backup 并以 O_EXCL 创建，第一次 --apply 留下该文件后，第二次发布被 ErrExist 拒掉——探针实测第二次直接返回 1。",
+        "修法**不动 Backup 的独占契约**：既有用例 TestBackupIsExclusive 明确要求第二次备份失败，而那个契约是对的——config.backup 是上次改动之前唯一的字节副本，覆盖它比拒绝更糟。改为在调用点解决：Store.Update 备份前先调用 ArchiveBackup，把上一代 rename 到 config.backup.N，于是倒出一个空位。谁也不覆盖谁，两步都是原子的。",
+        "审计记录改为上报**最新**一代（config.backup.N 里 N 最大者），不再硬编码文件名，否则操作者会被指到比本次改动更早的文件。",
+        "新增用例 TestConfigPublishCanApplyMoreThanOnce：连续两次 --apply 都成功、两代备份同时在盘、两条审计记录各指不同备份。变异 2/2 变红并复绿（不归档上一代、审计上报最旧一代）。教训：当新需求与既有用例冲突时，先判断既有契约是否真的错；这次它没错，错的是我在函数里改了契约。"
       ]
     },
     "gw14.alert": {

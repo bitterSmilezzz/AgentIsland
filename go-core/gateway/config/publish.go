@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -175,6 +176,11 @@ func Publish(path string, cfg Config) error {
 
 // Backup copies the current bytes into an exclusively created file before a
 // publish, so a failed migration never destroys the original.
+//
+// The name is exclusive on purpose: an existing config.backup is refused
+// rather than overwritten, because that file is the only copy of the bytes
+// from before an earlier change. Callers that publish repeatedly archive the
+// previous backup first (see ArchiveBackup).
 func Backup(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -192,6 +198,9 @@ func Backup(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err != nil {
+		return "", err
+	}
 	if _, err := f.Write(data); err != nil {
 		f.Close()
 		return "", err
@@ -201,4 +210,30 @@ func Backup(path string) (string, error) {
 		return "", err
 	}
 	return name, f.Close()
+}
+
+// ArchiveBackup moves the current config.backup aside to the next free
+// config.backup.N. It is what a second publish needs: Backup stays exclusive
+// so it can never overwrite the only copy of earlier bytes, while the caller
+// that publishes repeatedly still gets a free name.
+//
+// The move is a rename, so it either happens or it does not: a reader never
+// sees a half-written backup, and a crash cannot leave both names occupied by
+// different content.
+func ArchiveBackup(dir string) (string, error) {
+	current := filepath.Join(dir, "config.backup")
+	if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	for n := 1; n <= 1000; n++ {
+		archived := filepath.Join(dir, "config.backup."+strconv.Itoa(n))
+		if _, err := os.Stat(archived); err == nil {
+			continue
+		}
+		if err := os.Rename(current, archived); err != nil {
+			return "", err
+		}
+		return archived, nil
+	}
+	return "", fmt.Errorf("config: no free backup name in %s", dir)
 }

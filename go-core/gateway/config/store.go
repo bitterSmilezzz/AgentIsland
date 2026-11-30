@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
 	"sync"
 )
 
@@ -67,6 +68,14 @@ func (s *Store) Update(next Config, keys KeyResolver, backup bool) ([]Diff, erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if backup {
+		// Backup is exclusive: it refuses to overwrite config.backup. That
+		// refusal is right — the file is the only copy of the bytes from
+		// before an earlier change — but on its own it made a second publish
+		// impossible. Archiving the previous generation first keeps both
+		// promises: never overwrite, never block.
+		if _, err := ArchiveBackup(filepath.Dir(s.path)); err != nil {
+			return nil, err
+		}
 		if _, err := Backup(s.path); err != nil {
 			return nil, err
 		}

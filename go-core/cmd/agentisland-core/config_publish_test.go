@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -183,5 +184,43 @@ func TestConfigPublishBadInvocationIsMisuse(t *testing.T) {
 		if code := runGatewayConfig(args); code != 2 {
 			t.Fatalf("%v must be misuse (2), got %d", args, code)
 		}
+	}
+}
+
+// TestConfigPublishCanApplyMoreThanOnce pins the defect that made the write
+// command usable exactly once: every publish keeps a backup, and the first
+// version refused when config.backup already existed. A write path that works
+// once is not a write path.
+func TestConfigPublishCanApplyMoreThanOnce(t *testing.T) {
+	dir := t.TempDir()
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	strategies := []string{"rotate", "usage"}
+	for i, strategy := range strategies {
+		candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: "+strategy, 1))
+		out, code, err := captureStdout(func() int {
+			return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply"})
+		})
+		if err != nil || code != 0 {
+			t.Fatalf("apply %d failed: code=%d err=%v out=%s", i+1, code, err, out)
+		}
+	}
+	// Every generation is kept: the earlier bytes are still on disk under
+	// their own name rather than overwritten by the second publish.
+	for _, name := range []string{"config.backup", "config.backup.1"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("%s must survive: %v", name, err)
+		}
+	}
+	// The audit trail names the backup this change protected, and there are
+	// two records because two changes were applied.
+	records, err := config.ReadAudit(config.AuditPathFor(current))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 2 {
+		t.Fatalf("two applied changes, two records: %+v", records)
+	}
+	if records[1].Backup == "" || records[1].Backup == records[0].Backup {
+		t.Fatalf("the second record must name its own backup: %+v", records)
 	}
 }

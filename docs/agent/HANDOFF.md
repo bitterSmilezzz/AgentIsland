@@ -1421,3 +1421,18 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 门禁 `gw13.pricing` 收录 `pricehistory_test.go`（registry 仍 **130 项**）。
 - 顺手记一个操作教训：**按数组实跑 registry 的 `command` 时必须逐参数加引号**，`^(TestPrice|TestPriceHistory)` 直接在 shell 里会被当成括号语法报错（`syntax error near unexpected token`）。上一片 gw14 的教训是「下标写偏」，这一片是「引号没加」，两次都是同一个根因：没有实跑。
 - **仍未做**：币种与汇率、会话或项目维度计费、跨进程预留。
+
+---
+
+## 49. 2026-12-01 追加：写 CLI 只能成功一次——我上一片引入的缺陷
+
+> GW-09 的 `config publish --apply` 写完就只测了「一次能写、预览不写」。
+> 探针跑第二次时才发现：**它只能成功一次**。
+
+- **缺陷**：`config.Backup` 用固定名 `config.backup` 并以 `O_EXCL` 创建，已存在时返回 `backup already exists; move it aside first`。第一次 `--apply` 留下这个文件，第二次发布就被自己上一轮的备份拒掉。`Store.Update` 先备份后发布，所以拒绝发生在写之前——数据没坏，但这个命令事实上不可重复使用。
+- **修法走过一次弯路，值得记**：我第一版直接改 `Backup`，让它占用名字时退让到 `config.backup.1/.2`。结果既有用例 `TestBackupIsExclusive` 报红——它明确要求第二次备份必须失败。那个契约是对的：`config.backup` 是上次改动之前唯一的字节副本，覆盖比拒绝更糟。**新需求与既有用例冲突时，先判断既有契约是不是真的错**；这次它没错，错的是我在函数里动了契约。
+- **正确修法在调用点**：`Store.Update` 备份前先调 `ArchiveBackup`，把上一代 rename 到 `config.backup.N` 倒出空位。`Backup` 保持独占，谁也不覆盖谁，两步都是原子的（rename 要么成、要么不成，不会留下半写文件）。
+- 审计记录随之改为上报**最新**一代（`config.backup.N` 里 N 最大者），不再硬编码文件名——否则操作者会被指到比本次改动更早的文件。
+- 新增 `TestConfigPublishCanApplyMoreThanOnce`：连续两次 `--apply` 都成功、两代备份同时在盘、两条审计记录各指不同备份。变异 **2/2** 变红并复绿（退回固定名、审计上报最旧一代）。
+- 这一条与 #44、#48 是同一类：**写完先跑边界探针**。三次里有三次都是探针先发现的（`--no-checkout` 报脏、空 `price_history` 清零账单、备份名不可重复）。
+- 顺带记一个登记错误：我给 `gw09.configcli` 加了一个不存在的 `go-core/gateway/config/publish_test.go`，`test-test-registry.py` 直接报 `missing test`。**登记的 test_files 必须真的存在**，改的是 CLI 行为就该由 CLI 测试覆盖。

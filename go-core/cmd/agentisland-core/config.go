@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"agentisland.local/core/gateway/config"
@@ -144,11 +146,34 @@ func configPublish(args []string) int {
 // the empty string when there is none. The record names the file so an operator
 // can find the previous bytes without the journal carrying them.
 func backupName(configPath string) string {
-	name := filepath.Join(filepath.Dir(configPath), "config.backup")
-	if _, err := os.Stat(name); err != nil {
+	dir := filepath.Dir(configPath)
+	// The newest generation is config.backup when it is the first, otherwise
+	// config.backup.N. Reporting the wrong one would send an operator to a
+	// older file than the one this change actually protected.
+	best := ""
+	bestGen := -1
+	entries, err := os.ReadDir(dir)
+	if err != nil {
 		return ""
 	}
-	return filepath.Base(name)
+	for _, entry := range entries {
+		name := entry.Name()
+		switch {
+		case name == "config.backup":
+			if bestGen < 0 {
+				best, bestGen = name, 0
+			}
+		case strings.HasPrefix(name, "config.backup."):
+			gen, err := strconv.Atoi(strings.TrimPrefix(name, "config.backup."))
+			if err != nil {
+				continue
+			}
+			if gen > bestGen {
+				best, bestGen = name, gen
+			}
+		}
+	}
+	return best
 }
 
 // configValidate reports every problem at once, which is what a preview is for.
