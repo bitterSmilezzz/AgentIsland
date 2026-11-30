@@ -221,10 +221,11 @@
         "gw08.usagecontext",
         "gw08.usagetrend",
         "gw08.reportpanel",
-        "gw08.ledger"
+        "gw08.ledger",
+        "gw08.noadd"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw08.budgets、gw08.usagecontext、gw08.usagetrend、gw08.reportpanel。",
+      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。待做：请求/尝试/账号/模型/会话五维账目的界面呈现、OTLP 导出与本地的对账口径。",
       "status": "partial"
     },
     "GW-10": {
@@ -3937,6 +3938,33 @@
         "rewrite 的两种结果也加前缀（rewrite_applied: / rewrite_skipped:）：同一条 Tag 列表里装着三种含义（贴了标签 / 改了字段 / 声明了没跑），裸阶段名与标签值长得一样，不加前缀就无法区分。",
         "变异暴露了一次断言写宽：新用例最初用「标签值或规则名任一成立即为已标注」，去掉 tagged_by 后仍绿。改为两者都必须有，变异随即变红并精确指向「规则名缺失」——写「至少满足其一」的断言时要想清它到底在守什么。"
       ]
+    },
+    "gw08.noadd": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRepeatedResultForOneRequestNeverAddsUsage",
+        "./gateway/ledger/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/ledger/noadd_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08「本地账本不重复相加」：这条性质此前只靠调用点保证——失败路径的 WriteResult 不传 Usage，所以一次请求的多次尝试不会累加。账本自身按 ID 保留一条结果（后写覆盖），但从没有用例钉住它。",
+        "用例构造「第一次尝试记录用量、重试后第二条结果到达」，断言最终只有一条 entry 且用量不是两者之和（变异成累加时报出 140 = 100+40，正是重复计费）。",
+        "为什么现在不会重复：失败尝试不带用量；但这是调用点的约定而非账本约束，将来谁在失败路径加上用量，覆盖语义会把账本救回来——这条用例就是让那个保证可验证而不是靠巧合。"
+      ]
     }
   },
   "agents": {
@@ -4083,7 +4111,8 @@
       "gw11.tooling",
       "gw10.extmatrix",
       "gw17.skips",
-      "gw17.tagtrace"
+      "gw17.tagtrace",
+      "gw08.noadd"
     ],
     "browser": [
       "not01.latencyui",
@@ -4238,7 +4267,8 @@
       "gw11.tooling",
       "gw10.extmatrix",
       "gw17.skips",
-      "gw17.tagtrace"
+      "gw17.tagtrace",
+      "gw08.noadd"
     ],
     "client": [
       "task04.claudeplanclient"
