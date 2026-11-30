@@ -298,9 +298,11 @@ func BillByTokenWithHistory(current *PriceTable, history *PriceHistory, entries 
 // so the ledger package does not have to know about prices.
 type BillEntry struct {
 	Token string
-	Model string
-	Group string
-	Usage map[string]int64
+	// Project is the project frozen in the ledger at request time.
+	Project string
+	Model   string
+	Group   string
+	Usage   map[string]int64
 	// AtMS is the request's own timestamp. It is zero for callers without a
 	// journal; zero means "no time known" and therefore no historical version
 	// can be selected — the caller must pass the current table explicitly.

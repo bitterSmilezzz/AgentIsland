@@ -11,6 +11,17 @@ import (
 // second process, or a failed write cannot make the budget read lower than it
 // is. A ledger that cannot be read is a refusal, not a zero: "I could not check"
 // must never look like "nothing was spent".
+// projectOf returns the operator-declared project for a token. Empty means
+// the config declared none; callers must keep that as "unassigned" rather than
+// inventing a project name.
+func (s *Server) projectOf(token string) string {
+	policy, ok := s.policies[token]
+	if !ok {
+		return ""
+	}
+	return policy.Project
+}
+
 func (s *Server) tokenPolicy(token, model, remoteAddr string) (gateway.TokenPolicy, error) {
 	policy, ok := s.policies[token]
 	if !ok {

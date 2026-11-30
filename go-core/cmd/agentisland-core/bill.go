@@ -72,17 +72,19 @@ func runGatewayBill(args []string) int {
 		}
 		billEntries = append(billEntries, gateway.BillEntry{
 			Token: entry.Token, Model: entry.Model, Group: groups[entry.Token], Usage: entry.Usage,
-			AtMS: entry.AtMS,
+			AtMS: entry.AtMS, Project: entry.Project,
 		})
 	}
 	// BillByToken prices each entry against the table resolved for its time.
 	// An entry before the first declared version is listed as unpriced: no
 	// table existed then, and applying today's rates would rewrite history.
 	bills := gateway.BillByTokenWithHistory(table, history, billEntries)
+	projects := gateway.BillByProject(table, history, billEntries)
 	out := struct {
-		SchemaVersion int                 `json:"schema_version"`
-		Tokens        []gateway.TokenBill `json:"tokens"`
-	}{SchemaVersion: 1, Tokens: bills}
+		SchemaVersion int                   `json:"schema_version"`
+		Tokens        []gateway.TokenBill   `json:"tokens"`
+		Projects      []gateway.ProjectBill `json:"projects"`
+	}{SchemaVersion: 1, Tokens: bills, Projects: projects}
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(out); err != nil {

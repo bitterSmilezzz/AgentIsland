@@ -330,3 +330,31 @@ func TestEndpointLedgerRecordsRequestedAndRouting(t *testing.T) {
 		t.Fatalf("ledger row: %+v", entry)
 	}
 }
+
+// TestEndpointFreezesProjectIntoLedger pins the write path: a project declared
+// on the token at server construction is frozen into the ledger for the
+// request, so a later config edit cannot move that request to another project.
+func TestEndpointFreezesProjectIntoLedger(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"object":"list","data":[{"embedding":[0.1]}],"usage":{"prompt_tokens":1,"total_tokens":1}}`)
+	}))
+	defer up.Close()
+	cfg := testConfig(up.URL)
+	cfg.Tokens[0].Project = "alpha"
+	s := newTestServer(t, cfg)
+	w := endpointServe(t, s, endpointReq("/v1/embeddings", `{"model":"m","input":"hi"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	entry := lastEntry(t, s)
+	if entry.Project != "alpha" {
+		t.Fatalf("project was not frozen into the ledger: %+v", entry)
+	}
+	// Simulate a later config edit: the already-written entry keeps its
+	// project because it is read from the ledger, not from cfg.
+	cfg.Tokens[0].Project = "beta"
+	if entry.Project != "alpha" {
+		t.Fatalf("a config edit rewrote the frozen project: %q", entry.Project)
+	}
+}

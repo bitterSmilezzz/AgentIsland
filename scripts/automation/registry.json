@@ -476,7 +476,7 @@
         "gw13.reserve"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）已落地。待做：币种与汇率、会话或项目维度计费、跨进程预留。",
+      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。待做：币种与汇率、会话维度计费（HTTP 面无可信会话身份，不做）、跨进程预留。",
       "status": "partial"
     },
     "GW-14": {
@@ -2969,13 +2969,18 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/cmd/agentisland-core/bill_test.go"
+        "go-core/cmd/agentisland-core/bill_test.go",
+        "go-core/gateway/projectbill_test.go"
       ],
       "source": [
         "2026-11-30 B4 二片：gateway bill 子命令从账本按令牌汇总并输出 JSON（schema_version 1）。",
         "只计 ok 与 failed：interrupted（只有 intent）与 rejected 不参与计费，避免把没完成的请求算成消费。",
         "每个令牌带分组；未标价与无用量记录单列，总额只汇总已计价条目——不让一个看着完整的数字掩盖缺口。",
-        "变异验证：把「中断条目不参与计费」去掉后 TestGatewayBillPricesRecordedUsage 变红。"
+        "变异验证：把「中断条目不参与计费」去掉后 TestGatewayBillPricesRecordedUsage 变红。",
+        "2026-12-01 项目维度计费：配置令牌新增 project 标签，服务端在写 intent 时冻结进账本（三处写入点：会话面、端点面、缓存命中面）。BillByProject 按账本里冻结的值分组，不查当前配置——改令牌的项目不能把一次旧请求挪到另一个项目，和改价不能重写旧账是同一条规则。",
+        "没有项目标签的旧条目归到 (unassigned) 单列，不丢、也不并入某个恰好叫空名的项目。账单 CLI 在原有 tokens 之外新增 projects 数组，旧消费者不受影响。",
+        "会话维度不做：HTTP 面没有可信的会话身份，靠客户端自报 header 等于用不可信输入定义账单的键。这条取舍要写进 CONTEXT/ADR。",
+        "新增用例 TestBillByProjectGroupsFrozenProject、TestBillByProjectUsesFrozenValue、TestGatewayBillProjectsUsesLedgerValue、TestEndpointFreezesProjectIntoLedger。变异 3/3 变红并复绿：服务端不冻结、未分配条目被丢、按当前项目而非冻结值分组。"
       ]
     },
     "gw14.metrics": {

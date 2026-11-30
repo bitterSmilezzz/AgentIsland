@@ -82,6 +82,10 @@ type Token struct {
 	ExpiresAt string   `yaml:"expires_at,omitempty"`
 	AllowIPs  []string `yaml:"allow_ips,omitempty"`
 	Group     string   `yaml:"group,omitempty"`
+	// Project is the operator-declared billing project. It is frozen into the
+	// ledger at request time: changing a token's project later must not rewrite
+	// the project an earlier request was charged to.
+	Project string `yaml:"project,omitempty"`
 }
 
 // Policy turns a configured token into the decision shape the gateway applies.
@@ -94,6 +98,7 @@ func (t Token) Policy(used uint64) (gateway.TokenPolicy, error) {
 	return gateway.TokenPolicy{
 		ID: t.ID, Budget: t.Budget, Used: used, ExpiresAtMS: expires,
 		AllowModels: t.AllowModels, AllowIPs: t.AllowIPs, Group: t.Group,
+		Project: t.Project,
 	}, nil
 }
 

@@ -26,6 +26,10 @@ type TokenPolicy struct {
 	AllowIPs []string
 	// Group is the billing group the token belongs to.
 	Group string
+	// Project is the operator-declared billing project. The server freezes it
+	// into the ledger at request time so a later config change cannot move an
+	// earlier request to another project.
+	Project string
 }
 
 // The token refusal codes. They are stable and name the reason, never the

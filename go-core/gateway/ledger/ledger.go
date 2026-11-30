@@ -66,6 +66,10 @@ type Intent struct {
 	// no tags attached are byte-identical. No schema bump: the field is optional
 	// and readers that do not know it ignore it.
 	Tags []string `json:"tags,omitempty"`
+	// Project is the operator-declared billing project, frozen when the
+	// request ran. Empty means the config declared none; it is not a project
+	// named "".
+	Project string `json:"project,omitempty"`
 }
 
 // Result is written after the stream ends (or fails before the header).
@@ -94,7 +98,9 @@ type Entry struct {
 	// Tags are the governance labels attached to this request. Empty means no
 	// stage labelled it, which is also what every record written before tags
 	// existed reads as.
-	Tags       []string
+	Tags []string
+	// Project is the frozen billing project from the intent.
+	Project    string
 	Usage      map[string]int64
 	ErrorClass string
 	// DurationMS is the recorded elapsed time. It is 0 for an entry that never
@@ -287,7 +293,7 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 	for _, id := range order {
 		i := intents[id]
 		e := Entry{ID: id, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token,
-			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags}
+			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags, Project: i.Project}
 		if r, ok := results[id]; ok {
 			e.Status = r.Status
 			e.Usage = r.Usage

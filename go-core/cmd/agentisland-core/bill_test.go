@@ -114,6 +114,15 @@ prices:
 // The earlier version dropped the output whenever fn failed, which made a
 // command's own refusal text unassertable: exactly the part worth testing. A
 // refusal is a successful capture of a non-zero exit.
+var suffixCounter int
+
+func idSuffix() string {
+	suffixCounter++
+	return fmt.Sprintf("%d", suffixCounter)
+}
+
+// captureStdout runs fn with stdout redirected to a pipe and returns what it
+// wrote, together with the exit code. A non-zero exit is a captured result.
 func captureStdout(fn func() int) (string, int, error) {
 	saved := os.Stdout
 	reader, writer, err := os.Pipe()
@@ -202,5 +211,78 @@ price_history:
 	// Early request at 100 micro-units + late request at 200 micro-units.
 	if out.Tokens[0].Micro != 300 {
 		t.Fatalf("history was ignored: micro=%d want 300: %s", out.Tokens[0].Micro, captured)
+	}
+}
+
+// TestGatewayBillProjectsUsesLedgerValue pins the end-to-end path: a project
+// stored in the ledger reaches the bill even though the token is not in the
+// config any more. The ledger is the record, not the current config.
+func TestGatewayBillProjectsUsesLedgerValue(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"alpha", "alpha", "beta"} {
+		id := ledger.NewID("bill", fmt.Sprintf("%s-%s", p, idSuffix()))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "priced", Upstream: "up", Project: p}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 1_000_000}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+    project: gamma
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+prices:
+  - model: priced
+    input_per_m: 1000000
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Tokens []struct {
+			Token string `json:"Token"`
+		} `json:"tokens"`
+		Projects []struct {
+			Project  string `json:"Project"`
+			Requests int    `json:"Requests"`
+			Micro    int64  `json:"Micro"`
+		} `json:"projects"`
+	}
+	captured, code, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v out=%s", code, err, captured)
+	}
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("bill output is not JSON: %v %s", err, captured)
+	}
+	if len(out.Projects) != 2 {
+		t.Fatalf("alpha and beta expected: %s", captured)
+	}
+	if out.Projects[0].Project != "alpha" || out.Projects[0].Requests != 2 || out.Projects[0].Micro != 2_000_000 {
+		t.Fatalf("alpha: %+v", out.Projects[0])
+	}
+	if out.Projects[1].Project != "beta" || out.Projects[1].Requests != 1 || out.Projects[1].Micro != 1_000_000 {
+		t.Fatalf("beta: %+v", out.Projects[1])
 	}
 }
