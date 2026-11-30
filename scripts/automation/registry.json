@@ -328,9 +328,10 @@
     "GW-04": {
       "title": "路由组与候选策略",
       "checks": [
-        "gw04.select"
+        "gw04.select",
+        "gw04.aliaschain"
       ],
-      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。待做：嵌套组与组间配额、别名链与更细的候选属性。",
+      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。待做：嵌套组与组间配额、更细的候选属性（候选级模型名覆盖等）。",
       "status": "partial"
     },
     "GW-05": {
@@ -3727,6 +3728,35 @@
         "未声明配额（NewManager、或 limit<=0）永不拒绝：配额出现前所有调用方用的都是 NewManager，行为不能变。负值按「未声明」处理，否则一个 typo 会变成拒绝一切的网关。",
         "拒绝发生在写入 claim 之前，被拒的分配不留下任何记录（用例断言 Active 未增加、Branch 查不到）。"
       ]
+    },
+    "gw04.aliaschain": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestAliasChainReachesTheUpstream|TestAliasChainResolves)$",
+        "./gateway/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/aliaschain_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-04 别名链端到端：resolver 层早有 MaxAliasDepth=8、环检测与悬空目标拒绝（resolve_test.go），但「链在真实请求路径上被解析并改写成终点名」没有证据。链解析正确不等于接线正确。",
+        "三跳链 a→b→c→m 的 HTTP 用例断言三件事：上游收到的是终点名 m；中间名 a/b/c 一个都不出现（用带引号的精确形式断言，避免子串误判）；账本 Model 记终点名、Requested 另存原始名。",
+        "「账本记终点名」是计费前提：按别名归属的账单与上游自己的发票对不上。",
+        "变异两条均变红：RewriteModel 用 requested 而非 model（改写不生效）、账本 Model 写 requested。"
+      ]
     }
   },
   "agents": {
@@ -3838,6 +3868,7 @@
       "gw11.stream",
       "gw11.credential",
       "gw04.select",
+      "gw04.aliaschain",
       "gw12.fallback",
       "gw12.context",
       "gw07.adopt",
@@ -3986,6 +4017,7 @@
       "gw11.stream",
       "gw11.credential",
       "gw04.select",
+      "gw04.aliaschain",
       "gw12.fallback",
       "gw12.context",
       "gw07.adopt",
