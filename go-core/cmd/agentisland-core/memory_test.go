@@ -1,0 +1,170 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"agentisland.local/core/memory"
+)
+
+// TestMemoryRememberThenRecallIsTopicScoped pins the whole CLI loop: a note
+// written for one topic comes back for that topic and not for another.
+func TestMemoryRememberThenRecallIsTopicScoped(t *testing.T) {
+	dir := t.TempDir()
+	writeNote(t, dir, "task-a", "deploy target is staging")
+	writeNote(t, dir, "task-b", "someone else's note")
+	out, code, err := captureStdout(func() int {
+		return run([]string{"memory", "recall", "--dir", dir, "--topics", "task-a"})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("recall: code=%d err=%v", code, err)
+	}
+	if !strings.Contains(out, "deploy target is staging") {
+		t.Fatalf("the note is missing: %s", out)
+	}
+	if strings.Contains(out, "someone else's note") {
+		t.Fatalf("another topic leaked into the answer: %s", out)
+	}
+}
+
+// TestMemoryRecallWithoutTopicsReturnsNothing pins the safety rule at the CLI
+// too: a caller that declares no topics is handed no notes.
+func TestMemoryRecallWithoutTopicsReturnsNothing(t *testing.T) {
+	dir := t.TempDir()
+	writeNote(t, dir, "task-a", "a note")
+	out, code, err := captureStdout(func() int {
+		return run([]string{"memory", "recall", "--dir", dir})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("recall: code=%d err=%v", code, err)
+	}
+	if strings.Contains(out, "a note") {
+		t.Fatalf("an undeclared topic list recalled a note: %s", out)
+	}
+}
+
+// TestMemoryTopicsShowsCountsAndNoText pins the summary surface: it is usable
+// for a list view without printing what was remembered.
+func TestMemoryTopicsShowsCountsAndNoText(t *testing.T) {
+	dir := t.TempDir()
+	writeNote(t, dir, "task-a", "secret text one")
+	writeNote(t, dir, "task-a", "secret text two")
+	out, code, err := captureStdout(func() int {
+		return run([]string{"memory", "topics", "--dir", dir})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("topics: code=%d err=%v", code, err)
+	}
+	var answer struct {
+		Topics []string       `json:"topics"`
+		Counts map[string]int `json:"counts"`
+	}
+	if err := json.Unmarshal([]byte(out), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if len(answer.Topics) != 1 || answer.Counts["task-a"] != 2 {
+		t.Fatalf("summary: %s", out)
+	}
+	for _, text := range []string{"secret text one", "secret text two"} {
+		if strings.Contains(out, text) {
+			t.Fatalf("the summary leaked note text: %s", out)
+		}
+	}
+}
+
+// TestMemoryForgetRemovesTheNote pins the deletion loop end to end.
+func TestMemoryForgetRemovesTheNote(t *testing.T) {
+	dir := t.TempDir()
+	writeNote(t, dir, "task-a", "disposable note")
+	document, err := memory.New(dir).Load()
+	if err != nil || len(document.Entries) != 1 {
+		t.Fatalf("setup: %+v %v", document, err)
+	}
+	id := document.Entries[0].ID
+	out, code, err := captureStdout(func() int {
+		return run([]string{"memory", "forget", "--dir", dir, "--id", id})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("forget: code=%d err=%v", code, err)
+	}
+	if !strings.Contains(out, id) {
+		t.Fatalf("the answer must name what was removed: %s", out)
+	}
+	if again := runMemory([]string{"forget", "--dir", dir, "--id", id}); again != 1 {
+		t.Fatalf("forgetting a missing id must fail, got %d", again)
+	}
+}
+
+// TestMemoryRefusesOversizedNote keeps a document from being pasted into the
+// store through the CLI.
+func TestMemoryRefusesOversizedNote(t *testing.T) {
+	dir := t.TempDir()
+	saved := os.Stdin
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.WriteString(strings.Repeat("x", memory.MaxEntryBytes+1)); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	os.Stdin = reader
+	defer func() { os.Stdin = saved }()
+	if code := runMemory([]string{"remember", "--dir", dir, "--topic", "task-a"}); code != 2 {
+		t.Fatalf("an oversized note must be refused as misuse, got %d", code)
+	}
+}
+
+// TestMemoryBadUsageIsMisuse keeps a wrong command line apart from a read
+// failure.
+func TestMemoryBadUsageIsMisuse(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{},
+		{"remember"},
+		{"remember", "--dir", dir},
+		{"recall", "--dir", dir, "--limit", "-1"},
+		{"forget", "--dir", dir},
+		{"topics"},
+		{"forget", "--dir", dir, "--id", "x", "extra"},
+		{"vault", "--dir", dir},
+	} {
+		if code := runMemory(args); code != 2 {
+			t.Fatalf("%v must be misuse (2), got %d", args, code)
+		}
+	}
+}
+
+// TestMemoryReadDoesNotCreateTheDirectory pins the read-only rule: inspecting a
+// missing memory directory must not create it.
+func TestMemoryReadDoesNotCreateTheDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "missing")
+	if code := runMemory([]string{"topics", "--dir", dir}); code != 0 {
+		t.Fatalf("a missing store is empty, not an error: %d", code)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the read created a directory: %v", err)
+	}
+}
+
+func writeNote(t *testing.T, dir, topic, text string) {
+	t.Helper()
+	saved := os.Stdin
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_, _ = writer.WriteString(text)
+		writer.Close()
+	}()
+	os.Stdin = reader
+	code := runMemory([]string{"remember", "--dir", dir, "--topic", topic})
+	os.Stdin = saved
+	if code != 0 {
+		t.Fatalf("remember %q: %d", text, code)
+	}
+}

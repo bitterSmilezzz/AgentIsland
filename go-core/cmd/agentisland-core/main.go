@@ -37,6 +37,10 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "export" {
 		return runGatewayExport(args[2:])
 	}
+	// memory is the TASK-10 persistent memory surface: topic-scoped notes.
+	if len(args) >= 1 && args[0] == "memory" {
+		return runMemory(args[1:])
+	}
 	// gateway cache reports what the exact-answer cache avoided.
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "cache" {
 		return runGatewayCache(args[2:])
