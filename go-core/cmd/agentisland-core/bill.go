@@ -38,6 +38,17 @@ func runGatewayBill(args []string) int {
 		fmt.Fprintln(os.Stderr, "gateway:", err)
 		return 2
 	}
+	// With a declared history, every entry is priced by the table in force at
+	// its own timestamp. Without one, behaviour is unchanged: the single
+	// current table prices everything, as it always has.
+	var history *gateway.PriceHistory
+	if len(cfg.PriceHistory) > 0 {
+		history, err = cfg.PriceHistoryTable()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gateway:", err)
+			return 2
+		}
+	}
 	journal, err := ledger.New(filepath.Join(*stateDir, "ledger"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gateway:", err)
@@ -61,9 +72,13 @@ func runGatewayBill(args []string) int {
 		}
 		billEntries = append(billEntries, gateway.BillEntry{
 			Token: entry.Token, Model: entry.Model, Group: groups[entry.Token], Usage: entry.Usage,
+			AtMS: entry.AtMS,
 		})
 	}
-	bills := gateway.BillByToken(table, billEntries)
+	// BillByToken prices each entry against the table resolved for its time.
+	// An entry before the first declared version is listed as unpriced: no
+	// table existed then, and applying today's rates would rewrite history.
+	bills := gateway.BillByTokenWithHistory(table, history, billEntries)
 	out := struct {
 		SchemaVersion int                 `json:"schema_version"`
 		Tokens        []gateway.TokenBill `json:"tokens"`

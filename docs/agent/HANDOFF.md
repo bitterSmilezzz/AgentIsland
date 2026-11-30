@@ -1404,3 +1404,19 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 新增 `TestEndpointMultipartAliasKeepsBoundaryConsistent`：解析后的模型、文件字节、header 的 boundary 三者必须同时到位。变异验证（隔离副本）：去掉 ContentType 同步后该用例变红，报 `NextPart: EOF`。
 - 顺手复核了 `Sliding.Limit()` 用 `cap(s.window)` 是否随淘汰递减：探针实测六次淘汰后 limit 一直是 3（`Add` 先 append 再切最老元素，append 重新分配使 cap 保持为 limit）。**不改、也不记成 bug**——把探针结果写在这里是为了下一个人不用再查一遍。
 - registry 项数不变（130），`gw15.endpoints` 的 source 记录了这两条复核结论。
+
+---
+
+## 48. 2026-12-01 追加：GW-13 价格历史版本——改价不再改写旧账
+
+> GW-13 一直挂着「价格变更的历史版本（当前按配置现价折算）」。这不是缺一个小功能：
+> 账单用当前价格表给**全部历史条目**计价，改一次价就把已出过的账改了。
+
+- **缺陷是真实的**：`BillByToken` 拿 `cfg.PriceTable()`（现价）遍历所有账本条目。同一份账本，改价前后算出两个总额。
+- **修法**：配置新增 `price_history`（每项 `effective_at_ms` + 自己的 `prices`），账单按每条请求的 `AtMS` 选当时生效的表。`BillEntry` 加 `AtMS`；`BillByTokenWithHistory` 按解析出的表分组计费再合并，`nil` 历史退回原来的单表行为，既有调用方不受影响。
+- **早于首版的请求没有已知价格**：`At` 返回 false，该条目计入 `unpriced`。既不回落最早的版本，也不套现价——**一条会因为你改配置而变化的账单不是账单**。
+- `NewPriceHistory` 拒绝空版本、重复生效时间、非法价格表：每种都会让某条请求的价格不可判定。
+- 变异 **5/5** 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、CLI 不构造历史表。
+- 门禁 `gw13.pricing` 收录 `pricehistory_test.go`（registry 仍 **130 项**）。
+- 顺手记一个操作教训：**按数组实跑 registry 的 `command` 时必须逐参数加引号**，`^(TestPrice|TestPriceHistory)` 直接在 shell 里会被当成括号语法报错（`syntax error near unexpected token`）。上一片 gw14 的教训是「下标写偏」，这一片是「引号没加」，两次都是同一个根因：没有实跑。
+- **仍未做**：币种与汇率、会话或项目维度计费、跨进程预留。

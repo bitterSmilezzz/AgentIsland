@@ -128,3 +128,79 @@ func captureStdout(fn func() int) (string, int, error) {
 	reader.Close()
 	return string(body), code, readErr
 }
+
+// TestGatewayBillUsesPriceHistory pins the end-to-end promise: with two price
+// versions in the config, an early request keeps its early price and a later
+// request uses the new one. Rewriting the current price must not change the
+// old charge.
+func TestGatewayBillUsesPriceHistory(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		id string
+		at int64
+	}{
+		{"early", 1000},
+		{"late", 5000},
+	} {
+		if err := journal.WriteIntent(ledger.Intent{ID: c.id, AtMS: c.at, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: c.id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 1_000_000}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [m]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: m
+    strategy: order
+    members: [up]
+prices:
+  - model: m
+    input_per_m: 900
+price_history:
+  - effective_at_ms: 1000
+    prices:
+      - model: m
+        input_per_m: 100
+  - effective_at_ms: 3000
+    prices:
+      - model: m
+        input_per_m: 200
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	captured, code, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v out=%s", code, err, captured)
+	}
+	var out billOutput
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("bill output is not JSON: %v %s", err, captured)
+	}
+	if len(out.Tokens) != 1 {
+		t.Fatalf("one token expected: %s", captured)
+	}
+	// Early request at 100 micro-units + late request at 200 micro-units.
+	if out.Tokens[0].Micro != 300 {
+		t.Fatalf("history was ignored: micro=%d want 300: %s", out.Tokens[0].Micro, captured)
+	}
+}

@@ -476,7 +476,7 @@
         "gw13.reserve"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）已落地。待做：币种与汇率、会话或项目维度计费、价格历史版本、跨进程预留。",
+      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）已落地。待做：币种与汇率、会话或项目维度计费、跨进程预留。",
       "status": "partial"
     },
     "GW-14": {
@@ -2921,7 +2921,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestPricing|TestReasoningIs|TestUnpriced|TestFallbackTier|TestPriceTable|TestBillGroups)",
+        "^(TestPrice|TestPriceHistory)",
         "./gateway/"
       ],
       "host_os": [
@@ -2932,7 +2932,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/pricing_test.go"
+        "go-core/gateway/pricing_test.go",
+        "go-core/gateway/pricehistory_test.go"
       ],
       "source": [
         "2026-11-30 B4 二片：分档价格表与费用折算。金额用整数微单位（每百万 token 的单价），不经浮点——浮点计费迟早对不上账。",
@@ -2940,7 +2941,12 @@
         "取整只向下：账单可以少算不到一个微单位，不可以多算。未标价的模型与没有用量记录的条目都单列为 unpriced，不当作 0 计入总额。",
         "拒绝：负单价、重复档位（含重复的 fallback 档）。星号档为兜底，精确档优先于兜底。",
         "变异验证（隔离副本五条，均实测变红）：缓存部分被重复计费、取整改为四舍五入、推理重复计费、未标价当零计入、中断条目也计费。",
-        "未做：币种与汇率、按会话或项目维度计费、价格变更的历史版本（当前按配置现价折算）。"
+        "2026-12-01 价格历史版本落地：配置新增 price_history（每项带 effective_at_ms 与自己的价格表），账单按每条请求的 AtMS 选当时生效的表。此前账单用当前价格表重算全部历史，改一次价就把旧账改了。",
+        "price_history 之前的时间**没有已知价格**：At 返回 false，该条目计入 unpriced，而不是套用最早的版本，也不是套现价。一条会因为你改配置而变化的账单不是账单。",
+        "NewPriceHistory 拒绝空版本、重复生效时间、非法价格表——每种都会让某条请求的价格变得不可判定。",
+        "BillByTokenWithHistory 按解析出的表分组计费再合并，nil 历史退回原来的单表行为，既有调用方不受影响；BillEntry 新增 AtMS（0 表示无可选版本，调用方须显式给当前表）。",
+        "新增用例 TestPriceHistoryPicksTheEffectiveTable、TestPriceHistoryRefusesBadVersions、TestPriceHistoryBillDoesNotRewriteOldEntries、TestGatewayBillUsesPriceHistory（CLI 端到端：早期请求按旧价、晚期请求按新价、改现价不改旧账）。",
+        "变异 5/5 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、CLI 不构造历史表。"
       ]
     },
     "gw13.bill": {

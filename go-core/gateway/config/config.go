@@ -35,8 +35,13 @@ type Config struct {
 	Routing RoutingRules `yaml:"routing,omitempty"`
 	// Prices is the billing table. An empty table bills nothing and says so,
 	// which is not the same as billing zero.
-	Prices    []gateway.Price `yaml:"prices,omitempty"`
-	Redaction Redaction       `yaml:"redaction"`
+	Prices []gateway.Price `yaml:"prices,omitempty"`
+	// PriceHistory holds earlier price tables with the instant each took effect.
+	// The base Prices table is the current one; a request whose time predates
+	// every declared version has no known price and is listed as unpriced rather
+	// than silently repriced at today's rates.
+	PriceHistory []gateway.PriceVersion `yaml:"price_history,omitempty"`
+	Redaction    Redaction              `yaml:"redaction"`
 	// Governance is the transform plane. It is off unless declared, and a
 	// disabled plane runs nothing even when stages are listed.
 	Governance gateway.Governance `yaml:"governance,omitempty"`

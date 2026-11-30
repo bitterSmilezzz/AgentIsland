@@ -217,6 +217,80 @@ func BillByToken(table *PriceTable, entries []BillEntry) []TokenBill {
 	return out
 }
 
+// BillByTokenWithHistory prices each entry using the table in force at its
+// own timestamp. A nil history keeps the original behaviour: every entry is
+// priced at the single current table.
+//
+// A time before the first declared version has no known price. Such an entry
+// is counted as unpriced rather than being silently repriced: an invoice that
+// changes when an operator edits a price table is not an invoice.
+func BillByTokenWithHistory(current *PriceTable, history *PriceHistory, entries []BillEntry) []TokenBill {
+	if history == nil {
+		return BillByToken(current, entries)
+	}
+	priced := make([]BillEntry, 0, len(entries))
+	unpriced := make([]BillEntry, 0)
+	for _, entry := range entries {
+		if _, ok := history.At(entry.AtMS); !ok {
+			unpriced = append(unpriced, entry)
+			continue
+		}
+		priced = append(priced, entry)
+		// BillByToken takes one table, so price each historical group separately
+		// and merge below. The alternative — a table-per-entry argument — would
+		// change the public function for every existing caller.
+	}
+	if len(priced) == 0 && len(unpriced) == 0 {
+		return []TokenBill{}
+	}
+	// Group entries by their resolved table, then merge the per-table bills.
+	groups := map[*PriceTable][]BillEntry{}
+	order := []*PriceTable{}
+	for _, entry := range priced {
+		table, _ := history.At(entry.AtMS)
+		if _, seen := groups[table]; !seen {
+			order = append(order, table)
+		}
+		groups[table] = append(groups[table], entry)
+	}
+	byToken := map[string]*TokenBill{}
+	tokenOrder := []string{}
+	merge := func(bills []TokenBill) {
+		for _, bill := range bills {
+			acc, ok := byToken[bill.Token]
+			if !ok {
+				acc = &TokenBill{Token: bill.Token, Group: bill.Group}
+				byToken[bill.Token] = acc
+				tokenOrder = append(tokenOrder, bill.Token)
+			}
+			acc.Requests += bill.Requests
+			acc.Unpriced += bill.Unpriced
+			acc.Micro += bill.Micro
+			if acc.Usage == nil && bill.Usage != nil {
+				acc.Usage = map[string]int64{}
+			}
+			for key, value := range bill.Usage {
+				acc.Usage[key] += value
+			}
+		}
+	}
+	for _, table := range order {
+		merge(BillByToken(table, groups[table]))
+	}
+	// Entries with no effective table are billed by a table with no tiers,
+	// which reports them as unpriced without inventing a number.
+	if len(unpriced) > 0 {
+		none, _ := NewPriceTable(nil)
+		merge(BillByToken(none, unpriced))
+	}
+	sort.Strings(tokenOrder)
+	out := make([]TokenBill, 0, len(tokenOrder))
+	for _, token := range tokenOrder {
+		out = append(out, *byToken[token])
+	}
+	return out
+}
+
 // BillEntry is the part of a ledger entry billing needs. It is a separate shape
 // so the ledger package does not have to know about prices.
 type BillEntry struct {
@@ -224,6 +298,10 @@ type BillEntry struct {
 	Model string
 	Group string
 	Usage map[string]int64
+	// AtMS is the request's own timestamp. It is zero for callers without a
+	// journal; zero means "no time known" and therefore no historical version
+	// can be selected — the caller must pass the current table explicitly.
+	AtMS int64
 }
 
 // ErrUnpriced reports a model the price table does not cover.
