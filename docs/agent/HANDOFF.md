@@ -1874,3 +1874,13 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **覆盖五行**（instructions / mcp 本地配置 / mcp 不启服 / skills 共享根 / Claude 侧无 MCP 管理锚点）。**媒体与预热两行仍无人核对**——它们声明的「不具备」没有可判定的锚点，文档里明说不假装覆盖。
 
 变异两条均变红（隔离临时树，不污染源树）：mcp 包里注入 `exec.Command` → absence 方向红；把 `prompts` 的 `ForClient` 改名 → anchor 方向红。
+
+### 补充：自指防护的第二层（同日）
+
+上一节记的「锚点限定包范围」还不够。真正让门禁自洽的是**语料构建时排除声明文件本身**——否则锚点与 absence 串都写在同一份数据里，每一行都能满足自己。
+
+把它做成规则时又踩了一次自指：自检用 `func ExtensionMatrix() []ExtensionPoint` 作为探针，结果**测试文件自己**在断言里写了这串，于是自检先红了。教训是同一形态会下降一层：排除声明文件之后，还要排除**引用它的测试文件**。
+
+最终 `goSourceCorpus` 同时跳过 `extmatrix.go` 与 `extmatrix_test.go`，并新增 `TestExtensionCorpusExcludesTheDeclaration` 用只存在于声明文件的串守住这个排除——「排除」本身也是门禁的一部分，不能靠下一个人记得。
+
+两条变异复跑仍精确变红：`mcp` 包注入 `exec.Command` → absence 方向；`prompts` 的 `ForClient` 改名 → anchor 方向。

@@ -3856,7 +3856,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestExtensionMatrixMatchesTheSource",
+        "^(TestExtensionMatrixMatchesTheSource|TestExtensionCorpusExcludesTheDeclaration)$",
         "./gateway/"
       ],
       "host_os": [
@@ -3874,7 +3874,8 @@
         "双向核对（gw10.extmatrix）：声称管理的格必须在其所属包里找到实现锚点；声称「不具备」的格必须在其所属包里找不到该字符串。只查一个方向会漏掉「文档说没有、代码其实有」这类最有害的错。",
         "两个必要约束：锚点必须限定包范围——锚点字符串就写在矩阵数据文件里，全仓查找会命中自己（第一次变异因此不红，正是自指缺陷）；「不具备」也必须限定包范围——exec.Command 在仓库别处合法存在，不收窄范围则「MCP 不启服」这句话不成立。",
         "空扫描与空矩阵都判失败：扫不到 Go 文件、或矩阵为空时直接报错，否则路径写错会伪装成干净。",
-        "覆盖五行（instructions / mcp 本地配置 / mcp 不启服 / skills 共享根 / Claude 侧无 MCP 管理锚点）；媒体与预热两行无判定锚点，未覆盖，文档里明说不假装覆盖。"
+        "覆盖五行（instructions / mcp 本地配置 / mcp 不启服 / skills 共享根 / Claude 侧无 MCP 管理锚点）；媒体与预热两行无判定锚点，未覆盖，文档里明说不假装覆盖。",
+        "2026-12-01 补两条自指防护：语料构建排除 extmatrix.go 与 extmatrix_test.go（声明文件与其测试都含锚点串，留下即自我满足；测试文件里的断言串曾让自检先红一次）；并加 TestExtensionCorpusExcludesTheDeclaration 守住这个排除，防止后续重构把它悄悄去掉。"
       ]
     }
   },
