@@ -49,7 +49,12 @@ const (
 	// endpoint may be billed per picture, per token, or both, and a build that
 	// only understood one of the two would report a partial bill as complete.
 	EndpointUsageImages EndpointUsageKind = "images"
-	EndpointUsageNone   EndpointUsageKind = "none"
+	// EndpointUsageCharacters counts the characters of the text a speech
+	// request asked to synthesize. It is read from the request because the
+	// reply is audio bytes: there is no envelope to read, and the input text is
+	// the quantity speech is billed by.
+	EndpointUsageCharacters EndpointUsageKind = "characters"
+	EndpointUsageNone       EndpointUsageKind = "none"
 )
 
 // EndpointSpec is the single source of truth for one endpoint family: its
@@ -156,7 +161,7 @@ func AllEndpoints() []EndpointSpec {
 		{
 			Name: EndpointAudioSpeech, HTTPPath: "/v1/audio/speech", UpstreamPath: "/audio/speech",
 			Request: EndpointShapeJSON, Replies: []EndpointShape{EndpointShapeBinary},
-			Modality: ModalityAudio, Usage: EndpointUsageNone,
+			Modality: ModalityAudio, Usage: EndpointUsageCharacters,
 			MaxRequest: textCeiling, MaxReply: mediaReplyCeiling, Supported: true,
 		},
 		{

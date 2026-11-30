@@ -497,10 +497,11 @@
         "gw15.cache",
         "gw03.multimodal",
         "gw15.endpoints",
-        "gw15.imagebill"
+        "gw15.imagebill",
+        "gw15.charbill"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点 + images/edits、audio/transcriptions、audio/translations 三族 multipart 端点，含二进制与纯文本回复、端点用量口径、按族请求与回复上限）已落地。端点用量折算金额已部分落地（gw15.imagebill：图像按张计价，张数取自回复 data[]；音频按秒与语音按字符仍待做，时长不在请求里不可测）。待做：rerank 与 tasks 端点（无契约）、语义缓存、外部缓存后端。",
+      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点 + images/edits、audio/transcriptions、audio/translations 三族 multipart 端点，含二进制与纯文本回复、端点用量口径、按族请求与回复上限）已落地。端点用量折算金额已部分落地（gw15.imagebill：图像按张计价，张数取自回复 data[]；音频按秒仍待做，时长不在请求里不可测）；语音按字符已落地（gw15.charbill：字符数取自请求 input 并按 rune 计）。待做：rerank 与 tasks 端点（无契约）、语义缓存、外部缓存后端。",
       "status": "partial"
     },
     "GW-16": {
@@ -3606,6 +3607,38 @@
         "按张计费的乘法先饱和再相加：回绕会把一笔大额变成负数，而 perMillion 把负数读成 0。",
         "仍做：音频按秒（时长不在请求里，不可测）、语音按字符（需从请求侧计数）。"
       ]
+    },
+    "gw15.charbill": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestBillChargesSpeechPerCharacter|TestBillChargesAllThreeUnitsTogether|TestPriceRefusesNegativeCharRate|TestSpeechCharactersAreCountedInRunes|TestSpeechWithoutInputRecordsNoCharacters|TestSpeechRequestReachesTheBill)",
+        "./gateway/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/pricing_speech_test.go",
+        "go-core/gateway/server/bill_speech_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-15 语音按字符计价：audio.speech 改用 EndpointUsageCharacters，字符数取自请求体 input（按 rune 不按字节），Price 新增 char_per_m，账单用既有 perMillion 折算。",
+        "字符数从请求侧读、并在脱敏与改写之后读：回复是音频字节没有信封，而占位符比被替换的值长，上游处理的是占位符。",
+        "按 rune 不按字节：语音价格以字符计价，三个汉字是九字节，按字节算会超收三倍。",
+        "input 缺失或非字符串时记为「无读数」而不是 0：畸形请求由上游拒绝，凭空写 0 会把没测说成测得。",
+        "请求侧读数与回复侧读数合并而非覆盖：同一请求可能同时被 token、张数与字符数计价。",
+        "仍做：音频按秒（时长不在请求里，multipart 无 duration 字段，不可测）。"
+      ]
     }
   },
   "agents": {
@@ -3729,6 +3762,7 @@
       "gw17.guard",
       "gw15.cache",
       "gw15.imagebill",
+      "gw15.charbill",
       "gw15.endpoints",
       "task07.workspace",
       "task07.gitworktree",
@@ -3873,6 +3907,7 @@
       "gw17.guard",
       "gw15.cache",
       "gw15.imagebill",
+      "gw15.charbill",
       "gw15.endpoints",
       "task07.workspace",
       "task07.gitworktree",

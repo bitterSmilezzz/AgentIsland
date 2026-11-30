@@ -29,6 +29,10 @@ type Price struct {
 	// are billed per picture by most providers, and a token-only table priced
 	// every image request at nothing while looking complete.
 	PerImage int64 `yaml:"per_image" json:"per_image"`
+	// CharPerM prices one million characters of synthesized speech. Speech is
+	// quoted per character rather than per token, and a token-only table priced
+	// every speech request at nothing.
+	CharPerM int64 `yaml:"char_per_m" json:"char_per_m"`
 }
 
 // The pricing refusal codes.
@@ -65,7 +69,7 @@ func NewPriceTable(prices []Price) (*PriceTable, error) {
 	table := &PriceTable{tiers: make(map[string]Price, len(prices))}
 	for _, price := range prices {
 		if price.InputPerM < 0 || price.CachedInputPerM < 0 || price.CacheWritePerM < 0 ||
-			price.OutputPerM < 0 || price.ReasoningPerM < 0 || price.PerImage < 0 {
+			price.OutputPerM < 0 || price.ReasoningPerM < 0 || price.PerImage < 0 || price.CharPerM < 0 {
 			return nil, &PriceRefusal{Code: PriceNegative, Model: price.Model}
 		}
 		if price.Model == "*" {
@@ -131,6 +135,9 @@ type Charges struct {
 	// because a bill is one number in one currency: splitting images into a
 	// second bill would make a total that cannot be paid.
 	Images int64
+	// Chars counts the characters of text synthesized into speech, for the same
+	// reason: one request can be billed by two different units.
+	Chars int64
 }
 
 // chargesOf splits one usage report into billable counts. A negative value is
@@ -151,7 +158,7 @@ func chargesOf(usage map[string]int64) Charges {
 	}
 	return Charges{Input: plain, Cached: cached, CacheWrite: cacheWrite,
 		Output: positive(usage["output"]), Reasoning: positive(usage["reasoning"]),
-		Images: positive(usage["images"])}
+		Images: positive(usage["images"]), Chars: positive(usage["characters"])}
 }
 
 // Add accumulates another report. Counts add; nothing is rounded here.
@@ -162,6 +169,7 @@ func (c *Charges) Add(other Charges) {
 	c.Output = saturatingAdd(c.Output, other.Output)
 	c.Reasoning = saturatingAdd(c.Reasoning, other.Reasoning)
 	c.Images = saturatingAdd(c.Images, other.Images)
+	c.Chars = saturatingAdd(c.Chars, other.Chars)
 }
 
 // saturatingMul multiplies two non-negative counts, saturating at MaxInt64
@@ -249,6 +257,9 @@ func (t *PriceTable) priceAccumulated(model string, c Charges) Cost {
 	// division. The multiply saturates before it can wrap: a wrapped charge
 	// turns into a negative one that perMillion reads as zero.
 	total = saturatingAdd(total, saturatingMul(c.Images, tier.PerImage))
+	// Characters use the same per-million form as tokens, so the audited
+	// quotient/remainder split applies unchanged.
+	total = saturatingAdd(total, perMillion(c.Chars, tier.CharPerM))
 	return Cost{Micro: total, Priced: true, Model: model, Input: c.Input, Output: c.Output,
 		Cached: c.Cached, CacheWrite: c.CacheWrite, Reasoning: c.Reasoning}
 }

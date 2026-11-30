@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/config"
@@ -161,6 +162,12 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 	} else if len(s.rewriteStages()) > 0 {
 		decision.Tags = append(decision.Tags, governanceSkipNonJSON)
 	}
+	// Speech is billed by the characters of the text it synthesizes, and the
+	// reply is audio bytes with no envelope to read. The count therefore comes
+	// from the request the upstream will parse — after redaction and rewrites,
+	// because a placeholder is longer than the value it replaced and the
+	// upstream processes the placeholder.
+	requestUsage := endpointRequestUsage(ep, request.Body)
 	var restore *restorer
 	if len(request.Placeholders) > 0 {
 		if _, err := s.redactions.Add(request.Placeholders); err != nil {
@@ -231,6 +238,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 			status, errClass, usage = s.writeEndpointJSON(w, resp.Body, ep, restore)
 		}
 		resp.Body.Close()
+		usage = mergeUsage(usage, requestUsage)
 		result := ledger.Result{ID: id, Status: status, DurationMS: time.Since(started).Milliseconds(), Usage: usage, ErrorClass: errClass}
 		recorded := s.ledger.WriteResult(result) == nil
 		if !recorded && status == ledger.StatusOK {
@@ -495,4 +503,44 @@ func (s *Server) writeBinaryReply(w http.ResponseWriter, resp *http.Response, ep
 		return ledger.StatusInterrupted, "body_write", nil
 	}
 	return ledger.StatusOK, "", nil
+}
+
+// endpointRequestUsage reads the accounting a request itself states. Only the
+// character kind does: a speech reply is audio bytes, so the text length in the
+// request is the only measurable quantity, and it is what speech is billed by.
+//
+// An absent or non-string input is reported as no reading rather than as zero:
+// a malformed request is refused later by the upstream, and inventing a count
+// would put a made-up number in the ledger.
+func endpointRequestUsage(ep gateway.EndpointSpec, body []byte) map[string]int64 {
+	if ep.Usage != gateway.EndpointUsageCharacters {
+		return nil
+	}
+	var in struct {
+		Input *string `json:"input"`
+	}
+	if json.Unmarshal(body, &in) != nil || in.Input == nil {
+		return nil
+	}
+	// Characters, not bytes: the unit a speech price is quoted in is the
+	// character, and counting bytes would overcharge every non-ASCII text.
+	return map[string]int64{"characters": int64(utf8.RuneCountInString(*in.Input))}
+}
+
+// mergeUsage adds the request-side reading to the reply-side one. Both are
+// partial facts about the same request, so neither may overwrite the other: a
+// reply that reported tokens and a request that stated characters describe one
+// bill.
+func mergeUsage(reply, request map[string]int64) map[string]int64 {
+	if len(request) == 0 {
+		return reply
+	}
+	out := make(map[string]int64, len(reply)+len(request))
+	for key, value := range reply {
+		out[key] = value
+	}
+	for key, value := range request {
+		out[key] += value
+	}
+	return out
 }

@@ -61,7 +61,8 @@ func TestEndpointTableIsConsistent(t *testing.T) {
 			}
 		}
 		switch ep.Usage {
-		case EndpointUsagePrompt, EndpointUsageTokens, EndpointUsageImages, EndpointUsageNone:
+		case EndpointUsagePrompt, EndpointUsageTokens, EndpointUsageImages,
+			EndpointUsageCharacters, EndpointUsageNone:
 		default:
 			t.Fatalf("%s: usage kind %q", ep.Name, ep.Usage)
 		}

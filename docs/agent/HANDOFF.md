@@ -1670,3 +1670,31 @@ multipart / 二进制端点没有「字段」可设。跳过是对的，但静�
 **门禁**：`gw15.imagebill`（`pricing_images_test.go` + `bill_images_test.go`），纳入 `fast` 与 `ci`。变异两条均变红：去掉按张计费 → 三条用例全红；不数 `data[]` → 端到端与未知用例变红。
 
 **仍未做**：音频按秒（时长不在请求里，multipart 音频无 duration 字段，不可测——不能用文件大小猜）、语音按字符（要从请求侧 `input` 计数，需另开一条计数路径）。
+
+## GW-15 语音按字符计价（2026-12-01）
+
+上一轮把图像做成按张计价。语音是同一类缺口：`audio.speech` 的回复是音频字节、没有 `usage` 信封，于是语音请求在账本里没有用量、在账单里等于 0。
+
+**字符数从请求侧读，且读的是改写之后的请求**
+
+回复是二进制，能测的只有请求里的 `input` 文本长度。读取位置在脱敏与字段改写之后：占位符比被替换的值长，上游处理的是占位符，账单要跟着上游实际处理的字节走。
+
+**按 rune 不按字节**
+
+语音价格以字符计价。三个汉字是九字节，按字节算会超收三倍。用例 `TestSpeechCharactersAreCountedInRunes` 用「你好吗🙂」断言 4（而非 13），变异改成 `len()` 立刻变红。
+
+**「没有 input」与「input 为空」不同**
+
+`input` 缺失或非字符串时记为无读数，不写 `characters: 0`：畸形请求由上游拒绝，凭空写 0 会把「没测」说成「测得 0」。`input: ""` 是合法请求（零字符），会写 0——这两者靠字段是否存在区分，不靠值。
+
+**请求侧读数与回复侧读数合并，不覆盖**
+
+`mergeUsage` 相加而不是替换：同一请求可能同时被 token、张数、字符数计价（`TestBillChargesAllThreeUnitsTogether` 断言三者相加）。
+
+**改了一个既有用例的断言**
+
+`TestEndpointSpeechForwardsBinaryWhole` 原本断言整张用量表为空。它的真意是「不要为二进制回复捏造 token」，所以拆成：`characters` 必须是 2（`"hi"`），`input`/`output` 必须不存在。与上一轮图像那条同一处理方式。
+
+**门禁**：`gw15.charbill`（`pricing_speech_test.go` + `bill_speech_test.go`），纳入 `fast` 与 `ci`。变异两条均变红：按字节计数 → rune 用例红；不合并请求侧读数 → 三条红。
+
+**仍未做**：音频按秒（multipart 音频没有 duration 字段，文件大小不能冒充时长，保持不可测）。

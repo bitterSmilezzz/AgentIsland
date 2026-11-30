@@ -158,7 +158,17 @@ func TestEndpointSpeechForwardsBinaryWhole(t *testing.T) {
 	if entry.Status != ledger.StatusOK {
 		t.Fatalf("status recorded: %+v", entry)
 	}
-	if len(entry.Usage) != 0 {
+	// The character count is measured from the request text, so it must be
+	// there: speech is billed per character and this is the only measurable
+	// quantity for a reply made of audio bytes. Token accounting is a different
+	// fact and must not appear — nothing reported tokens.
+	if entry.Usage["characters"] != 2 {
+		t.Fatalf("the synthesized text is two characters: %+v", entry.Usage)
+	}
+	if _, ok := entry.Usage["input"]; ok {
+		t.Fatalf("token usage claimed for a binary reply: %+v", entry.Usage)
+	}
+	if _, ok := entry.Usage["output"]; ok {
 		t.Fatalf("token usage claimed for a binary reply: %+v", entry.Usage)
 	}
 }
