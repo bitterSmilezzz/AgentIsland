@@ -218,3 +218,38 @@ func TestApplyConfigAcceptsUpstreamChange(t *testing.T) {
 		t.Fatalf("status: %d %q", w.Code, w.Body.String())
 	}
 }
+
+// A hot apply must fail before touching state when a credential cannot be
+// resolved: the server would otherwise accept a config that fails only when
+// the first request tries that upstream.
+func TestApplyConfigRefusesUnresolvableCredential(t *testing.T) {
+	up, _ := upstreamRecorder(t)
+	cfg := testConfig(up.URL)
+	journal, err := ledger.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A resolver that refuses one reference and accepts the rest, like a
+	// keychain that does not hold the newly configured key.
+	s, err := New(cfg, journal, func(ref string) (string, error) {
+		if ref == "ENV:MISSING" {
+			return "", errors.New("reference not found")
+		}
+		return "secret", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.cacheRevision()
+	changed := cfg
+	changed.Upstreams = []config.Upstream{{Name: "up", BaseURL: up.URL, AuthRef: "ENV:MISSING", Models: []string{"m"}}}
+	if err := s.ApplyConfig(changed); err == nil {
+		t.Fatal("an unresolvable credential must be refused")
+	}
+	if s.cacheRevision() != before {
+		t.Fatal("a refused apply changed the running configuration")
+	}
+	if w := ask(t, s, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`); w.Code != http.StatusOK {
+		t.Fatalf("the server must keep serving its old config: %d %q", w.Code, w.Body.String())
+	}
+}

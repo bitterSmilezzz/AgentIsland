@@ -1593,3 +1593,12 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - **修法二**：新增 `Server.ApplyConfig`。此前只改 `s.cfg` 不重建 upstreams/policies/selector，等于「报新配置、跑旧表」。现在重建上游表与令牌策略并失效缓存；**路由或成员变更明确拒绝**（`ErrRoutingRequiresRestart`）——selector 持有 rounds/issued/cooldowns/consecutive failures，重建会静默清掉刚挣到的健康窗口。
 - **顺带修一个潜伏缺陷**：`newSelector` 从不初始化 `now`，而 cooldown/cooled 都读 `sel.now()`。`server.New` 另设了自己的时钟，所以只有直接调用 newSelector 才 panic——补 `TestNewSelectorIsUsableOnItsOwn` 钉住。
 - 变异三条均变红（Describe 回落、路由变更被接受、`now` 留 nil）。最后一条最初**没变红**：既有用例全走 `server.New`，绕开了这条构造路径；补独立用例后才命中。
+
+---
+
+## 64. GW-09 ApplyConfig 与 New 保持同门槛：热更新也要解析凭据
+
+- 缺陷：server.New 会解析每个上游的 AuthRef，ApplyConfig 只做 config.Validate（不解析凭据）。因此热更新会接受一个拿不到凭据的配置，直到第一个请求走那条上游才失败。
+- 修法：ApplyConfig 也解析凭据；任何引用拿不到就整体拒绝，**不改 cfg / upstreams / policies / cache**，旧配置继续服务。
+- 用例 TestApplyConfigRefusesUnresolvableCredential：构造带拒绝 resolver 的 Server，断言失败后修订号不变、旧配置仍能服务。变异（去掉凭据校验）变红。
+- 仍未做：ApplyConfig 目前没有生产调用者（只有测试）。把它接到 publish 或 SIGHUP 是下一步，需遵守「热更失败回退上一版并保留现场」的既定口径。

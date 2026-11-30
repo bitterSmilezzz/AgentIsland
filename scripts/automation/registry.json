@@ -3400,7 +3400,8 @@
         "发布备份与审计使用同一把配置锁。每次从磁盘读取变更前原始字节，以独占方式发布带唯一后缀的备份，审计写本次实际生成的基名。按配置文件保留最近 20 份新格式备份，过期名称不再使用，旧格式文件原样保留。CLI 连续发布 24 次核对保留窗口和每条审计的原始字节，配置包另验陈旧 Store 的差异以锁内读取为准。",
         "**移除第二写者**：PublishWithAudit 零生产调用者、只在测试里用，而且它直接 Publish（不取锁）并硬编码 config.backup，与真实入口（Store.UpdateWithAudit 的唯一后缀备份）已经分叉。删除该函数，审计路径只留一条；三个只测它的用例改写成走 Store.UpdateWithAudit 的真实入口断言（凭据只记名不记值、无变更不记、拒绝候选不留记录）。audit_publish.go 只保留 AuditPathFor。",
         "隔离变异：跳过审计追加变红（两条用例）；关掉敏感路径判定变红（凭据值进 diff）。**「不取文件锁」在本层不可观察**——包内用例串行执行，反例仍绿；同类行为由 CLI 层 TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock 覆盖，记为本层不可覆盖，不算通过。",
-        "**声明运行时作用域**：`gateway serve` 只在启动时 `config.Load` 一次，既没有信号处理也没有文件监听，因此 publish 写完文件后运行中的实例仍用启动时的配置。CLI 现在在 `--apply` 的输出里带 `runtime` 字段说明这一点；预览不带，因为预览没有运行时效果。变异两条均变红（去掉说明文字、预览也声称运行时效果）。未能做可靠运行时探测：实例锁在 `state-dir/gateway.lock`，而 publish 只知道配置文件路径，猜路径会让「正在运行」变成猜测。"
+        "**声明运行时作用域**：`gateway serve` 只在启动时 `config.Load` 一次，既没有信号处理也没有文件监听，因此 publish 写完文件后运行中的实例仍用启动时的配置。CLI 现在在 `--apply` 的输出里带 `runtime` 字段说明这一点；预览不带，因为预览没有运行时效果。变异两条均变红（去掉说明文字、预览也声称运行时效果）。未能做可靠运行时探测：实例锁在 `state-dir/gateway.lock`，而 publish 只知道配置文件路径，猜路径会让「正在运行」变成猜测。",
+        "**ApplyConfig 与 New 同门槛**：server.New 会解析每个上游的凭据引用，ApplyConfig 原先只做 config.Validate（不解析凭据），于是热更新会接受一个拿不到凭据的配置，直到第一个请求才失败。现在 ApplyConfig 也解析凭据，失败时整体拒绝、不改动任何状态。用例 TestApplyConfigRefusesUnresolvableCredential 用带拒绝 resolver 的 Server，断言失败后修订号不变且旧配置继续服务；变异（去掉凭据校验）变红。"
       ]
     },
     "gw14.alert": {

@@ -117,8 +117,14 @@ func (s *Server) ApplyConfig(cfg config.Config) error {
 	if !sameRouting(current, cfg) {
 		return ErrRoutingRequiresRestart
 	}
+	// New refuses an upstream whose credential cannot be resolved; a hot apply
+	// must hold the same bar, or the server would accept a config that fails on
+	// the first request through that upstream.
 	upstreams := make(map[string]config.Upstream, len(cfg.Upstreams))
 	for _, u := range cfg.Upstreams {
+		if _, err := s.resolve(u.AuthRef); err != nil {
+			return fmt.Errorf("server: credential %s: %w", u.Name, err)
+		}
 		upstreams[u.Name] = u
 	}
 	policies := make(map[string]gateway.TokenPolicy, len(cfg.Tokens))
