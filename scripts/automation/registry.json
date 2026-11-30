@@ -3366,7 +3366,11 @@
         "**修掉上一片引入的缺陷：写 CLI 只能成功一次**。config.Backup 用固定名 config.backup 并以 O_EXCL 创建，第一次 --apply 留下该文件后，第二次发布被 ErrExist 拒掉——探针实测第二次直接返回 1。",
         "修法**不动 Backup 的独占契约**：既有用例 TestBackupIsExclusive 明确要求第二次备份失败，而那个契约是对的——config.backup 是上次改动之前唯一的字节副本，覆盖它比拒绝更糟。改为在调用点解决：Store.Update 备份前先调用 ArchiveBackup，把上一代 rename 到 config.backup.N，于是倒出一个空位。谁也不覆盖谁，两步都是原子的。",
         "审计记录改为上报**最新**一代（config.backup.N 里 N 最大者），不再硬编码文件名，否则操作者会被指到比本次改动更早的文件。",
-        "新增用例 TestConfigPublishCanApplyMoreThanOnce：连续两次 --apply 都成功、两代备份同时在盘、两条审计记录各指不同备份。变异 2/2 变红并复绿（不归档上一代、审计上报最旧一代）。教训：当新需求与既有用例冲突时，先判断既有契约是否真的错；这次它没错，错的是我在函数里改了契约。"
+        "新增用例 TestConfigPublishCanApplyMoreThanOnce：连续两次 --apply 都成功、两代备份同时在盘、两条审计记录各指不同备份。变异 2/2 变红并复绿（不归档上一代、审计上报最旧一代）。教训：当新需求与既有用例冲突时，先判断既有契约是否真的错；这次它没错，错的是我在函数里改了契约。",
+        "**第二轮边界探针又抓到一个缺陷：备份会无界增长，最终让发布永久失败**。每一代都保留，一千代之后 freeBackupName 找不到空名，config publish --apply 报 no free backup name 就再也起不来——这和上一轮「只能成功一次」是同一个毛病：把「还能不能发布」绑在历史备份数量上。探针预置 1000 个代数实测到 code=1 才确认。",
+        "修法：给保留量设上限 MaxBackupGenerations=20，每次归档先 pruneBackups 再找空名。淘汰集合**按目录实际内容枚举**而不是在固定窗口内探测——窗口式淘汰在遇到超量历史时仍会漏掉多余项，等于把旧缺陷换个位置。prune 失败不阻塞发布：一个只读的旧文件不该让一次真实改动失败。",
+        "新增用例 TestConfigPublishOutlivesItsOwnBackups：预置 1..1000 全部占满后发布仍成功，且留下的代数有界。有界断言写成 ≤ MaxBackupGenerations+1——淘汰在 rename 之前，两者之间允许一代差额；承诺是「有界」而不是「恰好 N」。",
+        "变异 1/1 变红并复绿（不淘汰旧代）。**撤下 1 条不可观察变异**：把 MaxBackupGenerations 改大——测试本身就是拿这个常量做断言，改了常量等于改了断言，属自评出局，不记为通过。"
       ]
     },
     "gw14.alert": {

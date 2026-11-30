@@ -225,15 +225,75 @@ func ArchiveBackup(dir string) (string, error) {
 	if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
-	for n := 1; n <= 1000; n++ {
-		archived := filepath.Join(dir, "config.backup."+strconv.Itoa(n))
-		if _, err := os.Stat(archived); err == nil {
-			continue
+	// Prune first: a directory that already holds more generations than the
+	// retention window (written by an earlier build, or by hand) must not be
+	// able to block a publish. Then a free name is guaranteed to exist.
+	pruneBackups(dir)
+	name, err := freeBackupName(dir)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(current, name); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// MaxBackupGenerations is how many archived generations are kept. Keeping
+// every generation would make the count grow without bound, which eventually
+// blocks publication outright: the name search runs out. Keeping a bounded set
+// of recent generations is what an operator can actually use when a change
+// needs to be undone, and it costs a fixed amount of disk.
+const MaxBackupGenerations = 20
+
+// freeBackupName returns the first unused config.backup.N. It stays inside the
+// retention window, so an exhausted run of names can never be reported: the
+// oldest generation is pruned below to keep at least one free slot.
+func freeBackupName(dir string) (string, error) {
+	for n := 1; n <= MaxBackupGenerations+1; n++ {
+		name := filepath.Join(dir, "config.backup."+strconv.Itoa(n))
+		if _, err := os.Stat(name); errors.Is(err, os.ErrNotExist) {
+			return name, nil
 		}
-		if err := os.Rename(current, archived); err != nil {
-			return "", err
-		}
-		return archived, nil
 	}
 	return "", fmt.Errorf("config: no free backup name in %s", dir)
+}
+
+// pruneBackups deletes the oldest archived generations so at most
+// MaxBackupGenerations remain. A generation that cannot be removed is left in
+// place: failing a publish because one old file is read-only would trade a
+// real change for housekeeping.
+func pruneBackups(dir string) {
+	// The set is read from the directory rather than probed inside a fixed
+	// window: a directory that already holds more names than the window must
+	// still be pruned down, otherwise the excess keeps blocking the name search
+	// and the write path dies again.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	generations := make([]int, 0, len(entries))
+	for _, entry := range entries {
+		n, err := generationOf(entry.Name())
+		if err != nil {
+			continue
+		}
+		generations = append(generations, n)
+	}
+	sort.Ints(generations)
+	for len(generations) > MaxBackupGenerations {
+		oldest := generations[0]
+		generations = generations[1:]
+		_ = os.Remove(filepath.Join(dir, "config.backup."+strconv.Itoa(oldest)))
+	}
+}
+
+// generationOf reports the N of a config.backup.N name, and an error for any
+// other file so callers do not have to filter twice.
+func generationOf(name string) (int, error) {
+	const prefix = "config.backup."
+	if !strings.HasPrefix(name, prefix) {
+		return 0, fmt.Errorf("config: %s is not a backup generation", name)
+	}
+	return strconv.Atoi(strings.TrimPrefix(name, prefix))
 }

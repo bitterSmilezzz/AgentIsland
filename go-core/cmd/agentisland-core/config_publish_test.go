@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -222,5 +223,55 @@ func TestConfigPublishCanApplyMoreThanOnce(t *testing.T) {
 	}
 	if records[1].Backup == "" || records[1].Backup == records[0].Backup {
 		t.Fatalf("the second record must name its own backup: %+v", records)
+	}
+}
+
+// TestConfigPublishOutlivesItsOwnBackups pins the second form of the same
+// defect: archived generations must not accumulate without bound. Before the
+// retention window, a directory holding every name from .1 upward made every
+// further publish fail with "no free backup name" — the write path became
+// permanently unusable, and it took a thousand publishes to get there, so no
+// short test would ever have seen it.
+func TestConfigPublishOutlivesItsOwnBackups(t *testing.T) {
+	dir := t.TempDir()
+	// Occupy every name an earlier build could have written, well past the
+	// retained window.
+	for n := 1; n <= 1000; n++ {
+		name := filepath.Join(dir, "config.backup."+strconv.Itoa(n))
+		if err := os.WriteFile(name, []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: rotate", 1))
+	// The old fixed name is present too, as an earlier publish leaves it.
+	if err := os.WriteFile(filepath.Join(dir, "config.backup"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, code, _ := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply"})
+	})
+	if code != 0 {
+		t.Fatalf("publish must survive a full set of archived names, got %d", code)
+	}
+	// The retained window is bounded: the oldest generations are gone.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := 0
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "config.backup.") {
+			kept++
+		}
+	}
+	// The bound is enforced before the rename, so one extra generation can
+	// exist between pruning and archiving. "Bounded" is the promise; "exactly
+	// N" is not.
+	if kept > config.MaxBackupGenerations+1 {
+		t.Fatalf("archived generations were not pruned: %d kept", kept)
+	}
+	if kept == 0 {
+		t.Fatal("pruning removed everything, including the newest generation")
 	}
 }
