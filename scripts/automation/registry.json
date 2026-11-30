@@ -3907,7 +3907,8 @@
         "新增 StageConfig.OnError（refuse 默认 / skip）。默认 refuse 是安全面要求：一个声明的阶段没能塑造这条请求，就不能让它当作已执行放行。skip 是显式选择，只对仅作标注的改写安全。",
         "skip 必须留痕且与「已应用」可区分：Applied 与 Skipped 分开记录，账本里 skip 用 rewrite_skipped:<stage> 前缀——同一条 Tag 列表里两种相反含义，前缀是唯一的分界。",
         "统一了两条跳过路径：此前非 JSON 体记 rewrite_skipped_non_json（粗粒度），与 skip 策略的逐阶段记录不一致，读账本的人分不清两种痕迹的差别。现在两条都逐阶段记 rewrite_skipped:<stage>。",
-        "坏的 OnError 值在加载期拒绝（stage_bad_rewrite_on_error），接受一个拼错的值等于让人以为自己选了某种行为。"
+        "坏的 OnError 值在加载期拒绝（stage_bad_rewrite_on_error），接受一个拼错的值等于让人以为自己选了某种行为。",
+        "2026-12-01 补记：multipart 走端点路径，根本不进 ApplyRewrites——它的跳过原本只记一个粗粒度 rewrite_skipped_non_json，与 skip 策略的逐阶段记录不一致。现在两条路径都记 rewrite_skipped:<stage>。这条不一致是被端到端用例先红逼出来的，不是读代码发现的（既有用例当时只断言「跳过被记录」，换成精确标签名后才暴露）。"
       ]
     },
     "gw17.tagtrace": {

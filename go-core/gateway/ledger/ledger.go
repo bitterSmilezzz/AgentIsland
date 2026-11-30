@@ -58,13 +58,21 @@ type Intent struct {
 	// Routing is how the model was chosen: "direct", "alias:<name>" or
 	// "rule:<name>". Empty on records written before routing was recorded.
 	Routing string `json:"routing,omitempty"`
-	// Tags are the governance labels a matching stage attached. They are the
-	// only place a tag becomes evidence: a stage that tags a request and leaves
-	// no trace has changed nothing an operator can audit.
+	// Tags are everything the governance plane recorded about this request. The
+	// list carries three shapes, and a reader has to tell them apart:
+	//
+	//   - a bare value is a label a matching stage attached;
+	//   - "tagged_by:<stage>" names the rule that attached that label, because a
+	//     value alone cannot tell an operator which configuration line to edit;
+	//   - "rewrite_applied:<stage>" and "rewrite_skipped:<stage>" are body edits
+	//     that happened or were declared and did not.
+	//
+	// They share one list because they describe one request, but they mean three
+	// different things — the prefix is what keeps a label from reading as an edit.
 	//
 	// Omitted when empty, so a record written before tags existed and one with
-	// no tags attached are byte-identical. No schema bump: the field is optional
-	// and readers that do not know it ignore it.
+	// none attached are byte-identical. No schema bump: the field is optional and
+	// readers that do not know it ignore it.
 	Tags []string `json:"tags,omitempty"`
 	// Project is the operator-declared billing project, frozen when the
 	// request ran. Empty means the config declared none; it is not a project
@@ -95,9 +103,10 @@ type Entry struct {
 	// gateway recorded them.
 	Requested string
 	Routing   string
-	// Tags are the governance labels attached to this request. Empty means no
-	// stage labelled it, which is also what every record written before tags
-	// existed reads as.
+	// Tags carry the same three shapes as the intent: a bare label, the
+	// "tagged_by:" rule name, and the two "rewrite_" outcomes. Empty means no
+	// stage declared anything at all — not that a stage ran and did nothing,
+	// which would have left a skipped tag.
 	Tags []string
 	// Project is the frozen billing project from the intent.
 	Project    string
