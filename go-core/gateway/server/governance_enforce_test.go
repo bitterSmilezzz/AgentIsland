@@ -56,7 +56,16 @@ func TestGovernanceTagReachesTheLedger(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("exactly one record: %+v", entries)
 	}
-	if len(entries[0].Tags) != 1 || entries[0].Tags[0] != "m" {
+	// The label value is what proves the stage matched; the rule that attached it
+	// is recorded beside it so the record can name what to edit. An exact count
+	// would break on every record-shape change without testing the claim.
+	matched := false
+	for _, tag := range entries[0].Tags {
+		if tag == "m" {
+			matched = true
+		}
+	}
+	if !matched {
 		t.Fatalf("the tag did not reach the ledger: %+v", entries[0])
 	}
 	// A non-matching pattern leaves no tag, so the field is evidence of a match
@@ -109,8 +118,25 @@ func TestGovernanceAppliesToTheEndpointSurface(t *testing.T) {
 		t.Fatalf("status: %d %q", w.Code, w.Body.String())
 	}
 	entries := reconcile(t, s)
-	if len(entries) != 1 || len(entries[0].Tags) != 1 || entries[0].Tags[0] != "m" {
-		t.Fatalf("the endpoint surface must apply the same stages: %+v", entries)
+	// The stage is recorded twice on purpose: once as the label it attached and
+	// once as the rule that attached it. The claim being tested here is that the
+	// endpoint surface runs the same stage as the conversation surface, so the
+	// label value is what has to be present — an exact tag count would break on
+	// every future record-shape change without testing anything more.
+	if len(entries) != 1 {
+		t.Fatalf("exactly one record: %+v", entries)
+	}
+	tagged, labelledBy := false, false
+	for _, tag := range entries[0].Tags {
+		if tag == "m" {
+			tagged = true
+		}
+		if tag == governanceTaggedByPrefix+"tag-m" {
+			labelledBy = true
+		}
+	}
+	if !tagged || !labelledBy {
+		t.Fatalf("the endpoint surface must apply the same stages: %+v", entries[0].Tags)
 	}
 	if len(*seen) != 1 {
 		t.Fatalf("the request must reach the upstream: %d", len(*seen))

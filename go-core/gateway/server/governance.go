@@ -47,6 +47,12 @@ func (s *Server) govern(point, model string, bodyBytes int) governDecision {
 			return decision
 		}
 		if len(verdict.Tags) > 0 {
+			// The verdict's Tags are the label values the rule attached, which is
+			// what a reader cares about. The rule that attached them is recorded
+			// alongside, because a ledger entry saying only "m" cannot answer
+			// which stage put it there — and a rule nobody can find is a rule
+			// nobody can turn off.
+			decision.Tags = append(decision.Tags, governanceTaggedByPrefix+verdict.Name)
 			// Tags are kept even when a later stage declines: the refusal is
 			// what a caller acts on, and dropping the labels would hide which
 			// rules had already matched. ApplyStages stops on the first denial,
@@ -134,10 +140,16 @@ func (s *Server) applyRewrites(w http.ResponseWriter, decision *governDecision, 
 		http.Error(w, "governance rewrite could not apply: "+reason, http.StatusInternalServerError)
 		return body, false
 	}
-	decision.Tags = append(decision.Tags, result.Applied...)
-	// A skipped stage is recorded with a prefix so the ledger cannot read it as
-	// one that applied. Same tag list, opposite meaning — the prefix is the only
-	// thing keeping them apart for whoever reads the record later.
+	// Applied and skipped stages are both prefixed, and a tag stage is not.
+	//
+	// The three live in one list and mean three different things: a tag is a
+	// label a matching rule attached, "rewrite_applied:" says a field was set,
+	// and "rewrite_skipped:" says it was declared and did not run. Leaving
+	// rewrites as bare names would make the ledger show "fast-route" and
+	// "ask-for-usage" side by side with nothing to tell a label from an edit.
+	for _, name := range result.Applied {
+		decision.Tags = append(decision.Tags, governanceAppliedPrefix+name)
+	}
 	for _, name := range result.Skipped {
 		decision.Tags = append(decision.Tags, governanceSkipPrefix+name)
 	}
@@ -154,6 +166,17 @@ const governanceSkipNonJSON = "rewrite_skipped_non_json"
 // apply to this body. The tag says "declared, did not run", which is a different
 // fact from "never declared" and from "ran".
 const governanceSkipPrefix = "rewrite_skipped:"
+
+// governanceAppliedPrefix tags a rewrite stage that changed the body. The ledger
+// carries plain tag labels and prefixed rewrite outcomes in one list, so the
+// prefix is what separates "this rule labelled the request" from "this rule
+// edited it".
+const governanceAppliedPrefix = "rewrite_applied:"
+
+// governanceTaggedByPrefix names the stage that attached a label. The label
+// value alone does not identify the rule, and a ledger that cannot name the rule
+// cannot tell an operator what to edit.
+const governanceTaggedByPrefix = "tagged_by:"
 
 // rewriteStages returns the declared stages that rewrite a body. It is used to
 // decide whether a non-JSON body carries a skip tag, so it must not apply the

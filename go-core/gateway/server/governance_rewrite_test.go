@@ -64,7 +64,7 @@ func TestGovernanceRewriteIsRecordedInTheLedger(t *testing.T) {
 	}
 	found := false
 	for _, tag := range entries[0].Tags {
-		if tag == "ask-for-usage" {
+		if tag == governanceAppliedPrefix+"ask-for-usage" {
 			found = true
 		}
 	}

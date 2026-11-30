@@ -1903,3 +1903,21 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **变异两条均变红**：把所有失败都当 skip（默认安全面失守）→ `TestRewriteOnErrorDefaultsToRefuse` 红；跳过时不记录 → `TestRewriteOnErrorSkipForwardsAndRecords` 红。
 
 **仍未做**：MCP 网关——计划里只有一句列举、没有验收口径，按「不搭没有验收路径的空壳」不自行发明契约；插件注册机制。
+
+## GW-17 账本可追溯：tag 规则名落地（2026-12-01）
+
+`tag` 阶段此前**只把 pattern 写进账本**（例如 `m`），阶段名从未落地。读账本的人因此只能看到「这条请求被贴了标签 m」，看不到是哪条规则贴的——**不知道该改哪一行配置**。而 rewrite 记的是阶段名，两种阶段在同一个 `Tags` 列表里用了两套不同的标识方式。
+
+**现在的三种形态各可区分**：
+
+- 标签阶段：标签值（`m`）+ 规则名（`tagged_by:tag-m`）
+- 改写已应用：`rewrite_applied:edit`
+- 改写被跳过：`rewrite_skipped:edit`
+
+裸阶段名不再出现。理由很直接：裸名与标签值长得一模一样，混在一个列表里就分不出「这个规则贴了标签」和「这个规则改了字段」。
+
+**变异暴露了一次断言写宽**：新用例最初写「标签值**或**规则名任一成立即为已标注」，去掉 `tagged_by` 后仍绿——那等于没在测规则名。改成两者都必须有，变异立刻变红并精确指向「规则名缺失」。写「至少满足其一」的断言时要想清它到底在守什么。
+
+**两条既有用例按意图改了断言**：`TestGovernanceTagReachesTheLedger` 与 `TestGovernanceAppliesToTheEndpointSurface` 原来断言「tags 恰好一个且等于 m」。它们真正要守的是「端点面与会话面跑同一套阶段」，所以改为断言标签值存在，不再锁死 tag 数量——锁数量会在每次记录形态变化时红，却不测任何新东西。
+
+**门禁**：`gw17.tagtrace`（`governance_tagtrace_test.go`）。单独开文件是因为 `governance_rewrite_test.go` 已被 `gw17.rewrite` 与 `gw17.skips` 共用，第三个检查项再挂同一文件会触发「一个测试文件只归一个检查项」。
