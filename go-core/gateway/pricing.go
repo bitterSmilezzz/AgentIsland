@@ -150,11 +150,23 @@ func (c *Charges) Add(other Charges) {
 // perMillion converts a token count and a per-million price into micro-units,
 // rounding down: a bill may understate by less than one micro-unit, never
 // overstate. It is applied once per rate per bill, not once per request.
+//
+// The multiply-then-divide form overflows int64 long before the answer does:
+// 1e13 tokens at 1e9 micro-units per million should cost 1e16 micro-units,
+// but tokens*pricePerM is 1e22 and wraps to a value thousands of times too
+// small. Splitting into quotient and remainder keeps the intermediate in range:
+// every product below is at most 1e6 * pricePerM plus tokens*1, both of which
+// fit when the final answer fits.
 func perMillion(tokens, pricePerM int64) int64 {
 	if tokens <= 0 || pricePerM <= 0 {
 		return 0
 	}
-	return tokens * pricePerM / 1_000_000
+	tq, tr := tokens/1_000_000, tokens%1_000_000
+	pq, pr := pricePerM/1_000_000, pricePerM%1_000_000
+	// tokens*pricePerM/1e6 expands to tq*pq*1e6 + tq*pr + tr*pq +
+	// tr*pr/1e6. Grouped as below, every intermediate fits: tq*pricePerM
+	// is at most the final answer, tr*pq < pricePerM, and tr*pr < 1e12.
+	return tq*pricePerM + tr*pq + tr*pr/1_000_000
 }
 
 // priceCharges prices one usage report. It is chargesOf followed by

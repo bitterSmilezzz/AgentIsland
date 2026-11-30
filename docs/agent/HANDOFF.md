@@ -1532,3 +1532,14 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 用例两条：拆分与合并必须同价；多模型必须各按自己的费率折算（用 650 vs 300 这种能区分的数）。
 - 变异两条均变红。第二条第一次**没变红**——原用例里两个模型都取整到 0，差异不可观测；把用例换成 1e6 token 后才真正可观测。
 - 判据：**「不虚报」不等于「可以少收」**。向下取整本身是对的，但每次请求都取整会让误差随调用次数累积。
+
+---
+
+## 59. GW-13 修掉 perMillion 的整数溢出
+
+- 实测：1e13 token 配 1e9 微单位/百万，正确账单 1e16，但 tokens*pricePerM=1e22 回绕成 1.86e12，少收约 5000 倍。**中间值溢出远早于结果溢出**——和 ReserveInFlight 防加溢出的判据一样。
+- 修法：token 和价格都拆成商与余数，`tq*pricePerM + tr*pq + tr*pr/1e6`。tq*pricePerM 不超过最终答案，tr*pq < pricePerM，tr*pr < 1e12，每个中间乘积都有界。
+- 用例 TestPerMillionDoesNotOverflow 四个子用例：大乘积、大价格配小 token（第二层边界，只拆 token 时这里仍溢出）、正常小额取整、恰好一百万。
+- 变异两条均变红。第二条第一次**不可编译**（pq/pr 未使用），补 `_ = pq; _ = pr` 后成立——不可编译不算变红。
+
+判据：金额换算里「先乘后除」几乎总在结果溢出前先让中间值溢出。凡是 `a*b/c` 形式且 a、b 都可能大，先拆成商与余数。
