@@ -41,33 +41,27 @@ func (l *Latency) Record(elapsedMS int64) bool {
 	return true
 }
 
-func (l *Latency) p95() *int64 {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.samples) == 0 {
-		return nil
-	}
-	sorted := append([]int64{}, l.samples...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
-	n := len(sorted)
-	rank := (95*n + 99) / 100
-	index := rank - 1
-	if index < 0 {
-		index = 0
-	}
-	if index >= n {
-		index = n - 1
-	}
-	value := sorted[index]
-	return &value
-}
-
 func (l *Latency) Summary() LatencySummary {
 	l.mu.Lock()
 	samples := len(l.samples)
 	discarded := l.discarded
+	var percentile *int64
+	if samples > 0 {
+		sorted := append([]int64{}, l.samples...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+		rank := (95*samples + 99) / 100
+		index := rank - 1
+		if index < 0 {
+			index = 0
+		}
+		if index >= samples {
+			index = samples - 1
+		}
+		value := sorted[index]
+		percentile = &value
+	}
 	l.mu.Unlock()
-	summary := LatencySummary{Samples: samples, Discarded: discarded, P95MS: l.p95(), VerdictAvailable: samples >= MinSamplesForVerdict && discarded == 0}
+	summary := LatencySummary{Samples: samples, Discarded: discarded, P95MS: percentile, VerdictAvailable: samples >= MinSamplesForVerdict && discarded == 0}
 	if summary.VerdictAvailable && summary.P95MS != nil {
 		meets := *summary.P95MS <= TargetP95MS
 		summary.MeetsTarget = &meets

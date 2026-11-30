@@ -258,7 +258,8 @@
       "title": "邮箱通知",
       "checks": [
         "not02.smtp",
-        "not02.delivery"
+        "not02.delivery",
+        "not02.latencyconsistency"
       ],
       "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。待做：真正的到达确认——需要运行 SMTP 服务端接收 DSN 退信通知，是另一子系统；摘要/报告类邮件的模板。",
       "audit_ref": "docs/测试映射盘点.md",
@@ -4089,6 +4090,37 @@
         "标签明确不声称送达：accepted 的文案是「已受理，未确认送达」。本构建收不到退信通知（需要运行 SMTP 服务端接 DSN），所以 delivered 这个状态无法观测——写成 delivered 就是猜。用例断言三个标签都不含「已送达/已到达/送达成功」。",
         "变异两条均变红：bounced 判定不区分阶段 → DATA 554 与 MAIL 552 被判为退信；accepted 标签改成「已送达」→ 文案断言红。"
       ]
+    },
+    "not02.latencyconsistency": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSummaryDescribesOneMoment",
+        "./remote/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/remote/latency_test.go"
+      ],
+      "source": [
+        "2026-12-01 修一处真实的快照不一致：remote.Latency.Summary() 原来分两次加锁——先读样本数，再调 p95() 读样本。并发 Record 落在两次加锁之间时，判定用的样本数与分位数来自不同时刻。改为单锁内读完全部字段，并删掉已无调用者的 p95()（留着会让两套分位逻辑并存）。",
+        "用例 TestSummaryDescribesOneMoment 在并发 Record 下断言字段恒等式：有判定必有 p95、有样本必有 p95、判定要求样本数达标。",
+        "诚实边界：这条用例抓不到「两次加锁」本身。曾两次尝试用它做变异（直接还原、加 runtime.Gosched() 制造让出），两次都不红——因为每个字段各自一致，不一致只在两者之间，需要测试无法可靠制造的交错。用例注释里写明了这一点：单锁是结构性修复，靠评审保证，不靠这条用例。",
+        "登记仍保留：它确实能抓「删掉 p95」「判定不看样本数」「有样本却报无分位」三类回归。"
+      ],
+      "command_env": {
+        "NOT02_LATENCY_CONSISTENCY": "1"
+      }
     }
   },
   "agents": {
@@ -4240,7 +4272,8 @@
       "gw13.address",
       "gw04.candmodel",
       "gw04.subgroups",
-      "not02.delivery"
+      "not02.delivery",
+      "not02.latencyconsistency"
     ],
     "browser": [
       "not01.latencyui",
@@ -4400,7 +4433,8 @@
       "gw13.address",
       "gw04.candmodel",
       "gw04.subgroups",
-      "not02.delivery"
+      "not02.delivery",
+      "not02.latencyconsistency"
     ],
     "client": [
       "task04.claudeplanclient"

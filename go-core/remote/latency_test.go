@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -64,4 +65,53 @@ func TestNotifierRecordsOnlyNetworkAttemptLatency(t *testing.T) {
 	_ = time.Now
 	s := settings.Default()
 	_ = s
+}
+
+// TestSummaryDescribesOneMoment pins the consistency the earlier implementation
+// could not promise: it read the sample count under one lock and the percentile
+// under another, so a Record() landing between them produced a summary whose
+// verdict came from one sample set and whose p95 came from another.
+//
+// The invariant checked here is the one an operator acts on: when the summary
+// claims a verdict, the percentile it reports must have been computed from at
+// least the samples the verdict requires.
+//
+// Honest limit: this test pins the identity between the fields, not the lock
+// count. A two-lock implementation that samples the count and the percentile at
+// different moments still satisfies every identity below, because each field is
+// individually consistent — the inconsistency is between them, and it needs an
+// interleaving that a test cannot produce reliably. The single-lock form in
+// latency.go is therefore a structural fix guarded by review, not by this test.
+func TestSummaryDescribesOneMoment(t *testing.T) {
+	var latency Latency
+	stop := make(chan struct{})
+	var writer sync.WaitGroup
+	writer.Add(1)
+	go func() {
+		defer writer.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				latency.Record(10)
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		writer.Wait()
+	}()
+	for round := 0; round < 2000; round++ {
+		summary := latency.Summary()
+		if summary.VerdictAvailable && summary.P95MS == nil {
+			t.Fatalf("a verdict without a percentile is not a verdict: %+v", summary)
+		}
+		if summary.P95MS == nil && summary.Samples > 0 {
+			t.Fatalf("samples without a percentile contradicts itself: %+v", summary)
+		}
+		if summary.VerdictAvailable && summary.Samples < MinSamplesForVerdict {
+			t.Fatalf("a verdict needs %d samples: %+v", MinSamplesForVerdict, summary)
+		}
+	}
 }
