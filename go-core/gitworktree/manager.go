@@ -28,6 +28,49 @@ var ErrBaseDrifted = errors.New("gitworktree: base_drifted")
 // not.
 var ErrWorktreeDirty = errors.New("gitworktree: worktree_dirty")
 
+// ErrQuotaExceeded is the sentinel a QuotaRefusal unwraps to, for callers that
+// only need "was it the quota" rather than the numbers.
+var ErrQuotaExceeded = errors.New("gitworktree: worktree_quota_exceeded")
+
+// QuotaRefusal reports an allocation refused because the declared ceiling is
+// already reached. It carries the numbers because the operator's next question
+// is always "reached by how many, and which tasks hold them" — a bare boolean
+// sends them to the logs.
+type QuotaRefusal struct {
+	Limit  int
+	Active int
+	Task   string
+}
+
+func (e *QuotaRefusal) Error() string {
+	return ErrQuotaExceeded.Error() + ": limit " + itoa(e.Limit) + " reached by " + itoa(e.Active) + " active claims"
+}
+
+// Unwrap lets errors.Is(err, ErrQuotaExceeded) work without losing the numbers.
+func (e *QuotaRefusal) Unwrap() error { return ErrQuotaExceeded }
+
+func itoa(value int) string {
+	if value == 0 {
+		return "0"
+	}
+	negative := value < 0
+	if negative {
+		value = -value
+	}
+	var digits [20]byte
+	i := len(digits)
+	for value > 0 {
+		i--
+		digits[i] = byte('0' + value%10)
+		value /= 10
+	}
+	if negative {
+		i--
+		digits[i] = '-'
+	}
+	return string(digits[i:])
+}
+
 // ErrTaskNotFound means no worktree is registered for the task id.
 var ErrTaskNotFound = errors.New("gitworktree: task_not_found")
 
@@ -92,10 +135,34 @@ type spec struct {
 // repository.
 type Manager struct {
 	claims map[string]*spec
+	// limit is the most claims that may be alive at once. Zero means "not
+	// declared", which is the behaviour every caller had before quotas
+	// existed: an undeclared ceiling must not start refusing work.
+	limit int
 }
 
-// NewManager returns a manager with no claims.
+// NewManager returns a manager with no claims and no quota.
 func NewManager() *Manager { return &Manager{claims: map[string]*spec{}} }
+
+// NewManagerWithLimit returns a manager that refuses to keep more than limit
+// claims alive at once. A non-positive limit means no quota.
+//
+// The quota counts live claims, not allocations: a ceiling on how many were
+// ever made would fill up permanently after the first few long tasks and then
+// refuse work forever. A released claim frees its slot.
+func NewManagerWithLimit(limit int) *Manager {
+	manager := NewManager()
+	if limit > 0 {
+		manager.limit = limit
+	}
+	return manager
+}
+
+// Limit reports the declared ceiling, 0 when none is declared.
+func (m *Manager) Limit() int { return m.limit }
+
+// Active reports how many claims are alive.
+func (m *Manager) Active() int { return len(m.claims) }
 
 // Allocate binds a task to its own branch and records the base it branched
 // from.
@@ -107,6 +174,16 @@ func NewManager() *Manager { return &Manager{claims: map[string]*spec{}} }
 func (m *Manager) Allocate(taskID, branch, baseCommit string, clean bool) error {
 	if !clean {
 		return ErrWorktreeDirty
+	}
+	// The quota is checked before anything is written, so a refused allocation
+	// leaves no claim behind. Re-allocating a task that already holds a claim
+	// does not raise the live count, so it is not a quota violation — refusing
+	// it would make a task unable to refresh its own claim once the ceiling was
+	// reached by others.
+	if m.limit > 0 {
+		if _, existing := m.claims[taskID]; !existing && len(m.claims) >= m.limit {
+			return &QuotaRefusal{Limit: m.limit, Active: len(m.claims), Task: taskID}
+		}
 	}
 	for id, existing := range m.claims {
 		if id != taskID && existing.branch == branch {
