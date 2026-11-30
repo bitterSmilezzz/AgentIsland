@@ -333,7 +333,8 @@
       "checks": [
         "gw04.select",
         "gw04.aliaschain",
-        "gw04.candmodel"
+        "gw04.candmodel",
+        "gw04.subgroups"
       ],
       "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。待做：嵌套组与组间配额、更细的候选属性（候选级模型名覆盖等）。",
       "status": "partial"
@@ -4030,6 +4031,35 @@
         "加载期拒绝「覆盖名等于 route 名」的声明：它什么都没改，却看起来像做了区分，还会掩盖「当前没有覆盖在生效」这个事实。",
         "变异三条均变红：忽略成员 Model → 上游收到 route 名；账本记上游名 → 账本与价目表对不上；去掉校验 → 同名覆盖被接受。"
       ]
+    },
+    "gw04.subgroups": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestSubgroupsExpandIntoFlatMembers|TestSubgroupCycleIsRefusedAtLoad|TestSubgroupLeafSharedByTwoGroupsIsDeduplicated|TestDecodeExpandsSubgroups)",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/config/subgroups_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-04 嵌套组接线：go-core/gateway/routing.go 早就有 FlattenGroup 与 ValidateGroup（含深度限制、环检测、单组内去重），但只被测试调用，没有生产调用点（selection.go 明写「nested groups 留给后续」）。本轮让配置层用上它们。",
+        "Route.Subgroups 声明子组；Decode 在校验之前展开成扁平 members，因此下游六种策略、权重分布与计费全部保持「只有一层」的假设，不必每处都学深度。",
+        "跨组去重是本轮修的真实缺陷：FlattenGroup 只在单个 root 内去重，两个子组共享同一个叶子时它会以两个身份出现，权重被静默加倍。用例先红后修（[shared shared only]）。",
+        "环与超深嵌套在加载期拒绝，绝不等到请求时——一个自包含的组在选路时会爆栈。",
+        "变异三条：去掉跨组去重 → 共享叶子出现两次；Decode 不再展开 → 只有经 Decode 的用例能抓到（前三条用例直接调 ExpandGroups 抓不到，为此专门补了一条 Decode 全路径用例）；环不拒绝 → 环用例红。"
+      ]
     }
   },
   "agents": {
@@ -4179,7 +4209,8 @@
       "gw17.tagtrace",
       "gw08.noadd",
       "gw13.address",
-      "gw04.candmodel"
+      "gw04.candmodel",
+      "gw04.subgroups"
     ],
     "browser": [
       "not01.latencyui",
@@ -4337,7 +4368,8 @@
       "gw17.tagtrace",
       "gw08.noadd",
       "gw13.address",
-      "gw04.candmodel"
+      "gw04.candmodel",
+      "gw04.subgroups"
     ],
     "client": [
       "task04.claudeplanclient"

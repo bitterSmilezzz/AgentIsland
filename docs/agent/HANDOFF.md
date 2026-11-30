@@ -2038,3 +2038,19 @@ GW-04 的待做里有一项「更细的候选属性（候选级模型名覆盖�
 **变异三条均变红**：忽略成员 `Model` → 上游收到 route 名；账本记上游名 → 与价目表对不上；去掉校验 → 同名覆盖被接受。
 
 **门禁**：`gw04.candmodel`（`go-core/gateway/server/candidate_model_test.go` + `go-core/gateway/config/candidate_model_test.go`）。
+
+## GW-04 嵌套组接线（2026-12-01）
+
+`go-core/gateway/routing.go` 早就有 `FlattenGroup` 与 `ValidateGroup`（含深度限制、环检测、单组内去重），但**只被测试调用**——`selection.go` 甚至明写「nested groups 留给后续」。本轮让配置层用上它们。
+
+**做法**：`Route.Subgroups` 声明子组；`Decode` 在**校验之前**展开成扁平 `members`。这样下游六种策略、权重分布与计费全部保持「只有一层」的假设，不必每处都学深度——展开一次，其余照旧。
+
+**修了一个真实缺陷**：`FlattenGroup` 只在单个 root 内去重。两个子组共享同一个叶子时，它会以两个身份出现，**权重被静默加倍**。用例先红（`[shared shared only]`），加跨组去重后转绿。这条正是 `FlattenGroup` 注释里承诺、但单个 root 的调用方式破坏的行为。
+
+**环与超深嵌套在加载期拒绝**：一个自包含的组在选路时会爆栈，不能在请求时才失败。
+
+**变异暴露了用例缺口**：前三条用例都直接调 `ExpandGroups`，所以「`Decode` 不再展开」这个变异**不红**——接线本身没被测试。补了一条走 `Decode` 全路径的用例后，该变异才变红。这是「声明 + 展开」这类设计的典型陷阱：helper 测得很全，接线没测。
+
+**门禁**：`gw04.subgroups`（`go-core/gateway/config/subgroups_test.go`）。
+
+**仍未做**：组间配额（需要先定配额语义：按组累计用量？按组并发？与既有 token budget 的关系）。

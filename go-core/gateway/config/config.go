@@ -119,6 +119,14 @@ type Route struct {
 	// `members: [name]` form, and an entry that is left out keeps the
 	// strategy default: weight 1, not paused.
 	Candidates []CandidateAttributes `yaml:"candidates,omitempty"`
+	// Subgroups declares nested groups this route's members may name. A member
+	// that names a declared subgroup is expanded at load time into its leaves,
+	// so selection still works on a flat candidate list: the strategies, the
+	// weight distribution and the billing were all written for one level.
+	//
+	// The expansion is where a cycle or an over-deep nest is refused — at load,
+	// never at request time (gateway.ValidateGroup).
+	Subgroups map[string][]CandidateAttributes `yaml:"subgroups,omitempty"`
 }
 
 // CandidateAttributes is one member's declared selection attributes. It is
@@ -196,6 +204,14 @@ func Decode(data []byte) (Config, error) {
 	if err := dec.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("config: decode: %w", err)
 	}
+	// Groups are expanded before validation: what validate.go sees must be the
+	// flat member list the rest of the build runs on, or it would accept a
+	// member name that only exists as a group.
+	expanded, err := ExpandGroups(cfg)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg = expanded
 	if err := Validate(cfg, nil); err != nil {
 		return Config{}, err
 	}
@@ -231,4 +247,90 @@ func Revision(cfg Config) string {
 // Summary is the non-sensitive state used in previews and health replies.
 func Summary(cfg Config) string {
 	return strings.TrimSpace(Describe(cfg))
+}
+
+// ExpandGroups replaces members that name a declared subgroup with that
+// subgroup's leaves, recursively.
+//
+// Nesting is expanded at load time so everything downstream keeps working on a
+// flat candidate list: the six strategies, the weight distribution and the
+// billing all assume one level, and teaching each of them about depth would put
+// the same rule in six places.
+//
+// A member that names neither a declared subgroup nor an upstream is left alone:
+// validate.go refuses it with its own message, which is more specific than
+// anything this function could say.
+func ExpandGroups(cfg Config) (Config, error) {
+	for index, route := range cfg.Routes {
+		if len(route.Subgroups) == 0 {
+			continue
+		}
+		expanded, err := expandRoute(route)
+		if err != nil {
+			return Config{}, fmt.Errorf("routes[%s].subgroups: %w", route.Model, err)
+		}
+		cfg.Routes[index].Members = expanded
+	}
+	return cfg, nil
+}
+
+// expandRoute flattens one route's members against its declared subgroups.
+func expandRoute(route Route) ([]string, error) {
+	resolver := func(name string) []gateway.Member {
+		attributes, ok := route.Subgroups[name]
+		if !ok {
+			// A leaf: the member is an upstream name.
+			leaf := gateway.Candidate{Name: name}
+			return []gateway.Member{{Kind: gateway.MemberLeaf, Leaf: &leaf}}
+		}
+		members := make([]gateway.Member, 0, len(attributes))
+		for _, attribute := range attributes {
+			if _, nested := route.Subgroups[attribute.Name]; nested {
+				members = append(members, gateway.Member{Kind: gateway.MemberGroup, Group: attribute.Name})
+				continue
+			}
+			leaf := gateway.Candidate{Name: attribute.Name, Weight: attribute.Weight, Paused: attribute.Paused, Model: attribute.Model}
+			members = append(members, gateway.Member{Kind: gateway.MemberLeaf, Leaf: &leaf})
+		}
+		return members
+	}
+	edges := func(name string) []string {
+		attributes, ok := route.Subgroups[name]
+		if !ok {
+			return nil
+		}
+		out := make([]string, 0, len(attributes))
+		for _, attribute := range attributes {
+			out = append(out, attribute.Name)
+		}
+		return out
+	}
+	flat := make([]string, 0, len(route.Members))
+	// Deduplication has to span every member of the route, not just the leaves
+	// inside one group: a model that sits in two declared subgroups would
+	// otherwise take two shares and quietly double the weight the operator
+	// wrote down. FlattenGroup deduplicates within one root, so the cross-root
+	// case is this loop's job.
+	seen := make(map[string]bool, len(route.Members))
+	add := func(name string) {
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		flat = append(flat, name)
+	}
+	for _, member := range route.Members {
+		if _, ok := route.Subgroups[member]; !ok {
+			add(member)
+			continue
+		}
+		leaves, err := gateway.FlattenGroup(member, resolver, edges, gateway.MaxGroupDepth)
+		if err != nil {
+			return nil, err
+		}
+		for _, leaf := range leaves {
+			add(leaf.Name)
+		}
+	}
+	return flat, nil
 }
