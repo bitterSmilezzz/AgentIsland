@@ -140,7 +140,9 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		return
 	}
 	if model != requested {
-		request.Body, err = rewriteEndpointModel(request.Body, request.ContentType, ep.Request, model)
+		var contentType string
+		request.Body, contentType, err = rewriteEndpointModel(request.Body, request.ContentType, ep.Request, model)
+		request.ContentType = contentType
 		if err != nil {
 			http.Error(w, "request body is not a JSON object", http.StatusBadRequest)
 			return
@@ -330,7 +332,7 @@ func jsonStringField(body []byte, field string) string {
 // multipart path rewrites the model field where it sits instead of re-parsing
 // the whole body: a re-encode would reorder fields the upstream may care about
 // and would have to duplicate the boundary handling.
-func rewriteEndpointModel(body []byte, contentType string, shape gateway.EndpointShape, model string) ([]byte, error) {
+func rewriteEndpointModel(body []byte, contentType string, shape gateway.EndpointShape, model string) ([]byte, string, error) {
 	if shape == gateway.EndpointShapeMultipart {
 		rewritten, err := rewriteMultipart(body, contentType, func(field, text string) (string, []redact.Match) {
 			if field != "model" {
@@ -339,11 +341,15 @@ func rewriteEndpointModel(body []byte, contentType string, shape gateway.Endpoin
 			return model, nil
 		})
 		if err != nil {
-			return nil, err
+			return nil, contentType, err
 		}
-		return rewritten.Body, nil
+		// The rebuild picks the same boundary it was given, but the caller must
+		// take the value rather than assume that: a body whose boundary and
+		// header disagree is unreadable upstream, and every part would be lost.
+		return rewritten.Body, rewritten.ContentType, nil
 	}
-	return convert.RewriteModel(gateway.ProtocolChat, body, model)
+	converted, err := convert.RewriteModel(gateway.ProtocolChat, body, model)
+	return converted, contentType, err
 }
 
 // endpointURL appends the family's path to a base URL. A base that already

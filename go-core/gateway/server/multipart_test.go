@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/config"
 	"agentisland.local/core/gateway/ledger"
 )
 
@@ -207,3 +209,42 @@ func TestEndpointTranslationsServesMultipart(t *testing.T) {
 
 // keep the imported http package honest in the helper signature.
 var _ = http.MethodPost
+
+// TestEndpointMultipartAliasKeepsBoundaryConsistent pins the failure mode that
+// a rebuild introduces: substituting the resolved model rebuilds the body, and
+// the rebuilt body carries its own boundary. Forwarding the rebuild under the
+// old Content-Type makes the upstream unable to parse a single part — every
+// field silently disappears while the request still looks successful.
+func TestEndpointMultipartAliasKeepsBoundaryConsistent(t *testing.T) {
+	var seenContentType string
+	var seenParts map[string]string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenContentType = r.Header.Get("Content-Type")
+		raw, _ := io.ReadAll(r.Body)
+		seenParts = multipartFieldValues(t, raw, seenContentType)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, "{\"text\":\"ok\"}")
+	}))
+	defer up.Close()
+	cfg := testConfig(up.URL)
+	// The client asks for a name the route resolves elsewhere.
+	cfg.Tokens[0].AllowModels = []string{"alias", "m"}
+	cfg.Routing.Aliases = []gateway.Alias{{Name: "alias", Model: "m"}}
+	cfg.Routes = []config.Route{{Model: "m", Strategy: gateway.StrategyOrder, Members: []string{"up"}}}
+	s := newTestServer(t, cfg)
+	w := endpointServe(t, s, multipartReq(t, "/v1/audio/transcriptions", map[string]string{
+		"model": "alias", "prompt": "hello",
+	}, "file", "clip.mp3", []byte{0x49, 0x44, 0x33}))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+	if seenParts["file/clip.mp3"] == "" {
+		t.Fatalf("the upstream could not read any part under %q: %v", seenContentType, seenParts)
+	}
+	if seenParts["model/"] != "m" {
+		t.Fatalf("resolved model did not reach the upstream: %v", seenParts)
+	}
+	if _, params, err := mime.ParseMediaType(seenContentType); err != nil || params["boundary"] == "" {
+		t.Fatalf("content type lost its boundary: %q", seenContentType)
+	}
+}

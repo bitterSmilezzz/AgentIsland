@@ -1394,3 +1394,13 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
   1. coverage_note 里写 `gateway/sliding.go` 会让 `test-test-registry.py` 报「源文件不存在」——它按仓库根解析 `.go` 路径，必须写 `go-core/gateway/sliding.go`。
   2. 改 `command` 数组时用下标覆盖，**写偏了一位**：`command[4]` 是 `-count=1`，`-run` 后面的模式串在 `command[5]`。结果数组变成 `test <pattern> -run <old pattern>`，命令语法错，门禁直接判红——而这在本地跑单测是绿的，只有 `verify-framework.sh` 的 ci profile 会暴露。**教训：改了 registry 的 `command` 要按数组实跑一遍**，不要只跑 `--validate-registry`。
 - **仍未做**：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。
+
+---
+
+## 47. 2026-12-01 追加：复核抓到 GW-15 已发布缺陷——multipart 别名重写丢了 boundary
+
+- 复核已发布代码时发现：multipart 请求走模型别名时，`rewriteEndpointModel` 重建请求体（因而换新 boundary），却仍用旧 `Content-Type` 发给上游。上游拿旧 boundary 读新 body，**一个 part 都解析不出来**，而网关侧看起来像正常转发。这不是理论风险，是一条真实可用的路径。
+- 修法：让 `rewriteEndpointModel` 同时返回重建后的 `ContentType` 并同步进 request；注释里点明「拿旧 header 转发新 body 会让每个 part 消失」。
+- 新增 `TestEndpointMultipartAliasKeepsBoundaryConsistent`：解析后的模型、文件字节、header 的 boundary 三者必须同时到位。变异验证（隔离副本）：去掉 ContentType 同步后该用例变红，报 `NextPart: EOF`。
+- 顺手复核了 `Sliding.Limit()` 用 `cap(s.window)` 是否随淘汰递减：探针实测六次淘汰后 limit 一直是 3（`Add` 先 append 再切最老元素，append 重新分配使 cap 保持为 limit）。**不改、也不记成 bug**——把探针结果写在这里是为了下一个人不用再查一遍。
+- registry 项数不变（130），`gw15.endpoints` 的 source 记录了这两条复核结论。

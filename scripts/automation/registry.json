@@ -3457,7 +3457,9 @@
         "请求/回复上限按族声明（MaxRequest/MaxReply），不再共用会话入口的 16 MiB：images/edits 文档允许 50 MB 图片，共用小上限会拒掉上游认合法的请求，共用大上限会让一次对话请求缓冲 64 MB。上限仍是正数并被表测试钉住。",
         "「声明了文本回复却声明 token 用量」是表级不变式，不是运行时分支：纯文本回复没有用量信封，运行时那个分支不可达，因此判定点在表里，测试红在表上。",
         "新增用例：TestEndpointMultipartForwardsFileAndRedactsText（文件字节与文件名原样到达、prompt 里的地址未明文出站、回复被还原）、TestEndpointImagesEditsServesMultipart、TestEndpointTranslationsServesMultipart、TestEndpointTranscriptionPlainTextReply（拒成 502 的那种形状）、TestEndpointRejectsUnknownResponseFormat（未知取值在上游被调用之前就拒）、TestEndpointMultipartRequiresABoundary（替换原先断言 501 的用例）、表测试改为断言这三族已真的被服务，并新增回复形状解析与 DeclaresReply 的断言。",
-        "未做：rerank 与 tasks 端点（无契约）、multipart 端点用量折算金额（audio 目前没有可读的 token 信封）、语义缓存、外部缓存后端。"
+        "未做：rerank 与 tasks 端点（无契约）、multipart 端点用量折算金额（audio 目前没有可读的 token 信封）、语义缓存、外部缓存后端。",
+        "2026-12-01 修正已发布代码里的一个真实缺陷：multipart 请求走模型别名时，rewriteEndpointModel 重建请求体（因而换了 boundary），但没有把新 Content-Type 同步回去。上游拿着旧 boundary 读新 body，一个 part 都解析不出来，而网关侧看起来像是正常转发。新增 TestEndpointMultipartAliasKeepsBoundaryConsistent：解析后的模型、文件字节与 header 的 boundary 三者必须同时到位。变异验证（隔离副本）：去掉 ContentType 同步后该用例变红（上游 NextPart 立即 EOF）。",
+        "复核时确认 Sliding.Limit() 用 cap(s.window) 不会随淘汰递减：Add 里先 append 再切掉最老元素，append 重新分配后 cap 保持为 limit。探针实测六次淘汰后 limit 一直是 3，因此不改这一处，也不把它记成 bug。"
       ]
     },
     "task07.gitworktree": {
