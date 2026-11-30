@@ -43,6 +43,10 @@ type Candidate struct {
 	// Issued is the pace strategy request count. Uncounted candidates count
 	// as 0.
 	Issued uint64 `json:"issued"`
+	// Model is the upstream model name this candidate expects, when it differs
+	// from the route's name. Empty means "the route's model", which is the
+	// behaviour every configuration had before this field existed.
+	Model string `json:"model,omitempty"`
 }
 
 // CandidateSelection is the outcome of a strategy run.

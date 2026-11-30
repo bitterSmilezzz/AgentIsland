@@ -332,7 +332,8 @@
       "title": "路由组与候选策略",
       "checks": [
         "gw04.select",
-        "gw04.aliaschain"
+        "gw04.aliaschain",
+        "gw04.candmodel"
       ],
       "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。待做：嵌套组与组间配额、更细的候选属性（候选级模型名覆盖等）。",
       "status": "partial"
@@ -3998,6 +3999,37 @@
         "写用例时踩到一处：httptest.NewRequest 的 RemoteAddr 是 192.0.2.1:1234，不是回环地址。第一版按 127.0.0.1 声明，用例以「允许却拿到 403」失败——那不是接线 bug，是把客户端地址猜错了。",
         "变异两条均变红：地址检查恒真 → 未列地址返回 200（请求直接穿过）；把范围匹配退化成朴素前缀 → 10.0.0.1 放行 10.0.0.10。"
       ]
+    },
+    "gw04.candmodel": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestCandidateModelOverride|TestCandidateModelOverrideMustDiffer)",
+        "./gateway/server/",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/candidate_model_test.go",
+        "go-core/gateway/config/candidate_model_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-04 更细的候选属性之一：候选级模型名覆盖。一个 route 是客户端可见的一个名字，但它背后的上游常把同一个模型写成不同拼写（pinned 快照、厂商前缀），没有这个字段时所有成员都必须接受 route 的精确名字。",
+        "CandidateAttributes.Model 为空即沿用原行为（发 route 的模型名）；声明后只改写给上游的那一份字节，缓存键也跟着用上游名——两个成员把同一 route 写成不同名字时不能共享答案，因为它们背后是不同的服务。",
+        "账本仍记 route 的模型名：价格表按 route 定价，按上游拼写记账的账单会和价目表对不上。上游名是寻址细节，不是第二个可计费身份。",
+        "加载期拒绝「覆盖名等于 route 名」的声明：它什么都没改，却看起来像做了区分，还会掩盖「当前没有覆盖在生效」这个事实。",
+        "变异三条均变红：忽略成员 Model → 上游收到 route 名；账本记上游名 → 账本与价目表对不上；去掉校验 → 同名覆盖被接受。"
+      ]
     }
   },
   "agents": {
@@ -4146,7 +4178,8 @@
       "gw17.skips",
       "gw17.tagtrace",
       "gw08.noadd",
-      "gw13.address"
+      "gw13.address",
+      "gw04.candmodel"
     ],
     "browser": [
       "not01.latencyui",
@@ -4303,7 +4336,8 @@
       "gw17.skips",
       "gw17.tagtrace",
       "gw08.noadd",
-      "gw13.address"
+      "gw13.address",
+      "gw04.candmodel"
     ],
     "client": [
       "task04.claudeplanclient"

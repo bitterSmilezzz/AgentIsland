@@ -134,6 +134,15 @@ type CandidateAttributes struct {
 	Name   string  `yaml:"name"`
 	Weight *uint32 `yaml:"weight,omitempty"`
 	Paused bool    `yaml:"paused,omitempty"`
+	// Model lets one member serve this route under a different upstream model
+	// name. A route is one client-visible name; the upstreams behind it often
+	// spell that model differently (a pinned snapshot, a vendor prefix), and
+	// without this field every member must accept the route's exact name.
+	//
+	// Empty keeps the original behaviour: the route's model is what the member
+	// receives. It is not a second source of truth about which model answers —
+	// the route still decides what the client asked for.
+	Model string `yaml:"model,omitempty"`
 }
 
 // ResolvedCandidates returns the route's members in declaration order with
@@ -149,6 +158,7 @@ func (r Route) ResolvedCandidates() []gateway.Candidate {
 		candidate := gateway.Candidate{Name: name}
 		if a, ok := attrs[name]; ok {
 			candidate.Weight, candidate.Paused = a.Weight, a.Paused
+			candidate.Model = a.Model
 		}
 		out = append(out, candidate)
 	}

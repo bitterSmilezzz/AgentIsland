@@ -212,6 +212,11 @@ func validateRoutes(cfg Config, add func(string, string)) {
 				add(at+".name", "names a member the route does not list: "+a.Name)
 			case attributes[a.Name]:
 				add(at+".name", "duplicate attributes for "+a.Name)
+			case a.Model != "" && a.Model == r.Model:
+				// An override that names the route's own model changes nothing
+				// while looking like it does. Refusing it keeps a configuration
+				// from claiming a distinction it does not make.
+				add(at+".model", "repeats the route model; leave it empty to mean the same thing")
 			default:
 				attributes[a.Name] = true
 			}

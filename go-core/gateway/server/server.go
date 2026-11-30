@@ -524,7 +524,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		attempts++
 		up := s.upstreams[member.Name]
 		to := config.ProtocolOf(up)
+		// A member may spell the same model differently. The ledger keeps
+		// recording the route's model — that is what the price table prices — while
+		// the upstream receives its own name.
+		upstreamModel := model
+		if member.Model != "" {
+			upstreamModel = member.Model
+		}
 		payload := body
+		if upstreamModel != model {
+			payload, err = convert.RewriteModel(from, payload, upstreamModel)
+			if err != nil {
+				s.selection.release(route.Model, index)
+				http.Error(w, "request body is not a JSON object", http.StatusBadRequest)
+				return
+			}
+		}
 		if from != to {
 			payload, err = convert.Convert(from, to, facts, body)
 			if err != nil {
@@ -576,7 +591,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		// frames, and a stored copy would not be that.
 		var key gateway.CacheKey
 		if s.cache != nil && !probe.Stream && r.Header.Get("X-AgentIsland-No-Cache") != "1" {
-			key = gateway.NewCacheKey(up.Name, model, string(to), out)
+			// The key carries the upstream's own name: two members that spell the
+			// same route differently must not share an answer, because the
+			// upstreams behind them are different services.
+			key = gateway.NewCacheKey(up.Name, upstreamModel, string(to), out)
 			if s.lookupCache(w, key, token, model, restorer) {
 				s.selection.release(route.Model, index)
 				return
