@@ -60,6 +60,9 @@ func Preview(current, next Config) []Diff {
 func flatten(cfg Config) map[string]string {
 	out := map[string]string{}
 	out["schema_version"] = fmt.Sprint(cfg.SchemaVersion)
+	// The currency is part of what a price change means: the same numbers in
+	// another unit are a different charge.
+	out["currency"] = cfg.Currency
 	out["listen.host"] = cfg.Listen.Host
 	out["listen.port"] = fmt.Sprint(cfg.Listen.Port)
 	for i, u := range cfg.Upstreams {

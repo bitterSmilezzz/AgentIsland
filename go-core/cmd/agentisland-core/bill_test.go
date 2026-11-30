@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"agentisland.local/core/gateway/ledger"
@@ -69,6 +70,7 @@ routes:
   - model: priced
     strategy: order
     members: [up]
+currency: USD
 prices:
   - model: priced
     input_per_m: 1000000
@@ -179,6 +181,7 @@ routes:
   - model: m
     strategy: order
     members: [up]
+currency: USD
 prices:
   - model: m
     input_per_m: 900
@@ -250,6 +253,7 @@ routes:
   - model: priced
     strategy: order
     members: [up]
+currency: USD
 prices:
   - model: priced
     input_per_m: 1000000
@@ -284,5 +288,130 @@ prices:
 	}
 	if out.Projects[1].Project != "beta" || out.Projects[1].Requests != 1 || out.Projects[1].Micro != 1_000_000 {
 		t.Fatalf("beta: %+v", out.Projects[1])
+	}
+}
+
+// A bill without a unit is a number nobody can act on. The currency is
+// validated at load and echoed in the bill; an undeclared one is named as
+// undeclared rather than filled in with a likely guess.
+func TestGatewayBillDeclaresItsCurrency(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ledger.NewID("bill", "currency")
+	if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "priced", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 1_000_000}}); err != nil {
+		t.Fatal(err)
+	}
+	base := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+`
+	configPath := filepath.Join(root, "config.yaml")
+	if err := os.WriteFile(configPath, []byte(base+"currency: CNY\nprices:\n  - model: priced\n    input_per_m: 4000000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	captured, code, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v out=%s", code, err, captured)
+	}
+	var out struct {
+		Currency  string `json:"currency"`
+		MicroUnit string `json:"micro_unit"`
+	}
+	if json.Unmarshal([]byte(captured), &out) != nil {
+		t.Fatalf("bill output is not JSON: %s", captured)
+	}
+	if out.Currency != "CNY" || !strings.Contains(out.MicroUnit, "CNY") {
+		t.Fatalf("the bill must name its currency and unit: %s", captured)
+	}
+}
+
+// A price table without a currency is refused: the amounts are micro-units
+// of something, and a bill cannot say what.
+func TestGatewayBillRefusesPricesWithoutCurrency(t *testing.T) {
+	root := t.TempDir()
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [m]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: m
+    strategy: order
+    members: [up]
+prices:
+  - model: m
+    input_per_m: 100
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(root, "state")
+	_, code, _ := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if code != 2 {
+		t.Fatalf("prices without a currency must be refused at load, got %d", code)
+	}
+}
+
+// A currency without a price table prices nothing; declaring one would
+// look like billing is configured when it is not.
+func TestGatewayBillRefusesCurrencyWithoutPrices(t *testing.T) {
+	root := t.TempDir()
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [m]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: m
+    strategy: order
+    members: [up]
+currency: USD
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(root, "state")
+	_, code, _ := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if code != 2 {
+		t.Fatalf("a currency without prices must be refused at load, got %d", code)
 	}
 }

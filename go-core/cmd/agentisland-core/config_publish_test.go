@@ -280,7 +280,7 @@ func TestConfigPublishSeesBillingOnlyChanges(t *testing.T) {
 		{
 			name:   "price table",
 			before: validConfig,
-			after:  validConfig + "prices:\n  - model: m\n    input_per_m: 100\n",
+			after:  validConfig + "currency: USD\nprices:\n  - model: m\n    input_per_m: 100\n",
 			path:   "prices[0].input_per_m",
 		},
 		{

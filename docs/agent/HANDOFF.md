@@ -1572,3 +1572,14 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 修法：新增 `saturatingMul`（乘法前检查 `a > MaxInt64/b`）；所有求和改饱和；`chargesOf` 改为 `parts >= input` 时直接归零。用例 `TestBillingBoundariesStayNonNegative` 四条断言，变异三条（A/C/D）分别变红。
 
 一条被证伪的怀疑：`perMillion(MaxInt64, 4)` 看着像溢出，实际正确值是 3.689e13，远小于 MaxInt64——**先算清真实量级再判定溢出**，否则会去修一个不存在的缺陷。
+
+---
+
+## 62. GW-13 币种声明：账单必须说明金额单位
+
+- 缺陷性质：账单里的 `Micro` 是裸整数，从不说明是哪种货币。`150 微单位` 是美元还是人民币无从判断——**这不是缺功能，是一个无法解释的数字**。
+- 配置新增 `currency`，校验双向：
+  - 有价格表却没有币种 → 拒绝（账单无法解释）；
+  - 声明了币种却没有价格表 → 拒绝（看起来像在计费，实际没有）。
+- 账单输出回显 `currency` 与 `micro_unit`（形如 `1e-6 CNY`）；未声明时写「(currency not declared)」，**不默认成 USD**。
+- 用例三条：币种回显、缺币种拒绝、有币种无价格拒绝。变异三条分别变红；第一条最初没变红（缺正向用例），补 `TestGatewayBillRefusesPricesWithoutCurrency` 后才成立。

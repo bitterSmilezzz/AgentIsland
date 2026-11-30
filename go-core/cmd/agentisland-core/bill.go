@@ -12,6 +12,15 @@ import (
 	"agentisland.local/core/gateway/ledger"
 )
 
+// currencyOrDefault words the micro-unit line. An undeclared currency is named
+// as undeclared instead of being filled in with a likely guess.
+func currencyOrDefault(currency string) string {
+	if currency == "" {
+		return "(currency not declared)"
+	}
+	return currency
+}
+
 // runGatewayBill is the B4 CLI entry: agentisland-core gateway bill
 // --config <file> --state-dir <dir>.
 //
@@ -80,11 +89,18 @@ func runGatewayBill(args []string) int {
 	// table existed then, and applying today's rates would rewrite history.
 	bills := gateway.BillByTokenWithHistory(table, history, billEntries)
 	projects := gateway.BillByProject(table, history, billEntries)
+	// The amounts are micro-units of this currency. It is echoed rather than
+	// assumed: a bill whose unit is unknown cannot be paid or reconciled.
 	out := struct {
 		SchemaVersion int                   `json:"schema_version"`
+		Currency      string                `json:"currency,omitempty"`
+		MicroUnit     string                `json:"micro_unit"`
 		Tokens        []gateway.TokenBill   `json:"tokens"`
 		Projects      []gateway.ProjectBill `json:"projects"`
-	}{SchemaVersion: 1, Tokens: bills, Projects: projects}
+	}{SchemaVersion: 1, Currency: cfg.Currency, Tokens: bills, Projects: projects}
+	// The unit is stated rather than left to the reader: every amount below is
+	// integer micro-units, i.e. 1/1,000,000 of the declared currency.
+	out.MicroUnit = "1e-6 " + currencyOrDefault(cfg.Currency)
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(out); err != nil {

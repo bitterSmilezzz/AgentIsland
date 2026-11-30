@@ -33,6 +33,11 @@ type Config struct {
 	// Routing is the optional facts-based block: aliases and rules. A config
 	// that declares neither keeps the plain "the model names a route" meaning.
 	Routing RoutingRules `yaml:"routing,omitempty"`
+	// Currency is the unit the price table and the bill are expressed in. The
+	// amounts are integer micro-units of this currency, so a bill without a
+	// declared currency is a number nobody can act on. Empty means "not
+	// declared", never a guess at USD.
+	Currency string `yaml:"currency,omitempty"`
 	// Prices is the billing table. An empty table bills nothing and says so,
 	// which is not the same as billing zero.
 	Prices []gateway.Price `yaml:"prices,omitempty"`
