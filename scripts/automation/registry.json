@@ -283,9 +283,10 @@
       "title": "多界面、共享与备份同步",
       "checks": [
         "gw09.encryptedbackup",
-        "gw09.configcli"
+        "gw09.configcli",
+        "gw09.gwmatrix"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。待做：GUI 侧的同等入口、共享与同步。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。待做：GUI 侧与 Web 列的同等入口（无可机检锚点，未做）、共享与同步。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -3639,6 +3640,34 @@
         "请求侧读数与回复侧读数合并而非覆盖：同一请求可能同时被 token、张数与字符数计价。",
         "仍做：音频按秒（时长不在请求里，multipart 无 duration 字段，不可测）。"
       ]
+    },
+    "gw09.gwmatrix": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestCapability",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/capability_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-09 网关 CLI 能力矩阵：docs/spec/入口能力矩阵.md 自述「这张表现在没有自动核对者，属 Go 主线待补的缺口」，本轮补上 Go 形态的核对者。",
+        "双向核对：矩阵声称的子命令必须在 cmd/agentisland-core/main.go 的分派里真实存在；分派里的网关子命令必须都被矩阵覆盖。只查一个方向会漏掉一半漂移。",
+        "矩阵自身也要能拒错：空名字、空命令、重复命令、既不读也不写（无法判断能否在服务运行时执行）四种行在加载时拒绝，避免「一行什么都没说」也能通过比对。",
+        "只做 CLI 一列，不做 GUI/Web：那一列没有可机检的锚点，把没核对过的列和有核对的列并排放，会让整张表失去证据地位。"
+      ]
     }
   },
   "agents": {
@@ -3774,6 +3803,7 @@
       "gw13.reserve",
       "gw03.multimodal",
       "gw09.configcli",
+      "gw09.gwmatrix",
       "gw14.export",
       "gw14.alert"
     ],
@@ -3919,6 +3949,7 @@
       "gw13.reserve",
       "gw03.multimodal",
       "gw09.configcli",
+      "gw09.gwmatrix",
       "gw14.export",
       "gw14.alert"
     ],
