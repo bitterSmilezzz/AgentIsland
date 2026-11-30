@@ -474,10 +474,11 @@
         "gw13.budget",
         "gw13.pricing",
         "gw13.bill",
-        "gw13.reserve"
+        "gw13.reserve",
+        "gw13.singleinstance"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。待做：币种与汇率、会话维度计费（HTTP 面无可信会话身份，不做）、跨进程预留。",
+      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费不做（HTTP 面无可信会话身份）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。",
       "status": "partial"
     },
     "GW-14": {
@@ -3668,6 +3669,34 @@
         "矩阵自身也要能拒错：空名字、空命令、重复命令、既不读也不写（无法判断能否在服务运行时执行）四种行在加载时拒绝，避免「一行什么都没说」也能通过比对。",
         "只做 CLI 一列，不做 GUI/Web：那一列没有可机检的锚点，把没核对过的列和有核对的列并排放，会让整张表失去证据地位。"
       ]
+    },
+    "gw13.singleinstance": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestServeLock|^TestAnotherInstance",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cmd/agentisland-core/serve_lock_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-13 预算的并发边界：同一状态目录只能有一个 serve（gateway.lock 排他锁），因此预算检查不会与另一个进程的已记花费竞争，进程内预留就是全部预留——「跨进程预留」在这套架构下不成立，不是待做项。",
+        "把取锁抽成具名函数 acquireServeLock 并加用例：这条结论依赖锁，锁就必须能单独验证，而不是藏在 runGatewayServe 里只能靠起服务器间接观察。",
+        "退出码单独命名 exitAnotherInstance=3：运维看到 2 要去改命令或配置，看到 3 要去查「已经有一个在跑」，两种下一步不同。",
+        "仍做：价格历史与币种已有；汇率在单币种设计下无落点（价目表只有一份、币种在配置顶层声明一次），不做。"
+      ]
     }
   },
   "agents": {
@@ -3783,6 +3812,7 @@
       "gw12.context",
       "gw07.adopt",
       "gw13.token",
+      "gw13.singleinstance",
       "gw13.budget",
       "gw13.pricing",
       "gw13.bill",
@@ -3929,6 +3959,7 @@
       "gw12.context",
       "gw07.adopt",
       "gw13.token",
+      "gw13.singleinstance",
       "gw13.budget",
       "gw13.pricing",
       "gw13.bill",

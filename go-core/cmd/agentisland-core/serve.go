@@ -19,6 +19,24 @@ import (
 
 // runGatewayServe is the B1 CLI entry: agentisland-core gateway serve
 // --config <file> --state-dir <dir>.
+// exitAnotherInstance is the code a second serve on the same state directory
+// exits with. It is distinct from the usage and load failures above because the
+// operator's next action is different: not "fix the command" or "fix the
+// config", but "there is already one running".
+const exitAnotherInstance = 3
+
+// acquireServeLock takes the single-instance lock for a state directory.
+//
+// It is a named function rather than two lines inside runGatewayServe because
+// the lock is what makes several remaining design questions moot: with one
+// serving process per state directory, a budget check cannot race another
+// process's spend, and a reservation held in memory is the only reservation
+// there is. Those conclusions rest on this lock, so it has to be testable
+// without starting a server.
+func acquireServeLock(stateDir string) (*gatewaylock.Lock, error) {
+	return gatewaylock.Acquire(filepath.Join(stateDir, "gateway.lock"))
+}
+
 func runGatewayServe(args []string) int {
 	flags := flag.NewFlagSet("gateway serve", flag.ContinueOnError)
 	configPath := flags.String("config", "", "path to gateway config.yaml")
@@ -39,10 +57,10 @@ func runGatewayServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "gateway:", err)
 		return 2
 	}
-	lock, err := gatewaylock.Acquire(filepath.Join(*stateDir, "gateway.lock"))
+	lock, err := acquireServeLock(*stateDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		return 3
+		return exitAnotherInstance
 	}
 	defer lock.Release()
 	journal, err := ledger.New(filepath.Join(*stateDir, "ledger"))
