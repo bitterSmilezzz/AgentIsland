@@ -160,7 +160,13 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 			return
 		}
 	} else if len(s.rewriteStages()) > 0 {
-		decision.Tags = append(decision.Tags, governanceSkipNonJSON)
+		// Same shape of record as a stage that could not apply: name the stages
+		// that were declared and did not run. Two different skip tags for the
+		// same fact — "this body cannot carry the field" — would make a reader
+		// wonder what distinguishes them.
+		for _, stage := range s.rewriteStages() {
+			decision.Tags = append(decision.Tags, governanceSkipPrefix+stage.Name)
+		}
 	}
 	// Speech is billed by the characters of the text it synthesizes, and the
 	// reply is audio bytes with no envelope to read. The count therefore comes

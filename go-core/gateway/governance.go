@@ -39,12 +39,31 @@ type StageConfig struct {
 	Path string `yaml:"path,omitempty"`
 	// Value is the JSON literal "rewrite" writes, e.g. "true" or "4096".
 	Value string `yaml:"value,omitempty"`
+	// OnError says what happens when a rewrite cannot be applied to this body.
+	//
+	// Empty means "refuse", which is the safe default: a request that a declared
+	// stage could not shape must not quietly proceed as if the stage had run.
+	// "skip" is the explicit opt-in for stages that only annotate traffic — the
+	// body keeps its original shape, the request still goes through, and the
+	// skip is recorded so it is never mistaken for a stage that applied.
+	OnError string `yaml:"on_error,omitempty"`
 }
 
 // The governance stage points and kinds.
 const (
 	StageRequest  = "request"
 	StageResponse = "response"
+
+	// OnErrorRefuse is the default rewrite failure policy: the request is refused
+	// because the declared stage could not run. The status is 500 rather than 4xx
+	// because the mismatch is between configuration and traffic, not between the
+	// caller and the gateway.
+	OnErrorRefuse = "refuse"
+	// OnErrorSkip forwards the body unmodified and records the skip. Only a
+	// rewrite that merely annotates traffic is safe to declare this way: a stage
+	// whose field the upstream needs would produce a request the upstream rejects
+	// for a reason nobody can trace back to the configuration line.
+	OnErrorSkip = "skip"
 
 	KindDeny     = "deny"
 	KindTag      = "tag"
@@ -58,12 +77,13 @@ const (
 
 // The governance refusal codes.
 const (
-	GovernanceUnknownPoint   = "unknown_stage_point"
-	GovernanceUnknownKind    = "unknown_stage_kind"
-	GovernanceEmptyName      = "empty_stage_name"
-	GovernanceDuplicateName  = "duplicate_stage_name"
-	GovernanceMissingPattern = "stage_missing_pattern"
-	GovernanceBadLimit       = "stage_bad_limit"
+	GovernanceUnknownPoint      = "unknown_stage_point"
+	GovernanceUnknownKind       = "unknown_stage_kind"
+	GovernanceBadRewriteOnError = "stage_bad_rewrite_on_error"
+	GovernanceEmptyName         = "empty_stage_name"
+	GovernanceDuplicateName     = "duplicate_stage_name"
+	GovernanceMissingPattern    = "stage_missing_pattern"
+	GovernanceBadLimit          = "stage_bad_limit"
 )
 
 // GovernanceRefusal is the reason a governance block was rejected.
@@ -113,6 +133,11 @@ func (g Governance) ActiveStages() ([]StageConfig, error) {
 				return nil, &GovernanceRefusal{Code: GovernanceBadLimit, Stage: name}
 			}
 		case KindRewrite:
+			switch stage.OnError {
+			case "", OnErrorRefuse, OnErrorSkip:
+			default:
+				return nil, &GovernanceRefusal{Code: GovernanceBadRewriteOnError, Stage: name}
+			}
 			// A rewrite edits a request body, so a response-point rewrite is
 			// refused rather than accepted and skipped: a stage that is
 			// configured but can never run is a broken switch, not a default.

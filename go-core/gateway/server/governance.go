@@ -135,6 +135,12 @@ func (s *Server) applyRewrites(w http.ResponseWriter, decision *governDecision, 
 		return body, false
 	}
 	decision.Tags = append(decision.Tags, result.Applied...)
+	// A skipped stage is recorded with a prefix so the ledger cannot read it as
+	// one that applied. Same tag list, opposite meaning — the prefix is the only
+	// thing keeping them apart for whoever reads the record later.
+	for _, name := range result.Skipped {
+		decision.Tags = append(decision.Tags, governanceSkipPrefix+name)
+	}
 	return result.Body, true
 }
 
@@ -143,6 +149,11 @@ func (s *Server) applyRewrites(w http.ResponseWriter, decision *governDecision, 
 // configured but this body has no fields", and only the ledger can tell them
 // apart afterwards.
 const governanceSkipNonJSON = "rewrite_skipped_non_json"
+
+// governanceSkipPrefix tags a rewrite stage that was declared skip and could not
+// apply to this body. The tag says "declared, did not run", which is a different
+// fact from "never declared" and from "ran".
+const governanceSkipPrefix = "rewrite_skipped:"
 
 // rewriteStages returns the declared stages that rewrite a body. It is used to
 // decide whether a non-JSON body carries a skip tag, so it must not apply the

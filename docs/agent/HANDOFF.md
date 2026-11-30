@@ -1884,3 +1884,22 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 最终 `goSourceCorpus` 同时跳过 `extmatrix.go` 与 `extmatrix_test.go`，并新增 `TestExtensionCorpusExcludesTheDeclaration` 用只存在于声明文件的串守住这个排除——「排除」本身也是门禁的一部分，不能靠下一个人记得。
 
 两条变异复跑仍精确变红：`mcp` 包注入 `exec.Command` → absence 方向；`prompts` 的 `ForClient` 改名 → anchor 方向。
+
+## GW-17 插件失败降级明确（2026-12-01）
+
+治理面的 `rewrite` 阶段此前一旦应用失败就**一律 500 拒绝**——没有「哪些失败可安全降级」的声明。而 multipart 等非 JSON 体自带两条跳过路径，运维只能在「破坏所有图像请求」与「删掉阶段」之间选。计划里 GW-17 的验收原话就是「插件失败降级明确」。
+
+**新增 `StageConfig.OnError`**，两个取值：
+
+- `refuse`（默认）：请求被 500 拒绝。这是安全面要求——一个声明的阶段没能塑造这条请求，就不能让它当作已执行放行。
+- `skip`（显式选择）：body 原样保留、请求继续、跳过**逐阶段留痕**。只对仅作标注的改写安全；若某个字段是上游必需的，跳过会产生一个上游拒绝、而没人能追溯到这行配置的请求。
+
+**「跳过」与「已应用」必须可区分**：`RewriteResult` 分成 `Applied` 与 `Skipped` 两个字段，账本里 skip 记成 `rewrite_skipped:<stage>`。同一条 Tag 列表里装着两种相反含义，前缀是唯一的分界——没有它，读账本的人分不清这个阶段到底跑了没有。
+
+**顺手统一了另一条跳过路径**：此前非 JSON 体只记一个粗粒度的 `rewrite_skipped_non_json`，与 skip 策略的逐阶段记录不一致——同一个事实（这份体承载不了这个字段）有两种痕迹，读者会以为它们有区别。现在两条都记 `rewrite_skipped:<stage>`。这条是被新用例逼出来的：端到端用例先红在「skip 没被记录」，一查才发现 multipart 根本不走 `ApplyRewrites`。
+
+**坏的 `OnError` 值在加载期拒绝**（`stage_bad_rewrite_on_error`）。接受一个拼错的值，等于让人以为自己选了某种行为。
+
+**变异两条均变红**：把所有失败都当 skip（默认安全面失守）→ `TestRewriteOnErrorDefaultsToRefuse` 红；跳过时不记录 → `TestRewriteOnErrorSkipForwardsAndRecords` 红。
+
+**仍未做**：MCP 网关——计划里只有一句列举、没有验收口径，按「不搭没有验收路径的空壳」不自行发明契约；插件注册机制。

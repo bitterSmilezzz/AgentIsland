@@ -105,8 +105,56 @@ func TestGovernanceRewriteSkipIsRecorded(t *testing.T) {
 	}
 	found := false
 	for _, tag := range entries[0].Tags {
-		if tag == governanceSkipNonJSON {
+		if tag == governanceSkipPrefix+"ask-for-usage" {
 			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the skip must be recorded: %+v", entries[0].Tags)
+	}
+}
+
+// TestGovernanceSkipStageKeepsTheRequestServed is the end-to-end half of the
+// degradation policy: a stage declared skip that cannot apply must not turn a
+// servable request into a 500, and the ledger must say the stage was skipped.
+//
+// The multipart endpoint is the natural case: its body has no JSON fields, so
+// a field rewrite can never apply there. Without the policy the operator has
+// to choose between breaking every image request and removing the stage.
+func TestGovernanceSkipStageKeepsTheRequestServed(t *testing.T) {
+	up, seen := upstreamRecorder(t)
+	stages := []gateway.StageConfig{{
+		Name: "annotate", Point: gateway.StageRequest, Kind: gateway.KindRewrite,
+		Path: "stream_options.include_usage", Value: "true", OnError: gateway.OnErrorSkip,
+	}}
+	s := newTestServer(t, governConfig(up.URL, true, stages))
+	const boundary = "X-BOUNDARY"
+	body := "--" + boundary + "\r\n" +
+		"Content-Disposition: form-data; name=\"model\"\r\n\r\nm\r\n" +
+		"--" + boundary + "\r\n" +
+		"Content-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n" +
+		"Content-Type: audio/wav\r\n\r\naudio-bytes\r\n" +
+		"--" + boundary + "--\r\n"
+	r := endpointReq("/v1/audio/transcriptions", body)
+	r.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+	w := endpointServe(t, s, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("a skip stage must not refuse: %d %q", w.Code, w.Body.String())
+	}
+	if len(*seen) != 1 {
+		t.Fatalf("the request must reach the upstream: %d", len(*seen))
+	}
+	entries := reconcile(t, s)
+	if len(entries) != 1 {
+		t.Fatalf("exactly one record: %+v", entries)
+	}
+	found := false
+	for _, tag := range entries[0].Tags {
+		if tag == "rewrite_skipped:annotate" {
+			found = true
+		}
+		if tag == "annotate" {
+			t.Fatalf("a skipped stage must not be recorded as applied: %+v", entries[0].Tags)
 		}
 	}
 	if !found {

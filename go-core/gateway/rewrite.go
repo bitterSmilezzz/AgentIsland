@@ -291,6 +291,11 @@ func skipValue(body []byte, i int) int {
 type RewriteResult struct {
 	Body    []byte
 	Applied []string
+	// Skipped names stages declared with on_error: skip that could not apply to
+	// this body. They are listed separately from Applied because the two mean
+	// opposite things to anyone reading the ledger: one says a field was set, the
+	// other says it was not.
+	Skipped []string
 }
 
 // ApplyRewrites runs the declared rewrite stages over one request body.
@@ -318,6 +323,15 @@ func ApplyRewrites(stages []StageConfig, model string, body []byte) (RewriteResu
 		}
 		rewritten, err := RewriteField(result.Body, stage.Path, literal)
 		if err != nil {
+			// A stage declared with skip is one that only annotates traffic. The
+			// body keeps the shape it had, the request still goes through, and the
+			// skip is named so the ledger cannot mistake it for a stage that ran.
+			// Anything else refuses: a declared stage that could not shape this
+			// request must not let it pass as if it had.
+			if stage.OnError == OnErrorSkip {
+				result.Skipped = append(result.Skipped, stage.Name)
+				continue
+			}
 			return RewriteResult{}, &RewriteFailure{Stage: stage.Name, Err: err}
 		}
 		result.Body = rewritten
