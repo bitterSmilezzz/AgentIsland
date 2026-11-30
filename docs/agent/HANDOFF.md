@@ -1841,3 +1841,19 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **用例加强**：`TestConfigPublishStatesTheRuntimeScope` 原来只断言含 `restart`，现在要求 `SIGHUP` 与 `restart` 两个词都在。变异（把文案退回旧版）直接变红于「must name "SIGHUP"」。
 
 **登记**：并入既有 `gw09.configcli`（其 `-run ^TestConfig` 已覆盖该用例），只补一条 `source` 说明，不新建检查项。
+
+## 修一处真实的源码损坏 + 加一条形态门禁（2026-12-01）
+
+**发现的损坏**：`go-core/settings/wire.go` 里有一段注释被写坏——整段 490 字符（含一个字面反斜杠-n、一个重复的 `Document` 函数定义）被粘成一行注释。**文件仍然编译**，所以没有任何门禁报警；重复定义藏在注释里，读者和 `gofmt` 都看不见。谁去「修格式」把它拆开，就会突然多出一个重复函数。
+
+这类损坏只有一种来源：写文件时把换行转义成了字面量。
+
+**新增门禁** `gw11.tooling`（`go-core/gateway/comment_shape_test.go`）：仓库自己的 Go 源码里，若某条注释行超过 200 字符**且**含字面反斜杠-n，判定为坏写。
+
+规则刻意收窄：注释解释转义序列时提到反斜杠-n 是合法的，成为一长串才是坏写的形状。实测全仓只有那一处命中，其余命中都是测试夹具里的合法 JSON 转义。
+
+**一个门禁设计要点**：扫描器读的是**文件系统**，不是编译输入，所以 overlay 变异对它无效——overlay 只改被编译的内容，`os.ReadFile` 看不到。第一次变异因此「不红」，那不是门禁对而是变异打偏了。为此加了 `AGENTISLAND_COMMENT_SCAN_ROOT` 覆盖，变异在临时目录里造一棵含损坏文件的树，实测 `exit 1` 并精确指出 `bad.go:3`。
+
+**空扫描必须报错**：扫不到任何 Go 文件时判失败，否则根路径写错会伪装成「干净」——这与「零命中」和「空扫描」必须分开是同一条纪律。
+
+**同时修了一处过期自述**：`go-core/gateway/protocol.go` 开头原写「The Rust side stays the reference implementation until the migration completes」。迁移早已完成、Rust 已归档，现在改为：Rust 不再是活参考，它产出的夹具冻结在 `testdata/`，是唯一外部 oracle；夹具不可再生，改夹具等于改判据。

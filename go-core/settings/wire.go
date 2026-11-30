@@ -154,7 +154,6 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 	return json.Marshal(s.wire())
 }
 
-// Document renders the file bytes the Rust store would write. encoding/json\n// compacts the output of a Marshaler, so callers that need the exact bytes\n// (the store and the parity test) must use this instead of json.Marshal.\nfunc (s Settings) Document() ([]byte, error) {\n\tdata, err := json.MarshalIndent(s.wire(), "", "  ")\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\treturn append(data, 0x0a), nil\n}\// Document renders the file bytes the Rust store would write. encoding/json
 // compacts a Marshaler result, so the store and the parity test use this.
 func (s Settings) Document() ([]byte, error) {
 	data, err := json.MarshalIndent(s.wire(), "", "  ")

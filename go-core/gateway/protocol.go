@@ -3,10 +3,11 @@
 // group strategies (GW-04), condition and intent routing (GW-05), and the
 // retry and fallback taxonomy (GW-06).
 //
-// The Rust side stays the reference implementation until the migration
-// completes. Every rule here is checked against Rust-generated fixtures with
-// byte-for-byte comparison, so a rule is only "ported" once both sides agree
-// on the same inputs.
+// The Rust implementation is archived (ADR 0046), so it is no longer a live
+// reference: the fixtures it generated are frozen in testdata/ and are the only
+// external oracle. A rule is checked against those bytes, and a fixture may not
+// be regenerated — changing one changes the judgement, which is why it is a
+// reviewed decision rather than a test update.
 package gateway
 
 // Protocol is one of the four model protocol shapes.

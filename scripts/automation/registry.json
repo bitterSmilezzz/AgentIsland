@@ -453,7 +453,8 @@
         "gw11.reject",
         "gw11.gemini",
         "gw11.stream",
-        "gw11.credential"
+        "gw11.credential",
+        "gw11.tooling"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。待验：真实钥匙串生命周期、真实上游 E2E；Windows DPAPI 待接。",
@@ -3817,6 +3818,34 @@
         "间隔规则是本轮新增、归档实现没有的：把旧的起点往前扛，会让「两小时前观测过一次」变成「已持续观测两小时」，与「未测量不折成 0」是同一类错。变异（去掉间隔重置）直接变红。",
         "阈值取「达到即算高」：设置项写的是 at or above，按严格大于写会让恰好卡在阈值的机器永远看不见。"
       ]
+    },
+    "gw11.tooling": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestNoCommentCarriesEscapedNewlines",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/comment_shape_test.go"
+      ],
+      "source": [
+        "2026-12-01 修一处真实的源码损坏：go-core/settings/wire.go 里有一段注释被写坏——整段 490 字符（含一个字面反斜杠-n 与一个重复的 Document 函数定义）被粘成一行注释，文件仍能编译，所以没有任何东西失败。重复定义藏在注释里，读者与格式化工具都看不见。",
+        "新增 gw11.tooling 扫描：仓库自己的 Go 源码里，若某条注释行超过 200 字符且含字面反斜杠-n，判定为「由把换行转义掉的工具写坏」。规则刻意收窄——注释解释转义序列时提到反斜杠-n 是合法的，成为一长串才是坏写的形状。",
+        "扫描器读的是文件系统而不是编译输入，所以 overlay 变异对它是无效的：证明它能失败必须把扫描根指向真实含损坏的树。为此加了 AGENTISLAND_COMMENT_SCAN_ROOT 覆盖，变异在临时目录执行、不污染源树（实测 exit 1 并精确指出 bad.go:3）。",
+        "空扫描必须报错：扫不到 Go 文件时判失败，否则根路径写错会伪装成「干净」。"
+      ]
     }
   },
   "agents": {
@@ -3959,7 +3988,8 @@
       "gw09.gwmatrix",
       "gw14.export",
       "gw14.alert",
-      "not05.notifier"
+      "not05.notifier",
+      "gw11.tooling"
     ],
     "browser": [
       "not01.latencyui",
@@ -4110,7 +4140,8 @@
       "gw09.configcli",
       "gw09.gwmatrix",
       "gw14.export",
-      "gw14.alert"
+      "gw14.alert",
+      "gw11.tooling"
     ],
     "client": [
       "task04.claudeplanclient"
