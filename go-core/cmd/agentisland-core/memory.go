@@ -82,11 +82,12 @@ func memoryRecall(args []string) int {
 	dir := flags.String("dir", "", "memory directory")
 	topics := flags.String("topics", "", "comma separated topics this caller may read")
 	limit := flags.Int("limit", 0, "maximum notes to return; 0 means no limit")
+	budget := flags.Int("budget", 0, "estimated token budget for the selected text; 0 means no limit")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if *dir == "" || flags.NArg() != 0 || *limit < 0 {
-		fmt.Fprintln(os.Stderr, "usage: agentisland-core memory recall --dir <dir> --topics a,b [--limit n]")
+	if *dir == "" || flags.NArg() != 0 || *limit < 0 || *budget < 0 {
+		fmt.Fprintln(os.Stderr, "usage: agentisland-core memory recall --dir <dir> --topics a,b [--limit n] [--budget tokens]")
 		return 2
 	}
 	declared := splitTopics(*topics)
@@ -95,12 +96,18 @@ func memoryRecall(args []string) int {
 		fmt.Fprintln(os.Stderr, "memory: read:", err)
 		return 1
 	}
-	entries := memory.Recall(document, declared, *limit)
+	selection := memory.Fit(memory.Recall(document, declared, *limit), memory.Budget{Tokens: *budget})
 	return encodeMemory(struct {
 		SchemaVersion int            `json:"schema_version"`
 		Topics        []string       `json:"topics"`
 		Entries       []memory.Entry `json:"entries"`
-	}{SchemaVersion: 1, Topics: declared, Entries: entries})
+		Selected      int            `json:"selected"`
+		Dropped       int            `json:"dropped"`
+		Estimated     int            `json:"estimated_tokens"`
+		OverBudget    bool           `json:"over_budget"`
+	}{SchemaVersion: 1, Topics: declared, Entries: selection.Entries,
+		Selected: len(selection.Entries), Dropped: selection.Dropped,
+		Estimated: selection.Estimated, OverBudget: selection.OverBudget})
 }
 
 // memoryForget removes one note by id and reports whether anything went.

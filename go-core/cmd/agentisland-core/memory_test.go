@@ -168,3 +168,58 @@ func writeNote(t *testing.T, dir, topic, text string) {
 		t.Fatalf("remember %q: %d", text, code)
 	}
 }
+
+// TestMemoryRecallHonorsTheTokenBudget pins the CLI surface: a budget trims the
+// answer and reports what was dropped, so a caller can tell "everything fits"
+// from "the query was too broad".
+func TestMemoryRecallHonorsTheTokenBudget(t *testing.T) {
+	dir := t.TempDir()
+	writeNote(t, dir, "task-a", "one two three")
+	writeNote(t, dir, "task-a", "four five six seven")
+	out, code, err := captureStdout(func() int {
+		return run([]string{"memory", "recall", "--dir", dir, "--topics", "task-a", "--budget", "4"})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("recall: code=%d err=%v", code, err)
+	}
+	var answer struct {
+		Selected   int  `json:"selected"`
+		Dropped    int  `json:"dropped"`
+		Estimated  int  `json:"estimated_tokens"`
+		OverBudget bool `json:"over_budget"`
+	}
+	if err := json.Unmarshal([]byte(out), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Selected != 1 || answer.Dropped != 1 || answer.Estimated != 4 {
+		t.Fatalf("budget accounting: %s", out)
+	}
+	if answer.OverBudget {
+		t.Fatalf("nothing exceeded the budget here: %s", out)
+	}
+}
+
+// TestMemoryRecallWithoutBudgetReportsNoEstimate pins that an absent budget is
+// not the same as a zero-token budget: nothing is dropped and nothing is claimed
+// about the size.
+func TestMemoryRecallWithoutBudgetReportsNoEstimate(t *testing.T) {
+	dir := t.TempDir()
+	writeNote(t, dir, "task-a", "one two three")
+	out, code, err := captureStdout(func() int {
+		return run([]string{"memory", "recall", "--dir", dir, "--topics", "task-a"})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("recall: code=%d err=%v", code, err)
+	}
+	var answer struct {
+		Selected  int `json:"selected"`
+		Dropped   int `json:"dropped"`
+		Estimated int `json:"estimated_tokens"`
+	}
+	if err := json.Unmarshal([]byte(out), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Selected != 1 || answer.Dropped != 0 || answer.Estimated != 0 {
+		t.Fatalf("no budget must not estimate: %s", out)
+	}
+}
