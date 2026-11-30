@@ -285,7 +285,7 @@
         "gw09.encryptedbackup",
         "gw09.configcli"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/audit，退出码区分拒绝与误用、只读不写）已落地。待做：配置写入的 CLI、GUI 同等入口、共享与同步。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。待做：GUI 侧的同等入口、共享与同步。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -499,7 +499,7 @@
         "gw15.endpoints"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族首片（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点，含二进制回复与端点用量口径）已落地。待做：multipart 端点（images/edits、audio/transcriptions、audio/translations，当前答 501 并点名理由）、rerank 与 tasks 端点（无契约）、语义缓存、端点用量折算金额、外部缓存后端。",
+      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点 + images/edits、audio/transcriptions、audio/translations 三族 multipart 端点，含二进制与纯文本回复、端点用量口径、按族请求与回复上限）已落地。待做：rerank 与 tasks 端点（无契约）、语义缓存、端点用量折算金额、外部缓存后端。",
       "status": "partial"
     },
     "GW-16": {
@@ -3330,16 +3330,24 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/cmd/agentisland-core/config_test.go"
+        "go-core/cmd/agentisland-core/config_test.go",
+        "go-core/cmd/agentisland-core/config_publish_test.go"
       ],
       "source": [
         "2026-12-01 GW-09 配置 CLI：gateway config validate / diff / audit。校验一次报全部问题；diff 只列变化路径；audit 读变更轨迹（空账本返回空数组而非报错）。",
         "退出码分工明确：0 有效或成功，1 配置被拒（拒绝文本可读），2 调用方式错误。脚本因此能区分「配置不行」与「叫错了」。",
-        "只读：本命令不写配置。写入仍走 serve 路径，避免出现绕过桌面壳合并与加锁的第二写者。",
+        "写入已落地（config publish）：默认只预览，需显式 --apply 才写。此前注释把「不写」写成刻意限制，理由是缺桌面壳那套合并与加锁；核实后那套机制其实都在（config.Store 预览/备份/跨进程锁/原子发布、PublishWithAudit、gatewaylock），缺的只是 config.Lock 的实现与生产调用点。所以限制被实现替代，而不是被删掉。",
         "拒绝文本不回显凭据引用值——有用例断言错误里不出现 auth_ref 的值。",
         "修了一个测试辅助缺陷：captureStdout 原先在非零退出时丢弃输出，导致命令自己的拒绝文本不可断言（正是最该测的部分）；改为同时返回输出与退出码。",
         "变异验证（隔离副本四条）：拒绝也返回 0、误用也返回 1、差异总是为空、错误回显凭据引用，均实测变红。其中「差异总是为空」最初因 Go 未使用变量无法编译，换成可编译等效变异后成立。",
-        "未做：配置写入的 CLI（publish 的合并与加锁故事）、GUI 侧的同等入口。"
+        "未做：配置写入的 CLI（publish 的合并与加锁故事）、GUI 侧的同等入口。",
+        "config.Lock 由 gatewaylock 适配（gateway/config/lock.go）：本包不自己实现平台锁，网关已经有一个用途相同的建议锁，第二份平台实现是第二个会写错的地方。Acquire 立即失败而非等待——一次配置变更若静默排在一次运行中的 serve 之后，就会在没人选定的时刻生效。空路径拒绝（ErrNoLockPath），因为「守卫不了任何东西的锁」会让两个写入者都以为自己持有它。",
+        "写入路径走 Store.Update 而不是 Publish：Update 校验、取跨进程锁、备份当前文件、原子发布。直接 Publish 正是此前注释担心的第二写者。",
+        "**修正了一处自己引入的缺陷**：第一版在 Store.Update 之后又调 PublishWithAudit，那会在锁外再发布一次，且发生在已经告诉操作者「已应用」之后。改为发布后直接 AppendAudit 记一条（并记录备份文件名）。这个缺陷是变异没变红暴露出来的——去掉 Update 后测试仍绿，说明还有第二条写入路径。",
+        "审计条目在发布之后追加：此处失败意味着「已应用但没有留痕」，不是「未应用」；报成失败会招来一次重复发布的重试。",
+        "新增用例：TestConfigPublishPreviewsWithoutWriting（默认不写、文件逐字节不变）、TestConfigPublishAppliesWithExplicitFlag、TestConfigPublishRecordsWhatItChanged（预览不记、应用记一条含 who/why/diff）、TestConfigPublishRefusesAnInvalidCandidate、TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock（锁被持有则拒绝且不写）、TestConfigPublishBadInvocationIsMisuse。",
+        "变异 5/5 实测变红并复绿：预览也写、--apply 被忽略、应用后不记审计、拒绝报成成功、写入前不取锁。撤下 1 条不可观察变异（「无效候选仍被写入」）：Load/Decode、Store.Preview、Publish 三层都在校验，单点变异无法让它变红，属纵深防御，撤下不记为通过。",
+        "未做：GUI 侧的同等入口、共享与同步。"
       ]
     },
     "gw14.alert": {

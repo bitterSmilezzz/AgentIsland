@@ -1360,3 +1360,21 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - **变异 8/8** 实测变红并复绿：三族不再被服务、文本回复走 JSON writer、文件字节被篡改、文本 part 不脱敏、未知格式回落默认、回复形状在调用后才判、无 boundary 仍转发、第三族没接上 multipart 入口。过程中撤掉/改写了三条不可编译或不变红的变异形态，不记为通过。
 - registry 检查项数不变（**130 项**），`gw15.endpoints` 收录新增的 `go-core/gateway/server/multipart_test.go`；新增 6 个用例覆盖文件原样、文本脱敏还原、三族各自可用、纯文本回复、未知格式拒绝、无 boundary 拒绝。
 - **仍未做**：rerank 与 tasks 端点（本仓无契约）、multipart 端点用量折算金额（audio 没有可读的 token 信封）、语义缓存、外部缓存后端。
+
+---
+
+## 45. 2026-12-01 追加：GW-09 配置写入 CLI——把「刻意不写」换成「有锁地写」
+
+> 上一版 `gateway config` 只有 validate/diff/audit，注释把「不写配置」写成刻意限制：
+> 理由是「没有桌面壳那套合并与加锁，写 CLI 会成为第二个写入者」。
+> 这一片核实后发现：那套机制其实都在，缺的只是 `config.Lock` 的实现与生产调用点。
+
+- **先核实现状再动手，这次又救回一轮**：`config.Publish`（原子发布 + fsync + rename）、`Store.Update`（预览 → 跨进程锁 → 备份 → 原子发布）、`PublishWithAudit`、`gatewaylock`（Unix flock / Windows LockFileEx）全部存在，而 `config.Lock` 只有接口定义、`NewStore` 零生产调用点。所以缺的是接线，不是设计。
+- **锁复用 `gatewaylock`，不另写平台实现**：`gateway/config/lock.go` 把 `gatewaylock.Acquire/Release` 适配成 `config.Lock`。网关已经有一个用途相同的建议锁，第二份平台实现是第二个会写错的地方。`Acquire` 立即失败而非等待——一次配置变更若静默排在一次运行中的 serve 之后，就会在没人选定的时刻生效。空路径拒绝（`ErrNoLockPath`）。
+- **写入路径是 `Store.Update`，不是 `Publish`**：Update 校验、取锁、备份、原子发布。直接 Publish 正是原注释担心的第二写者。
+- **默认只预览，`--apply` 才写**：误跑一次预览的代价是读一段 diff，误跑一次写入的代价是一个正在被网关服务的文件被改。
+- ⚠️ **我自己引入过一个缺陷，被变异抓出来**：第一版在 `Store.Update` 之后又调了 `PublishWithAudit`，那会在**锁外**再发布一次，而且发生在已经告诉操作者「已应用」之后。改成发布后直接 `AppendAudit` 记一条（含备份文件名）。发现方式值得记住：去掉 `Update` 的变异**没变红**，说明除了 Update 还有第二条写入路径。
+- **审计在发布之后追加**：此处失败意味着「已应用但没有留痕」，不是「未应用」；报成失败会招来一次重复发布的重试。
+- 变异 **5/5** 实测变红并复绿：预览也写、`--apply` 被忽略、应用后不记审计、拒绝报成成功、写入前不取锁。**撤下 1 条不可观察变异**（「无效候选仍被写入」）：`Load`/`Decode`、`Store.Preview`、`Publish` 三层都在校验，单点变异无法让它变红——这是纵深防御，撤下不记为通过。
+- 门禁 `gw09.configcli` 收录 `config_publish_test.go`（registry 仍 **130 项**）。同时修正了 GW-15 与 GW-09 两处过时的 coverage_note（前者还写着 multipart 待做，后者写着「只读」）。
+- **未做**：GUI 侧的同等入口、共享与同步。

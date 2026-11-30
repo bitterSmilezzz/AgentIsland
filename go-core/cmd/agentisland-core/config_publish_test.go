@@ -1,0 +1,187 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"agentisland.local/core/gateway/config"
+	"agentisland.local/core/gateway/gatewaylock"
+)
+
+// TestConfigPublishPreviewsWithoutWriting pins the default: the command answers
+// with the diff and leaves the file byte for byte as it was. A preview that
+// wrote would make the dry run indistinguishable from the change.
+func TestConfigPublishPreviewsWithoutWriting(t *testing.T) {
+	dir := t.TempDir()
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: rotate", 1))
+	before, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, code, err := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("preview: code=%d err=%v out=%s", code, err, out)
+	}
+	var answer struct {
+		Applied bool `json:"applied"`
+		Changes []struct {
+			Path string `json:"Path"`
+		} `json:"changes"`
+	}
+	if json.Unmarshal([]byte(out), &answer) != nil {
+		t.Fatalf("preview output is not JSON: %s", out)
+	}
+	if answer.Applied {
+		t.Fatalf("a preview must not claim to have applied anything: %s", out)
+	}
+	if len(answer.Changes) == 0 {
+		t.Fatalf("the preview must name the change: %s", out)
+	}
+	after, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("the preview rewrote the config file")
+	}
+}
+
+// TestConfigPublishAppliesWithExplicitFlag pins the write path: --apply writes
+// the candidate, and the answer says it was applied rather than only previewed.
+func TestConfigPublishAppliesWithExplicitFlag(t *testing.T) {
+	dir := t.TempDir()
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: rotate", 1))
+	out, code, err := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply", "--actor", "tester", "--reason", "exercise the write path"})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("apply: code=%d err=%v out=%s", code, err, out)
+	}
+	var answer struct {
+		Applied bool `json:"applied"`
+	}
+	if json.Unmarshal([]byte(out), &answer) != nil || !answer.Applied {
+		t.Fatalf("apply must report that it applied: %s", out)
+	}
+	stored, err := config.Load(current)
+	if err != nil {
+		t.Fatalf("the published file must load: %v", err)
+	}
+	if len(stored.Routes) == 0 || string(stored.Routes[0].Strategy) != "rotate" {
+		t.Fatalf("the candidate was not published: %+v", stored.Routes)
+	}
+}
+
+// TestConfigPublishRecordsWhatItChanged pins the trail: an applied change leaves
+// an audit record naming who and why, and a preview leaves none.
+func TestConfigPublishRecordsWhatItChanged(t *testing.T) {
+	dir := t.TempDir()
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: rotate", 1))
+	if _, code, _ := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate})
+	}); code != 0 {
+		t.Fatalf("preview code: %d", code)
+	}
+	records, err := config.ReadAudit(config.AuditPathFor(current))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 0 {
+		t.Fatalf("a preview must not write an audit record: %+v", records)
+	}
+	if _, code, _ := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply", "--actor", "tester", "--reason", "why not"})
+	}); code != 0 {
+		t.Fatalf("apply code: %d", code)
+	}
+	records, err = config.ReadAudit(config.AuditPathFor(current))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("an applied change must leave one record: %+v", records)
+	}
+	if records[0].Actor != "tester" || records[0].Reason != "why not" {
+		t.Fatalf("the record must name who and why: %+v", records[0])
+	}
+	if len(records[0].Diff) == 0 {
+		t.Fatalf("the record must carry the diff: %+v", records[0])
+	}
+}
+
+// TestConfigPublishRefusesAnInvalidCandidate pins that a rejected candidate never
+// reaches the disk: the file keeps its bytes and the exit code is 1, not 2.
+func TestConfigPublishRefusesAnInvalidCandidate(t *testing.T) {
+	dir := t.TempDir()
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	bad := writeConfig(t, dir, "bad.yaml", strings.Replace(validConfig, "host: 127.0.0.1", "host: 0.0.0.0", 1))
+	before, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, code, _ := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", bad, "--apply"})
+	}); code != 1 {
+		t.Fatalf("an invalid candidate must exit 1, got %d", code)
+	}
+	after, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("a refused candidate was written anyway")
+	}
+}
+
+// TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock pins the reason the lock
+// exists: a second writer must be refused by name instead of racing.
+func TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock(t *testing.T) {
+	dir := t.TempDir()
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: rotate", 1))
+	held, err := gatewaylock.Acquire(current + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	before, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, code, _ := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply"})
+	}); code != 1 {
+		t.Fatalf("a held lock must refuse the write, got %d", code)
+	}
+	after, err := os.ReadFile(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("the write went through despite the held lock")
+	}
+}
+
+// TestConfigPublishBadInvocationIsMisuse keeps a wrong call (2) apart from a
+// refused candidate (1).
+func TestConfigPublishBadInvocationIsMisuse(t *testing.T) {
+	dir := t.TempDir()
+	cfg := writeConfig(t, dir, "config.yaml", validConfig)
+	for _, args := range [][]string{
+		{"publish"},
+		{"publish", "--config", cfg},
+		{"publish", "--candidate", cfg},
+		{"publish", "--config", cfg, "--candidate", cfg, "extra"},
+	} {
+		if code := runGatewayConfig(args); code != 2 {
+			t.Fatalf("%v must be misuse (2), got %d", args, code)
+		}
+	}
+}

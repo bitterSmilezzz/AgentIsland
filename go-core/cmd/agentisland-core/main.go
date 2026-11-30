@@ -28,8 +28,9 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "stats" {
 		return runGatewayStats(args[2:])
 	}
-	// gateway config is the read-only surface for the config itself: validate,
-	// preview a candidate and read the change trail.
+	// gateway config is the surface for the config itself: validate, preview a
+	// candidate, publish one (only with an explicit --apply) and read the change
+	// trail.
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "config" {
 		return runGatewayConfig(args[2:])
 	}
