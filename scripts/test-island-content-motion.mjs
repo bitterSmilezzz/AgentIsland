@@ -17,5 +17,10 @@ const card=new Node();card.inner=new Node(298,278);card.inner.children=[new Node
 const old=new Node(328,410);old.children=[new Node(0,0,true),new Node()];
 stageNavigation(card,{copy:old,from:{width:330,height:412},route:'list',previous:'settings'});
 await resizeNavigation(card,async(_,s)=>Object.assign(window,{innerWidth:s.width,innerHeight:s.height}),()=>true,()=>{});
-assert(frames.filter(f=>f.node!==card).every(f=>f.frames.every(k=>!k.transform||k.transform==='none')),'settings return must have one motion source: the surface; independent text translations create opposing movement');
+const contentFrames=frames.filter(f=>f.node!==card);
+// Without this, the check below passes on an empty list: "every content frame
+// only fades" is trivially true when there are no content frames, so a change
+// that stopped animating the content at all would still report success.
+assert(contentFrames.length>0,'settings return must animate the content, or the one-motion-source rule proves nothing');
+assert(contentFrames.every(f=>f.frames.every(k=>!k.transform||k.transform==='none')),'settings return must have one motion source: the surface; independent text translations create opposing movement');
 console.log('PASS: settings return changes surface geometry while content only fades');

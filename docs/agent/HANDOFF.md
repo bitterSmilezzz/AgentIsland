@@ -1959,3 +1959,15 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **这条校验能拒错**：把 `gw04.select` 的正则整条换成不存在的名字，校验 exit 1 并报 `gw04.select: -run matches no test in any declared file`；还原后恢复通过。
 
 **扫过全部 52 个 Go 检查项**，其余没有零覆盖——只有 `gw04.select` 这一处。
+
+## SUP-05 内容动效门禁补非空前置（2026-12-01）
+
+`scripts/test-island-content-motion.mjs` 守的是一条真实规则：「settings return 只有一个运动源：surface；内容独立位移会造成反向运动」。但它的断言写成 `frames.filter(f=>f.node!==card).every(...)`——**空列表时 `every` 恒为真**。
+
+实测当前是 4 个内容帧 + 1 个卡片帧，所以它此前**确实在测**；但如果哪天内容动画不再产生帧，这条门禁会静默通过，报告「内容只做淡变」而实际上什么都没动。
+
+**修法**：先断言 `contentFrames.length > 0`，再做那条 `every`。变异（`animate` 不记录任何帧）立刻红于 `must animate the content, or the one-motion-source rule proves nothing`。
+
+**同批扫了另外三处 `every` 断言**：`serviceRows.every`（断言前已 push 两项，不会空过）、`test-task-reader-leave` 的两处（`outgoing`/`cloneBodies` 来自真实 DOM 查询）。只有 content-motion 这一处是真风险。
+
+**尝试过写一条通用校验但放弃了**：判据要求「`every` 之前必须出现长度断言」，而字节流的先后顺序没法可靠判定——`text.count(".length")` 只要出现一次就会让检查跳过，那等于假绿。判据写不准就不要写，改为在 `sup05.contentmotion` 的 `source` 里把这个案例记清楚。

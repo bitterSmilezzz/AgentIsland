@@ -697,7 +697,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "existing asset, assertions audited 2026-10-14；2026-12-01 补一条前置断言：原断言「非卡片帧只做淡变」用 every 表达，空列表时恒为真——若内容动画停止产生帧，门禁会静默通过（实测当前 4 个内容帧 + 1 个卡片帧，此前是真在测）。现先断言 contentFrames.length>0。变异（animate 不记录任何帧）红于 must animate the content。",
       "test_files": [
         "scripts/test-island-content-motion.mjs"
       ]
