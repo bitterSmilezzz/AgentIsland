@@ -342,3 +342,40 @@ func TestConfigPublishSeesBillingOnlyChanges(t *testing.T) {
 		})
 	}
 }
+
+// TestConfigPublishStatesTheRuntimeScope pins the honesty of the answer: a
+// publish writes the file and says so, but it must not imply that an already
+// running gateway picked the new configuration up. The gateway reads its
+// configuration once at startup and has no reload path, so claiming more
+// would make "applied" mean two different things in two commands.
+func TestConfigPublishStatesTheRuntimeScope(t *testing.T) {
+	dir := t.TempDir()
+	current := writeConfig(t, dir, "config.yaml", validConfig)
+	candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: rotate", 1))
+	out, code, err := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply"})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("apply: code=%d err=%v out=%s", code, err, out)
+	}
+	var answer struct {
+		Applied bool   `json:"applied"`
+		RunTime string `json:"runtime"`
+	}
+	if json.Unmarshal([]byte(out), &answer) != nil || !answer.Applied {
+		t.Fatalf("apply must report that it applied: %s", out)
+	}
+	if !strings.Contains(answer.RunTime, "restart") {
+		t.Fatalf("the answer must name what still has to happen: %q", answer.RunTime)
+	}
+	// A preview never claims a runtime effect at all.
+	preview, _, _ := captureStdout(func() int {
+		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate})
+	})
+	var seen struct {
+		RunTime string `json:"runtime"`
+	}
+	if json.Unmarshal([]byte(preview), &seen) != nil || seen.RunTime != "" {
+		t.Fatalf("a preview must not describe a runtime effect: %s", preview)
+	}
+}

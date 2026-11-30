@@ -69,6 +69,10 @@ func configPublish(args []string) int {
 		Applied bool          `json:"applied"`
 		Changes []config.Diff `json:"changes"`
 		Audit   string        `json:"audit,omitempty"`
+		// RunTime names what this command can and cannot make true. It wrote
+		// the file; it cannot make already-running instances reload it, and
+		// saying "applied" without that would overstate the effect.
+		RunTime string `json:"runtime,omitempty"`
 	}{}
 	if !*apply {
 		changes, err := store.Preview(next, nil)
@@ -96,6 +100,10 @@ func configPublish(args []string) int {
 	if auditErr != nil {
 		out.Audit = auditErr.Error()
 	}
+	// A running gateway reads its configuration at startup only: this command
+	// has no way to reach it (the state directory holding the instance lock
+	// is not part of the config path) and no reload signal exists to send.
+	out.RunTime = "configuration file written; a running gateway keeps its startup configuration until restarted"
 	encode(out)
 	return 0
 }

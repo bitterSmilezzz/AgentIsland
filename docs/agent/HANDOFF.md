@@ -1490,3 +1490,12 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - `config.PublishWithAudit` 没有生产调用者，只在测试里用；它绕过锁直接 `Publish`，还硬编码 `config.backup`。上一轮把真实入口改成 `Store.UpdateWithAudit` 加唯一后缀备份之后，两者给出的记录已经不同。
 - 删除该函数，`audit_publish.go` 只留 `AuditPathFor`。三个只测它的用例改写为走真实入口的等价断言：凭据只记名不记值、无变更不记、拒绝候选不留记录。
 - 隔离变异：跳过审计追加变红（两条用例），关掉敏感路径判定变红（凭据值进 diff）。**「不取文件锁」在本层不可观察**——包内用例串行执行，由 CLI 层用例覆盖，不记为通过。
+
+---
+
+## 55. GW-09 发布声明运行时作用域
+
+- 核实：`gateway serve` 只在启动时读一次配置，没有 SIGHUP 处理、没有文件监听。所以 `publish` 写完文件后，运行中的实例仍在用启动时的配置。
+- CLI 的 `--apply` 输出新增 `runtime` 字段，明确「文件已写入；运行中的网关保持启动时的配置直到重启」。预览不带该字段——预览没有运行时效果。
+- **没有做运行时探测**：实例锁在 `state-dir/gateway.lock`，`publish` 只知道配置文件路径。靠猜路径判断「是否有实例在跑」会把猜测变成结论，宁可只说能确认的那部分。
+- 变异两条均变红：去掉说明文字、预览也声称运行时效果。
