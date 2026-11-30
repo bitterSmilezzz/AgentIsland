@@ -1553,3 +1553,22 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 修法：五个计数字段都用 saturatingAdd，正向饱和 MaxInt64，负向 MinInt64。用例覆盖五字段全饱和与正常值精确相加。变异（退回裸加）变红。
 
 判据：凡是「累计后才折算」的计量，累计步骤本身也必须防溢出；否则前面修的 perMillion 防溢出会被上游的累加溢出绕过。
+
+---
+
+## 61. GW-13 计费链路集中边界审计（一次穷举）
+
+> 前几轮是「撞一个修一个」。这一轮改成把计费链路的四个位置一次查完。
+
+审计位置与结论：
+
+| 位置 | 发现 |
+|---|---|
+| `chargesOf` 分项相减 | cached+cache_write 超过 input 时回绕成 2.4e18 大正数（应归零） |
+| `perMillion` 的 `tq*pricePerM` | 乘法本身在 2×MaxInt64 时回绕；先饱和已经太晚 |
+| `priceAccumulated` 多费率求和 | 能算成 **-2 微单位**，负数被当 0 |
+| `BillByTokenWithHistory` 合并 | `acc.Micro += bill.Micro` 裸加，同样回绕 |
+
+修法：新增 `saturatingMul`（乘法前检查 `a > MaxInt64/b`）；所有求和改饱和；`chargesOf` 改为 `parts >= input` 时直接归零。用例 `TestBillingBoundariesStayNonNegative` 四条断言，变异三条（A/C/D）分别变红。
+
+一条被证伪的怀疑：`perMillion(MaxInt64, 4)` 看着像溢出，实际正确值是 3.689e13，远小于 MaxInt64——**先算清真实量级再判定溢出**，否则会去修一个不存在的缺陷。

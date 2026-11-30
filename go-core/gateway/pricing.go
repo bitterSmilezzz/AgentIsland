@@ -131,9 +131,15 @@ func chargesOf(usage map[string]int64) Charges {
 	input := positive(usage["input"])
 	cached := positive(usage["cached_input"])
 	cacheWrite := positive(usage["cache_write_input"])
-	plain := input - cached - cacheWrite
-	if plain < 0 {
+	// cached + cacheWrite can exceed input when an upstream reports the parts
+	// without a consistent total. Subtracting them in turn would wrap into a
+	// huge positive "plain" count and bill tokens nobody used.
+	parts := saturatingAdd(cached, cacheWrite)
+	plain := input
+	if parts >= plain {
 		plain = 0
+	} else {
+		plain -= parts
 	}
 	return Charges{Input: plain, Cached: cached, CacheWrite: cacheWrite,
 		Output: positive(usage["output"]), Reasoning: positive(usage["reasoning"])}
@@ -146,6 +152,19 @@ func (c *Charges) Add(other Charges) {
 	c.CacheWrite = saturatingAdd(c.CacheWrite, other.CacheWrite)
 	c.Output = saturatingAdd(c.Output, other.Output)
 	c.Reasoning = saturatingAdd(c.Reasoning, other.Reasoning)
+}
+
+// saturatingMul multiplies two non-negative counts, saturating at MaxInt64
+// instead of wrapping. A product that wraps turns a large charge into a small
+// or negative one, and perMillion reads negatives as zero.
+func saturatingMul(a, b int64) int64 {
+	if a <= 0 || b <= 0 {
+		return 0
+	}
+	if a > math.MaxInt64/b {
+		return math.MaxInt64
+	}
+	return a * b
 }
 
 // saturatingAdd keeps an accumulated token count from wrapping negative.
@@ -180,9 +199,13 @@ func perMillion(tokens, pricePerM int64) int64 {
 	tq, tr := tokens/1_000_000, tokens%1_000_000
 	pq, pr := pricePerM/1_000_000, pricePerM%1_000_000
 	// tokens*pricePerM/1e6 expands to tq*pq*1e6 + tq*pr + tr*pq +
-	// tr*pr/1e6. Grouped as below, every intermediate fits: tq*pricePerM
-	// is at most the final answer, tr*pq < pricePerM, and tr*pr < 1e12.
-	return tq*pricePerM + tr*pq + tr*pr/1_000_000
+	// tr*pr/1e6. Grouped as below, every intermediate fits when the answer
+	// does: tq*pricePerM is at most the final answer, tr*pq < pricePerM, and
+	// tr*pr < 1e12. The sum itself can still exceed MaxInt64 when the true
+	// amount does, and saturates there rather than wrapping negative.
+	// tq*pricePerM can itself exceed MaxInt64 when the true amount does, so the
+	// multiply is guarded before it wraps: saturating afterwards is too late.
+	return saturatingAdd(saturatingMul(tq, pricePerM), saturatingAdd(tr*pq, tr*pr/1_000_000))
 }
 
 // priceCharges prices one usage report. It is chargesOf followed by
@@ -202,12 +225,15 @@ func (t *PriceTable) priceAccumulated(model string, c Charges) Cost {
 		return Cost{Model: model, Priced: false, Input: c.Input, Output: c.Output,
 			Cached: c.Cached, CacheWrite: c.CacheWrite, Reasoning: c.Reasoning}
 	}
-	total := perMillion(c.Input, tier.InputPerM) +
-		perMillion(c.Cached, tier.CachedInputPerM) +
-		perMillion(c.CacheWrite, tier.CacheWritePerM) +
-		perMillion(c.Output, tier.OutputPerM)
+	// Sum saturating at every step: a wrapped total is worse than a saturated
+	// one, because perMillion reads negatives as zero and the bill would
+	// silently lose the whole amount.
+	total := saturatingAdd(0, perMillion(c.Input, tier.InputPerM))
+	total = saturatingAdd(total, perMillion(c.Cached, tier.CachedInputPerM))
+	total = saturatingAdd(total, perMillion(c.CacheWrite, tier.CacheWritePerM))
+	total = saturatingAdd(total, perMillion(c.Output, tier.OutputPerM))
 	if tier.ReasoningPerM > 0 {
-		total += perMillion(c.Reasoning, tier.ReasoningPerM)
+		total = saturatingAdd(total, perMillion(c.Reasoning, tier.ReasoningPerM))
 	}
 	return Cost{Micro: total, Priced: true, Model: model, Input: c.Input, Output: c.Output,
 		Cached: c.Cached, CacheWrite: c.CacheWrite, Reasoning: c.Reasoning}
@@ -300,7 +326,7 @@ func BillByToken(table *PriceTable, entries []BillEntry) []TokenBill {
 		}
 		sort.Strings(models)
 		for _, model := range models {
-			bills[token].Micro += table.priceAccumulated(model, byModel[model]).Micro
+			bills[token].Micro = saturatingAdd(bills[token].Micro, table.priceAccumulated(model, byModel[model]).Micro)
 		}
 	}
 	sort.Strings(order)
@@ -362,7 +388,7 @@ func BillByTokenWithHistory(current *PriceTable, history *PriceHistory, entries 
 			}
 			acc.Requests += bill.Requests
 			acc.Unpriced += bill.Unpriced
-			acc.Micro += bill.Micro
+			acc.Micro = saturatingAdd(acc.Micro, bill.Micro)
 			if acc.Usage == nil && bill.Usage != nil {
 				acc.Usage = map[string]int64{}
 			}
