@@ -1646,3 +1646,27 @@ multipart / 二进制端点没有「字段」可设。跳过是对的，但静�
 `gw17.rewrite`（`go-core/gateway/rewrite_test.go` + `go-core/gateway/server/governance_rewrite_test.go`）纳入 `fast` 与 `ci`。变异三条：整体重编码 → 键序与数字写法变；去掉跳过标签 → 需要新用例才红（已补）；响应点检查恒假 → 加载不再拒绝。
 
 **仍未做**：MCP 网关、插件注册；改写目前只支持设值，没有删除字段或多步链式条件（每步一个字段的链已由多个 stage 覆盖）。
+
+## GW-15 图像按张计价（2026-12-01）
+
+图像端点此前记的是 token 用量，而多数图像回复根本没有 `usage` 信封，于是**图像请求在账本里没有用量、在账单里等于 0**。同一族里最贵的端点，恰好是账单看不见的那个。
+
+**张数从回复的 `data[]` 长度取**
+
+不依赖上游发不发 `usage`：回复里有几张图就是几张，这是实测。信封存在时仍合并 token 用量（`gpt-image-1` 这类按 token 计费的会发），所以「按张」和「按 token」可以同时计，不会只认一半却看起来完整。
+
+**「测到的张数」与「未测的 token」必须分开**
+
+`usageMap` 原本无条件写 `input`/`output`。只测到张数时，写 `input:0` 就是「测得的 0」，与这个代码库反复强调的「未测量不折成 0」冲突。规则改成：带张数且没有任何 token 读数时，不写 token 字段。聊天路径行为不变。
+
+**按张计费的乘法先饱和**
+
+`saturatingMul(c.Images, tier.PerImage)` 再 `saturatingAdd`。回绕会把一笔大额变成负数，而 `perMillion` 把负数读成 0——那等于整笔账凭空消失。
+
+**改了一个既有用例的断言**
+
+`TestEndpointImagesWithoutUsageStaysUnknown` 原本断言整张用量表为空，但它的夹具回复里明确有一张图。它的真意是「不要捏造 token」，所以断言拆成两条：`images` 必须是 1（真实读数），`input`/`output` 必须不存在（未测）。这条不是放宽，是把它想守的契约说准。
+
+**门禁**：`gw15.imagebill`（`pricing_images_test.go` + `bill_images_test.go`），纳入 `fast` 与 `ci`。变异两条均变红：去掉按张计费 → 三条用例全红；不数 `data[]` → 端到端与未知用例变红。
+
+**仍未做**：音频按秒（时长不在请求里，multipart 音频无 duration 字段，不可测——不能用文件大小猜）、语音按字符（要从请求侧 `input` 计数，需另开一条计数路径）。

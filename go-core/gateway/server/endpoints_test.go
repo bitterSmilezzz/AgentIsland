@@ -96,9 +96,13 @@ func TestEndpointImagesGenerationsRecordsDeclaredTokens(t *testing.T) {
 	}
 }
 
-// TestEndpointImagesWithoutUsageStaysUnknown is the honesty case: an endpoint
-// whose reply states no accounting must record no accounting, because a zero
-// would read as "this was measured and cost nothing".
+// TestEndpointImagesWithoutUsageStaysUnknown is the honesty case: a reply with
+// no usage envelope must not gain token accounting, because a zero would read as
+// "this was measured and cost nothing".
+//
+// The picture count is a different fact and is measured: the reply lists one
+// data entry, so "1 image" is a reading, not an invention. The assertion is
+// therefore split — the count must be there, the token fields must not.
 func TestEndpointImagesWithoutUsageStaysUnknown(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -114,8 +118,14 @@ func TestEndpointImagesWithoutUsageStaysUnknown(t *testing.T) {
 	if entry.Status != ledger.StatusOK {
 		t.Fatalf("status recorded: %+v", entry)
 	}
-	if len(entry.Usage) != 0 {
-		t.Fatalf("usage invented from a reply that stated none: %+v", entry.Usage)
+	if entry.Usage["images"] != 1 {
+		t.Fatalf("the picture count is a measured fact: %+v", entry.Usage)
+	}
+	if _, ok := entry.Usage["input"]; ok {
+		t.Fatalf("token usage invented from a reply that stated none: %+v", entry.Usage)
+	}
+	if _, ok := entry.Usage["output"]; ok {
+		t.Fatalf("token usage invented from a reply that stated none: %+v", entry.Usage)
 	}
 }
 

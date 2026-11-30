@@ -496,10 +496,11 @@
       "checks": [
         "gw15.cache",
         "gw03.multimodal",
-        "gw15.endpoints"
+        "gw15.endpoints",
+        "gw15.imagebill"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点 + images/edits、audio/transcriptions、audio/translations 三族 multipart 端点，含二进制与纯文本回复、端点用量口径、按族请求与回复上限）已落地。待做：rerank 与 tasks 端点（无契约）、语义缓存、端点用量折算金额、外部缓存后端。",
+      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点 + images/edits、audio/transcriptions、audio/translations 三族 multipart 端点，含二进制与纯文本回复、端点用量口径、按族请求与回复上限）已落地。端点用量折算金额已部分落地（gw15.imagebill：图像按张计价，张数取自回复 data[]；音频按秒与语音按字符仍待做，时长不在请求里不可测）。待做：rerank 与 tasks 端点（无契约）、语义缓存、外部缓存后端。",
       "status": "partial"
     },
     "GW-16": {
@@ -3574,6 +3575,37 @@
         "缺失的中间对象会创建（注入 stream_options.include_usage 是主要用途），存在的非对象父级仍拒绝；非 JSON 体（multipart/binary）跳过但落 rewrite_skipped_non_json 痕迹，避免「规则没匹配」与「规则配了但这份体承载不了」混为一谈。",
         "改写发生在路由与协议转换之后、脱敏与缓存键之前：缓存键与实际发送字节一致，被应用的阶段名写入账本 Tags。"
       ]
+    },
+    "gw15.imagebill": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestBillCharges|TestPriceRefusesNegativePerImage|TestImageRequestReachesTheBill)",
+        "./gateway/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/pricing_images_test.go",
+        "go-core/gateway/server/bill_images_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-15 端点用量折算金额：图像族改用 EndpointUsageImages，张数取自回复 data[] 长度，Price 新增 per_image，账单按张计费。",
+        "张数是实测而非推定：回复里有几张图就是几张，不依赖多数图像端点不发的 usage 信封；信封存在时仍合并 token 用量，按张与按 token 同时计。",
+        "「测到的张数」与「未测的 token」分开表达：只测到张数时不再写 input:0/output:0，否则 0 会被读成「测得的 0」，与既有「未测量不折成 0」口径冲突。",
+        "按张计费的乘法先饱和再相加：回绕会把一笔大额变成负数，而 perMillion 把负数读成 0。",
+        "仍做：音频按秒（时长不在请求里，不可测）、语音按字符（需从请求侧计数）。"
+      ]
     }
   },
   "agents": {
@@ -3696,6 +3728,7 @@
       "gw14.stats",
       "gw17.guard",
       "gw15.cache",
+      "gw15.imagebill",
       "gw15.endpoints",
       "task07.workspace",
       "task07.gitworktree",
@@ -3839,6 +3872,7 @@
       "gw14.stats",
       "gw17.guard",
       "gw15.cache",
+      "gw15.imagebill",
       "gw15.endpoints",
       "task07.workspace",
       "task07.gitworktree",

@@ -60,7 +60,9 @@ func TestEndpointTableIsConsistent(t *testing.T) {
 				t.Fatalf("%s: declares a text reply but token usage %q", ep.Name, ep.Usage)
 			}
 		}
-		if ep.Usage != EndpointUsagePrompt && ep.Usage != EndpointUsageTokens && ep.Usage != EndpointUsageNone {
+		switch ep.Usage {
+		case EndpointUsagePrompt, EndpointUsageTokens, EndpointUsageImages, EndpointUsageNone:
+		default:
 			t.Fatalf("%s: usage kind %q", ep.Name, ep.Usage)
 		}
 		if ep.MaxRequest <= 0 || ep.MaxReply <= 0 {

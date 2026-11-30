@@ -40,6 +40,12 @@ type Usage struct {
 	CachedInputTokens     int
 	CacheWriteInputTokens int
 	ReasoningTokens       int
+	// Images counts the pictures an image endpoint produced. It is a count,
+	// not a token count: image endpoints are billed per picture by most
+	// providers, and a reply that states neither usage envelope nor data
+	// length leaves this at zero, which reads as "not measured" because the
+	// ledger only records a usage map when something was actually read.
+	Images int
 }
 
 // Merge records every field the other report knows, because a protocol may

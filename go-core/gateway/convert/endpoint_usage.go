@@ -46,6 +46,37 @@ func EndpointUsageOf(kind gateway.EndpointUsageKind, body []byte) *Usage {
 			return nil
 		}
 		return responseUsageSnapshot(in.Usage.Input, in.Usage.Output, in.Usage.Total, 0, 0, 0)
+	case gateway.EndpointUsageImages:
+		// The count comes from the reply's own data array: that is the number
+		// of pictures the upstream actually produced and billed, and it is
+		// readable without trusting a usage envelope most image endpoints do
+		// not send. A usage envelope, when present, is merged in rather than
+		// ignored: providers that bill tokens report them here.
+		var in struct {
+			Data  []json.RawMessage `json:"data"`
+			Usage *struct {
+				Input  *int `json:"input_tokens"`
+				Output *int `json:"output_tokens"`
+				Total  *int `json:"total_tokens"`
+			} `json:"usage"`
+		}
+		if json.Unmarshal(body, &in) != nil {
+			return nil
+		}
+		images := len(in.Data)
+		if images == 0 && in.Usage == nil {
+			// Neither a picture nor a usage envelope: this reply states no
+			// accounting at all, and reporting zero would claim it measured
+			// nothing.
+			return nil
+		}
+		usage := &Usage{Images: images}
+		if in.Usage != nil {
+			if snapshot := responseUsageSnapshot(in.Usage.Input, in.Usage.Output, in.Usage.Total, 0, 0, 0); snapshot != nil {
+				usage.Merge(snapshot)
+			}
+		}
+		return usage
 	default:
 		return nil
 	}

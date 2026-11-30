@@ -44,6 +44,11 @@ type EndpointUsageKind string
 const (
 	EndpointUsagePrompt EndpointUsageKind = "prompt"
 	EndpointUsageTokens EndpointUsageKind = "tokens"
+	// EndpointUsageImages counts the pictures in a reply's data array, and
+	// still reads a usage envelope when the upstream sends one: an image
+	// endpoint may be billed per picture, per token, or both, and a build that
+	// only understood one of the two would report a partial bill as complete.
+	EndpointUsageImages EndpointUsageKind = "images"
 	EndpointUsageNone   EndpointUsageKind = "none"
 )
 
@@ -139,7 +144,7 @@ func AllEndpoints() []EndpointSpec {
 		{
 			Name: EndpointImagesGenerations, HTTPPath: "/v1/images/generations", UpstreamPath: "/images/generations",
 			Request: EndpointShapeJSON, Replies: []EndpointShape{EndpointShapeJSON},
-			Modality: ModalityImage, Usage: EndpointUsageTokens,
+			Modality: ModalityImage, Usage: EndpointUsageImages,
 			MaxRequest: textCeiling, MaxReply: mediaReplyCeiling, Supported: true,
 		},
 		{
@@ -157,7 +162,7 @@ func AllEndpoints() []EndpointSpec {
 		{
 			Name: EndpointImagesEdits, HTTPPath: "/v1/images/edits", UpstreamPath: "/images/edits",
 			Request: EndpointShapeMultipart, Replies: []EndpointShape{EndpointShapeJSON},
-			Modality: ModalityImage, Usage: EndpointUsageTokens,
+			Modality: ModalityImage, Usage: EndpointUsageImages,
 			MaxRequest: imageCeiling, MaxReply: mediaReplyCeiling, Supported: true,
 		},
 		{

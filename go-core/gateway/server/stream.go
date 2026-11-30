@@ -288,7 +288,23 @@ func usageMap(usage *convert.Usage) map[string]int64 {
 	if usage == nil {
 		return nil
 	}
-	out := map[string]int64{"input": int64(usage.InputTokens), "output": int64(usage.OutputTokens)}
+	out := map[string]int64{}
+	// Token fields are written unless this report carries a picture count and
+	// no token reading at all. That combination is an image endpoint whose
+	// reply had no usage envelope: it measured pictures, not tokens, and
+	// writing input:0/output:0 there would state a token measurement nobody
+	// made — the same mistake as billing an unmeasured request at zero.
+	tokensUnmeasured := usage.Images != 0 && usage.InputTokens == 0 && usage.OutputTokens == 0 &&
+		usage.CachedInputTokens == 0 && usage.CacheWriteInputTokens == 0 && usage.ReasoningTokens == 0
+	if !tokensUnmeasured {
+		out["input"] = int64(usage.InputTokens)
+		out["output"] = int64(usage.OutputTokens)
+	}
+	// A picture count is written only when one was measured: 0 pictures and
+	// "this endpoint counts tokens" are different facts.
+	if usage.Images != 0 {
+		out["images"] = int64(usage.Images)
+	}
 	if usage.CachedInputTokens != 0 {
 		out["cached_input"] = int64(usage.CachedInputTokens)
 	}
