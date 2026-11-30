@@ -98,6 +98,15 @@ func localMinutes(now time.Time) (uint16, bool) {
 	return uint16(minutes), true
 }
 
+// Config returns the configuration this server is running. It is a copy: a
+// caller that could mutate the live config would bypass ApplyConfig and the
+// cache invalidation that goes with it.
+func (s *Server) Config() config.Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg
+}
+
 // ApplyConfig replaces the configuration this server runs with.
 //
 // What it can change while running: the upstream table, the token policies and

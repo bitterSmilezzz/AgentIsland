@@ -3368,7 +3368,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/cmd/agentisland-core/config_test.go",
-        "go-core/cmd/agentisland-core/config_publish_test.go"
+        "go-core/cmd/agentisland-core/config_publish_test.go",
+        "go-core/cmd/agentisland-core/serve_test.go"
       ],
       "source": [
         "2026-12-01 GW-09 配置 CLI：gateway config validate / diff / audit。校验一次报全部问题；diff 只列变化路径；audit 读变更轨迹（空账本返回空数组而非报错）。",
@@ -3401,7 +3402,8 @@
         "**移除第二写者**：PublishWithAudit 零生产调用者、只在测试里用，而且它直接 Publish（不取锁）并硬编码 config.backup，与真实入口（Store.UpdateWithAudit 的唯一后缀备份）已经分叉。删除该函数，审计路径只留一条；三个只测它的用例改写成走 Store.UpdateWithAudit 的真实入口断言（凭据只记名不记值、无变更不记、拒绝候选不留记录）。audit_publish.go 只保留 AuditPathFor。",
         "隔离变异：跳过审计追加变红（两条用例）；关掉敏感路径判定变红（凭据值进 diff）。**「不取文件锁」在本层不可观察**——包内用例串行执行，反例仍绿；同类行为由 CLI 层 TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock 覆盖，记为本层不可覆盖，不算通过。",
         "**声明运行时作用域**：`gateway serve` 只在启动时 `config.Load` 一次，既没有信号处理也没有文件监听，因此 publish 写完文件后运行中的实例仍用启动时的配置。CLI 现在在 `--apply` 的输出里带 `runtime` 字段说明这一点；预览不带，因为预览没有运行时效果。变异两条均变红（去掉说明文字、预览也声称运行时效果）。未能做可靠运行时探测：实例锁在 `state-dir/gateway.lock`，而 publish 只知道配置文件路径，猜路径会让「正在运行」变成猜测。",
-        "**ApplyConfig 与 New 同门槛**：server.New 会解析每个上游的凭据引用，ApplyConfig 原先只做 config.Validate（不解析凭据），于是热更新会接受一个拿不到凭据的配置，直到第一个请求才失败。现在 ApplyConfig 也解析凭据，失败时整体拒绝、不改动任何状态。用例 TestApplyConfigRefusesUnresolvableCredential 用带拒绝 resolver 的 Server，断言失败后修订号不变且旧配置继续服务；变异（去掉凭据校验）变红。"
+        "**ApplyConfig 与 New 同门槛**：server.New 会解析每个上游的凭据引用，ApplyConfig 原先只做 config.Validate（不解析凭据），于是热更新会接受一个拿不到凭据的配置，直到第一个请求才失败。现在 ApplyConfig 也解析凭据，失败时整体拒绝、不改动任何状态。用例 TestApplyConfigRefusesUnresolvableCredential 用带拒绝 resolver 的 Server，断言失败后修订号不变且旧配置继续服务；变异（去掉凭据校验）变红。",
+        "**SIGHUP 重载接线**：`gateway serve` 现在处理 SIGHUP——重新读配置并调用 `ApplyConfig`；失败时打印「reload refused, still serving the previous config」并继续服务，不因一个 typo 变成故障。抽出具名 `serveSignals()` 以便断言 HUP 在其中（漏掉会让重载请求什么都不做）。`Server.Config()` 返回配置副本，调用方无法绕过 ApplyConfig 直接改运行态。用例四条：上游地址变更生效（断言具体 URL 而非摘要非空）、路由变更被拒、坏文件被拒、信号集含 HUP；变异三条均变红。"
       ]
     },
     "gw14.alert": {

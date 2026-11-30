@@ -1602,3 +1602,15 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 修法：ApplyConfig 也解析凭据；任何引用拿不到就整体拒绝，**不改 cfg / upstreams / policies / cache**，旧配置继续服务。
 - 用例 TestApplyConfigRefusesUnresolvableCredential：构造带拒绝 resolver 的 Server，断言失败后修订号不变、旧配置仍能服务。变异（去掉凭据校验）变红。
 - 仍未做：ApplyConfig 目前没有生产调用者（只有测试）。把它接到 publish 或 SIGHUP 是下一步，需遵守「热更失败回退上一版并保留现场」的既定口径。
+
+---
+
+## 65. GW-09 SIGHUP 重载接线
+
+- `gateway serve` 现在处理 SIGHUP：重新读配置 → `ApplyConfig`。失败时打印「reload refused, still serving the previous config」并继续服务。
+- **失败不降级为故障**：一个 typo 不该让服务停下，符合 workbench 既定口径「热更失败回退上一版并保留现场」。
+- 抽出具名 `serveSignals()` 以便断言 HUP 在其中——漏掉会让重载请求静默什么都不做。
+- `Server.Config()` 返回配置副本：调用方不能绕过 `ApplyConfig` 直接改运行态，否则缓存失效会被跳过。
+- 用例四条：上游地址变更生效（**断言具体 URL，不是「摘要非空」**）、路由变更被拒、坏文件被拒、信号集含 HUP。变异三条均变红。
+- 一条变异第一次没变红：把 SIGHUP 从 signal.Notify 里删掉。原因是用例只测 `reloadConfig` 而不走信号路径——正是补 `serveSignals()` 后才可观察。
+- **仍未做**：`publish` 自动向运行实例发 SIGHUP（跨进程通知）；路由变更仍需重启。

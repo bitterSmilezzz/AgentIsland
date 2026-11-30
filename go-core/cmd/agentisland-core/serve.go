@@ -87,29 +87,66 @@ func runGatewayServe(args []string) int {
 	}
 	addr := fmt.Sprintf("%s:%d", cfg.Listen.Host, cfg.Listen.Port)
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	signal.Notify(sigCh, serveSignals()...)
 	done := make(chan error, 1)
 	go func() {
 		fmt.Fprintf(os.Stderr, "gateway: listening on %s\n", addr)
 		done <- srv.Serve()
 	}()
-	select {
-	case err := <-done:
-		if err != nil && !errors.Is(err, server.ErrServerClosed) {
-			fmt.Fprintln(os.Stderr, "gateway:", err)
-			return 1
+	for {
+		select {
+		case err := <-done:
+			if err != nil && !errors.Is(err, server.ErrServerClosed) {
+				fmt.Fprintln(os.Stderr, "gateway:", err)
+				return 1
+			}
+			return 0
+		case sig := <-sigCh:
+			if sig == syscall.SIGHUP {
+				// A failed reload keeps the running configuration and says so. The
+				// alternative — stopping the server on a bad file — would turn a
+				// typo into an outage.
+				if err := reloadConfig(srv, *configPath); err != nil {
+					fmt.Fprintf(os.Stderr, "gateway: reload refused, still serving the previous config: %v\n", err)
+					continue
+				}
+				fmt.Fprintln(os.Stderr, "gateway: configuration reloaded")
+				continue
+			}
+			return stopServer(srv, done, sig)
 		}
-		return 0
-	case <-sigCh:
-		fmt.Fprintln(os.Stderr, "gateway: shutting down (drain up to 30s)")
-		if err := srv.Shutdown(); err != nil {
-			fmt.Fprintln(os.Stderr, "gateway: shutdown:", err)
-			return 1
-		}
-		if err := <-done; err != nil && !errors.Is(err, server.ErrServerClosed) {
-			fmt.Fprintln(os.Stderr, "gateway:", err)
-			return 1
-		}
-		return 0
 	}
+}
+
+// serveSignals is the signal set gateway serve handles. SIGHUP reloads the
+// configuration; SIGINT and SIGTERM stop the server. It is a named list so a
+// test can assert HUP is present — a missing entry would silently turn a
+// reload request into "nothing happens".
+func serveSignals() []os.Signal {
+	return []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
+}
+
+// reloadConfig reads the file again and applies it to the running server.
+// A routing or member change is refused by ApplyConfig, which is why the
+// message names what is still being served rather than only the error.
+func reloadConfig(srv *server.Server, path string) error {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return err
+	}
+	return srv.ApplyConfig(cfg)
+}
+
+// stopServer drains and reports the exit code for a terminating signal.
+func stopServer(srv *server.Server, done chan error, sig os.Signal) int {
+	fmt.Fprintf(os.Stderr, "gateway: shutting down on %v (drain up to 30s)\n", sig)
+	if err := srv.Shutdown(); err != nil {
+		fmt.Fprintln(os.Stderr, "gateway: shutdown:", err)
+		return 1
+	}
+	if err := <-done; err != nil && !errors.Is(err, server.ErrServerClosed) {
+		fmt.Fprintln(os.Stderr, "gateway:", err)
+		return 1
+	}
+	return 0
 }
