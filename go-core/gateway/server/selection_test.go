@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/config"
@@ -700,5 +701,22 @@ func TestSelectionIsRaceFree(t *testing.T) {
 	}
 	if a.count()+b.count() != len(entries) {
 		t.Fatalf("served %d vs ledger %d", a.count()+b.count(), len(entries))
+	}
+}
+
+// A selector built straight from a config must work on its own: cooldown
+// arithmetic reads now, and leaving it nil panics the first time a route
+// consults a cooldown. Server construction set its own clock, which is why
+// only a direct newSelector call exposed the gap.
+func TestNewSelectorIsUsableOnItsOwn(t *testing.T) {
+	agent := newProbe(t, "alpha", 1, 1)
+	cfg := selectionConfig([]*upstreamProbe{agent}, gateway.StrategyOrder)
+	sel, err := newSelector(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel.cooldown("m", 0, time.Minute)
+	if !sel.cooled("m", 0) {
+		t.Fatal("a member just cooled must report as cooling")
 	}
 }

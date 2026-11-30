@@ -3154,7 +3154,8 @@
         "go-core/gateway/server/cache_test.go",
         "go-core/gateway/server/cache_stats_test.go",
         "go-core/cmd/agentisland-core/cache_test.go",
-        "go-core/gateway/config/cache_validate_test.go"
+        "go-core/gateway/config/cache_validate_test.go",
+        "go-core/gateway/config/revision_test.go"
       ],
       "source": [
         "2026-11-30 GW-15 首片：精确答案缓存。键 = 上游 + 模型 + 协议 + 「真正要发往上游的字节」摘要；令牌不进键（同一问题同一答案，进键只会碎片化缓存而不隐藏任何东西）。",
@@ -3171,7 +3172,11 @@
         "新增 gateway cache stats 子命令：hits/misses/measured/hit_rate/avoided_usage/unrecorded_hits；无记录时报 measured=false 且不打印 hit_rate，而不是 0%。读账本用只读入口 ReadEntries，查不存在的 state-dir 不会创建目录。",
         "变异验证（隔离副本八条，均实测变红）：哨兵不匹配、未记录用量也算进合计、中断计入 miss、条目用量按引用存（调用方改 map 会污染条目）、读取不校验修订、命中不记用量、无记录也打印 0% 命中率、只读入口退回 Reconcile 并建目录。",
         "未做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、Redis 等外部缓存后端、按金额折算节省（需要价格表与命中用量一起算，属于账单域）。",
-        "**启用但零上限的缓存被拒绝**：`cache.enabled: true` 配 `max_entries: 0` 此前通过校验，而实现在 MaxEntries<=0 时一条都不存——操作者以为开了缓存，缓存从不生效。现在启用时要求 max_entries > 0，禁用时仍允许 0。用例覆盖零/负上限被拒、正数可用（并真存一条）、禁用零上限放行、负的答复上限被拒。变异两条各命中对应子用例。"
+        "**启用但零上限的缓存被拒绝**：`cache.enabled: true` 配 `max_entries: 0` 此前通过校验，而实现在 MaxEntries<=0 时一条都不存——操作者以为开了缓存，缓存从不生效。现在启用时要求 max_entries > 0，禁用时仍允许 0。用例覆盖零/负上限被拒、正数可用（并真存一条）、禁用零上限放行、负的答复上限被拒。变异两条各命中对应子用例。",
+        "**缓存修订号改用整份配置的指纹**：`cacheRevision` 原先用 `config.Describe`，而 Describe 只统计 upstreams/tokens/routes 的**个数**——换上游 URL、换路由策略时标签不变，缓存继续返回旧配置下算出的答案。新增 `config.Revision`（对 `Encode(cfg)` 取 sha256），覆盖 upstream URL、凭据引用、路由策略、令牌项目、币种、价格六类变更；指纹是摘要，不携带凭据值。",
+        "**热更新入口 `Server.ApplyConfig`**：此前只改 `s.cfg` 不重建 upstreams/policies/selector，会「报新配置、跑旧表」。现在重建上游表与令牌策略并失效缓存；**路由或成员变更明确拒绝**（`ErrRoutingRequiresRestart`），因为 selector 持有 rounds/issued/cooldowns/consecutive failures，重建会静默清掉刚挣到的健康窗口。",
+        "**修 newSelector 未初始化 `now`**：cooldown/ cooled 都读 `sel.now()`，构造时留 nil 会 panic；`server.New` 另设了自己的时钟，所以只有直接调用 newSelector 才暴露。补 `TestNewSelectorIsUsableOnItsOwn`。",
+        "用例：`TestRevisionTracksContentNotCounts`（六类变更 + 确定性）、`TestRevisionCarriesNoSecretValue`、`TestCacheIsInvalidatedByAConfigChange`、`TestApplyConfigRefusesRoutingChanges`、`TestApplyConfigAcceptsUpstreamChange`、`TestNewSelectorIsUsableOnItsOwn`。变异三条均变红（Describe 回落、路由变更被接受、now 留 nil）。"
       ]
     },
     "task07.workspace": {

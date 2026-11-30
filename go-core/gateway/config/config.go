@@ -5,6 +5,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -195,6 +197,25 @@ func Describe(cfg Config) string {
 	return fmt.Sprintf("schema=%d listen=%s:%d upstreams=%d tokens=%d routes=%d redaction=%t",
 		cfg.SchemaVersion, cfg.Listen.Host, cfg.Listen.Port,
 		len(cfg.Upstreams), len(cfg.Tokens), len(cfg.Routes), cfg.Redaction.Enabled)
+}
+
+// Revision is the identity of a whole configuration: a change in any field that
+// can change an answer changes the value. Describe cannot serve this purpose —
+// it counts collections, so swapping an upstream URL or changing a route
+// strategy keeps the same label while the answers differ.
+//
+// The value is a digest, not the content: it may appear in cache keys and
+// ledger ids, and those must not carry credentials. Encode already omits
+// nothing sensitive beyond references, so hashing its bytes is enough.
+func Revision(cfg Config) string {
+	data, err := Encode(cfg)
+	if err != nil {
+		// Encoding a validated config does not fail; if it ever does, a
+		// distinct value is safer than silently reusing the previous one.
+		return "unencodable"
+	}
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // Summary is the non-sensitive state used in previews and health replies.

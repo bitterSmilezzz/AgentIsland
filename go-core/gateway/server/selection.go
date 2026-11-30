@@ -77,7 +77,9 @@ func newSelector(cfg config.Config) (*selector, error) {
 	for _, u := range cfg.Upstreams {
 		declared[u.Name] = true
 	}
-	sel := &selector{routes: make(map[string]*routeState, len(cfg.Routes))}
+	// now is what the cooldown arithmetic reads. Construction leaves it nil, so
+	// any route built here would panic the first time it consulted a cooldown.
+	sel := &selector{routes: make(map[string]*routeState, len(cfg.Routes)), now: time.Now}
 	for _, r := range cfg.Routes {
 		if len(r.Members) == 0 {
 			return nil, errors.New("server: route " + r.Model + " has no members")

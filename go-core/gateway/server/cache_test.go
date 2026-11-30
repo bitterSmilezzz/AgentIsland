@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -142,3 +143,78 @@ func TestCacheBypassHeaderKeepsACallOut(t *testing.T) {
 
 var _ = gateway.CachePolicy{}
 var _ = ledger.StatusOK
+
+// A configuration change must invalidate stored answers: the same request
+// bytes can route to a different upstream afterwards, so a hit would serve
+// an answer this configuration does not produce. Describe counted collections,
+// so swapping an upstream URL kept the label and the cache kept serving.
+func TestCacheIsInvalidatedByAConfigChange(t *testing.T) {
+	body := `{"model":"m","messages":[{"role":"user","content":"hi"}]}`
+	first, firstSeen := upstreamRecorder(t)
+	cfg := testConfig(first.URL)
+	cfg.Cache = config.Cache{Enabled: true, MaxEntries: 8}
+	s := newTestServer(t, cfg)
+	if w := ask(t, s, body); w.Code != http.StatusOK {
+		t.Fatalf("first: %d %q", w.Code, w.Body.String())
+	}
+	if len(*firstSeen) != 1 {
+		t.Fatalf("first call must reach the upstream once: %d", len(*firstSeen))
+	}
+	// The same server with a configuration whose upstream URL differs but whose
+	// collection counts are identical. Describe cannot tell these apart.
+	second, secondSeen := upstreamRecorder(t)
+	changed := cfg
+	changed.Upstreams = []config.Upstream{{Name: "up", BaseURL: second.URL, AuthRef: "ENV:TEST", Models: []string{"m"}}}
+	if err := s.ApplyConfig(changed); err != nil {
+		t.Fatal(err)
+	}
+	if w := ask(t, s, body); w.Code != http.StatusOK {
+		t.Fatalf("second: %d %q", w.Code, w.Body.String())
+	}
+	// The old entry must not be served: this call has to reach the new upstream.
+	if len(*secondSeen) != 1 {
+		t.Fatalf("the changed configuration must call its own upstream once: %d", len(*secondSeen))
+	}
+	if len(*firstSeen) != 1 {
+		t.Fatalf("the old upstream must not be called again: %d", len(*firstSeen))
+	}
+	// And the answer just fetched under the new configuration is cacheable again.
+	if w := ask(t, s, body); w.Header().Get("X-AgentIsland-Cache") != "hit" {
+		t.Fatalf("the new entry should be served from cache: %q", w.Header().Get("X-AgentIsland-Cache"))
+	}
+}
+
+// A route or member change must be refused: the selector carries runtime
+// state (rounds, cooldowns, consecutive failures) and rebuilding it would
+// silently reset a health window the operator just earned.
+func TestApplyConfigRefusesRoutingChanges(t *testing.T) {
+	up, _ := upstreamRecorder(t)
+	cfg := testConfig(up.URL)
+	s := newTestServer(t, cfg)
+	changed := cfg
+	changed.Routes = []config.Route{{Model: "m", Strategy: gateway.StrategyRotate, Members: []string{"up"}}}
+	if err := s.ApplyConfig(changed); !errors.Is(err, ErrRoutingRequiresRestart) {
+		t.Fatalf("a strategy change must be refused: %v", err)
+	}
+	// The server must still serve with its original configuration.
+	if w := ask(t, s, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`); w.Code != http.StatusOK {
+		t.Fatalf("the server must keep serving after a refused apply: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// An upstream URL change keeps the same routing shape, so it can be applied
+// without rebuilding the selector.
+func TestApplyConfigAcceptsUpstreamChange(t *testing.T) {
+	first, _ := upstreamRecorder(t)
+	second, _ := upstreamRecorder(t)
+	cfg := testConfig(first.URL)
+	s := newTestServer(t, cfg)
+	changed := cfg
+	changed.Upstreams = []config.Upstream{{Name: "up", BaseURL: second.URL, AuthRef: "ENV:TEST", Models: []string{"m"}}}
+	if err := s.ApplyConfig(changed); err != nil {
+		t.Fatalf("an upstream URL change must be accepted: %v", err)
+	}
+	if w := ask(t, s, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`); w.Code != http.StatusOK {
+		t.Fatalf("status: %d %q", w.Code, w.Body.String())
+	}
+}

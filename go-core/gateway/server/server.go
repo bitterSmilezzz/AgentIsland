@@ -98,6 +98,78 @@ func localMinutes(now time.Time) (uint16, bool) {
 	return uint16(minutes), true
 }
 
+// ApplyConfig replaces the configuration this server runs with.
+//
+// What it can change while running: the upstream table, the token policies and
+// the cache revision. What it refuses: a route or member change.
+//
+// The selector holds per-member runtime state — rounds, issued counts,
+// cooldowns, consecutive failures — and rebuilding it would silently reset all
+// of that, so a health window the operator just earned would vanish. Replacing
+// the whole server is the honest answer for a routing change.
+func (s *Server) ApplyConfig(cfg config.Config) error {
+	if err := config.Validate(cfg, nil); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	current := s.cfg
+	s.mu.Unlock()
+	if !sameRouting(current, cfg) {
+		return ErrRoutingRequiresRestart
+	}
+	upstreams := make(map[string]config.Upstream, len(cfg.Upstreams))
+	for _, u := range cfg.Upstreams {
+		upstreams[u.Name] = u
+	}
+	policies := make(map[string]gateway.TokenPolicy, len(cfg.Tokens))
+	for _, tk := range cfg.Tokens {
+		policy, err := tk.Policy(0)
+		if err != nil {
+			return err
+		}
+		policies[tk.ID] = policy
+	}
+	s.mu.Lock()
+	s.cfg = cfg
+	s.upstreams = upstreams
+	s.policies = policies
+	s.mu.Unlock()
+	if s.cache != nil {
+		s.cache.InvalidateRevision(config.Revision(cfg))
+	}
+	return nil
+}
+
+// ErrRoutingRequiresRestart reports a configuration whose routes or members
+// differ from the running one: those live in the selector, which carries
+// runtime state that must not be rebuilt silently.
+var ErrRoutingRequiresRestart = errors.New("server: a route or member change requires a restart")
+
+// sameRouting compares what the selector was built from: the route list, each
+// route's strategy and its member order, and the declared upstream names.
+func sameRouting(current, next config.Config) bool {
+	if len(current.Upstreams) != len(next.Upstreams) || len(current.Routes) != len(next.Routes) {
+		return false
+	}
+	for i, u := range current.Upstreams {
+		if u.Name != next.Upstreams[i].Name {
+			return false
+		}
+	}
+	for i, r := range current.Routes {
+		n := next.Routes[i]
+		if r.Model != n.Model || r.Strategy != n.Strategy || len(r.Members) != len(n.Members) {
+			return false
+		}
+		for j := range r.Members {
+			if r.Members[j] != n.Members[j] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // UseRedactionStore configures the sealed mapping archive before serving.
 // Archived placeholders use a process namespace to keep old records intact
 // when a new gateway starts numbering again.

@@ -1583,3 +1583,13 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
   - 声明了币种却没有价格表 → 拒绝（看起来像在计费，实际没有）。
 - 账单输出回显 `currency` 与 `micro_unit`（形如 `1e-6 CNY`）；未声明时写「(currency not declared)」，**不默认成 USD**。
 - 用例三条：币种回显、缺币种拒绝、有币种无价格拒绝。变异三条分别变红；第一条最初没变红（缺正向用例），补 `TestGatewayBillRefusesPricesWithoutCurrency` 后才成立。
+
+---
+
+## 63. GW-15 缓存修订号改为整份配置指纹 + 热更新入口
+
+- **缺陷性质**：`cacheRevision` 用 `config.Describe` 当修订号，而 Describe 只数**个数**。探针实测：换上游 URL、把路由策略从 order 改成 rotate，`Describe` 输出完全相同（`upstreams=1 tokens=1 routes=1`）——缓存继续返回旧配置下算出的答案。
+- **修法一**：新增 `config.Revision`（对 `Encode(cfg)` 取 sha256）。覆盖上游 URL、凭据引用、路由策略、令牌项目、币种、价格六类变更；值是摘要，不携带凭据值。
+- **修法二**：新增 `Server.ApplyConfig`。此前只改 `s.cfg` 不重建 upstreams/policies/selector，等于「报新配置、跑旧表」。现在重建上游表与令牌策略并失效缓存；**路由或成员变更明确拒绝**（`ErrRoutingRequiresRestart`）——selector 持有 rounds/issued/cooldowns/consecutive failures，重建会静默清掉刚挣到的健康窗口。
+- **顺带修一个潜伏缺陷**：`newSelector` 从不初始化 `now`，而 cooldown/cooled 都读 `sel.now()`。`server.New` 另设了自己的时钟，所以只有直接调用 newSelector 才 panic——补 `TestNewSelectorIsUsableOnItsOwn` 钉住。
+- 变异三条均变红（Describe 回落、路由变更被接受、`now` 留 nil）。最后一条最初**没变红**：既有用例全走 `server.New`，绕开了这条构造路径；补独立用例后才命中。

@@ -14,10 +14,12 @@ import (
 const cacheUpstream = gateway.CacheUpstreamSentinel
 
 // cacheRevision is the identity of the configuration an entry was stored under.
-// It is the same value the apply/restore path uses, so a configuration change
-// invalidates stored answers instead of serving a stale routing decision.
+//
+// It is a digest of the whole config, not Describe: Describe counts upstreams
+// and routes, so swapping an upstream URL or changing a route strategy kept
+// the same label and the cache served answers the new config would not produce.
 func (s *Server) cacheRevision() string {
-	return config.Describe(s.cfg)
+	return config.Revision(s.cfg)
 }
 
 // lookupCache asks for a stored answer and, on a hit, writes it to the client.
