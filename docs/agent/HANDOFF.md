@@ -1857,3 +1857,20 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **空扫描必须报错**：扫不到任何 Go 文件时判失败，否则根路径写错会伪装成「干净」——这与「零命中」和「空扫描」必须分开是同一条纪律。
 
 **同时修了一处过期自述**：`go-core/gateway/protocol.go` 开头原写「The Rust side stays the reference implementation until the migration completes」。迁移早已完成、Rust 已归档，现在改为：Rust 不再是活参考，它产出的夹具冻结在 `testdata/`，是唯一外部 oracle；夹具不可再生，改夹具等于改判据。
+
+## GW-10 扩展适配矩阵补核对者（2026-12-01）
+
+`docs/spec/扩展适配矩阵.md` 点名的 `scripts/test-extension-matrix.py` 已随 Rust 退役，表一度**没有核对者**——与上周补的入口能力矩阵同型。现在补上 `gw10.extmatrix`。
+
+**双向核对**：声称管理的格必须在其所属包里找到实现锚点；声称「不具备」的格必须在其所属包里找不到该字符串。只查一个方向会漏掉最有害的那类错——「文档说没有、代码其实有」会让人不再去看。
+
+**两个约束是踩出来的，不是想出来的**：
+
+- **锚点必须限定包范围**。第一次变异（删掉 `prompts.ForClient`）**没有变红**，因为锚点字符串就写在矩阵数据文件 `extmatrix.go` 里，全仓查找必然命中自己。这是典型的自指缺陷：门禁把自己的声明当成了证据。
+- **「不具备」也必须限定包范围**。`exec.Command` 在仓库别处合法存在，`.claude.json` 甚至只是 selftest 的夹具名；不收窄范围，「MCP 管理从不启服」「Claude 侧无管理锚点」这两句话就不成立。
+
+**空扫描与空矩阵都判失败**：扫不到 Go 文件、或矩阵为空时报错，否则路径写错会伪装成干净。
+
+**覆盖五行**（instructions / mcp 本地配置 / mcp 不启服 / skills 共享根 / Claude 侧无 MCP 管理锚点）。**媒体与预热两行仍无人核对**——它们声明的「不具备」没有可判定的锚点，文档里明说不假装覆盖。
+
+变异两条均变红（隔离临时树，不污染源树）：mcp 包里注入 `exec.Command` → absence 方向红；把 `prompts` 的 `ForClient` 改名 → anchor 方向红。

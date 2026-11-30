@@ -231,7 +231,8 @@
       "title": "插件、Library、媒体与工具扩展",
       "checks": [
         "gw10.prompts",
-        "gw10.skillspkg"
+        "gw10.skillspkg",
+        "gw10.extmatrix"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw10.prompts、gw10.skillspkg。",
@@ -3846,6 +3847,35 @@
         "扫描器读的是文件系统而不是编译输入，所以 overlay 变异对它是无效的：证明它能失败必须把扫描根指向真实含损坏的树。为此加了 AGENTISLAND_COMMENT_SCAN_ROOT 覆盖，变异在临时目录执行、不污染源树（实测 exit 1 并精确指出 bad.go:3）。",
         "空扫描必须报错：扫不到 Go 文件时判失败，否则根路径写错会伪装成「干净」。"
       ]
+    },
+    "gw10.extmatrix": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestExtensionMatrixMatchesTheSource",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/extmatrix_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-10 扩展适配矩阵补 Go 形态核对者：docs/spec/扩展适配矩阵.md 点名的 scripts/test-extension-matrix.py 已随 Rust 退役，表一度无人核对。",
+        "双向核对（gw10.extmatrix）：声称管理的格必须在其所属包里找到实现锚点；声称「不具备」的格必须在其所属包里找不到该字符串。只查一个方向会漏掉「文档说没有、代码其实有」这类最有害的错。",
+        "两个必要约束：锚点必须限定包范围——锚点字符串就写在矩阵数据文件里，全仓查找会命中自己（第一次变异因此不红，正是自指缺陷）；「不具备」也必须限定包范围——exec.Command 在仓库别处合法存在，不收窄范围则「MCP 不启服」这句话不成立。",
+        "空扫描与空矩阵都判失败：扫不到 Go 文件、或矩阵为空时直接报错，否则路径写错会伪装成干净。",
+        "覆盖五行（instructions / mcp 本地配置 / mcp 不启服 / skills 共享根 / Claude 侧无 MCP 管理锚点）；媒体与预热两行无判定锚点，未覆盖，文档里明说不假装覆盖。"
+      ]
     }
   },
   "agents": {
@@ -3989,7 +4019,8 @@
       "gw14.export",
       "gw14.alert",
       "not05.notifier",
-      "gw11.tooling"
+      "gw11.tooling",
+      "gw10.extmatrix"
     ],
     "browser": [
       "not01.latencyui",
@@ -4141,7 +4172,8 @@
       "gw09.gwmatrix",
       "gw14.export",
       "gw14.alert",
-      "gw11.tooling"
+      "gw11.tooling",
+      "gw10.extmatrix"
     ],
     "client": [
       "task04.claudeplanclient"
