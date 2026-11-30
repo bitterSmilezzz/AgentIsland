@@ -1793,3 +1793,19 @@ resolver 能把链解析到终点，不等于真实请求路径把终点交给�
 **门禁**：`gw04.aliaschain`，纳入 `fast` 与 `ci`。
 
 **仍未做**：嵌套组与组间配额、更细的候选属性（候选级模型名覆盖等）。
+
+## NOT-05 纠正一处错挂门禁（2026-12-01）
+
+NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyui`——那是通知时延 UI 的门禁，从名字就能看出属于 NOT-01。等于 NOT-05 没有任何属于自己的验收，而它的状态被标成 partial。
+
+**实现其实早就在**：`go-core/remote/notifier.go` 有渠道开关与静默（`decline` 逐个具名：总开关未开 / 该类事件已关闭 / 静默时段 / 有人在机器前 / 节流命中 / 通道不可用）、去重（并发共享一次发送）、节流（`ThrottleSeconds`）、重试与永久·限流分类、故障升级（`EscalateAfterFailures = 3`）、受理/收到/被拒三种结果分开。`notifier_test.go` 九条用例逐条覆盖。
+
+**为什么此前没登记**：注册表允许一个检查项服务多个需求（`maps_to_requirement` 正因此被删），所以「借用别人的门禁」不会被任何校验拦住——只能靠人工看语义对不对得上。
+
+**改法**：新增 `not05.notifier` 指向 `notifier_test.go` 的九条用例，NOT-05 的 `checks` 换成它，`not01.latencyui` 回归 NOT-01。
+
+**一个登记技巧**：`notifier_test.go` 已被 `go.core`（`./...` 全量）覆盖，直接再登记会触发「同一测试文件被两个检查项共用」。规则允许带 `command_env` 的检查项作为「变体」与全量项共用文件（`test-test-registry.py` 把带 `command_env` 的项排除在冲突比对之外），所以本项带一个只作标记的 `command_env`。这与 `shell.workbench` 与 `sup05.deeplink.workbench` 共用文件的先例同型。
+
+**变异**：把「总开关未开」的 decline 改成返回 Accepted → `TestGatedDeclineIsNeverClassifiedAsAccepted` 与 `TestNotifierGatesBeforeNetwork` 同时变红。
+
+**仍未做**：GUI 侧的策略配置入口与通知中心页。

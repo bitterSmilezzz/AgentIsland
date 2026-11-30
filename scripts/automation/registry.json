@@ -263,9 +263,9 @@
     "NOT-05": {
       "title": "策略、升级与交付状态",
       "checks": [
-        "not01.latencyui"
+        "not05.notifier"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not01.latencyui。",
+      "coverage_note": "partial — 通知策略与交付状态已落地并指向真实用例（not05.notifier）：渠道开关、静默时段、去重（并发共享一次发送）、节流、重试与永久/限流分类、故障升级（连续 3 次失败）、逐条具名抑制原因、受理/收到/被拒三种结果分开。待做：GUI 侧的策略配置入口与通知中心页。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -3757,6 +3757,36 @@
         "「账本记终点名」是计费前提：按别名归属的账单与上游自己的发票对不上。",
         "变异两条均变红：RewriteModel 用 requested 而非 model（改写不生效）、账本 Model 写 requested。"
       ]
+    },
+    "not05.notifier": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestNotifier|TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestRateLimitAndEscalatedChannelDoNotRetry|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry)$",
+        "./remote/"
+      ],
+      "command_env": {
+        "NOT05_NOTIFIER_GATE": "1"
+      },
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/remote/notifier_test.go"
+      ],
+      "source": [
+        "2026-12-01 NOT-05 策略与交付状态：此前该需求只挂 not01.latencyui（通知时延 UI，属 NOT-01），等于 NOT-05 没有属于自己的验收。本项指向 remote/notifier.go 的真实用例。",
+        "覆盖 NOT-05 要求的可测部分：渠道开关与静默（GatesBeforeNetwork + decline 原因）、去重（同时通知共享一次发送）、节流（AcceptedRecordsAndThrottles）、重试与永久失败分类、故障升级（RetriesTemporaryFailureAndEscalates）、抑制原因（未发：总开关未开/该类事件已关闭/静默时段/有人在机器前/节流命中）、受理与收到分开（FailedSendIsNotReportedAsAccepted、GatedDeclineIsNeverClassifiedAsAccepted）。",
+        "command_env 只作「变体」标记：notifier_test.go 已由 go.core 全量门禁覆盖，注册表允许带 command_env 的变体与全量项共用一个测试文件，避免同一文件被两个专用门禁各写一套断言而漂移。"
+      ]
     }
   },
   "agents": {
@@ -3897,7 +3927,8 @@
       "gw09.configcli",
       "gw09.gwmatrix",
       "gw14.export",
-      "gw14.alert"
+      "gw14.alert",
+      "not05.notifier"
     ],
     "browser": [
       "not01.latencyui",
@@ -3991,6 +4022,7 @@
       "not06.update-panel",
       "automation.status",
       "not02.smtp",
+      "not05.notifier",
       "gw01.refreshui",
       "gw01.connectionsui",
       "gw02.profileui",
