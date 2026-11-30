@@ -96,7 +96,10 @@ func TestGovernanceRefusals(t *testing.T) {
 			{Name: "a", Point: StageRequest, Kind: KindTag, Pattern: "y"},
 		}, GovernanceDuplicateName},
 		{"unknown point", []StageConfig{{Name: "a", Point: "somewhere", Kind: KindTag, Pattern: "x"}}, GovernanceUnknownPoint},
-		{"unknown kind", []StageConfig{{Name: "a", Point: StageRequest, Kind: "rewrite", Pattern: "x"}}, GovernanceUnknownKind},
+		// "rewrite" used to stand here as the example of a kind that does not
+		// exist. It exists now, so this fixture names one that does not: a
+		// refusal case has to keep refusing for the reason it claims.
+		{"unknown kind", []StageConfig{{Name: "a", Point: StageRequest, Kind: "transform", Pattern: "x"}}, GovernanceUnknownKind},
 		{"missing pattern", []StageConfig{{Name: "a", Point: StageRequest, Kind: KindDeny}}, GovernanceMissingPattern},
 		{"bad limit", []StageConfig{{Name: "a", Point: StageResponse, Kind: KindTruncate, Limit: 0}}, GovernanceBadLimit},
 	}

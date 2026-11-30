@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
 	"agentisland.local/core/gateway"
@@ -99,4 +100,59 @@ func (s *Server) governanceStages() []gateway.StageConfig {
 // buildGovernance validates the block and returns the stages that will run.
 func buildGovernance(cfg config.Config) ([]gateway.StageConfig, error) {
 	return cfg.ActiveGovernance()
+}
+
+// applyRewrites runs the declared field rewrites over the body an upstream is
+// about to receive, and records the stages that ran as ledger tags.
+//
+// It runs after routing because the body it rewrites is the routed one: a stage
+// may match on the resolved model, and rewriting before alias resolution would
+// let the alias map see a field it never asked for.
+//
+// A body that is not a JSON object cannot carry a field. A matching stage then
+// refuses the request instead of forwarding an unmodified body, because an
+// operator who declared a rewrite needs to learn it did not happen. The status
+// is 500: the mismatch is between configuration and traffic, not between the
+// caller and the gateway.
+func (s *Server) applyRewrites(w http.ResponseWriter, decision *governDecision, model string, body []byte) ([]byte, bool) {
+	if !s.cfg.Governance.Enabled {
+		return body, true
+	}
+	result, err := gateway.ApplyRewrites(s.governanceStages(), model, body)
+	if err != nil {
+		// The message names the stage and the reason code, never the body: a
+		// rewrite runs over credentials as often as over prompts.
+		reason := err.Error()
+		var refusal *gateway.GovernanceRefusal
+		if errors.As(err, &refusal) {
+			reason = refusal.Code
+		}
+		var failure *gateway.RewriteFailure
+		if errors.As(err, &failure) {
+			reason = failure.Err.Error()
+		}
+		http.Error(w, "governance rewrite could not apply: "+reason, http.StatusInternalServerError)
+		return body, false
+	}
+	decision.Tags = append(decision.Tags, result.Applied...)
+	return result.Body, true
+}
+
+// governanceSkipNonJSON tags a request whose body shape a rewrite stage cannot
+// edit. The tag is the difference between "no rule matched" and "a rule was
+// configured but this body has no fields", and only the ledger can tell them
+// apart afterwards.
+const governanceSkipNonJSON = "rewrite_skipped_non_json"
+
+// rewriteStages returns the declared stages that rewrite a body. It is used to
+// decide whether a non-JSON body carries a skip tag, so it must not apply the
+// paused-plane rule differently from ApplyRewrites: both read the same list.
+func (s *Server) rewriteStages() []gateway.StageConfig {
+	out := make([]gateway.StageConfig, 0, len(s.stages))
+	for _, stage := range s.stages {
+		if stage.Kind == gateway.KindRewrite {
+			out = append(out, stage)
+		}
+	}
+	return out
 }

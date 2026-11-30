@@ -35,6 +35,10 @@ type StageConfig struct {
 	Pattern string `yaml:"pattern,omitempty"`
 	// Limit is the numeric bound for "truncate".
 	Limit int `yaml:"limit,omitempty"`
+	// Path is the dotted JSON field a "rewrite" sets, e.g. "stream_options.include_usage".
+	Path string `yaml:"path,omitempty"`
+	// Value is the JSON literal "rewrite" writes, e.g. "true" or "4096".
+	Value string `yaml:"value,omitempty"`
 }
 
 // The governance stage points and kinds.
@@ -45,6 +49,11 @@ const (
 	KindDeny     = "deny"
 	KindTag      = "tag"
 	KindTruncate = "truncate"
+	// KindRewrite sets one JSON field of a request body. It is the only kind
+	// that changes what an upstream receives, so it is request-only: rewriting a
+	// finished reply would have to rewrite a stream, and a stream is frames that
+	// are already on the wire.
+	KindRewrite = "rewrite"
 )
 
 // The governance refusal codes.
@@ -102,6 +111,19 @@ func (g Governance) ActiveStages() ([]StageConfig, error) {
 		case KindTruncate:
 			if stage.Limit <= 0 {
 				return nil, &GovernanceRefusal{Code: GovernanceBadLimit, Stage: name}
+			}
+		case KindRewrite:
+			// A rewrite edits a request body, so a response-point rewrite is
+			// refused rather than accepted and skipped: a stage that is
+			// configured but can never run is a broken switch, not a default.
+			if stage.Point != StageRequest {
+				return nil, &GovernanceRefusal{Code: GovernanceBadRewritePoint, Stage: name}
+			}
+			if _, err := PathSteps(stage.Path); err != nil {
+				return nil, &GovernanceRefusal{Code: GovernanceBadRewritePath, Stage: name}
+			}
+			if _, err := RewriteLiteral(stage.Value); err != nil {
+				return nil, &GovernanceRefusal{Code: GovernanceBadRewriteValue, Stage: name}
 			}
 		default:
 			return nil, &GovernanceRefusal{Code: GovernanceUnknownKind, Stage: name}

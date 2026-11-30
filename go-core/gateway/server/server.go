@@ -536,6 +536,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 				return
 			}
 		}
+		// Field rewrites run on the converted payload: they edit the body an
+		// upstream will parse, which after a protocol conversion is no longer
+		// the client's bytes. Doing it earlier would have the converter
+		// re-encode a field the operator injected.
+		payload, ok = s.applyRewrites(w, &decision, model, payload)
+		if !ok {
+			s.selection.release(route.Model, index)
+			return
+		}
 		// Redaction and the cache lookup both happen before any intent is
 		// written. A hit then produces exactly one record instead of an intent
 		// that never gets a result: the journal must not contain an entry for

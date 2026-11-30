@@ -515,10 +515,11 @@
       "title": "治理与扩展机制",
       "checks": [
         "gw17.guard",
-        "gw17.audit"
+        "gw17.audit",
+        "gw17.rewrite"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）已落地；gw17.guard 执行面已补齐：tag 落账本、truncate 在请求点拒绝超限体（413）与响应点拒绝装不下的答复（502），StageResponse 真正被评估。待做：真实 body 改写（字段级 transformer 链，与 JSON 结构绑定的改写才是能执行的那种）、MCP 网关、插件注册；TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。",
+      "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）已落地；gw17.guard 执行面已补齐：tag 落账本、truncate 在请求点拒绝超限体（413）与响应点拒绝装不下的答复（502），StageResponse 真正被评估。gw17.rewrite 补齐了真实 body 改写（字段级 rewrite 阶段：path+value，按字节拼接保持其余字段原样，缺中间对象时创建，非 JSON 体跳过并落痕迹，应用阶段名入账本 Tags）。待做：MCP 网关、插件注册；TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。",
       "status": "partial"
     }
   },
@@ -3543,6 +3544,36 @@
         "未做：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）、多 worktree 的调度与配额、与桌面 UI 的接线。",
         "平台声明收窄到 darwin：本片只在 macOS 上跑过。Windows 的路径分隔符与 worktree list --porcelain 输出差异未验，linux 也未实测——按「未验不声明」收窄，等真跑过再放开，而不是留着 host_os 让门禁在别的平台假通过。"
       ]
+    },
+    "gw17.rewrite": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestRewrite|TestGovernanceRewrite)",
+        "./gateway/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/rewrite_test.go",
+        "go-core/gateway/server/governance_rewrite_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-17 字段级 body 改写：governance 新增 rewrite 阶段（path + value），在会话入口与端点入口都作用于发往上游的最终字节。",
+        "按字节拼接而不是 unmarshal+marshal：重编码会改键序、把 1e6 写成 1000000，等于顺手改了没人要求改的请求；用例断言被替换值之外的字节逐字节相同。",
+        "缺失的中间对象会创建（注入 stream_options.include_usage 是主要用途），存在的非对象父级仍拒绝；非 JSON 体（multipart/binary）跳过但落 rewrite_skipped_non_json 痕迹，避免「规则没匹配」与「规则配了但这份体承载不了」混为一谈。",
+        "改写发生在路由与协议转换之后、脱敏与缓存键之前：缓存键与实际发送字节一致，被应用的阶段名写入账本 Tags。"
+      ]
     }
   },
   "agents": {
@@ -3672,6 +3703,7 @@
       "task10.memory",
       "task12.tasks",
       "gw17.audit",
+      "gw17.rewrite",
       "gw13.reserve",
       "gw03.multimodal",
       "gw09.configcli",
@@ -3814,6 +3846,7 @@
       "task10.memory",
       "task12.tasks",
       "gw17.audit",
+      "gw17.rewrite",
       "gw13.reserve",
       "gw03.multimodal",
       "gw09.configcli",

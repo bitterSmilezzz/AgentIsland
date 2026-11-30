@@ -1614,3 +1614,35 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 用例四条：上游地址变更生效（**断言具体 URL，不是「摘要非空」**）、路由变更被拒、坏文件被拒、信号集含 HUP。变异三条均变红。
 - 一条变异第一次没变红：把 SIGHUP 从 signal.Notify 里删掉。原因是用例只测 `reloadConfig` 而不走信号路径——正是补 `serveSignals()` 后才可观察。
 - **仍未做**：`publish` 自动向运行实例发 SIGHUP（跨进程通知）；路由变更仍需重启。
+
+## GW-17 字段级请求改写（2026-12-01）
+
+`governance` 此前只有 deny / tag / truncate 三种行为，没有一种能改一个字段。计划里的「真实 body 改写」指的是与 JSON 结构绑定的改写——只有那种才能执行。现在新增 `kind: rewrite`。
+
+**契约（三条都不能省）**
+
+- `path` 是点分 JSON 字段路径，`value` 是一个 JSON 字面量。两者都在**加载时**校验：空路径、空步（`a..b`）、坏字面量（`not json`、`1 2`）都拒绝，而不是在请求到来时才发现。
+- 只能在 `point: request` 声明。响应点改写要改写已经在线上流动的 SSE 帧，做不到，所以声明即拒绝（`stage_bad_rewrite_point`），不留「配了但永不执行」的开关。
+- `pattern` 可空：空表示对所有请求生效。这正是主要用途——让上游把用量交出来（`stream_options.include_usage=true`），否则账本只能记「用量未记录」。
+
+**为什么是拼接而不是 unmarshal+marshal**
+
+重编码会改键序、把 `1e6` 写成 `1000000`、重排空白。等于顺手改了没人要求改的请求。`RewriteField` 定位值的字节区间后只替换那一段，其余逐字节复制；用例断言整串相等（变异改成整体重编码后立刻变红）。
+
+**缺失的中间对象会被创建**
+
+调用方很少自带一个空的 `stream_options`，拒绝创建等于让这个功能在最常见的用法上不可用。所以缺失的中间对象按剩余路径建出来；但**存在且不是对象**的父级仍拒绝（`ErrRewriteParentNotObject`）——那是流量与配置不一致，不是要补的结构。
+
+**非 JSON 体：跳过，并留痕**
+
+multipart / 二进制端点没有「字段」可设。跳过是对的，但静默跳过会让账本分不清「没有规则匹配」和「规则配了、这份体承载不了」。所以落 `rewrite_skipped_non_json` 标签。这条最初没有用例覆盖——变异（去掉标签）**不变红**，补了 multipart 用例后才抓住。
+
+**位置与顺序**
+
+会话入口在协议转换之后、脱敏与缓存键之前改写 `payload`；端点入口在模型替换之后改写 `request.Body`。这样缓存键算的就是实际发送字节，账本 `Tags` 记录真正改变过这条请求的阶段名（`Tags` 已在账本里，不是新字段）。
+
+**门禁**
+
+`gw17.rewrite`（`go-core/gateway/rewrite_test.go` + `go-core/gateway/server/governance_rewrite_test.go`）纳入 `fast` 与 `ci`。变异三条：整体重编码 → 键序与数字写法变；去掉跳过标签 → 需要新用例才红（已补）；响应点检查恒假 → 加载不再拒绝。
+
+**仍未做**：MCP 网关、插件注册；改写目前只支持设值，没有删除字段或多步链式条件（每步一个字段的链已由多个 stage 覆盖）。

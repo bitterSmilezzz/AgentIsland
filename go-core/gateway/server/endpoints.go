@@ -148,6 +148,19 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 			return
 		}
 	}
+	// Governance rewrites are field-level JSON edits, so they run on the body an
+	// upstream is about to receive — after the model substitution above, which
+	// is itself a rewrite of the same bytes. A multipart or binary body has no
+	// fields to set; skipping it is recorded rather than silent, because a stage
+	// that never applied must not look like one that did.
+	if ep.Request == gateway.EndpointShapeJSON {
+		request.Body, ok = s.applyRewrites(w, &decision, model, request.Body)
+		if !ok {
+			return
+		}
+	} else if len(s.rewriteStages()) > 0 {
+		decision.Tags = append(decision.Tags, governanceSkipNonJSON)
+	}
 	var restore *restorer
 	if len(request.Placeholders) > 0 {
 		if _, err := s.redactions.Add(request.Placeholders); err != nil {
