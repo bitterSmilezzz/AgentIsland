@@ -94,47 +94,6 @@ func TestRestoreSkipsUnredactedRequests(t *testing.T) {
 	}
 }
 
-// TestRestoreSurvivesAProcessRestart is the cross-request half: the mapping is
-// read from the sealed file, not from the redactor that wrote it.
-func TestRestoreSurvivesAProcessRestart(t *testing.T) {
-	dir := t.TempDir()
-	up := echoUpstream(t)
-	cfg := testConfig(up.URL)
-	cfg.Redaction.MappingRef = ""
-	first := newTestServer(t, cfg)
-	if err := first.UseRedactionStore(dir, []byte("test-key")); err != nil {
-		t.Fatal(err)
-	}
-	w := httptest.NewRecorder()
-	first.Handler().ServeHTTP(w, req(`{"model":"m","messages":[{"role":"user","content":"联系 `+restorePhone+`"}]}`))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), restorePhone) {
-		t.Fatalf("same-process restore: %d %q", w.Code, w.Body.String())
-	}
-
-	// A second process: a fresh server, same directory, no memory of the first.
-	second := newTestServer(t, cfg)
-	if err := second.UseRedactionStore(dir, []byte("test-key")); err != nil {
-		t.Fatal(err)
-	}
-	mapping, err := second.redactions.Snapshot()
-	if err != nil || len(mapping) == 0 {
-		t.Fatalf("the mapping was not persisted: %+v, %v", mapping, err)
-	}
-	redacted, result, err := RedactJSON([]byte(`{"model":"m","messages":[{"role":"user","content":"联系 `+restorePhone+`"}]}`), second.redact)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The placeholder numbering restarts at 1 for the new process, and the
-	// stored table names the same token, so the restore still resolves.
-	if tokens := placeholdersOf(result.Spans); len(tokens) == 0 {
-		t.Fatalf("nothing was redacted: %s", redacted)
-	}
-	restore := second.restorer(true)
-	if restored := string(restoreJSON(redacted, restore)); !strings.Contains(restored, restorePhone) {
-		t.Fatalf("a new process could not restore: %s", restored)
-	}
-}
-
 // TestSealedMappingIsRequiredForPersistence pins the failure-closed rule: a
 // directory without a key is refused rather than written in clear.
 func TestSealedMappingIsRequiredForPersistence(t *testing.T) {
@@ -262,5 +221,50 @@ func TestCacheStoresTheRedactedAnswer(t *testing.T) {
 	}
 	if !strings.Contains(string(entry.Answer), "[[PHONE_") {
 		t.Fatalf("the cached answer is not the redacted form: %s", entry.Answer)
+	}
+}
+
+func TestArchivedPlaceholdersDoNotRestoreInANewRequest(t *testing.T) {
+	dir := t.TempDir()
+	up := echoUpstream(t)
+	cfg := testConfig(up.URL)
+	first := newTestServer(t, cfg)
+	key := []byte("test-key")
+	if err := first.UseRedactionStore(dir, key); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	first.Handler().ServeHTTP(w, req(fmt.Sprintf(`{"model":"m","messages":[{"role":"user","content":%q}]}`, restorePhone)))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), restorePhone) {
+		t.Fatal("same-request restoration failed")
+	}
+	mapping, err := first.redactions.Snapshot()
+	if err != nil || len(mapping) != 1 {
+		t.Fatalf("expected one persisted placeholder, got %d, err=%v", len(mapping), err)
+	}
+	var archived string
+	for token, value := range mapping {
+		if value == restorePhone {
+			archived = token
+		}
+	}
+	if archived == "" {
+		t.Fatal("the first request did not archive its placeholder")
+	}
+	second := newTestServer(t, cfg)
+	if err := second.UseRedactionStore(dir, key); err != nil {
+		t.Fatal(err)
+	}
+	mail := "sample" + "@" + "example.test"
+	for _, gateway := range []*Server{first, second} {
+		answer := httptest.NewRecorder()
+		gateway.Handler().ServeHTTP(answer, req(fmt.Sprintf(`{"model":"m","messages":[{"role":"user","content":%q}]}`, archived+" "+mail)))
+		body := answer.Body.String()
+		if answer.Code != http.StatusOK || !strings.Contains(body, mail) {
+			t.Fatal("the new request did not restore its own placeholder")
+		}
+		if !strings.Contains(body, archived) || strings.Contains(body, restorePhone) {
+			t.Fatal("the new request expanded a placeholder it did not generate")
+		}
 	}
 }

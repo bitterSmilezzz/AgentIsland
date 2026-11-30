@@ -1,10 +1,10 @@
-// Package redactstore keeps the placeholder-to-value mapping across requests.
+// Package redactstore keeps a sealed archive of placeholder-to-value mappings.
 //
-// The redactor that rewrites an outbound request cannot be the one that
-// restores the reply: the reply may arrive on a later request, and a restart
-// loses everything held in memory. A client that received [[ID_CARD_1]] and
-// never saw it restored would show a placeholder where a real value belongs,
-// which is worse than not redacting at all.
+// The archive is a record, not an authorization to restore. The gateway has no
+// authenticated conversation identity, so expanding an archived placeholder in
+// a request that did not produce it could cross callers. HTTP replies are
+// restored from the current request mapping only; the archive keeps the
+// encrypted record for an operator or a future session-scoped feature.
 //
 // The mapping is the sensitive part: it is the original values in plain text.
 // It is sealed with AES-GCM under a caller-supplied key before it touches the
@@ -120,8 +120,8 @@ func (s *Store) Snapshot() (map[string]string, error) {
 	return s.copiedLocked(), nil
 }
 
-// Redactor returns a redactor carrying the stored mapping, so the reply can be
-// restored with the same policies that produced it.
+// Redactor loads the archived mapping into a redactor for inspection. It is
+// not the restore path for HTTP replies: those use the current request mapping.
 func (s *Store) Redactor(policies map[redact.Kind]redact.Policy) (*redact.Redactor, error) {
 	r := redact.New(redact.Config{Policies: policies})
 	mapping, err := s.Snapshot()

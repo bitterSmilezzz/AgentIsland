@@ -435,7 +435,7 @@
         "sec02.redact"
       ],
       "audit_ref": "docs/workbench/redaction-subsystem.md",
-      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、跨请求映射落盘（gateway/redactstore：AES-GCM 密封、原子发布、无 key 即拒绝、错 key 失败关闭）、入站还原三处（非流式/流式/缓存命中，只还原 data: 行且不碰帧结构），密钥走 ENV:/KEYCHAIN: 引用。待做：预览与白名单 UI、真实钥匙串生命周期验收。",
+      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。待做：按会话白名单与跨轮引用（需真实会话身份）、预览 UI、真实钥匙串生命周期验收。",
       "status": "partial"
     },
     "GW-11": {
@@ -2447,7 +2447,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestRedact|TestDetect|TestSeal|TestOpen|TestStream|TestReply|TestNested|TestCache|TestRestores|TestSealed|TestEarlierMapping|TestMapping)",
+        "^(TestRedact|TestDetect|TestSeal|TestOpen|TestStream|TestReply|TestNested|TestCache|TestRestores|TestSealed|TestEarlierMapping|TestMapping|TestPolicyOff|TestCustomFormat|TestArchivedPlaceholders)",
         "./redact/",
         "./gateway/redactstore/",
         "./gateway/server/"
@@ -2461,10 +2461,11 @@
       "requires_spending": false,
       "test_files": [
         "go-core/redact/redact_test.go",
+        "go-core/redact/allowlist_test.go",
         "go-core/gateway/redactstore/store_test.go",
         "go-core/gateway/server/redact_restore_test.go"
       ],
-      "source": "2026-11-29 新建（SEC-02/S1）：可逆假名化引擎——身份证 GB 11643、统一社会信用代码 GB 32100、银行卡 Luhn 三道校验位（不过就不动，降误伤）；数字边界防订单号误伤；SSE 流式安全（缓冲到事件边界、UTF-8 不截半）；AES-GCM 加密映射（错密钥/篡改失败关闭）；姓名上下文门控默认关。12 条测试含负例与变异面：关掉校验位、放开数字边界、映射被篡改均变红。S2 接入 serve 出站/入站后补：JSON 协议感知、合成语料召回基线。"
+      "source": "2026-11-29 新建（SEC-02/S1）：可逆假名化引擎——身份证 GB 11643、统一社会信用代码 GB 32100、银行卡 Luhn 三道校验位（不过就不动，降误伤）；数字边界防订单号误伤；SSE 流式安全（缓冲到事件边界、UTF-8 不截半）；AES-GCM 加密映射（错密钥/篡改失败关闭）；姓名上下文门控默认关。12 条测试含负例与变异面：关掉校验位、放开数字边界、映射被篡改均变红。S2 接入 serve 出站/入站后补：JSON 协议感知、合成语料召回基线。2026-11-30 修正：还原作用域收紧到当前请求，归档不作授权；PolicyOff 维持原文出站语义；Restore 不再解析占位符形状，改按 token 表精确匹配（支持自定义 Format）。"
     },
     "gw11.config": {
       "command": [

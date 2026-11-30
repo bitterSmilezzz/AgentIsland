@@ -136,7 +136,7 @@ func TestAddIsIdempotentAndKeepsBothDirections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mapping["[[PHONE_1]]"] != samplePhone || mapping["[[EMAIL_1]]"] != "user" + "@" + "example.invalid" {
+	if mapping["[[PHONE_1]]"] != samplePhone || mapping["[[EMAIL_1]]"] != "user"+"@"+"example.invalid" {
 		t.Fatalf("the second token replaced the first: %+v", mapping)
 	}
 }

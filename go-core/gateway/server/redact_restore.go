@@ -29,26 +29,17 @@ func (r *restorer) Restore(text string) string {
 // Active reports whether a restore would do anything.
 func (r *restorer) Active() bool { return r != nil && r.redactor != nil }
 
-// restorer builds the restore step for one request.
-//
-// A mapping that cannot be read is a server-side failure, not a client one: the
-// reply would reach the client with placeholders and no way to resolve them.
-func (s *Server) restorer(needed bool) *restorer {
-	if !needed || s.redactions == nil {
+// restoreForRequest prepares the mapping made by this upstream attempt.
+// The archive has no authenticated conversation scope and cannot authorize
+// expanding placeholders from a previous request.
+func restoreForRequest(mapping map[string]string) *restorer {
+	if len(mapping) == 0 {
 		return nil
 	}
-	redactor := redact.New(redact.Config{Policies: s.cfg.Redaction.Policies})
-	mapping, err := s.redactions.Snapshot()
-	if err != nil {
-		return nil
-	}
-	redactor.LoadMapping(mapping)
-	return &restorer{redactor: redactor}
+	r := redact.New(redact.Config{})
+	r.LoadMapping(mapping)
+	return &restorer{redactor: r}
 }
-
-// restorerFor is the cache-hit variant: a stored answer holds the redacted
-// bytes, so it needs the same restore as a fresh reply.
-func restorerFor(s *Server, needed bool) *restorer { return s.restorer(needed) }
 
 // placeholdersOf collects the tokens one redaction produced. Masked spans have
 // no placeholder and are not restorable by design: masking is lossy.

@@ -51,19 +51,17 @@ type Server struct {
 	// policies holds each token's four limits. Used stays 0 here: the spend is
 	// read from the ledger per request, never cached in a counter that could
 	// drift from what was actually recorded.
-	policies  map[string]gateway.TokenPolicy
-	upstreams map[string]config.Upstream
-	resolve   func(ref string) (string, error)
-	client    *http.Client
-	mu        sync.Mutex
-	closed    bool
-	ln        net.Listener
-	srv       *http.Server
-	redact    *redact.Redactor
-	// redactions keeps the placeholder mapping across requests. Without it a
-	// reply that arrives on a later request, or after a restart, would reach the
-	// client with [[ID_CARD_1]] where a real value belongs.
-	redactions *redactstore.Store
+	policies   map[string]gateway.TokenPolicy
+	upstreams  map[string]config.Upstream
+	resolve    func(ref string) (string, error)
+	client     *http.Client
+	mu         sync.Mutex
+	closed     bool
+	ln         net.Listener
+	srv        *http.Server
+	redactMu   sync.Mutex
+	redact     *redact.Redactor
+	redactions *redactstore.Store // sealed archive, never used to restore HTTP replies
 	// selection owns the per-route strategy state. Its lock only guards
 	// computation; no response header or network call happens under it.
 	selection *selector
@@ -100,22 +98,22 @@ func localMinutes(now time.Time) (uint16, bool) {
 	return uint16(minutes), true
 }
 
-// UseRedactionStore points the server at the directory and key that seal the
-// placeholder mapping, so a reply can be restored by a later request or after
-// a restart. Without it the mapping stays in memory: a client still gets this
-// request's values back, but a new process cannot.
-//
-// A key is required to persist. An empty dir keeps the in-memory mode; a dir
-// without a key is refused rather than writing originals in clear.
+// UseRedactionStore configures the sealed mapping archive before serving.
+// Archived placeholders use a process namespace to keep old records intact
+// when a new gateway starts numbering again.
 func (s *Server) UseRedactionStore(dir string, key []byte) error {
 	if dir == "" {
-		s.redactions = redactstore.Open("", nil)
+		s.redactions = nil
+		s.redact = redact.New(redact.Config{Policies: s.cfg.Redaction.Policies})
 		return nil
 	}
 	if len(key) == 0 {
 		return redactstore.ErrNoKey
 	}
 	s.redactions = redactstore.Open(dir, key)
+	s.redact = redact.New(redact.Config{Policies: s.cfg.Redaction.Policies, Format: func(kind redact.Kind, n int) string {
+		return fmt.Sprintf("[[%s_%s_%d]]", strings.ToUpper(string(kind)), s.instance, n)
+	}})
 	return nil
 }
 
@@ -161,10 +159,9 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 			Timeout:       0,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		redact:     redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
-		redactions: redactstore.Open("", nil),
-		instance:   instanceID(),
-		now:        time.Now,
+		redact:   redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
+		instance: instanceID(),
+		now:      time.Now,
 	}
 	for _, t := range cfg.Tokens {
 		s.tokens[t.Hash] = t.ID
@@ -451,32 +448,24 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		// that never gets a result: the journal must not contain an entry for
 		// a request that was never sent.
 		out := payload
-		// restore says whether the reply must be turned back. It is decided by
-		// what actually left the machine: a request that was not redacted has no
-		// placeholders to restore, and restoring anyway would rewrite a reply
-		// that legitimately contains the shape [[KIND_N]].
-		restore := false
+		var restorer *restorer
 		if s.cfg.Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
+			s.redactMu.Lock()
 			redacted, result, err := RedactJSON(payload, s.redact)
+			s.redactMu.Unlock()
 			if err != nil {
 				s.selection.release(route.Model, index)
 				http.Error(w, "invalid JSON body", http.StatusBadRequest)
 				return
 			}
 			out = redacted
-			if placeholders := placeholdersOf(result.Spans); len(placeholders) != 0 {
-				// Persist before the request leaves: a reply may arrive in the
-				// same request, but a later request or a restart must still be
-				// able to restore it.
-				if _, err := s.redactions.Add(placeholders); err != nil {
-					// A mapping that cannot be stored is a reason not to send:
-					// the client would be left holding placeholders.
-					s.selection.release(route.Model, index)
-					http.Error(w, "redaction mapping unavailable", http.StatusServiceUnavailable)
-					return
-				}
-				restore = true
+			placeholders := placeholdersOf(result.Spans)
+			if _, err := s.redactions.Add(placeholders); err != nil {
+				s.selection.release(route.Model, index)
+				http.Error(w, "redaction mapping unavailable", http.StatusServiceUnavailable)
+				return
 			}
+			restorer = restoreForRequest(placeholders)
 		}
 		// The cache key is over the bytes that will actually go upstream: that
 		// is what determines the answer, and hashing the client's original
@@ -486,7 +475,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		var key gateway.CacheKey
 		if s.cache != nil && !probe.Stream && r.Header.Get("X-AgentIsland-No-Cache") != "1" {
 			key = gateway.NewCacheKey(up.Name, model, string(to), out)
-			if s.lookupCache(w, key, token, model, restorerFor(s, restore)) {
+			if s.lookupCache(w, key, token, model, restorer) {
 				s.selection.release(route.Model, index)
 				return
 			}
@@ -526,7 +515,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		// cacheable is the exact bytes the client received, and only set when
 		// the answer is complete. A stream never sets it.
 		var cacheable []byte
-		restorer := s.restorer(restore)
 		if probe.Stream {
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
