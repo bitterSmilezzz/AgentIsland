@@ -355,6 +355,42 @@ class RegistryTests(unittest.TestCase):
             with self.assertRaises(pipeline.PipelineError):
                 pipeline.validate_registry(registry)
 
+    def test_go_run_pattern_names_at_least_one_declared_test(self):
+        # A check that filters with -run only runs tests whose name matches. When
+        # none of the names exist, go test prints [no tests to run] and exits 0,
+        # so the gate covers nothing while reporting success. gw04.select shipped
+        # exactly that for its whole config package: six test files declared,
+        # zero tests matched.
+        #
+        # The rule is deliberately per command, not per name: a pattern may
+        # list names that live in one of several packages, and a package with
+        # no match is not a defect as long as the command runs something.
+        errors = []
+        for cid, entry in self.registry['checks'].items():
+            command = entry.get('command') or []
+            if not command or command[0] != 'go' or 'test' not in command:
+                continue
+            if '-run' not in command:
+                continue
+            index = command.index('-run')
+            if index + 1 >= len(command):
+                continue
+            names = [n.lstrip('^(').rstrip('$)') for n in command[index + 1].strip('()').split(chr(124)) if n.lstrip('^(').rstrip('$)')]
+            if not names:
+                continue
+            found = False
+            for path in entry.get('test_files') or []:
+                target = ROOT / path
+                if not target.is_file():
+                    continue
+                corpus = target.read_text(encoding='utf-8')
+                if any(name in corpus for name in names):
+                    found = True
+                    break
+            if not found:
+                errors.append(cid + ': -run matches no test in any declared file')
+        self.assertEqual(errors, [])
+
     def test_every_check_is_reached_by_the_full_verifier(self):
         # A check no invoked profile carries is coverage that never happens.
         # Derive the invoked set from the script itself (comments stripped, since

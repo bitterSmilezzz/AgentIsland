@@ -2746,7 +2746,7 @@
         "go-core",
         "test",
         "-run",
-        "^TestSelection",
+        "^(TestSelection|TestNewSelector|TestOldMemberShape|TestCandidateAttributes|TestValidateRejectsBadCandidates|TestDecodeRejectsUnknownCandidateField|TestPreviewShowsCandidateAttributes|TestStrategySelectUsesResolvedAttributes)",
         "-count=1",
         "./gateway/server/",
         "./gateway/config/"
@@ -2767,7 +2767,8 @@
         "拒绝：未知上游、重复成员、为空、为未列出成员声明属性、weight 为 0（暂停才是移出选择的手段）。全部候选暂停返回 503，不发请求、不写账本。",
         "读数只用本进程实际观测到的：rotate/weight 用路由轮次；pace 用已发出的请求（选择时占位、本地拒绝释放，客户端取消不计入上游健康）；smart 用本进程看到的结果，未观测即未知而非 0 或 100；usage 用已写入账本的用量，从未上报保持未知。",
         "账本记录实际选中上游，每个策略逐格断言所记上游与真正收到请求的上游一致。本轮不包含嵌套组、别名、条件/意图/黏性、冷却摘除与客户端接管。",
-        "变异验证（隔离副本）：权重恒等使 160 轮 3:1 变 80:80 时 TestSelectionWeightFollowsRoundDistribution 变红；暂停被忽略、账本写错上游、未知用量当 0 分别由对应用例拒绝。"
+        "变异验证（隔离副本）：权重恒等使 160 轮 3:1 变 80:80 时 TestSelectionWeightFollowsRoundDistribution 变红；暂停被忽略、账本写错上游、未知用量当 0 分别由对应用例拒绝。",
+        "2026-12-01 修正漏检：gw04.select 的正则 ^TestSelection 对 ./gateway/config/ 的覆盖率是零——config_selection_test.go 的六条用例（TestOldMemberShape、TestCandidateAttributes、TestValidateRejectsBadCandidates、TestDecodeRejectsUnknownCandidateField、TestPreviewShowsCandidateAttributes、TestStrategySelectUsesResolvedAttributes）一条都不以 TestSelection 开头，而该文件被登记为已覆盖。server 侧也漏了 TestNewSelectorIsUsableOnItsOwn。正则改为逐条列出，并断言实跑时两个包都不出现 [no tests to run]。"
       ]
     },
     "gw12.fallback": {

@@ -1945,3 +1945,17 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **变异两条均变红**：地址检查恒真 → 未列地址返回 200（请求直接穿过）；把范围匹配退化成朴素 `HasPrefix` → `10.0.0.1` 放行 `10.0.0.10`。后者正是 `addressAllowed` 的尾点形式要防的那个字符串前缀事故，注释里写着，但此前没有用例守着。
 
 **门禁**：`gw13.address`（`go-core/gateway/address_test.go` + `go-core/gateway/server/token_address_test.go`）。
+
+## 修一处零覆盖门禁 + 新增注册表校验（2026-12-01）
+
+**发现的漏洞**：`gw04.select` 的 `-run ^TestSelection` 对 `./gateway/config/` 的覆盖率是 **零**——`config_selection_test.go` 的六条用例（`TestOldMemberShape…`、`TestCandidateAttributes…`、`TestValidateRejectsBadCandidates`、`TestDecodeRejectsUnknownCandidateField`、`TestPreviewShowsCandidateAttributes`、`TestStrategySelectUsesResolvedAttributes`）一条都不以 `TestSelection` 开头，而该文件被登记为已覆盖。server 侧也漏了 `TestNewSelectorIsUsableOnItsOwn`。
+
+`go test` 对这种情况打印 `[no tests to run]` 并**返回 0**——所以它绿了整整一段时间，看上去和其它门禁一样。
+
+**修法**：`gw04.select` 的正则改成逐条列出 8 个真实用例名；实跑两个包都不再出现 `[no tests to run]`。
+
+**新增注册表校验** `test_go_run_pattern_names_at_least_one_declared_test`：任何 `go … -run` 检查项，其正则里的名字必须至少在该项登记的某个测试文件里出现。判据按**命令**而非按名字——一个模式可以列多个包里各自的用例，某包没匹配不算缺陷，只要整条命令跑到了东西。
+
+**这条校验能拒错**：把 `gw04.select` 的正则整条换成不存在的名字，校验 exit 1 并报 `gw04.select: -run matches no test in any declared file`；还原后恢复通过。
+
+**扫过全部 52 个 Go 检查项**，其余没有零覆盖——只有 `gw04.select` 这一处。
