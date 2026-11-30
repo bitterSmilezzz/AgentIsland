@@ -2934,7 +2934,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/pricing_test.go",
-        "go-core/gateway/pricehistory_test.go"
+        "go-core/gateway/pricehistory_test.go",
+        "go-core/gateway/pricing_rounding_test.go"
       ],
       "source": [
         "2026-11-30 B4 二片：分档价格表与费用折算。金额用整数微单位（每百万 token 的单价），不经浮点——浮点计费迟早对不上账。",
@@ -2948,7 +2949,8 @@
         "BillByTokenWithHistory 按解析出的表分组计费再合并，nil 历史退回原来的单表行为，既有调用方不受影响；BillEntry 新增 AtMS（0 表示无可选版本，调用方须显式给当前表）。",
         "新增用例 TestPriceHistoryPicksTheEffectiveTable、TestPriceHistoryRefusesBadVersions、TestPriceHistoryBillDoesNotRewriteOldEntries、TestGatewayBillUsesPriceHistory（CLI 端到端：早期请求按旧价、晚期请求按新价、改现价不改旧账）。",
         "变异 6/6 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、空历史清零账单、CLI 不构造历史表。",
-        "**修掉自己刚引入的缺陷**：第一版把「nil 历史」当作唯一退回条件，于是配置里写一个空的 `price_history:` 段会让每条请求都变成 unpriced，账单静默变成 0。现在 `PriceHistory.Empty()` 与 nil 等价处理，语义是「操作者没有声明历史」，而不是「没有已知价格」。这个陷阱是探针实测出来的，已补用例 TestEmptyPriceHistoryKeepsTheCurrentTable 钉住。"
+        "**修掉自己刚引入的缺陷**：第一版把「nil 历史」当作唯一退回条件，于是配置里写一个空的 `price_history:` 段会让每条请求都变成 unpriced，账单静默变成 0。现在 `PriceHistory.Empty()` 与 nil 等价处理，语义是「操作者没有声明历史」，而不是「没有已知价格」。这个陷阱是探针实测出来的，已补用例 TestEmptyPriceHistoryKeepsTheCurrentTable 钉住。",
+        "**修掉按请求逐条取整的计费损失**：perMillion 对每条请求单独向下取整。实测 150 微单位/百万 token 时，1000 次各 1000 token 的请求累计为 0，而同样 100 万 token 合并成一次是 150——拆开就不收钱。现在先按 token（再按 model）累计 Charges，每个费率只折算一次，误差上限从「随请求数增长」变成「每费率每账单 1 微单位」。用例 TestBillRoundsOncePerGroupNotPerRequest 与 TestBillAccumulatesPerModelNotAcrossModels；变异两条（退回逐条取整、按 models[0] 的费率算全部）均变红。"
       ]
     },
     "gw13.bill": {

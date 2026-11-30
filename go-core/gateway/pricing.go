@@ -106,56 +106,83 @@ type Cost struct {
 	Reasoning  int64
 }
 
-// priceCharges is one usage report against one tier.
+// The billable parts of one usage report, after the cached and cache-write
+// subsets have been subtracted out of the input total. They are kept as counts
+// so a group of requests can be priced once instead of per request:
 //
-// Input tokens are counted as a total, so the cached and cache-write parts are
-// subtracted out and priced at their own rate instead of being charged at the
-// full input rate a second time. Reasoning tokens are billed at their own rate
-// only when the tier declares one; otherwise they are already inside output and
-// charging them again would double bill.
-func (t *PriceTable) priceCharges(model string, usage map[string]int64) Cost {
-	tier, ok := t.Tier(model)
-	if !ok {
-		return Cost{Model: model, Priced: false}
-	}
-	cost := Cost{Model: model, Priced: true}
+// Rounding per request loses real money. At 150 micro-units per million tokens,
+// a thousand requests of a thousand tokens each came to zero because every
+// request's share was under one micro-unit and floored away, while the same
+// million tokens in one request cost 150. Accumulating first and converting
+// once keeps the rounding error bounded by a single micro-unit per bill
+// instead of growing with the number of requests.
+type Charges struct {
+	Input      int64
+	Cached     int64
+	CacheWrite int64
+	Output     int64
+	Reasoning  int64
+}
+
+// chargesOf splits one usage report into billable counts. A negative value is
+// clamped to zero: a count below zero is not a reading to bill.
+func chargesOf(usage map[string]int64) Charges {
 	input := positive(usage["input"])
 	cached := positive(usage["cached_input"])
 	cacheWrite := positive(usage["cache_write_input"])
-	output := positive(usage["output"])
-	reasoning := positive(usage["reasoning"])
-
-	// The cached parts are subsets of the input total; subtracting them keeps
-	// the sum from charging one token at two rates.
-	plainInput := input - cached - cacheWrite
-	if plainInput < 0 {
-		plainInput = 0
+	plain := input - cached - cacheWrite
+	if plain < 0 {
+		plain = 0
 	}
-	cost.Input = plainInput
-	cost.Cached = cached
-	cost.CacheWrite = cacheWrite
-	cost.Output = output
-	cost.Reasoning = reasoning
+	return Charges{Input: plain, Cached: cached, CacheWrite: cacheWrite,
+		Output: positive(usage["output"]), Reasoning: positive(usage["reasoning"])}
+}
 
-	total := perMillion(plainInput, tier.InputPerM) +
-		perMillion(cached, tier.CachedInputPerM) +
-		perMillion(cacheWrite, tier.CacheWritePerM) +
-		perMillion(output, tier.OutputPerM)
-	if tier.ReasoningPerM > 0 {
-		total += perMillion(reasoning, tier.ReasoningPerM)
-	}
-	cost.Micro = total
-	return cost
+// Add accumulates another report. Counts add; nothing is rounded here.
+func (c *Charges) Add(other Charges) {
+	c.Input += other.Input
+	c.Cached += other.Cached
+	c.CacheWrite += other.CacheWrite
+	c.Output += other.Output
+	c.Reasoning += other.Reasoning
 }
 
 // perMillion converts a token count and a per-million price into micro-units,
 // rounding down: a bill may understate by less than one micro-unit, never
-// overstate.
+// overstate. It is applied once per rate per bill, not once per request.
 func perMillion(tokens, pricePerM int64) int64 {
 	if tokens <= 0 || pricePerM <= 0 {
 		return 0
 	}
 	return tokens * pricePerM / 1_000_000
+}
+
+// priceCharges prices one usage report. It is chargesOf followed by
+// priceAccumulated, kept as the unit-level entry point for callers that price
+// a single report; bills go through the accumulated form so rounding happens
+// once per rate rather than once per request.
+func (t *PriceTable) priceCharges(model string, usage map[string]int64) Cost {
+	return t.priceAccumulated(model, chargesOf(usage))
+}
+
+// priceAccumulated converts accumulated counts into micro-units with one
+// rounding step per rate. Reasoning is charged at its own rate only when the
+// tier declares one; otherwise it is already inside output.
+func (t *PriceTable) priceAccumulated(model string, c Charges) Cost {
+	tier, ok := t.Tier(model)
+	if !ok {
+		return Cost{Model: model, Priced: false, Input: c.Input, Output: c.Output,
+			Cached: c.Cached, CacheWrite: c.CacheWrite, Reasoning: c.Reasoning}
+	}
+	total := perMillion(c.Input, tier.InputPerM) +
+		perMillion(c.Cached, tier.CachedInputPerM) +
+		perMillion(c.CacheWrite, tier.CacheWritePerM) +
+		perMillion(c.Output, tier.OutputPerM)
+	if tier.ReasoningPerM > 0 {
+		total += perMillion(c.Reasoning, tier.ReasoningPerM)
+	}
+	return Cost{Micro: total, Priced: true, Model: model, Input: c.Input, Output: c.Output,
+		Cached: c.Cached, CacheWrite: c.CacheWrite, Reasoning: c.Reasoning}
 }
 
 func positive(value int64) int64 {
@@ -185,9 +212,21 @@ type TokenBill struct {
 // Entries with no recorded usage are counted as unpriced usage rather than as
 // zero: an incomplete record must not silently lower a bill. The same applies
 // to a model with no tier.
+// BillByToken groups ledger entries per token and prices each group once.
+//
+// Entries with no recorded usage are counted as unpriced usage rather than as
+// zero: an incomplete record must not silently lower a bill. The same applies
+// to a model with no tier.
+//
+// Pricing happens after the counts are summed, not per entry. Rounding each
+// request separately loses real money: at 150 micro-units per million tokens,
+// a thousand requests of a thousand tokens came to zero because every share
+// was under one micro-unit, while the same million tokens in one request cost
+// 150. The error is now bounded by one micro-unit per rate per bill.
 func BillByToken(table *PriceTable, entries []BillEntry) []TokenBill {
 	bills := map[string]*TokenBill{}
-	order := make([]string, 0, len(bills))
+	counts := map[string]Charges{}
+	order := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		bill, ok := bills[entry.Token]
 		if !ok {
@@ -196,17 +235,44 @@ func BillByToken(table *PriceTable, entries []BillEntry) []TokenBill {
 			order = append(order, entry.Token)
 		}
 		bill.Requests++
-		cost := table.priceCharges(entry.Model, entry.Usage)
-		if !cost.Priced || entry.Usage == nil {
+		if _, ok := table.Tier(entry.Model); !ok || entry.Usage == nil {
 			bill.Unpriced++
 			continue
 		}
-		bill.Micro += cost.Micro
+		accumulated := counts[entry.Token]
+		accumulated.Add(chargesOf(entry.Usage))
+		counts[entry.Token] = accumulated
 		if bill.Usage == nil {
 			bill.Usage = map[string]int64{}
 		}
 		for key, value := range entry.Usage {
 			bill.Usage[key] += value
+		}
+	}
+	// priceAccumulated needs the tier, so it is called per token after the loop;
+	// a token whose entries cover several models is priced model by model.
+	modelCounts := map[string]map[string]Charges{}
+	for _, entry := range entries {
+		if _, ok := table.Tier(entry.Model); !ok || entry.Usage == nil {
+			continue
+		}
+		byModel, ok := modelCounts[entry.Token]
+		if !ok {
+			byModel = map[string]Charges{}
+			modelCounts[entry.Token] = byModel
+		}
+		accumulated := byModel[entry.Model]
+		accumulated.Add(chargesOf(entry.Usage))
+		byModel[entry.Model] = accumulated
+	}
+	for token, byModel := range modelCounts {
+		models := make([]string, 0, len(byModel))
+		for model := range byModel {
+			models = append(models, model)
+		}
+		sort.Strings(models)
+		for _, model := range models {
+			bills[token].Micro += table.priceAccumulated(model, byModel[model]).Micro
 		}
 	}
 	sort.Strings(order)
