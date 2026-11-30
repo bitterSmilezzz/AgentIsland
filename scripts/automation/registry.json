@@ -3144,7 +3144,8 @@
         "go-core/gateway/cachestats_test.go",
         "go-core/gateway/server/cache_test.go",
         "go-core/gateway/server/cache_stats_test.go",
-        "go-core/cmd/agentisland-core/cache_test.go"
+        "go-core/cmd/agentisland-core/cache_test.go",
+        "go-core/gateway/config/cache_validate_test.go"
       ],
       "source": [
         "2026-11-30 GW-15 首片：精确答案缓存。键 = 上游 + 模型 + 协议 + 「真正要发往上游的字节」摘要；令牌不进键（同一问题同一答案，进键只会碎片化缓存而不隐藏任何东西）。",
@@ -3160,7 +3161,8 @@
         "哨兵口径统一：命中记录的 upstream 固定为 gateway.CacheUpstreamSentinel，服务端与统计共用同一个常量，避免两处字面量漂移。",
         "新增 gateway cache stats 子命令：hits/misses/measured/hit_rate/avoided_usage/unrecorded_hits；无记录时报 measured=false 且不打印 hit_rate，而不是 0%。读账本用只读入口 ReadEntries，查不存在的 state-dir 不会创建目录。",
         "变异验证（隔离副本八条，均实测变红）：哨兵不匹配、未记录用量也算进合计、中断计入 miss、条目用量按引用存（调用方改 map 会污染条目）、读取不校验修订、命中不记用量、无记录也打印 0% 命中率、只读入口退回 Reconcile 并建目录。",
-        "未做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、Redis 等外部缓存后端、按金额折算节省（需要价格表与命中用量一起算，属于账单域）。"
+        "未做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、Redis 等外部缓存后端、按金额折算节省（需要价格表与命中用量一起算，属于账单域）。",
+        "**启用但零上限的缓存被拒绝**：`cache.enabled: true` 配 `max_entries: 0` 此前通过校验，而实现在 MaxEntries<=0 时一条都不存——操作者以为开了缓存，缓存从不生效。现在启用时要求 max_entries > 0，禁用时仍允许 0。用例覆盖零/负上限被拒、正数可用（并真存一条）、禁用零上限放行、负的答复上限被拒。变异两条各命中对应子用例。"
       ]
     },
     "task07.workspace": {

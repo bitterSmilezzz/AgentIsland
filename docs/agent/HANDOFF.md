@@ -1499,3 +1499,12 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - CLI 的 `--apply` 输出新增 `runtime` 字段，明确「文件已写入；运行中的网关保持启动时的配置直到重启」。预览不带该字段——预览没有运行时效果。
 - **没有做运行时探测**：实例锁在 `state-dir/gateway.lock`，`publish` 只知道配置文件路径。靠猜路径判断「是否有实例在跑」会把猜测变成结论，宁可只说能确认的那部分。
 - 变异两条均变红：去掉说明文字、预览也声称运行时效果。
+
+---
+
+## 56. GW-15 拒绝「启用但零上限」的缓存
+
+- 实测：`enabled: true` + `max_entries: 0` 通过校验，但 `gateway.NewCache` 在 `MaxEntries <= 0` 时每条 `Store` 都返回 `cache_not_stored`。配置被接受、行为为空——正是项目纪律点名要避免的那类。
+- 修法：启用缓存时要求 `max_entries > 0`；禁用时仍允许 0（那时「不存」就是本意）。错误文案写明改法（要么给正数，要么关掉缓存）。
+- 用例 `TestCacheEnabledNeedsAPositiveEntryBound` 五个子用例：零上限被拒、负上限被拒、正数可用且真的存下一条、禁用零上限放行、负的答复上限被拒。「被接受」必须等于「能用」。
+- 变异两条各命中对应子用例。
