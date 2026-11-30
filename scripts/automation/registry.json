@@ -481,7 +481,8 @@
         "gw13.pricing",
         "gw13.bill",
         "gw13.reserve",
-        "gw13.singleinstance"
+        "gw13.singleinstance",
+        "gw13.address"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费不做（HTTP 面无可信会话身份）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。",
@@ -3965,6 +3966,36 @@
         "用例构造「第一次尝试记录用量、重试后第二条结果到达」，断言最终只有一条 entry 且用量不是两者之和（变异成累加时报出 140 = 100+40，正是重复计费）。",
         "为什么现在不会重复：失败尝试不带用量；但这是调用点的约定而非账本约束，将来谁在失败路径加上用量，覆盖语义会把账本救回来——这条用例就是让那个保证可验证而不是靠巧合。"
       ]
+    },
+    "gw13.address": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestTokenAddressLimitIsEnforcedEndToEnd|TestTokenAddressDeniedRefusesBeforeSending|TestAddressPrefixDoesNotAdmitANeighbour)$",
+        "./gateway/",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/address_test.go",
+        "go-core/gateway/server/token_address_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-13 令牌四要素的第四项（客户端地址）此前只有实现没有端到端证据：过期、预算、模型范围三种都有 HTTP 层用例，地址一项在 server 测试里零命中。refusal 只存在于纯规则里，看起来与接线正确的结果一样。",
+        "三条用例：允许地址放行；未列地址 403 + token_address_denied 且不触达上游、不写账本；10.0.0.1 不得放行 10.0.0.10（朴素 HasPrefix 的那个事故），尾点范围只能在自己那一格内匹配。",
+        "写用例时踩到一处：httptest.NewRequest 的 RemoteAddr 是 192.0.2.1:1234，不是回环地址。第一版按 127.0.0.1 声明，用例以「允许却拿到 403」失败——那不是接线 bug，是把客户端地址猜错了。",
+        "变异两条均变红：地址检查恒真 → 未列地址返回 200（请求直接穿过）；把范围匹配退化成朴素前缀 → 10.0.0.1 放行 10.0.0.10。"
+      ]
     }
   },
   "agents": {
@@ -4112,7 +4143,8 @@
       "gw10.extmatrix",
       "gw17.skips",
       "gw17.tagtrace",
-      "gw08.noadd"
+      "gw08.noadd",
+      "gw13.address"
     ],
     "browser": [
       "not01.latencyui",
@@ -4268,7 +4300,8 @@
       "gw10.extmatrix",
       "gw17.skips",
       "gw17.tagtrace",
-      "gw08.noadd"
+      "gw08.noadd",
+      "gw13.address"
     ],
     "client": [
       "task04.claudeplanclient"
