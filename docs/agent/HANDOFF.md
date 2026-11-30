@@ -1809,3 +1809,21 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **变异**：把「总开关未开」的 decline 改成返回 Accepted → `TestGatedDeclineIsNeverClassifiedAsAccepted` 与 `TestNotifierGatesBeforeNetwork` 同时变红。
 
 **仍未做**：GUI 侧的策略配置入口与通知中心页。
+
+## SUP-04 持续观测状态层（2026-12-01）
+
+`go-desktop/internal/engine/health.go` 里有一句自述：**「isHung stays nil until sustained-observation tracking exists」**。三态规则 `IsHung` 早就实现了，但没人维护 `observedSince` / `highSince`，生产路径永远传 nil，卡死结论因此永远不会出现。
+
+本轮补上状态层 `SustainedObservation`（`sustained.go`），三条规则：
+
+- **单次读数永不构成结论**。窗口未满一律返回 nil（未知），不是 false。一个 spike 不能变成「卡死」。
+- **低于阈值即结束连续段**。hung 指持续高，不是「多数时候高」——中间掉下来一次，说明进程干了活，连续段重来。
+- **读数间隔超过整段时长即开新窗口**。这条是本轮新增、归档实现没有的：把旧起点往前扛会让「两小时前观测过一次」变成「已持续观测两小时」，与「未测量不折成 0」是同一类错。
+
+阈值取「达到即算高」：设置项写的是 at or above，按严格大于写会让恰好卡在 70% 的机器永远看不见。
+
+**变异两条均变红**：去掉间隔重置 → `TestGapStartsANewWindow` 报「got true」（正是那个陷阱）；不重置 `highSince` → `TestOneLowReadingEndsTheRun` 变红。
+
+**门禁**：`sup04.sustained` 纳入 `fast` 与 `ci`。SUP-04 的 checks 从「只有内存测量」变成「内存测量 + 持续观测」。
+
+**仍未做**：CPU/增长/卡死三类证据在界面上的分开呈现、内存连续增长趋势（需接入 procmon 采样序列）、失败可定位的界面入口。

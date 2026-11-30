@@ -118,10 +118,11 @@
     "SUP-04": {
       "title": "资源健康、诊断与来源解释",
       "checks": [
-        "ops01.measuremem"
+        "ops01.measuremem",
+        "sup04.sustained"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.measuremem。",
+      "coverage_note": "partial — 内存测量（ops01.measuremem）与持续观测状态层（sup04.sustained：单次读数不构成结论、低于阈值结束连续段、读数间隔超一整段即开新窗口、阈值达到即算高）已落地。待做：CPU/增长/卡死三类证据在界面上的分开呈现、内存连续增长趋势（需接入 procmon 采样序列）、失败可定位的界面入口。",
       "status": "partial"
     },
     "SUP-05": {
@@ -3787,6 +3788,34 @@
         "覆盖 NOT-05 要求的可测部分：渠道开关与静默（GatesBeforeNetwork + decline 原因）、去重（同时通知共享一次发送）、节流（AcceptedRecordsAndThrottles）、重试与永久失败分类、故障升级（RetriesTemporaryFailureAndEscalates）、抑制原因（未发：总开关未开/该类事件已关闭/静默时段/有人在机器前/节流命中）、受理与收到分开（FailedSendIsNotReportedAsAccepted、GatedDeclineIsNeverClassifiedAsAccepted）。",
         "command_env 只作「变体」标记：notifier_test.go 已由 go.core 全量门禁覆盖，注册表允许带 command_env 的变体与全量项共用一个测试文件，避免同一文件被两个专用门禁各写一套断言而漂移。"
       ]
+    },
+    "sup04.sustained": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestOneHighReadingIsNotAVerdict|TestSustainedHighCpuBecomesHung|TestOneLowReadingEndsTheRun|TestGapStartsANewWindow|TestResetForgetsTheWindow|TestThresholdIsInclusive)$",
+        "./internal/engine/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/engine/sustained_test.go"
+      ],
+      "source": [
+        "2026-12-01 SUP-04 单次读数不能冒充持续观测：health.go 自述 isHung 一直为 nil 直到持续观测跟踪存在，生产路径因此永远给不出卡死结论。本项补上状态层 SustainedObservation，维护 observedSince/highSince 并给出三态判定。",
+        "三条规则：单次读数永不构成结论（窗口未满一律未知，不是 false）；低于阈值即结束高 CPU 连续段（hung 指持续高，不是多数时候高）；读数间隔超过整段时长即开新窗口。",
+        "间隔规则是本轮新增、归档实现没有的：把旧的起点往前扛，会让「两小时前观测过一次」变成「已持续观测两小时」，与「未测量不折成 0」是同一类错。变异（去掉间隔重置）直接变红。",
+        "阈值取「达到即算高」：设置项写的是 at or above，按严格大于写会让恰好卡在阈值的机器永远看不见。"
+      ]
     }
   },
   "agents": {
@@ -3842,6 +3871,7 @@
       "ops01.memosoak",
       "ops01.memosoakres",
       "ops01.measuremem",
+      "sup04.sustained",
       "ops01.resourcesoak",
       "sec01.scansecrets",
       "auto01.version",
@@ -3977,6 +4007,7 @@
       "ops01.memosoak",
       "ops01.memosoakres",
       "ops01.measuremem",
+      "sup04.sustained",
       "ops01.resourcesoak",
       "sec01.scansecrets",
       "auto01.version",
