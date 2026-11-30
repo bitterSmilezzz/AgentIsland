@@ -61,8 +61,25 @@ const AuditVersion = 1
 // sensitivePath reports whether a dotted path could carry credential material.
 // auth_ref is a reference by design, but a misspelled or future key must not
 // become a leak: anything naming a credential is treated as sensitive.
+// sensitivePath reports whether a dotted path could carry credential material.
+// auth_ref is a reference by design, but a misspelled or future key must not
+// become a leak: a field whose own name says credential is treated as
+// sensitive.
+//
+// The check looks at the LAST segment, not the whole path. Matching anywhere
+// used to catch "tokens[0].project" and "tokens[0].budget" because the index
+// container is called tokens — so a project or budget change was recorded as
+// "redacted" with an empty diff, which reads like a credential change and
+// hides the actual value an operator needs to see.
 func sensitivePath(path string) bool {
-	lower := strings.ToLower(path)
+	segment := path
+	if cut := strings.LastIndex(segment, "."); cut >= 0 {
+		segment = segment[cut+1:]
+	}
+	if cut := strings.Index(segment, "["); cut >= 0 {
+		segment = segment[:cut]
+	}
+	lower := strings.ToLower(segment)
 	for _, marker := range []string{"auth_ref", "token", "hash", "password", "secret", "key"} {
 		if strings.Contains(lower, marker) {
 			return true

@@ -3298,7 +3298,8 @@
         "预留带唯一序号，重复结算不会释放别人的占位（该风险由一条用例先行证伪后改用身份化预留）。",
         "并发安全：ReservationLedger 的全部字段由一把锁保护，锁内只做算术（ADR 0014）。加锁前 -race 明确报出 map 并发读写，属真实缺陷不是测试噪声。",
         "变异验证（隔离副本）：去掉入口的预留闸后，并发用例与两条预算用例同时变红，证明该用例区分的是预留行为而非时序巧合。",
-        "未做：币种与汇率、会话或项目维度计费、价格历史版本、跨进程预留（当前预留是进程内状态）。"
+        "未做：币种与汇率、会话或项目维度计费、价格历史版本、跨进程预留（当前预留是进程内状态）。",
+        "清理 Reservation.settled 死字段：重复结算的保障从来都是 claims map 在首次 settle 时删除条目，字段从未被读写却让读者以为有第二道防线。删掉它并在 Settle 注释里写清真正的保障；TestSettlementReleasesTheClaim 既有用例已经覆盖重复结算不释放他人的 claim。"
       ]
     },
     "gw03.multimodal": {
@@ -3375,7 +3376,10 @@
         "**第二轮边界探针又抓到一个缺陷：备份会无界增长，最终让发布永久失败**。每一代都保留，一千代之后 freeBackupName 找不到空名，config publish --apply 报 no free backup name 就再也起不来——这和上一轮「只能成功一次」是同一个毛病：把「还能不能发布」绑在历史备份数量上。探针预置 1000 个代数实测到 code=1 才确认。",
         "修法：给保留量设上限 MaxBackupGenerations=20，每次归档先 pruneBackups 再找空名。淘汰集合**按目录实际内容枚举**而不是在固定窗口内探测——窗口式淘汰在遇到超量历史时仍会漏掉多余项，等于把旧缺陷换个位置。prune 失败不阻塞发布：一个只读的旧文件不该让一次真实改动失败。",
         "新增用例 TestConfigPublishOutlivesItsOwnBackups：预置 1..1000 全部占满后发布仍成功，且留下的代数有界。有界断言写成 ≤ MaxBackupGenerations+1——淘汰在 rename 之前，两者之间允许一代差额；承诺是「有界」而不是「恰好 N」。",
-        "变异 1/1 变红并复绿（不淘汰旧代）。**撤下 1 条不可观察变异**：把 MaxBackupGenerations 改大——测试本身就是拿这个常量做断言，改了常量等于改了断言，属自评出局，不记为通过。"
+        "变异 1/1 变红并复绿（不淘汰旧代）。**撤下 1 条不可观察变异**：把 MaxBackupGenerations 改大——测试本身就是拿这个常量做断言，改了常量等于改了断言，属自评出局，不记为通过。",
+        "**复核发现并修掉一个会让本轮计费改动形同虚设的缺陷**：`flatten()` 只列出 token 的 id/hash/allow_models，完全没有 price/price_history/project/budget/group/cache/governance/routing。于是只改价格或项目时 diff 为空，Publish 照常应用，但 ReadAudit 把空 diff 的记录丢掉——「已发布但审计说没发生」。补齐所有这些字段的扁平化。",
+        "**敏感路径规则误伤**：sensitivePath 用整条路径做子串匹配，tokens[0].project 和 tokens[0].budget 因容器名叫 tokens 被判为敏感，值被写进 Redacted、Diff 为空。改为只看最后一段字段名，凭据仍被遮，项目与预算正常入 diff。",
+        "新增用例 TestConfigPublishSeesBillingOnlyChanges，覆盖 token 项目、预算、价格表、价格历史、缓存块五类「只改计费字段」的场景：预览必须点名路径，应用后必须恰好留一条带 diff 的审计记录。变异 3/3 变红并复绿（去掉项目、去掉价格、恢复整路径敏感匹配）。"
       ]
     },
     "gw14.alert": {

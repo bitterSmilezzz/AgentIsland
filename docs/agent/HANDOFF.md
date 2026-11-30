@@ -1461,3 +1461,15 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - **CLI 兼容**：在原有 `tokens` 之外新增 `projects` 数组，旧消费者不受影响。
 - 变异 **3/3** 变红并复绿：服务端不冻结、未分配条目被丢、按当前项目而非冻结值分组。
 - **本轮第三轮累积自查结论**：缓存的 order 不增长、`InvalidateRevision` 清得干净；账本 `Enforce` 在 500 段下正常；告警状态有 64 条上限；脱敏映射有 `MaxBytes`。四片没有新缺陷。这说明前两轮抓到的缺陷集中在「反复写同一个文件」这条路径上，后续自查应优先打这一类。
+
+---
+
+## 52. 2026-12-01 追加：预览与审计看不到计费改动——让本轮计费特性形同虚设的缺陷
+
+> 复核已发布代码时发现：`config.Preview` 的 `flatten()` 只列出 token 的 id/hash/allow_models，
+> 完全没有 price、price_history、project、budget、group、cache、governance、routing。
+
+- **后果**：只改价格或项目时 diff 为空。`Publish` 照常应用，但 `ReadAudit` 把空 diff 的记录直接丢掉——**已发布但审计说没发生**。这正好打在本轮交付的价格历史与项目计费上：改价、改项目都不可审计。
+- **第二层缺陷**：`sensitivePath` 用整条路径做子串匹配，`tokens[0].project` 与 `tokens[0].budget` 因为容器名叫 `tokens` 被判为敏感，值被写进 `Redacted`、Diff 仍为空。改为**只看最后一段字段名**，凭据照样遮，项目与预算正常入 diff。
+- 补齐 `flatten()` 的全部计费与治理字段，新增 `TestConfigPublishSeesBillingOnlyChanges`：五类「只改计费字段」场景，预览必须点名路径，应用后恰好留一条带 diff 的审计记录。变异 **3/3** 变红并复绿。
+- **本轮第 N 个由复核/边界发现的已发布缺陷**。这个尤其值得记：它不破坏已有测试，而是让新加的特性在审计面上**静默失效**——`applied: true` 仍然返回，看不出任何问题。

@@ -13,8 +13,6 @@ type Reservation struct {
 	// another request's hold. Two claims of the same size are still two claims.
 	ID     uint64
 	Tokens uint64
-	// settled guards against a double release of the same reservation.
-	settled bool
 }
 
 // ReservationLedger holds the in-flight claims per token.
@@ -73,7 +71,9 @@ func (l *ReservationLedger) Reserve(token string, estimate, recorded, budget uin
 // estimate was generous or too small.
 //
 // Settlement never keeps the claim: a held amount that outlives its request
-// would shrink the budget for everyone after it.
+// would shrink the budget for everyone after it. A repeated settle is a no-op:
+// the claim entry is deleted on the first settle, so the map itself is the
+// guard. There is no second flag to get out of step with the map.
 func (l *ReservationLedger) Settle(token string, reservation Reservation) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

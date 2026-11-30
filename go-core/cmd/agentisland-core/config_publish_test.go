@@ -275,3 +275,93 @@ func TestConfigPublishOutlivesItsOwnBackups(t *testing.T) {
 		t.Fatal("pruning removed everything, including the newest generation")
 	}
 }
+
+// TestConfigPublishSeesBillingOnlyChanges pins the regression this fixed:
+// the preview used to omit every token field except id/hash/allow_models, and
+// every price field. A change that touched only a project, a budget or a
+// price therefore produced an empty diff, so Publish applied it and the audit
+// dropped the record — the trail said nothing happened.
+func TestConfigPublishSeesBillingOnlyChanges(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		before string
+		after  string
+		path   string
+	}{
+		{
+			name:   "token project",
+			before: validConfig,
+			after:  strings.Replace(validConfig, "    allow_models: [\"*\"]", "    allow_models: [\"*\"]\n    project: alpha", 1),
+			path:   "tokens[0].project",
+		},
+		{
+			name:   "token budget",
+			before: validConfig,
+			after:  strings.Replace(validConfig, "    allow_models: [\"*\"]", "    allow_models: [\"*\"]\n    budget: 5000", 1),
+			path:   "tokens[0].budget",
+		},
+		{
+			name:   "price table",
+			before: validConfig,
+			after:  validConfig + "prices:\n  - model: m\n    input_per_m: 100\n",
+			path:   "prices[0].input_per_m",
+		},
+		{
+			name:   "price history",
+			before: validConfig,
+			after:  validConfig + "price_history:\n  - effective_at_ms: 1000\n    prices:\n      - model: m\n        input_per_m: 50\n",
+			path:   "price_history[0].effective_at_ms",
+		},
+		{
+			name:   "cache block",
+			before: validConfig,
+			after:  validConfig + "cache:\n  enabled: true\n  max_entries: 8\n",
+			path:   "cache.enabled",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			current := writeConfig(t, dir, "config.yaml", c.before)
+			candidate := writeConfig(t, dir, "next.yaml", c.after)
+			out, code, err := captureStdout(func() int {
+				return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate})
+			})
+			if err != nil || code != 0 {
+				t.Fatalf("preview: code=%d err=%v out=%s", code, err, out)
+			}
+			var answer struct {
+				Changes []struct {
+					Path string `json:"Path"`
+				} `json:"changes"`
+			}
+			if json.Unmarshal([]byte(out), &answer) != nil {
+				t.Fatalf("preview output is not JSON: %s", out)
+			}
+			found := false
+			for _, change := range answer.Changes {
+				if change.Path == c.path {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("the preview must name %s: %s", c.path, out)
+			}
+			// The same change must leave exactly one record when applied.
+			if _, code, _ := captureStdout(func() int {
+				return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply", "--actor", "tester"})
+			}); code != 0 {
+				t.Fatalf("apply code: %d", code)
+			}
+			records, err := config.ReadAudit(config.AuditPathFor(current))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(records) != 1 {
+				t.Fatalf("a billing change must leave one record: %+v", records)
+			}
+			if len(records[0].Diff) == 0 {
+				t.Fatalf("the record must carry the diff: %+v", records[0])
+			}
+		})
+	}
+}
