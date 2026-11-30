@@ -1378,3 +1378,19 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 变异 **5/5** 实测变红并复绿：预览也写、`--apply` 被忽略、应用后不记审计、拒绝报成成功、写入前不取锁。**撤下 1 条不可观察变异**（「无效候选仍被写入」）：`Load`/`Decode`、`Store.Preview`、`Publish` 三层都在校验，单点变异无法让它变红——这是纵深防御，撤下不记为通过。
 - 门禁 `gw09.configcli` 收录 `config_publish_test.go`（registry 仍 **130 项**）。同时修正了 GW-15 与 GW-09 两处过时的 coverage_note（前者还写着 multipart 待做，后者写着「只读」）。
 - **未做**：GUI 侧的同等入口、共享与同步。
+
+---
+
+## 46. 2026-12-01 追加：GW-14 滑动窗口聚合——分位不跨窗口平均
+
+> GW-14 长期挂着「滑动窗口聚合」未做。这一片把它做成可用的库 + CLI 入口。
+
+- **分位不可加是核心口径**：两个窗口的 p95 取平均，得到的是没有任何一个窗口测过的数。所以每个窗口各自保留 durations、各自回答分位；`Total` 只把计数相加并保留全部样本，聚合分位因此仍是真实分位（四个值 10/20/100/200 的 p50 是 20，而两个窗口 p50 的平均值 55 是假的）。
+- **窗口按请求自己的时间戳分，不按读取时刻**：`NowMS` 取最新条目时间。否则同一份账本在两个时刻读，会读出不同的窗口——「聚合」就变成了「读数时你在几点」。
+- **早于保留区间的请求丢弃，不把窗口撑宽**：`oldest = now - (limit-1)*size`，正好落在最早窗口起点的请求仍算在内。晚于 now 的请求也拒绝，它是未来数据。
+- **接进 `gateway stats --window-ms`**：每个窗口输出自己的计数与 p50/p90/p95/p99；上限 4 个窗口，避免长账本把回答撑到无界。这样这个特性有真实入口，而不是一个没人调用的库。
+- 变异 **5/5** 实测变红并复绿：窗口不按请求时间分桶、窗口只留自己的时长、旧请求不丢、中断进样本、CLI 不算每窗口分位。
+- 门禁 `gw14.metrics` 收录 `sliding_test.go`（registry 仍 **130 项**），`gw14.stats` 收录 CLI 用例。这里踩了**两个**坑，都值得记住：
+  1. coverage_note 里写 `gateway/sliding.go` 会让 `test-test-registry.py` 报「源文件不存在」——它按仓库根解析 `.go` 路径，必须写 `go-core/gateway/sliding.go`。
+  2. 改 `command` 数组时用下标覆盖，**写偏了一位**：`command[4]` 是 `-count=1`，`-run` 后面的模式串在 `command[5]`。结果数组变成 `test <pattern> -run <old pattern>`，命令语法错，门禁直接判红——而这在本地跑单测是绿的，只有 `verify-framework.sh` 的 ci profile 会暴露。**教训：改了 registry 的 `command` 要按数组实跑一遍**，不要只跑 `--validate-registry`。
+- **仍未做**：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。

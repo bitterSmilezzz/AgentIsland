@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -93,5 +94,65 @@ func TestGatewayStatsReportsNotMeasured(t *testing.T) {
 	}
 	if result.Measured || result.ErrorRate != nil {
 		t.Fatalf("an empty journal is not measured: %s", out)
+	}
+}
+
+// TestGatewayStatsSlidingWindows pins the CLI surface of the sliding
+// aggregate: each bucket reports its own percentiles, and the aggregate
+// on top keeps all durations rather than averaging bucket percentiles.
+func TestGatewayStatsSlidingWindows(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ at, dur int64 }{
+		{1000, 10}, {1100, 20},
+		{2100, 100}, {2200, 200},
+	} {
+		id := ledger.NewID("stats", fmt.Sprintf("%d", c.at))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: c.at, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: c.dur}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, code, err := captureStdout(func() int {
+		return runGatewayStats([]string{"--state-dir", state, "--window-ms", "1000"})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("stats: code=%d err=%v out=%s", code, err, out)
+	}
+	var result struct {
+		Requests int `json:"requests"`
+		Windows  []struct {
+			StartMS     int64 `json:"start_ms"`
+			Requests    int   `json:"requests"`
+			Percentiles []struct {
+				Percentile float64 `json:"percentile"`
+				ValueMS    int64   `json:"value_ms"`
+			} `json:"percentiles"`
+		} `json:"windows"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("stats output is not JSON: %v %s", err, out)
+	}
+	if result.Requests != 4 {
+		t.Fatalf("requests: %d", result.Requests)
+	}
+	if len(result.Windows) != 2 {
+		t.Fatalf("windows: %d %s", len(result.Windows), out)
+	}
+	p := func(w int) int64 {
+		for _, q := range result.Windows[w].Percentiles {
+			if q.Percentile == 50 {
+				return q.ValueMS
+			}
+		}
+		return 0
+	}
+	if p(0) != 10 || p(1) != 100 {
+		t.Fatalf("per-window p50 not computed per window: %d %d %s", p(0), p(1), out)
 	}
 }

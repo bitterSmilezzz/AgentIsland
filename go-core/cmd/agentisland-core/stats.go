@@ -20,11 +20,12 @@ func runGatewayStats(args []string) int {
 	flags := flag.NewFlagSet("gateway stats", flag.ContinueOnError)
 	stateDir := flags.String("state-dir", "", "state directory holding the ledger")
 	model := flags.String("model", "", "restrict to one model")
+	windowMS := flags.Int64("window-ms", 0, "bucket requests into sliding windows of this width; 0 keeps the single aggregate")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if *stateDir == "" || flags.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: agentisland-core gateway stats --state-dir <dir> [--model <name>]")
+		fmt.Fprintln(os.Stderr, "usage: agentisland-core gateway stats --state-dir <dir> [--model <name>] [--window-ms <width>]")
 		return 2
 	}
 	journal, err := ledger.New(filepath.Join(*stateDir, "ledger"))
@@ -38,15 +39,41 @@ func runGatewayStats(args []string) int {
 		return 2
 	}
 	var observation gateway.Observation
+	var sliding *gateway.Sliding
+	if *windowMS > 0 {
+		// The observation time is the newest recorded request, not the wall
+		// clock: a later reader must not silently slide the buckets and change
+		// what an earlier call reported.
+		nowMS := int64(0)
+		for _, entry := range entries {
+			if entry.AtMS > nowMS {
+				nowMS = entry.AtMS
+			}
+		}
+		// Keep four windows: enough to see a trend, bounded so a long journal
+		// cannot grow the answer without limit.
+		sliding, _ = gateway.NewSliding(*windowMS, nowMS, 4)
+	}
 	for _, entry := range entries {
 		if *model != "" && entry.Model != *model {
 			continue
 		}
 		observation.Add(string(entry.Status), durationOf(entry), entry.ErrorClass)
+		if sliding != nil {
+			sliding.Add(entry.AtMS, string(entry.Status), durationOf(entry), entry.ErrorClass)
+		}
 	}
 	type metric struct {
 		Percentile float64 `json:"percentile"`
 		ValueMS    int64   `json:"value_ms"`
+	}
+	type windowOut struct {
+		StartMS     int64    `json:"start_ms"`
+		Requests    int      `json:"requests"`
+		OK          int      `json:"ok"`
+		Failed      int      `json:"failed"`
+		Interrupted int      `json:"interrupted"`
+		Percentiles []metric `json:"percentiles"`
 	}
 	out := struct {
 		SchemaVersion int    `json:"schema_version"`
@@ -62,6 +89,7 @@ func runGatewayStats(args []string) int {
 		CompletRate  *float64       `json:"completion_rate,omitempty"`
 		Percentiles  []metric       `json:"percentiles"`
 		ErrorClasses map[string]int `json:"error_classes,omitempty"`
+		Windows      []windowOut    `json:"windows,omitempty"`
 	}{SchemaVersion: 1, Model: *model, Requests: observation.Requests, OK: observation.OK,
 		Failed: observation.Failed, Interrupted: observation.Interrupted,
 		ErrorClasses: observation.ErrorClasses}
@@ -75,6 +103,16 @@ func runGatewayStats(args []string) int {
 	for _, q := range observation.Percentiles(50, 90, 95, 99) {
 		out.Percentiles = append(out.Percentiles, metric{Percentile: q.Percentile})
 		out.Percentiles[len(out.Percentiles)-1].ValueMS = q.ValueMS
+	}
+	if sliding != nil {
+		for _, w := range sliding.Windows() {
+			wo := windowOut{StartMS: w.StartMS, Requests: w.Observation.Requests, OK: w.Observation.OK,
+				Failed: w.Observation.Failed, Interrupted: w.Observation.Interrupted}
+			for _, q := range w.Observation.Percentiles(50, 90, 95, 99) {
+				wo.Percentiles = append(wo.Percentiles, metric{Percentile: q.Percentile, ValueMS: q.ValueMS})
+			}
+			out.Windows = append(out.Windows, wo)
+		}
 	}
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")

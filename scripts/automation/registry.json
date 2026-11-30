@@ -488,7 +488,7 @@
         "gw14.alert"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）已落地。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台、滑动窗口聚合。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
       "status": "partial"
     },
     "GW-15": {
@@ -2979,7 +2979,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestPercentile|TestInterruptedRequests|TestEmptyObservation|TestThreshold|TestMinimumRequests|TestAlertDedup|TestErrorClasses)",
+        "^(TestPercentile|TestInterruptedRequests|TestEmptyObservation|TestThreshold|TestMinimumRequests|TestAlertDedup|TestErrorClasses|TestSliding)",
         "./gateway/"
       ],
       "host_os": [
@@ -2991,7 +2991,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/observe_test.go",
-        "go-core/gateway/alert_test.go"
+        "go-core/gateway/alert_test.go",
+        "go-core/gateway/sliding_test.go"
       ],
       "source": [
         "2026-11-30 B5 首片：观测聚合为纯判定层。三类结局分开统计：ok、failed、interrupted——慢与没结束是不同问题。",
@@ -3000,7 +3001,12 @@
         "阈值三条：error_rate/completion_rate/p95_ms，Above 一个字段决定方向（避免两个字段互相矛盾）；MinRequests 让 1/1 的样本保持沉默并说明原因。",
         "告警去重按「指标+阈值+窗口」定键：同一窗口只报一次，下一个窗口是新事件；Forget 释放键以免集合无限增长。",
         "变异验证（隔离副本六条，均实测变红）：中断请求进样本集、分位改用向下取整、空集当作健康、最小样本不再拦截、去重不生效、阈值方向写反。",
-        "未做：告警通知通道（复用既有通知子系统）、OTLP 导出、分位口径的跨窗口滑动聚合。"
+        "未做：告警通知通道（复用既有通知子系统）、OTLP 导出、分位口径的跨窗口滑动聚合。",
+        "2026-12-01 GW-14 滑动窗口聚合：新增 gateway/sliding.go，按请求自身时间戳把账本条目分进固定宽度窗口（NowMS 取最新条目时间而非墙上时钟，避免同一份数据在两个时刻读出不同的窗口）。窗口上限有界，早于保留区间的请求被丢弃而不是把窗口撑宽。",
+        "分位不跨窗口平均是核心口径：p95 不可加，两个窗口 p95 的平均是没有任何一个窗口测过的数。每个窗口保留自己的 durations 并各自回答分位；Total 只把计数相加并保留全部样本，所以聚合分位是真实的分位而不是平均出来的假数。",
+        "接进 gateway stats --window-ms：输出的每个窗口带自己的计数与分位；窗口上限 4 个，避免长账本把回答撑到无界。现在这个 CLI 真的能回答「最近几个窗口各自怎么样」，而不是只有一个总数。",
+        "新增用例 TestSliding*（分桶、分位不平均、越界与未来请求拒绝、最老窗口淘汰、坏构造、中断不进样本）与 TestGatewayStatsSlidingWindows（CLI 面）。变异 5/5 变红并复绿。",
+        "未做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。"
       ]
     },
     "gw14.stats": {
@@ -3031,7 +3037,8 @@
         "账本 Entry 补上 DurationMS（此前只有 Result 有），否则聚合读不到时长、分位永远为 0。",
         "没结束的请求不参与分位：用例用 10 条 10..100ms 加一条 interrupted，断言 p50=50、p95=100；若中断条目以 0 进样本集会变成 40/90。",
         "空账本报 measured=false 且 error_rate 缺省，避免「没有数据」被读成「零错误」。",
-        "未做：Web 控制台页面、告警触发到通知、跨模型对比。"
+        "未做：Web 控制台页面、告警触发到通知、跨模型对比。",
+        "2026-12-01：gateway stats 新增 --window-ms，按滑动窗口输出各自的分位；TestGatewayStatsSlidingWindows 钉住 CLI 面。"
       ]
     },
     "gw17.guard": {
