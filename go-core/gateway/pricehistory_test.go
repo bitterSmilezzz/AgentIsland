@@ -84,3 +84,20 @@ func TestPriceHistoryBillDoesNotRewriteOldEntries(t *testing.T) {
 		t.Fatalf("requests/unpriced: %+v", got)
 	}
 }
+
+// TestEmptyPriceHistoryKeepsTheCurrentTable pins the trap this fixed: an empty
+// price_history list in a config means "no history declared", which must keep
+// the current table authoritative. Before the fix it unpriced every request,
+// so adding an empty block to config.yaml silently zeroed the bill.
+func TestEmptyPriceHistoryKeepsTheCurrentTable(t *testing.T) {
+	h, err := NewPriceHistory(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, _ := NewPriceTable([]Price{{Model: "m", InputPerM: 100}})
+	entries := []BillEntry{{Token: "t", Model: "m", AtMS: 5000, Usage: map[string]int64{"input": 1_000_000}}}
+	bills := BillByTokenWithHistory(current, h, entries)
+	if len(bills) != 1 || bills[0].Micro != 100 || bills[0].Unpriced != 0 {
+		t.Fatalf("an empty history must not unprice anything: %+v", bills)
+	}
+}

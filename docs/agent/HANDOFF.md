@@ -1416,7 +1416,8 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - **修法**：配置新增 `price_history`（每项 `effective_at_ms` + 自己的 `prices`），账单按每条请求的 `AtMS` 选当时生效的表。`BillEntry` 加 `AtMS`；`BillByTokenWithHistory` 按解析出的表分组计费再合并，`nil` 历史退回原来的单表行为，既有调用方不受影响。
 - **早于首版的请求没有已知价格**：`At` 返回 false，该条目计入 `unpriced`。既不回落最早的版本，也不套现价——**一条会因为你改配置而变化的账单不是账单**。
 - `NewPriceHistory` 拒绝空版本、重复生效时间、非法价格表：每种都会让某条请求的价格不可判定。
-- 变异 **5/5** 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、CLI 不构造历史表。
+- 变异 **6/6** 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、空历史清零账单、CLI 不构造历史表。
+- ⚠️ **修掉自己刚引入的缺陷**：第一版只把「nil 历史」当退回条件，于是配置里写一个空的 `price_history:` 段会让每条请求都变成 unpriced，账单静默变 0。现在 `Empty()` 与 nil 等价——「操作者没声明历史」不等于「没有已知价格」。这是探针实测发现的（写完测试先跑一遍边界），已补 `TestEmptyPriceHistoryKeepsTheCurrentTable` 钉住。
 - 门禁 `gw13.pricing` 收录 `pricehistory_test.go`（registry 仍 **130 项**）。
 - 顺手记一个操作教训：**按数组实跑 registry 的 `command` 时必须逐参数加引号**，`^(TestPrice|TestPriceHistory)` 直接在 shell 里会被当成括号语法报错（`syntax error near unexpected token`）。上一片 gw14 的教训是「下标写偏」，这一片是「引号没加」，两次都是同一个根因：没有实跑。
 - **仍未做**：币种与汇率、会话或项目维度计费、跨进程预留。

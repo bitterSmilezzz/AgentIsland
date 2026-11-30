@@ -2946,7 +2946,8 @@
         "NewPriceHistory 拒绝空版本、重复生效时间、非法价格表——每种都会让某条请求的价格变得不可判定。",
         "BillByTokenWithHistory 按解析出的表分组计费再合并，nil 历史退回原来的单表行为，既有调用方不受影响；BillEntry 新增 AtMS（0 表示无可选版本，调用方须显式给当前表）。",
         "新增用例 TestPriceHistoryPicksTheEffectiveTable、TestPriceHistoryRefusesBadVersions、TestPriceHistoryBillDoesNotRewriteOldEntries、TestGatewayBillUsesPriceHistory（CLI 端到端：早期请求按旧价、晚期请求按新价、改现价不改旧账）。",
-        "变异 5/5 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、CLI 不构造历史表。"
+        "变异 6/6 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、空历史清零账单、CLI 不构造历史表。",
+        "**修掉自己刚引入的缺陷**：第一版把「nil 历史」当作唯一退回条件，于是配置里写一个空的 `price_history:` 段会让每条请求都变成 unpriced，账单静默变成 0。现在 `PriceHistory.Empty()` 与 nil 等价处理，语义是「操作者没有声明历史」，而不是「没有已知价格」。这个陷阱是探针实测出来的，已补用例 TestEmptyPriceHistoryKeepsTheCurrentTable 钉住。"
       ]
     },
     "gw13.bill": {

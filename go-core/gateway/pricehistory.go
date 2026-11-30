@@ -63,6 +63,11 @@ func NewPriceHistory(versions []PriceVersion) (*PriceHistory, error) {
 	return h, nil
 }
 
+// Empty reports a history that declares no versions. It is distinct from
+// "unknown time": an empty declaration means the operator stated no history,
+// so the single current table stays authoritative.
+func (h *PriceHistory) Empty() bool { return h == nil || len(h.versions) == 0 }
+
 // At returns the price table in force at atMS. The bool is false when the
 // request predates every declared version: that is an absence of a known
 // price, not a free request.

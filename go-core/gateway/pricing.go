@@ -225,7 +225,10 @@ func BillByToken(table *PriceTable, entries []BillEntry) []TokenBill {
 // is counted as unpriced rather than being silently repriced: an invoice that
 // changes when an operator edits a price table is not an invoice.
 func BillByTokenWithHistory(current *PriceTable, history *PriceHistory, entries []BillEntry) []TokenBill {
-	if history == nil {
+	// A history with no versions means the same thing as no history at all.
+	// Treating the two differently would make an empty price_history list
+	// silently unprice every request, which is a trap in a config file.
+	if history == nil || history.Empty() {
 		return BillByToken(current, entries)
 	}
 	priced := make([]BillEntry, 0, len(entries))
