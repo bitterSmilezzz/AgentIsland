@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"errors"
+	"math"
 	"sort"
 )
 
@@ -140,11 +141,26 @@ func chargesOf(usage map[string]int64) Charges {
 
 // Add accumulates another report. Counts add; nothing is rounded here.
 func (c *Charges) Add(other Charges) {
-	c.Input += other.Input
-	c.Cached += other.Cached
-	c.CacheWrite += other.CacheWrite
-	c.Output += other.Output
-	c.Reasoning += other.Reasoning
+	c.Input = saturatingAdd(c.Input, other.Input)
+	c.Cached = saturatingAdd(c.Cached, other.Cached)
+	c.CacheWrite = saturatingAdd(c.CacheWrite, other.CacheWrite)
+	c.Output = saturatingAdd(c.Output, other.Output)
+	c.Reasoning = saturatingAdd(c.Reasoning, other.Reasoning)
+}
+
+// saturatingAdd keeps an accumulated token count from wrapping negative.
+// chargesOf clamps each reading to non-negative, so a wrap could only come
+// from summing more tokens than int64 can hold — which must saturate, never
+// turn the whole bill into a negative number that perMillion silently reads
+// as zero.
+func saturatingAdd(current, delta int64) int64 {
+	if delta > 0 && current > math.MaxInt64-delta {
+		return math.MaxInt64
+	}
+	if delta < 0 && current < math.MinInt64-delta {
+		return math.MinInt64
+	}
+	return current + delta
 }
 
 // perMillion converts a token count and a per-million price into micro-units,

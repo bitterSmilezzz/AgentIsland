@@ -1543,3 +1543,13 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 变异两条均变红。第二条第一次**不可编译**（pq/pr 未使用），补 `_ = pq; _ = pr` 后成立——不可编译不算变红。
 
 判据：金额换算里「先乘后除」几乎总在结果溢出前先让中间值溢出。凡是 `a*b/c` 形式且 a、b 都可能大，先拆成商与余数。
+
+---
+
+## 60. GW-13 Charges.Add 饱和防溢出
+
+- 上一轮为修逐条取整新增的 Charges 累加是裸加 int64。探针实测 8e18 + 8e18 回绕成 -2446744073709551616，而 perMillion 把负数当 0——**整笔账被静默丢掉**。
+- 这与本包既有 addUsage / ReserveInFlight 的饱和原则矛盾：wrapped total 会把真实用量说小。
+- 修法：五个计数字段都用 saturatingAdd，正向饱和 MaxInt64，负向 MinInt64。用例覆盖五字段全饱和与正常值精确相加。变异（退回裸加）变红。
+
+判据：凡是「累计后才折算」的计量，累计步骤本身也必须防溢出；否则前面修的 perMillion 防溢出会被上游的累加溢出绕过。
