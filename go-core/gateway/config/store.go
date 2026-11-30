@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 )
@@ -52,39 +54,69 @@ func (s *Store) Preview(next Config, keys KeyResolver) ([]Diff, error) {
 	return Preview(s.cfg, next), nil
 }
 
-// Update previews, (optionally backs up), and atomically publishes. A
-// validation failure leaves the file and the in-memory state untouched.
+// Update validates and publishes the candidate, optionally backing up the
+// previous file. Updates derive their diff from disk while holding the lock.
 func (s *Store) Update(next Config, keys KeyResolver, backup bool) ([]Diff, error) {
-	diff, err := s.Preview(next, keys)
-	if err != nil {
-		return nil, err
-	}
-	if s.lock != nil {
-		if err := s.lock.Lock(); err != nil {
-			return nil, fmt.Errorf("config: acquire lock: %w", err)
-		}
-		defer s.lock.Unlock()
+	changes, _, err := s.update(next, keys, backup, nil)
+	return changes, err
+}
+
+// UpdateWithAudit publishes under the same lock as its backup and audit append.
+// An audit error is returned separately once the configuration is on disk.
+func (s *Store) UpdateWithAudit(next Config, keys KeyResolver, record AuditRecord) (changes []Diff, auditErr, err error) {
+	return s.update(next, keys, true, &record)
+}
+
+func (s *Store) update(next Config, keys KeyResolver, backup bool, audit *AuditRecord) ([]Diff, error, error) {
+	if err := Validate(next, keys); err != nil {
+		return nil, nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if backup {
-		// Backup is exclusive: it refuses to overwrite config.backup. That
-		// refusal is right — the file is the only copy of the bytes from
-		// before an earlier change — but on its own it made a second publish
-		// impossible. Archiving the previous generation first keeps both
-		// promises: never overwrite, never block.
-		if _, err := ArchiveBackup(filepath.Dir(s.path)); err != nil {
-			return nil, err
+	if s.lock != nil {
+		if err := s.lock.Lock(); err != nil {
+			return nil, nil, fmt.Errorf("config: acquire lock: %w", err)
 		}
-		if _, err := Backup(s.path); err != nil {
-			return nil, err
+		defer s.lock.Unlock()
+	}
+
+	data, err := os.ReadFile(s.path)
+	current := Default()
+	switch {
+	case err == nil:
+		current, err = Decode(data)
+		if err != nil {
+			return nil, nil, err
+		}
+	case backup || !errors.Is(err, os.ErrNotExist):
+		return nil, nil, err
+	}
+	changes := Preview(current, next)
+	var backupName string
+	var expired []string
+	if backup {
+		backupName, expired, err = createBackup(s.path, data)
+		if err != nil {
+			return nil, nil, err
 		}
 	}
 	if err := Publish(s.path, next); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.cfg = next
-	return diff, nil
+
+	var auditErr error
+	if audit != nil && len(changes) != 0 {
+		audit.Diff = changes
+		audit.Backup = backupName
+		auditErr = AppendAudit(AuditPathFor(s.path), *audit)
+	}
+	if auditErr == nil {
+		for _, name := range expired {
+			_ = os.Remove(filepath.Join(filepath.Dir(s.path), name))
+		}
+	}
+	return changes, auditErr, nil
 }
 
 // Migrate applies a one-way chain from an older schema to this build. Unknown

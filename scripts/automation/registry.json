@@ -2485,7 +2485,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/config/config_test.go"
+        "go-core/gateway/config/config_test.go",
+        "go-core/gateway/config/backup_generations_test.go"
       ],
       "source": [
         "2026-11-29 B1 第一批：配置单写者——严格 YAML（未知字段拒绝）、全字段一次校验、回环与私有/元数据地址拒绝、",
@@ -3379,7 +3380,8 @@
         "变异 1/1 变红并复绿（不淘汰旧代）。**撤下 1 条不可观察变异**：把 MaxBackupGenerations 改大——测试本身就是拿这个常量做断言，改了常量等于改了断言，属自评出局，不记为通过。",
         "**复核发现并修掉一个会让本轮计费改动形同虚设的缺陷**：`flatten()` 只列出 token 的 id/hash/allow_models，完全没有 price/price_history/project/budget/group/cache/governance/routing。于是只改价格或项目时 diff 为空，Publish 照常应用，但 ReadAudit 把空 diff 的记录丢掉——「已发布但审计说没发生」。补齐所有这些字段的扁平化。",
         "**敏感路径规则误伤**：sensitivePath 用整条路径做子串匹配，tokens[0].project 和 tokens[0].budget 因容器名叫 tokens 被判为敏感，值被写进 Redacted、Diff 为空。改为只看最后一段字段名，凭据仍被遮，项目与预算正常入 diff。",
-        "新增用例 TestConfigPublishSeesBillingOnlyChanges，覆盖 token 项目、预算、价格表、价格历史、缓存块五类「只改计费字段」的场景：预览必须点名路径，应用后必须恰好留一条带 diff 的审计记录。变异 3/3 变红并复绿（去掉项目、去掉价格、恢复整路径敏感匹配）。"
+        "新增用例 TestConfigPublishSeesBillingOnlyChanges，覆盖 token 项目、预算、价格表、价格历史、缓存块五类「只改计费字段」的场景：预览必须点名路径，应用后必须恰好留一条带 diff 的审计记录。变异 3/3 变红并复绿（去掉项目、去掉价格、恢复整路径敏感匹配）。",
+        "发布备份与审计使用同一把配置锁。每次从磁盘读取变更前原始字节，以独占方式发布带唯一后缀的备份，审计写本次实际生成的基名。按配置文件保留最近 20 份新格式备份，过期名称不再使用，旧格式文件原样保留。CLI 连续发布 24 次核对保留窗口和每条审计的原始字节，配置包另验陈旧 Store 的差异以锁内读取为准。"
       ]
     },
     "gw14.alert": {
@@ -4047,6 +4049,13 @@
       "status": "open",
       "requirement": "GW-03",
       "evidence": "ADR 0046 §4 要求 Go 与 Rust 对同一批 fixture 逐字节对拍，Rust 是真值。2026-11-29 Rust 实现归档到 archive/rust-final-2026-11-29 后，go-core/gateway/testdata/ 的 561 条夹具冻结入库，成为 Go 侧唯一的外部 oracle。后果：门禁现在只能证明「Go 与夹具一致」，不能证明「夹具仍然正确」——夹具被改错时两侧会一起变绿。仓内没有第二份真值可比对。缓解：改夹具必须按语义变更评审（已在 registry 的 gateway.goparity source 与 docs/workbench/go-desktop-shell.md 第 200 轮写明）。根治：ADR 0046 P4 重建发版链时，用 Go 自身产出的第二份夹具做双向对拍。 **2026-11-30 复验环境前置**：根治需要重新生成 Rust 真值，而生成器 app/src-tauri/src/gateway_fixture.rs 是归档分支 archive/rust-final-2026-11-29 的 #[test]；本机 rustup toolchain list 返回 no installed toolchains（Rust 已按文档清理），cargo 无法运行。故在当前环境无法根治，只能保持「改夹具按语义变更评审」的缓解。重启根治需要先装 Rust 工具链并在归档分支跑 AGENTISLAND_GATEWAY_FIXTURE_DIR=<dir> cargo test go_gateway_fixture。不得为关掉此条而伪造第二真值。"
+    },
+    {
+      "id": "BUG-031",
+      "title": "网关配置审计的备份引用在后续发布后可能指向另一版配置",
+      "status": "closed",
+      "requirement": "GW-09",
+      "evidence": "固定名复用与发布后扫描导致引用漂移。修复后 TestConfigPublishCanApplyMoreThanOnce 检查 24 次发布的备份基名、原始字节和保留边界，TestStoreAuditsTheConfigReadUnderLock 检查锁内前一版。"
     }
   ]
 }

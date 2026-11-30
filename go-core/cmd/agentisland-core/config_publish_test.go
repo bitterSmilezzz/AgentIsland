@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -188,15 +190,21 @@ func TestConfigPublishBadInvocationIsMisuse(t *testing.T) {
 	}
 }
 
-// TestConfigPublishCanApplyMoreThanOnce pins the defect that made the write
-// command usable exactly once: every publish keeps a backup, and the first
-// version refused when config.backup already existed. A write path that works
-// once is not a write path.
+// Each audit record names the exact bytes replaced by its publish. Once a
+// backup expires, its audit name must stay expired through later publishes.
 func TestConfigPublishCanApplyMoreThanOnce(t *testing.T) {
 	dir := t.TempDir()
-	current := writeConfig(t, dir, "config.yaml", validConfig)
-	strategies := []string{"rotate", "usage"}
-	for i, strategy := range strategies {
+	current := writeConfig(t, dir, "gateway.yaml", validConfig)
+	const retained = 20
+	const count = retained + 4
+	var before [][]byte
+	for i := range count {
+		data, err := os.ReadFile(current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before = append(before, data)
+		strategy := []string{"rotate", "usage"}[i%2]
 		candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: "+strategy, 1))
 		out, code, err := captureStdout(func() int {
 			return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply"})
@@ -205,82 +213,51 @@ func TestConfigPublishCanApplyMoreThanOnce(t *testing.T) {
 			t.Fatalf("apply %d failed: code=%d err=%v out=%s", i+1, code, err, out)
 		}
 	}
-	// Every generation is kept: the earlier bytes are still on disk under
-	// their own name rather than overwritten by the second publish.
-	for _, name := range []string{"config.backup", "config.backup.1"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			t.Fatalf("%s must survive: %v", name, err)
-		}
-	}
-	// The audit trail names the backup this change protected, and there are
-	// two records because two changes were applied.
 	records, err := config.ReadAudit(config.AuditPathFor(current))
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(records) != count {
+		t.Fatalf("expected one record per publish: count=%d, err=%v", len(records), err)
 	}
-	if len(records) != 2 {
-		t.Fatalf("two applied changes, two records: %+v", records)
-	}
-	if records[1].Backup == "" || records[1].Backup == records[0].Backup {
-		t.Fatalf("the second record must name its own backup: %+v", records)
+	seen := map[string]bool{}
+	for i, record := range records {
+		name := record.Backup
+		if name == "" || name != filepath.Base(name) || seen[name] {
+			t.Fatalf("audit record %d lacks a distinct backup basename", i+1)
+		}
+		seen[name] = true
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if i < count-retained {
+			if !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("expired backup %d is still present or unreadable: %v", i+1, err)
+			}
+		} else if err != nil || !bytes.Equal(data, before[i]) {
+			t.Fatalf("audit record %d does not refer to the exact previous bytes: %v", i+1, err)
+		}
 	}
 }
 
-// TestConfigPublishOutlivesItsOwnBackups pins the second form of the same
-// defect: archived generations must not accumulate without bound. Before the
-// retention window, a directory holding every name from .1 upward made every
-// further publish fail with "no free backup name" — the write path became
-// permanently unusable, and it took a thousand publishes to get there, so no
-// short test would ever have seen it.
 func TestConfigPublishOutlivesItsOwnBackups(t *testing.T) {
 	dir := t.TempDir()
-	// Occupy every name an earlier build could have written, well past the
-	// retained window.
+	const legacy = "previous backup bytes"
+	fixed := writeConfig(t, dir, "config.backup", legacy)
 	for n := 1; n <= 1000; n++ {
-		name := filepath.Join(dir, "config.backup."+strconv.Itoa(n))
-		if err := os.WriteFile(name, []byte("old"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeConfig(t, dir, "config.backup."+strconv.Itoa(n), legacy)
 	}
 	current := writeConfig(t, dir, "config.yaml", validConfig)
 	candidate := writeConfig(t, dir, "next.yaml", strings.Replace(validConfig, "strategy: order", "strategy: rotate", 1))
-	// The old fixed name is present too, as an earlier publish leaves it.
-	if err := os.WriteFile(filepath.Join(dir, "config.backup"), []byte("old"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, code, _ := captureStdout(func() int {
+	out, code, err := captureStdout(func() int {
 		return runGatewayConfig([]string{"publish", "--config", current, "--candidate", candidate, "--apply"})
 	})
-	if code != 0 {
-		t.Fatalf("publish must survive a full set of archived names, got %d", code)
+	if err != nil || code != 0 {
+		t.Fatalf("publish with legacy backups: code=%d err=%v out=%s", code, err, out)
 	}
-	// The retained window is bounded: the oldest generations are gone.
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kept := 0
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "config.backup.") {
-			kept++
+	for _, path := range []string{fixed, filepath.Join(dir, "config.backup.1"), filepath.Join(dir, "config.backup.1000")} {
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != legacy {
+			t.Fatalf("legacy backup %s changed: %v", filepath.Base(path), err)
 		}
-	}
-	// The bound is enforced before the rename, so one extra generation can
-	// exist between pruning and archiving. "Bounded" is the promise; "exactly
-	// N" is not.
-	if kept > config.MaxBackupGenerations+1 {
-		t.Fatalf("archived generations were not pruned: %d kept", kept)
-	}
-	if kept == 0 {
-		t.Fatal("pruning removed everything, including the newest generation")
 	}
 }
 
-// TestConfigPublishSeesBillingOnlyChanges pins the regression this fixed:
-// the preview used to omit every token field except id/hash/allow_models, and
-// every price field. A change that touched only a project, a budget or a
-// price therefore produced an empty diff, so Publish applied it and the audit
-// dropped the record — the trail said nothing happened.
 func TestConfigPublishSeesBillingOnlyChanges(t *testing.T) {
 	for _, c := range []struct {
 		name   string

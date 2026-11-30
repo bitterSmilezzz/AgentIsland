@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -231,126 +230,37 @@ func Publish(path string, cfg Config) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// Backup copies the current bytes into an exclusively created file before a
-// publish, so a failed migration never destroys the original.
-//
-// The name is exclusive on purpose: an existing config.backup is refused
-// rather than overwritten, because that file is the only copy of the bytes
-// from before an earlier change. Callers that publish repeatedly archive the
-// previous backup first (see ArchiveBackup).
+// Backup copies the current bytes into the legacy fixed-name backup.
 func Backup(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	name := filepath.Join(dir, "config.backup")
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, os.ErrExist) {
+	name := filepath.Join(filepath.Dir(path), "config.backup")
+	if err := writeBackup(name, data); errors.Is(err, os.ErrExist) {
 		return "", fmt.Errorf("config: backup already exists at %s; move it aside first", name)
-	}
-	if err != nil {
-		return "", err
-	}
-	if err != nil {
-		return "", err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return "", err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return "", err
-	}
-	return name, f.Close()
-}
-
-// ArchiveBackup moves the current config.backup aside to the next free
-// config.backup.N. It is what a second publish needs: Backup stays exclusive
-// so it can never overwrite the only copy of earlier bytes, while the caller
-// that publishes repeatedly still gets a free name.
-//
-// The move is a rename, so it either happens or it does not: a reader never
-// sees a half-written backup, and a crash cannot leave both names occupied by
-// different content.
-func ArchiveBackup(dir string) (string, error) {
-	current := filepath.Join(dir, "config.backup")
-	if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	// Prune first: a directory that already holds more generations than the
-	// retention window (written by an earlier build, or by hand) must not be
-	// able to block a publish. Then a free name is guaranteed to exist.
-	pruneBackups(dir)
-	name, err := freeBackupName(dir)
-	if err != nil {
-		return "", err
-	}
-	if err := os.Rename(current, name); err != nil {
+	} else if err != nil {
 		return "", err
 	}
 	return name, nil
 }
 
-// MaxBackupGenerations is how many archived generations are kept. Keeping
-// every generation would make the count grow without bound, which eventually
-// blocks publication outright: the name search runs out. Keeping a bounded set
-// of recent generations is what an operator can actually use when a change
-// needs to be undone, and it costs a fixed amount of disk.
-const MaxBackupGenerations = 20
-
-// freeBackupName returns the first unused config.backup.N. It stays inside the
-// retention window, so an exhausted run of names can never be reported: the
-// oldest generation is pruned below to keep at least one free slot.
-func freeBackupName(dir string) (string, error) {
-	for n := 1; n <= MaxBackupGenerations+1; n++ {
-		name := filepath.Join(dir, "config.backup."+strconv.Itoa(n))
-		if _, err := os.Stat(name); errors.Is(err, os.ErrNotExist) {
-			return name, nil
-		}
-	}
-	return "", fmt.Errorf("config: no free backup name in %s", dir)
-}
-
-// pruneBackups deletes the oldest archived generations so at most
-// MaxBackupGenerations remain. A generation that cannot be removed is left in
-// place: failing a publish because one old file is read-only would trade a
-// real change for housekeeping.
-func pruneBackups(dir string) {
-	// The set is read from the directory rather than probed inside a fixed
-	// window: a directory that already holds more names than the window must
-	// still be pruned down, otherwise the excess keeps blocking the name search
-	// and the write path dies again.
-	entries, err := os.ReadDir(dir)
+// writeBackup makes complete, synced bytes visible under an unused name.
+func writeBackup(path string, data []byte) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".gateway-backup-*")
 	if err != nil {
-		return
+		return err
 	}
-	generations := make([]int, 0, len(entries))
-	for _, entry := range entries {
-		n, err := generationOf(entry.Name())
-		if err != nil {
-			continue
-		}
-		generations = append(generations, n)
+	defer os.Remove(file.Name())
+	defer file.Close()
+	if _, err := file.Write(data); err != nil {
+		return err
 	}
-	sort.Ints(generations)
-	for len(generations) > MaxBackupGenerations {
-		oldest := generations[0]
-		generations = generations[1:]
-		_ = os.Remove(filepath.Join(dir, "config.backup."+strconv.Itoa(oldest)))
+	if err := file.Sync(); err != nil {
+		return err
 	}
-}
-
-// generationOf reports the N of a config.backup.N name, and an error for any
-// other file so callers do not have to filter twice.
-func generationOf(name string) (int, error) {
-	const prefix = "config.backup."
-	if !strings.HasPrefix(name, prefix) {
-		return 0, fmt.Errorf("config: %s is not a backup generation", name)
+	if err := file.Close(); err != nil {
+		return err
 	}
-	return strconv.Atoi(strings.TrimPrefix(name, prefix))
+	return os.Link(file.Name(), path)
 }
