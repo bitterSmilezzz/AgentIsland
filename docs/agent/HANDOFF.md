@@ -1971,3 +1971,20 @@ NOT-05（策略、升级与交付状态）此前 `checks` 只有 `not01.latencyu
 **同批扫了另外三处 `every` 断言**：`serviceRows.every`（断言前已 push 两项，不会空过）、`test-task-reader-leave` 的两处（`outgoing`/`cloneBodies` 来自真实 DOM 查询）。只有 content-motion 这一处是真风险。
 
 **尝试过写一条通用校验但放弃了**：判据要求「`every` 之前必须出现长度断言」，而字节流的先后顺序没法可靠判定——`text.count(".length")` 只要出现一次就会让检查跳过，那等于假绿。判据写不准就不要写，改为在 `sup05.contentmotion` 的 `source` 里把这个案例记清楚。
+
+## TASK-10 四项待做的真实状态（2026-12-01）
+
+`coverage_note` 长期把四项列为「待做」。逐项核实后，实际状态是：
+
+| 项 | 真实状态 | 依据 |
+| :--- | :--- | :--- |
+| 上下文预算 | **已完成** | `go-core/memory/budget.go` 的 `Fit` + `Budget`，CLI `recall --budget` 已接入，5 条用例含「最新条目超预算仍返回并标记」 |
+| 按主题的访问控制 | **已完成** | `topic` 即隔离单元，任务只读自己声明的主题（`store.go` 头部写明的两条设计） |
+| 语义召回 | **明确不做** | `go-core/memory/store.go` 头部：「Ranking by similarity would need an embedding model, which is a different subsystem with its own contract」 |
+| 跨设备同步 | **唯一真正待做** | memory 里只有文件 `Sync()`（fsync），没有设备间同步 |
+
+**这轮没有写新代码**：四项里两项早做完、一项有正当理由不做，只有一项真待做——而跨设备同步要先定契约（传输、冲突、凭据），不是能在剩余预算里草率开工的东西。
+
+**修正登记**：`coverage_note` 改成逐项写明状态与依据，不再用一句「待做」把已完成的和决定不做的混在一起。此前这种写法有实际代价：接手的人会把「已完成」当缺口重做，也会把「明确不做」当待办反复讨论。
+
+**注意**：`coverage_note` 里引用 `.go` 源文件必须写仓库相对路径（`go-core/memory/store.go`），只写 `store.go` 会被注册表校验判为「references missing source」。这条以前踩过，这次又踩了一次。
