@@ -1324,3 +1324,22 @@ RELEASE_FILES_FILE=.scratch/release-files.txt NATIVE_TEST_VM=agentisland-iso NAT
 - 门禁 `gw17.guard` 扩到执行面（收录 `governance_enforce_test.go`），registry 仍 **129 项**、42 个需求有门禁、3 条 planned 不变。
 - **仍未做**：真实 body 改写（字段级 transformer 链，与 JSON 结构绑定的改写才是能执行的那种）、MCP 网关、插件注册；TASK-11 其余部分需外部身份系统。
 - 一条口径要记住：**「声明了上限」与「改写了内容」是两件事**。本片做的是前者（可执行、可拒绝、可审计）；后者需要结构感知的改写器，属另一片。不要把本片当 transformer 链的地基。
+
+---
+
+## 43. 2026-12-01 追加：TASK-07 真实 Git 隔离——从归档 Rust 移植，10/10 变异变红
+
+> 前几片都在网关侧。这一片回到 TASK-07：需求原文是「独立 worktree/branch、
+> PR/其他 Git 服务/自托管仓库、合并冲突、基线漂移与回退」，此前 Go 主线只有工作区模型与 journal。
+
+- **先查归档再动手，这是关键一步**。`git grep worktree archive/rust-final-2026-11-29` 显示 Rust 版已有完整实现：`worktree_guard.rs`（判据）、`worktree_lifecycle.rs`（建/删）、`worktree_merge.rs`（合并/回退）、`git_names.rs`（名字判据）。所以这一片不是从零设计，而是**移植一套已经核实过的契约**，错误码保持一致——调用方在两边看到同一个答案。
+- 新增 `go-core/gitworktree`（130 项检查，新增 `task07.gitworktree`）：
+  - `manager.go` 判据层，不碰 git 不碰磁盘：分支绑定与碰撞拒绝、基线漂移、路径重叠（排序后返回，不依赖 map 迭代顺序）、释放后分支可复用。
+  - `worktree.go` 操作层，跑真 git，**每个「成功」都独立复核**：创建后核目录真在；删除后核目录**与** git 注册项都没了；合并后核 HEAD 真变了；回退后核 HEAD 与已跟踪文件都到位。
+- **冲突一律不动手**：`merge-tree --write-tree` 在对象库里试算，冲突以退出码 1 报告，工作区与索引都不碰。真合并失败则 abort 并复核干净——「`merge --abort` 返回 0」不等于「工作区干净」。
+- **回退只信调用方显式给的 commit**，不读 `ORIG_HEAD`：那回答的是「git 顺手记了什么」，不是「这次操作从哪开始」。`force` 只丢已跟踪文件的改动，**未跟踪文件不碰**——`reset --hard` 本就不碰它们，而「恢复到某个 commit」在语义上不该决定一个从未入库的文件的死活。这条违反直觉，所以单独有用例。
+- **名字判据只有一份**（`names.go`）：归档实现曾有三份 `safe_branch`，导致 `task/a+b` 能推上去却造不出 PR 载荷——一个名字必须只有一个结论。白名单而非黑名单（ASCII 字母数字与 `- _ . / +`）；以 `-` 开头是参数注入不是风格；任务 id 更窄，因为它还要当目录名。
+- **创建时不用 `--no-checkout`**：那种 worktree 索引已写、文件未落盘，第一次 `status` 就报脏，后续每个带守卫的操作都会拒绝它。它是任务工作区，不是空壳。**这条是测试在真实仓库上先红才发现的**，不是我推出来的。
+- git 调用统一带 `core.hooksPath=/dev/null`：构造 worktree 不该触发用户仓库的钩子。
+- 变异 **10/10** 实测变红并复绿。**撤下一条不可达变异**：「删除只核目录」——`Remove` 在 `worktree remove` 之后总跑 `worktree prune`，注册项由 git 自己清掉，因此「只核目录」与「核目录+注册项」在可观察行为上无法区分；构造可编译且变红的形态要伪造 git 注册表，属于改夹具而非测实现，故撤下不记为通过。
+- **仍未做**：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据，本机无法验收）、多 worktree 的调度与配额、与桌面 UI 的接线。需求原文里的 PR 部分因此仍记为未做，没有被 worktree 这一片遮盖。

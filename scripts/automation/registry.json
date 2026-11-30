@@ -383,9 +383,10 @@
     "TASK-07": {
       "title": "Git 仓库与并行隔离",
       "checks": [
-        "task07.workspace"
+        "task07.workspace",
+        "task07.gitworktree"
       ],
-      "coverage_note": "partial — Go 主线已有工作区模型与 journal 并做合入前校验与持久化（task07.workspace）。待做：真正的 Git 仓库操作与分支隔离。",
+      "coverage_note": "partial — 工作区模型与 journal（task07.workspace）；真实 Git 隔离（task07.gitworktree：独立 worktree 创建与验真删除、分支绑定与碰撞拒绝、基线漂移检测、路径重叠预警、冲突预演与 abort 复核、按显式 commit 回退）。待做：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）、多 worktree 调度与配额、桌面 UI 接线。",
       "status": "partial"
     },
     "TASK-08": {
@@ -3436,6 +3437,39 @@
         "变异验证（隔离副本八条，均实测变红并复绿）：未实现族不再拒绝、非 OpenAI 成员不被拒、二进制回复走 JSON 路径、缺失用量被填成 0、回复不还原、不写 intent、「端点也进对话缓存」、表里声称 multipart 族已服务。其中缓存那条第一次没变红：测试把 MaxEntries 设成 0（等于不存），改成 8 后才真正走到缓存查询。",
         "未做：multipart 端点（images/edits、audio/transcriptions、audio/translations）、rerank 与 tasks 端点（无契约）、端点用量折算金额、语义缓存。"
       ]
+    },
+    "task07.gitworktree": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./gitworktree/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gitworktree/manager_test.go",
+        "go-core/gitworktree/worktree_test.go"
+      ],
+      "source": [
+        "2026-12-01 TASK-07 真实 Git 隔离：把归档 Rust 的 worktree_guard / worktree_lifecycle / worktree_merge / git_names 移植到 go-core/gitworktree，错误码保持一致，调用方在两边看到同一个答案。",
+        "判据层（manager.go）不碰 git、不碰磁盘：分支绑定、基线漂移、路径重叠、释放后可复用。脏源仓库在分配时拒绝——未提交的改动不属于任何 commit，建出来的 worktree 会看起来像干净基线。",
+        "操作层（worktree.go）跑真 git，且每个「成功」都要独立复核：创建后核目录真的在；删除后核目录与 git 注册项都没了（只看一条会漏——残留注册让同路径不可再用，残留目录是无人管的副本）；合并后核 HEAD 真的变了（没变说明什么也没做，不能报成功）；回退后核 HEAD 与已跟踪文件都回到目标。",
+        "冲突一律不动手：merge-tree --write-tree 在对象库里试算，冲突以退出码 1 报告，工作区与索引都不碰。真合并失败则 abort 并复核干净——「merge --abort 返回 0」不等于「工作区干净」。",
+        "回退只信调用方显式给的 commit，不读 ORIG_HEAD：那回答的是「git 顺手记了什么」，不是「这次操作从哪开始」。force 只丢已跟踪文件的改动，未跟踪文件不碰——reset --hard 本就不碰它们，而「恢复到某个 commit」在语义上不该决定一个从未入库的文件的死活。这条违反直觉，所以单独有用例。",
+        "名字判据只有一份（names.go）：分支名进命令行、进路径、进 URL 与日志，所以用白名单（ASCII 字母数字与 - _ . / +）而不是黑名单；以 - 开头是参数注入不是风格；任务 id 更窄（还要当目录名）。归档实现曾有三份 safe_branch，导致 task/a+b 能推不能造载荷——一个名字必须只有一个结论。",
+        "git 调用统一带 core.hooksPath=/dev/null：构造 worktree 不该触发用户仓库的钩子。",
+        "变异验证（隔离副本 10 条，均实测变红并复绿）：分支名允许以 - 开头、任务 id 允许斜杠、允许分支碰撞、忽略基线漂移、占用路径照样覆盖、接受脏源仓库、冲突也照样合并、未要求就丢脏工作区、回退删未跟踪文件、删除忽略未提交改动。",
+        "撤下一条不可达变异：「删除只核目录」——Remove 在 worktree remove 之后总跑 worktree prune，注册项由 git 自己清掉，因此「只核目录」与「核目录+注册项」在可观察行为上无法区分；构造可编译且变红的形态要伪造 git 注册表，属于改夹具而非测实现，故撤下不记为通过。",
+        "创建时不用 --no-checkout：那种 worktree 索引已写、文件未落盘，第一次 status 就报脏，后续每个带守卫的操作都会拒绝它。它是任务工作区，不是空壳。这条是测试在真实仓库上先红才发现的。",
+        "未做：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）、多 worktree 的调度与配额、与桌面 UI 的接线。",
+        "平台声明收窄到 darwin：本片只在 macOS 上跑过。Windows 的路径分隔符与 worktree list --porcelain 输出差异未验，linux 也未实测——按「未验不声明」收窄，等真跑过再放开，而不是留着 host_os 让门禁在别的平台假通过。"
+      ]
     }
   },
   "agents": {
@@ -3560,6 +3594,7 @@
       "gw15.cache",
       "gw15.endpoints",
       "task07.workspace",
+      "task07.gitworktree",
       "task10.mcp",
       "task10.memory",
       "task12.tasks",
@@ -3701,6 +3736,7 @@
       "gw15.cache",
       "gw15.endpoints",
       "task07.workspace",
+      "task07.gitworktree",
       "task10.mcp",
       "task10.memory",
       "task12.tasks",
