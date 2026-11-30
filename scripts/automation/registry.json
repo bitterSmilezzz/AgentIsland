@@ -348,9 +348,10 @@
     "GW-06": {
       "title": "fallback、退避与错误分类",
       "checks": [
-        "gw12.fallback"
+        "gw12.fallback",
+        "gw11.stream"
       ],
-      "coverage_note": "partial — 错误分类、首字节前 fallback、冷却与连续失败摘除已接 HTTP 入口；流中失败不拼接、不重复工具/计费由 gw11.stream 的断流用例覆盖。",
+      "coverage_note": "partial — 错误分类与首字节前 fallback（gw12.fallback：已接 HTTP 入口，含 429 冷却与连续失败摘除）；流中失败由 gw11.stream 覆盖，实际断言是「截断流不得声称完成（message_stop 不出现）且账本记 interrupted」与「不可转换帧给客户端错误事件而非静默留空」（此前 note 写作「不拼接、不重复工具/计费」，比断言宽松，按实际断言改写）。待做：重试预算与退避曲线在真实上游下的表现（需真实 key）。",
       "status": "partial"
     },
     "TASK-02": {
