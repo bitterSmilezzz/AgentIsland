@@ -225,10 +225,11 @@
         "gw08.noadd",
         "gw08.spend",
         "gw08.attempts",
-        "gw08.requestcounts"
+        "gw08.requestcounts",
+        "gw08.notdouble"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。未知费用已显式呈现（gw08 关联的 gw13.bill：账单顶层声明 complete / unpriced / interrupted，未标价与中断尝试分列，合计不再被当成完整金额）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；本机与网关不双计的对账口径。",
+      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。未知费用已显式呈现（gw08 关联的 gw13.bill：账单顶层声明 complete / unpriced / interrupted，未标价与中断尝试分列，合计不再被当成完整金额）。本机与网关不双计已钉住（gw08.notdouble：本机采集只读会话根与数据库，账本记录放在采集根下也贡献 0 token——按「不认识的格式贡献为零」断言，而不是数字对拍）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；账号维度（配置尚未声明上游账号标签）。",
       "status": "partial"
     },
     "GW-10": {
@@ -4284,6 +4285,35 @@
         "顺带把既有断言 len(receipt.Metrics) != 4 改成「四个基础指标都在」：数量断言在每次加指标时都会红，却测不出这四个是否幸存。",
         "变异两条均变红：回执不回显（EntriesCounted:0）、payload 不带该指标。"
       ]
+    },
+    "gw08.notdouble": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestLocalUsageDoesNotCountGatewayLedger",
+        "./tokens/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tokens/local_usage_boundary_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 本机与网关不双计：网关账本记的是它自己上游调用的花费，本机采集记的是 Agent 会话文件里的用量。流量经网关时两者会描述同一个请求，所以本机采集绝不能读账本——读了这个请求就会在两个名字下各算一次。",
+        "此前这条一直记为 none：结构上成立（本机采集只扫会话根与数据库，从不打开网关状态目录），但没有任何断言钉住，任何人把账本目录接进采集根都不会被发现。",
+        "用例是结构性的而非数字性的：把一条真实的账本记录（含 upstream 与 usage）放在采集根下，断言它贡献 0 token、0 模型。判据取「不认识的格式贡献为零」，而不是比较两个总数——数字对拍会因为两套口径本来就不同而假通过。",
+        "夹具曾经踩坑：起初把 upstream 与 usage 分成两行写，而解析器是逐行判断的，于是任何变异都测不出——判据形同虚设。改成单行同时携带两者后，变异「让解析器认账本记录」立刻报出 TokensTotal:1200000。",
+        "变异：在 ParseUsageLine 里加一条认出账本形状的分支 → 用例红。"
+      ]
     }
   },
   "agents": {
@@ -4441,7 +4471,8 @@
       "not02.delivery",
       "not02.latencyconsistency",
       "gw14.interrupted",
-      "gw14.denominator"
+      "gw14.denominator",
+      "gw08.notdouble"
     ],
     "browser": [
       "not01.latencyui",
@@ -4607,7 +4638,8 @@
       "not02.delivery",
       "not02.latencyconsistency",
       "gw14.interrupted",
-      "gw14.denominator"
+      "gw14.denominator",
+      "gw08.notdouble"
     ],
     "client": [
       "task04.claudeplanclient"
