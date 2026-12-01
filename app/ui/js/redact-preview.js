@@ -20,14 +20,20 @@ export function redactPreviewHtml() {
   </section>`;
 }
 
-export function bindRedactPreview(root) {
-  const panel = root.querySelector('[data-redact-preview]');
-  if (!panel) return;
+export function bindRedactPreview(root = document) {
+  // 调用方可能传 document（默认值）、设置页根元素，或回归测试里的轻量桩。
+  // 三者都没有保证有 querySelector：元素本身就没有，直接调用会在挂载时抛错，
+  // 把整个设置页打不开——update-panel.js 的注释记着同一个坑，本轮又踩了一次。
+  const scope = typeof root?.querySelector === 'function' ? root : root?.ownerDocument ?? root;
+  const panel = scope?.querySelector?.('[data-redact-preview]') ?? null;
+  if (!panel?.querySelector || !panel.addEventListener) return;
   const input = panel.querySelector('[data-redact-sample]');
   const run = panel.querySelector('[data-redact-run]');
   const status = panel.querySelector('[data-redact-status]');
   const result = panel.querySelector('[data-redact-result]');
-  const more = panel.closest('[data-settings-more]');
+  // 面板不在「更多设置」里（或桩里没有 closest）时不要抛：绑定失败不该毁掉整页。
+  const more = panel.closest?.('[data-settings-more]') ?? null;
+  if (!input || !run || !status || !result) return;
   const announce = (message) => {
     status.textContent = message;
     status.hidden = !message;
@@ -41,8 +47,8 @@ export function bindRedactPreview(root) {
   };
   panel.clearRedactPreview = () => { input.value = ''; invalidate(); };
   input.addEventListener('input', invalidate);
-  root.querySelector('[data-set="gateway_config_path"]')?.addEventListener('input', invalidate);
-  more.addEventListener('toggle', () => { if (!more.open) panel.clearRedactPreview(); });
+  (typeof scope?.querySelector === 'function' ? scope : null)?.querySelector('[data-set="gateway_config_path"]')?.addEventListener('input', invalidate);
+  more?.addEventListener?.('toggle', () => { if (!more.open) panel.clearRedactPreview(); });
 
   run.addEventListener('click', async () => {
     const text = input.value;
@@ -54,7 +60,7 @@ export function bindRedactPreview(root) {
     announce('正在预览…');
     try {
       const { enabled, preview } = await invoke('redact_preview', { text });
-      if (!current() || !more.open) return;
+      if (!current() || (more && !more.open)) return;
       if (!enabled) {
         announce('脱敏已停用，样例原文保持不变。');
       } else {
@@ -65,7 +71,7 @@ export function bindRedactPreview(root) {
       result.textContent = preview.text;
       result.hidden = false;
     } catch (error) {
-      if (current() && more.open) announce(`预览失败：${error.message ?? error}`);
+      if (current() && (more === null || more.open)) announce(`预览失败：${error.message ?? error}`);
     } finally {
       if (current()) run.disabled = !input.value.trim();
     }
