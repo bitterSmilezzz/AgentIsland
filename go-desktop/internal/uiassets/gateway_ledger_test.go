@@ -1,6 +1,7 @@
 package uiassets
 
 import (
+	"agentisland.local/core/gateway/billing"
 	"agentisland.local/core/gateway/ledger"
 	"agentisland.local/core/settings"
 	"context"
@@ -280,5 +281,83 @@ prices:
 	countsOnly := ReadGatewayLedger(dir, "")
 	if countsOnly.BillingConfigured || countsOnly.Bill != nil {
 		t.Fatalf("without a config path there is no price: %+v", countsOnly)
+	}
+}
+
+// TestGatewayLedgerKeepsAllowancesOutOfTheBill is the reason quotas are a
+// sibling of the bill rather than a field inside it. An allowance is compared
+// against tokens at admission, so it needs no price: a bill that says
+// complete=false because some request was unpriced must not take a limit that
+// is still enforced down with it. Both readings are reachable at once — a
+// declared route with no declared price, which is unpriced and not free.
+func TestGatewayLedgerKeepsAllowancesOutOfTheBill(t *testing.T) {
+	dir := t.TempDir()
+	journal, err := ledger.New(filepath.Join(dir, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ledger.NewID("quota", "1")
+	if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "m", Upstream: "up", GroupID: ledger.NewID("quota-group", "team")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 40}}); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	// The price table prices a model this route does not use, so every request
+	// is unpriced: the bill is incomplete, and the allowances still apply.
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [m]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+    group: team
+    budget: 100
+groups:
+  - name: team
+    budget: 200
+routes:
+  - model: m
+    strategy: order
+    members: [up]
+    budget: 300
+currency: USD
+prices:
+  - model: a-model-this-route-does-not-use
+    input_per_m: 1
+`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	view := ReadGatewayLedger(dir, cfgPath)
+	if view.BillingReason != "" || view.Bill == nil {
+		t.Fatalf("this fixture must produce a bill, or the test proves nothing: %+v", view)
+	}
+	if view.Bill.Complete || view.Bill.Unpriced == 0 {
+		t.Fatalf("this fixture must leave the bill incomplete: %+v", view.Bill)
+	}
+	if len(view.Quotas) != 3 {
+		t.Fatalf("the three declared allowances must be reported alongside an incomplete bill: %+v", view.Quotas)
+	}
+	scopes := map[string]bool{}
+	for _, row := range view.Quotas {
+		scopes[row.Scope] = true
+		if row.Used != 40 {
+			t.Fatalf("each declared allowance saw the same single request: %+v", row)
+		}
+	}
+	if !scopes[billing.QuotaToken] || !scopes[billing.QuotaGroup] || !scopes[billing.QuotaRoute] {
+		t.Fatalf("all three enforced scopes must be reported: %+v", view.Quotas)
+	}
+	// Declaring no config declares no allowance: that is "unknown", not "zero".
+	countsOnly := ReadGatewayLedger(dir, "")
+	if len(countsOnly.Quotas) != 0 {
+		t.Fatalf("without a config nobody declared an allowance: %+v", countsOnly.Quotas)
 	}
 }

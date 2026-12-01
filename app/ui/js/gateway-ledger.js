@@ -51,6 +51,25 @@ function billSection(view) {
     + extra;
 }
 
+const quotaScopes = { token: '令牌', group: '令牌组', route: '路由' };
+
+// quotaSection renders the declared allowances with their recorded usage.
+//
+// It is separate from the bill on purpose: an allowance is compared against
+// tokens when a request is admitted, so it holds even when no price table can
+// be used. A row is only rendered when it is a complete, sane row — a partially
+// written one would read as a limit nobody declared.
+function quotaSection(list) {
+  const rows = (Array.isArray(list) ? list : [])
+    .filter(r => r && quotaScopes[r.scope] && typeof r.name === 'string' && r.name !== ''
+      && count(r.limit) && r.limit > 0 && count(r.used))
+    .map(r => '<tr><td>' + esc(quotaScopes[r.scope]) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.used) + '</td><td>' + esc(r.limit) + '</td></tr>');
+  if (!rows.length) return '';
+  return '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="额度"><table><thead><tr><th scope="col">范围</th><th scope="col">名称</th><th scope="col">已用 token</th><th scope="col">上限 token</th></tr></thead><tbody>'
+    + rows.join('') + '</tbody></table>'
+    + '<p class="usage-context-limit">以 token 计量，与金额无关：网关准入时比较的就是它。未声明额度的项不在此列，那表示不限量，不是上限为零。已用取账本的 input+output，缓存命中不计。</p></div>';
+}
+
 export function gatewayLedgerHtml(view) {
 
   const heading = '<details class="usage-context" data-gateway-ledger><summary>网关账本<span>';
@@ -87,6 +106,7 @@ export function gatewayLedgerHtml(view) {
       + '</tbody></table></div>';
   const extra = breakdownTable('账号分组', ['账号', '记录条数', '口径'], accounts, '冻结进账本的 account 字段')
     + breakdownTable('模型分组', ['模型', '记录条数', '口径'], models, '冻结进账本的 route model 字段')
+    + quotaSection(view.quotas)
     + billSection(view);
   return heading + (empty ? '已接入 · 暂无记录</span></summary>' : '已接入 · ' + esc(view.entries) + ' 条记录</span></summary>')
     + '<div class="usage-context-body"><p>下表统计网关账本中保留的记录。</p>' + mainTable + extra

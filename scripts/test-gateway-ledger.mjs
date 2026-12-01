@@ -110,3 +110,40 @@ assert.doesNotMatch(negRequests, /按模型计费/, 'a negative request count is
 const keyNames = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'a', records: 1 }], models: [] });
 assert.match(keyNames, /账号分组/, 'the breakdown row must render');
 assert.doesNotMatch(keyNames, /undefined/, 'a missing count field must not be rendered as a number');
+
+// --- declared allowances -----------------------------------------------------
+// An allowance is measured in tokens, so it needs no price table. The two
+// views must therefore be able to disagree: quotas shown while pricing fails.
+const quotaRows = [
+  { scope: 'token', name: 'local', used: 40, limit: 100 },
+  { scope: 'group', name: 'team', used: 200, limit: 200 },
+  { scope: 'route', name: 'm', used: 0, limit: 300 },
+];
+const quotaView = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 2, requests: 1, attempts: 2, unlinked: 0,
+  accounts: [], models: [], quotas: quotaRows, billing_configured: false });
+assert.match(quotaView, /已用 token/, 'declared allowances must be shown');
+assert.match(quotaView, /令牌<\/td><td>local<\/td><td>40<\/td><td>100/, 'a token allowance is rendered with usage and limit');
+assert.match(quotaView, /令牌组<\/td><td>team<\/td><td>200<\/td><td>200/, 'a spent group allowance is still a row, not a refusal');
+assert.match(quotaView, /路由<\/td><td>m<\/td><td>0<\/td><td>300/, 'zero usage is a real reading');
+assert.match(quotaView, /未配置网关配置文件/, 'no config still means no money');
+assert.doesNotMatch(quotaView, /微单位/, 'quota numbers must not be dressed as money');
+
+const quotaBad = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [],
+  quotas: [
+    { scope: 'token', name: 'neg', used: -1, limit: 10 },
+    { scope: 'token', name: 'zerocap', used: 0, limit: 0 },
+    { scope: 'token', name: 'floaty', used: 1.5, limit: 10 },
+    { scope: 'nope', name: 'unknown-scope', used: 1, limit: 10 },
+    { scope: 'route', name: '', used: 1, limit: 10 },
+  ], billing_configured: false });
+assert.doesNotMatch(quotaBad, /已用 token/, 'a malformed allowance must not render');
+assert.doesNotMatch(quotaBad, /neg|zerocap|floaty|unknown-scope/, 'malformed rows must not leak names');
+
+const quotaSurvivesPricingFailure = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [],
+  quotas: [{ scope: 'route', name: 'm', used: 5, limit: 9 }], billing_configured: true, billing_reason: '价目表无法用于当前账本' });
+assert.match(quotaSurvivesPricingFailure, /已用 token/, 'a broken price table must not take the allowances down');
+assert.match(quotaSurvivesPricingFailure, /无法计价/, 'the pricing failure is still stated');
+
+const quotaHostile = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [],
+  quotas: [{ scope: 'token', name: '<img src=x onerror=1>', used: 1, limit: 2 }], billing_configured: false });
+assert.doesNotMatch(quotaHostile, /<img/, 'a quota name is data, not markup');

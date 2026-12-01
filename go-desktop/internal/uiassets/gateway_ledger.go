@@ -24,6 +24,11 @@ type GatewayLedger struct {
 	BillingConfigured bool                        `json:"billing_configured"`
 	BillingReason     string                      `json:"billing_reason,omitempty"`
 	Bill              *billing.BillDocument       `json:"bill,omitempty"`
+	// Quotas is the declared allowances with their recorded usage, and it is
+	// deliberately not part of Bill: an allowance is measured in tokens, so it
+	// needs no price table, and a broken price table must not take the
+	// allowances down with it.
+	Quotas []billing.QuotaRow `json:"quotas"`
 }
 
 func ReadGatewayLedger(dir, configPath string) GatewayLedger {
@@ -66,6 +71,10 @@ func ReadGatewayLedger(dir, configPath string) GatewayLedger {
 		view.BillingReason = "配置文件无法加载：" + err.Error()
 		return view
 	}
+	// The allowances come from the config and the journal alone, so they are
+	// read before pricing: a price table that cannot be used says nothing about
+	// what a token, group or route is allowed to spend.
+	view.Quotas = billing.QuotasFromLedger(&cfg, entries)
 	doc, err := billing.BuildBillDocument(&cfg, entries)
 	if err != nil {
 		view.BillingReason = "价目表无法用于当前账本：" + err.Error()

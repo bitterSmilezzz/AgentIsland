@@ -2412,3 +2412,24 @@ Chromium 使用合成账本和隔离设置，经真实 Go 桥接覆盖首次保�
 
 
 
+
+## GW-08 面板展示额度维度：按 token 计量，且不进账单（2026-12-01）
+
+面板此前能显示「花了多少钱」，但显示不了「还能用多少」——声明在配置里、执行在准入时的令牌/组/路由三档额度，在界面上完全不可见。
+
+**计量单位选了 token，没选金额**。网关准入时 `reserveRemaining` 比较的就是 token 数：账本已用（input+output，缓存命中经 `SpendUsage` 归零）加在途预留对 `budget`。报金额会给出一个**从未参与执行判断**的数字——那样面板好看，但对「为什么被拒」没有解释力。
+
+**归集规则照抄执行侧，不另定一套**：
+- 路由用账本冻结的 `Entry.Model`（`server.go:506` 的 `model := resolved.Model` 就是准入时的路由名）；
+- 组用冻结的 `Entry.GroupID`（`ledger.NewID("quota-group", name)`，与 `budget.go:67` 同一派生）——按当前配置反推成员会把旧账挪进新组；
+- 令牌用 `Entry.Token`（`policies[tk.ID]` 的键）；
+- 只列**声明了额度**的项。未声明是「不限量」，不是「上限为零」，列出来等于凭空造了一条限制。
+
+**额度故意不放进 `BillDocument`**。第一版把它放进去了，回头看是错的：额度不需要价目表，而 `BuildBillDocument` 会因为价目表不可用而整体失败。塞在一起会让「请求未定价/价目表坏了」顺手把仍在生效的限制一起吞掉。改成 `GatewayLedger.Quotas` 这个独立字段，两者可同时成立（账单显示不完整、额度照常显示）。这是仓库纪律「未知单独表达」的直接应用。
+
+**一个差点写成假测试的地方**：最初想用「价目表损坏 → 额度仍显示」当断言，但 `config.Load` 已经在 `validatePrices` 阶段拒掉坏价目表，那条路径根本不可达——测试会永远绿而什么都没证明。改成可达且真实的场景：价目表存在但不覆盖这条路由 → 请求未定价（`complete=false`）而额度仍生效。
+
+**验证**：检查项 `gw08.panelquota` 加入 fast/ci，认领独占文件 `go-core/gateway/billing/quotas_test.go`。隔离变异 3/3 变红：删掉额度计算 → `TestGatewayLedgerKeepsAllowancesOutOfTheBill` 报「three declared allowances … []」；缓存命中计入已用 → `TestQuotasAttributeByFrozenIdentity` 报 Used:2038；组按当前配置名归集 → 同用例报 Used:0。真实 Chromium 经 Go 桥接的浏览器回归照常通过。
+
+**仍未做**：额度不显示剩余百分比与告警联动（没有可核对的阈值）；HTTP 网关仍无可信会话身份，故没有「谁的额度」这层。
+

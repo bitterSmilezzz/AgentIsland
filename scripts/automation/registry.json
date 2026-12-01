@@ -230,6 +230,7 @@
         "gw08.accountbill",
         "gw08.panelmodels",
         "gw08.panelbill",
+        "gw08.panelquota",
         "gw08.intentfields",
         "gw08.gatewayledger",
         "gw08.gatewaypanel",
@@ -239,7 +240,7 @@
         "gw08.namecap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。待做：工作台费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
+      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。待做：工作台费用分组（面板已有按账号/项目/模型的金额分组，费用分组本身已完成）。HTTP 网关目前没有可信会话身份。",
       "status": "partial"
     },
     "GW-10": {
@@ -4404,11 +4405,19 @@
         "^TestCountModelRecords",
         "./gateway/ledger/"
       ],
-      "host_os": ["darwin", "linux", "windows"],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
       "requires_live_service": false,
       "requires_spending": false,
-      "test_files": ["go-core/gateway/ledger/model_counts_test.go"],
-      "source": ["2026-12-01 GW-08 面板模型分组：按冻结 route model 计账本行数，未声明归入 (unassigned)；不计价。与 accounts 同型。"]
+      "test_files": [
+        "go-core/gateway/ledger/model_counts_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 面板模型分组：按冻结 route model 计账本行数，未声明归入 (unassigned)；不计价。与 accounts 同型。"
+      ]
     },
     "gw08.panelbill": {
       "command": [
@@ -4421,15 +4430,49 @@
         "^(TestBuildBillDocument|TestGatewayBillEntries)",
         "./gateway/billing/"
       ],
-      "host_os": ["darwin", "linux", "windows"],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
       "requires_live_service": false,
       "requires_spending": false,
-      "test_files": ["go-core/gateway/billing/billdocument_test.go"],
+      "test_files": [
+        "go-core/gateway/billing/billdocument_test.go"
+      ],
       "source": [
         "2026-12-01 GW-08 面板费用分组：桌面只读视图在声明 gateway config.yaml 后复用 CLI 同套入账规则（gateway.BillEntriesFromLedger + BuildBillDocument），未声明配置时不显示金额（不把没测量讲成 0 花费）。",
         "2026-12-01 补按账号与按项目的金额分组：BillDocument 增加 accounts/projects（名字取自账本冻结值，未声明归入 (unassigned)），面板各出一表；分组行过滤掉畸形值而不是显示负数金额。",
         "2026-12-01 再补按模型：gateway.BillByModel 用账本冻结的 route 名分组（不是候选覆盖的上游拼写——那是寻址细节，不是第二个可计费身份）；BillDocument.models 与面板「按模型计费」表。",
         "变异 2/2 变红（隔离副本）：分组键换成 entry.Token → TestBillByModel 两条报 Model:t；BillDocument 去掉 modelRows → TestBuildBillDocumentGroupsByRouteModel 报「two route models, got []」。面板侧补齐畸形分组（负数 requests/unpriced 不渲染）。"
+      ]
+    },
+    "gw08.panelquota": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestQuotas",
+        "./gateway/billing/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/billing/quotas_test.go"
+      ],
+      "source": [
+        "GW-08 额度维度：面板只读展示已声明额度与账本已用。额度按 token 计量（网关准入时比较的就是它），不按金额——报金额会给出一个从未参与执行判断的数字。",
+        "billing.QuotasFromLedger 按网关自己的归集规则核算：路由用账本冻结的 route model，组用冻结的 group id（ledger.NewID(\"quota-group\", name)），令牌用 token id；已用取 input+output，缓存命中不计。未声明额度的项不列出——不限量不是上限为零。",
+        "额度是账单之外的独立字段（GatewayLedger.Quotas），不是 BillDocument 的一列：额度不需要价目表，一份不完整的账单（请求未定价）不能把仍在生效的限制一起带走。",
+        "变异 3/3 变红（隔离副本）：删掉额度计算 → TestGatewayLedgerKeepsAllowancesOutOfTheBill 报「three declared allowances … []」；缓存命中计入已用 → TestQuotasAttributeByFrozenIdentity 报 route usage must skip the cache hit（Used:2038）；组按当前配置名归集 → 同用例报 group usage must skip the cache hit（Used:0）。"
       ]
     },
     "gw13.groupquota": {
@@ -4444,7 +4487,11 @@
         "./gateway/server/",
         "./gateway/config/"
       ],
-      "host_os": ["darwin", "linux", "windows"],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
@@ -4792,6 +4839,7 @@
       "gw08.accountbill",
       "gw08.panelmodels",
       "gw08.panelbill",
+      "gw08.panelquota",
       "gw08.intentfields",
       "gw08.gatewayledger",
       "gw08.gatewaypanel",
@@ -4970,6 +5018,7 @@
       "gw08.accountbill",
       "gw08.panelmodels",
       "gw08.panelbill",
+      "gw08.panelquota",
       "gw08.intentfields",
       "gw08.gatewayledger",
       "gw08.gatewaypanel",
