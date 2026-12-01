@@ -185,6 +185,22 @@ func TestWorkbenchBrowserPersistsSettings(t *testing.T) {
 	}
 	api := fixtureAPI(t, 0)
 	api.BootRoute = "settings"
+	configPath := filepath.Join(t.TempDir(), "preview.yaml")
+	config := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - {name: up, base_url: "https://example.test/v1", auth_ref: "ENV:PREVIEW_FIXTURE", models: [sample]}
+tokens:
+  - {id: local, hash: "sha256:abc", allow_models: ["*"]}
+routes:
+  - {model: sample, strategy: order, members: [up]}
+redaction:
+  enabled: true
+  policies: {email: pseudonym, person_name: off}
+`
+	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(Handler(api))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
@@ -192,7 +208,8 @@ func TestWorkbenchBrowserPersistsSettings(t *testing.T) {
 	cmd := exec.CommandContext(ctx, "node", browserCheck, "test-go-desktop-settings.mjs")
 	cmd.Env = append(os.Environ(),
 		"AGENTISLAND_GO_DESKTOP_URL="+server.URL,
-		"AGENTISLAND_GO_DESKTOP_SETTINGS="+api.SettingsDir+"/settings.json")
+		"AGENTISLAND_GO_DESKTOP_SETTINGS="+api.SettingsDir+"/settings.json",
+		"AGENTISLAND_REDACT_PREVIEW_CONFIG="+configPath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("settings browser check: %v\n%s", err, out)

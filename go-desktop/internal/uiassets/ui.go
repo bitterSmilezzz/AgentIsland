@@ -534,7 +534,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch request.Cmd {
-	case "provider_read_models", "update_check", "session_catalog_read", "session_catalog_open", "task_sources", "session_open_observed",
+	case "redact_preview", "provider_read_models", "update_check", "session_catalog_read", "session_catalog_open", "task_sources", "session_open_observed",
 		"drain_navigation", "show_workbench", "hide_workbench", "window_is_visible", "task_show_workbench",
 		"place_island", "place_sidebar", "set_dock_edge", "set_sidebar_width", "snap_nearest_edge",
 		"set_workbench_draft", "skills_package_inventory", "skills_package_recoveries", "skills_package_restore_preview", "skills_package_restore", "skills_package_apply", "skills_package_cancel", "skills_package_sync_preview", "skills_package_edit_read", "skills_package_edit_preview", "skills_package_edit_close", "skills_package_choose", "skills_package_trash_preview", "skills_package_trash":
@@ -850,6 +850,9 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "引擎采样尚未接入本构建")
 		return
 
+	case "redact_preview":
+		a.redactPreview(w, request.Args)
+		return
 	case "get_gateway_ledger":
 		current, err := settings.NewStore(a.SettingsDir).ReadOnly()
 		if err != nil {

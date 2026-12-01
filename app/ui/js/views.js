@@ -5,6 +5,7 @@ import { toolBudgetsHtml, bindToolBudgets } from './tool-budgets.js';
 import { updatePanelHtml, bindUpdatePanel } from './update-panel.js';
 import { usageContextHtml, bindUsageContext } from './usage-context.js';
 import { gatewayLedgerHtml } from './gateway-ledger.js';
+import { redactPreviewHtml, bindRedactPreview } from './redact-preview.js';
 import { reportPanelHtml, bindReport, visibleReportPanel, openUsageReport } from './report-panel.js';
 import { pageSessions, hydrateSessions, refreshSessions } from './sessions-page.js';
 import { bindQuickNavigation } from './quick-navigation.js';
@@ -1073,6 +1074,7 @@ export function renderWorkbench() {
   const motionSurface = taskViewSwitch ? '[data-task-view-panel]' : '.wb-content';
   // Clear source content before both the outgoing snapshot and retained DOM.
   previousContent?.querySelector('[data-tasks-root]')?.leavePage?.();
+  previousContent?.querySelector('[data-redact-preview]')?.clearRedactPreview?.();
   previousContent?.querySelector('[data-chief-resources]')?.chiefSuspend?.();
   rememberPage(root, selected, motionSurface);
   const restored = workbenchPagesCache.take(selected);
@@ -1901,11 +1903,11 @@ const SETTING_FIELDS = [
       hint: 'HTTPS，或仅回环 HTTP（http://127.0.0.1:4318/v1/metrics）' },
     { key: 'otlp_interval', label: '导出间隔', type: 'number', unit: '秒', min: 30, max: 3600, step: 30 },
   ]},
-  { group: '网关账本', items: [
+  { group: '网关账本', extra: redactPreviewHtml, items: [
     { key: 'gateway_state_dir', label: '网关状态目录', type: 'text',
       hint: '填写 gateway serve --state-dir 的绝对路径，留空解除关联' },
     { key: 'gateway_config_path', label: '网关配置文件', type: 'text',
-      hint: '填写 gateway serve --config 的绝对路径，留空表示不在面板计价' },
+      hint: '填写 gateway serve --config 的绝对路径，用于计价和脱敏预览' },
   ]},
   { group: 'Token 与预算', items: [
     { key: 'token_alert_enabled', label: 'Token 暴涨告警', type: 'bool' },
@@ -1943,12 +1945,13 @@ export function pageSettings() {
   ];
   const commonKeys = new Set(common.flatMap(group => group.keys));
   const groupHtml = (title, items) => `<section class="settings-section"><h2>${escapeHtml(title)}</h2>${items.map(field => settingRow(field, s[field.key])).join('')}</section>`;
-  const advanced = SETTING_FIELDS.map(group => groupHtml(group.group, group.items.filter(field => !commonKeys.has(field.key)))).join('');
+  const advanced = SETTING_FIELDS.map(group => groupHtml(group.group, group.items.filter(field => !commonKeys.has(field.key)))
+    + (group.extra?.() ?? '')).join('');
   return `<div class="sb-page settings-page" data-settings-root>
     ${common.map(group => groupHtml(group.title, group.keys.map(key => fields.get(key)))).join('')}
     ${updatePanelHtml()}
     <details class="settings-more" data-settings-more${st.settingsAdvancedOpen ? ' open' : ''}>
-      <summary><span>更多设置</span><span class="settings-more-caption">布局、采样与预算</span>${ICONS.chevRight}</summary>
+      <summary><span>更多设置</span><span class="settings-more-caption">布局、采样、网关与预算</span>${ICONS.chevRight}</summary>
       <p class="settings-footnote">监控阈值下次采样生效，超出范围的数值自动调整。</p>
       ${advanced}
     </details>
@@ -1991,6 +1994,7 @@ export function bindSettings() {
   const root = document.querySelector('[data-settings-root]');
   if (!root) return;
   bindUpdatePanel(root);
+  bindRedactPreview(root);
   root.querySelectorAll('[data-set]').forEach((el) => {
     const handler = async () => {
       const key = el.dataset.set;

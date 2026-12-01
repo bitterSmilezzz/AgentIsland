@@ -449,6 +449,21 @@ html:is(.shell-sidebar, .shell-workbench, .shell-island:has([data-island-setting
 html:is(.shell-sidebar, .shell-workbench, .shell-island:has([data-island-settings-page])) .settings-page .settings-footnote { font-size: 10px; line-height: 1.6; margin: 2px 0 12px; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { html:is(.shell-sidebar, .shell-workbench, .shell-island:has([data-island-settings-page])) .settings-page .sb-set .sb-set-ctl input[type='checkbox'], html:is(.shell-sidebar, .shell-workbench, .shell-island:has([data-island-settings-page])) .settings-page .sb-set .sb-set-ctl input[type='checkbox']::before, html:is(.shell-sidebar, .shell-workbench, .shell-island:has([data-island-settings-page])) .settings-page .settings-more > summary svg { transition: none; } }
 
+.redact-preview-field { display: grid; gap: 6px; margin: 8px 0; font-size: 11px; }
+.redact-preview textarea, .redact-preview pre {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-inset);
+  color: var(--text);
+  font: inherit;
+}
+.redact-preview textarea { resize: vertical; }
+.redact-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.redact-preview :is(textarea, pre):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* One compact task projection, shared by the three shells. */
 .task-attention { padding: 11px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-inset); color: var(--text); }
 .task-attention-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; font-size: 11px; }

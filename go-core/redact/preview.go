@@ -2,22 +2,13 @@ package redact
 
 import "sort"
 
-// Preview is what an operator sees before a request goes out: the text that
-// would be sent, which categories were rewritten, and which categories are
-// deliberately left in clear.
-//
-// It never carries a raw detected value. A preview exists to be looked at, and
-// looking at it must not be the moment a secret leaves the process — so the
-// only text it carries is the rewritten text, and a category left in clear
-// (PolicyOff) is named as such rather than shown.
+// Preview describes how the configured policies process a local text sample.
 type Preview struct {
-	// Text is the exact bytes the upstream would receive. It is the whole
-	// point: an operator checks this, not a summary of it.
+	// Text includes unmatched content and content left clear by the policy.
 	Text string `json:"text"`
 	// Lines renders Text with the rewritten spans marked, for reading.
 	Lines []PreviewLine `json:"lines"`
-	// Categories reports every declared category, whether or not it matched,
-	// because "declared and did not match" is different from "not declared".
+	// Categories reports the effective policy for every supported category.
 	Categories []PreviewCategory `json:"categories"`
 	// InClear are the categories the policy leaves untouched. They are listed
 	// by name because their values are NOT rewritten: anything in this list
@@ -56,8 +47,16 @@ type PreviewCategory struct {
 	LeavesInClear bool `json:"leaves_in_clear"`
 }
 
-// PreviewText rewrites a sample exactly as a request would and reports what
-// happened, without ever returning a raw detected value.
+// PreviewSample applies the configured redaction switch and policies to text.
+// A fresh redactor gives the sample its own placeholder numbering.
+func PreviewSample(text string, policies map[Kind]Policy, enabled bool) Preview {
+	if !enabled {
+		return Preview{Text: text, InClear: sortedKinds(DefaultPolicies())}
+	}
+	return New(Config{Policies: policies}).PreviewText(text)
+}
+
+// PreviewText reports rewritten text and counts without exposing the restoration map.
 func (r *Redactor) PreviewText(text string) Preview {
 	res := r.Redact(text)
 	preview := Preview{Text: res.Text, Total: len(res.Spans)}
@@ -73,7 +72,7 @@ func (r *Redactor) PreviewText(text string) Preview {
 			Kind: span.Kind, Policy: r.policy(span.Kind), Replacement: replacement, Count: 1,
 		})
 	}
-	for _, kind := range sortedKinds(r.cfg.Policies) {
+	for _, kind := range sortedKinds(DefaultPolicies()) {
 		policy := r.policy(kind)
 		category := PreviewCategory{Kind: kind, Policy: policy, Matched: res.Counts[kind], LeavesInClear: policy == PolicyOff}
 		preview.Categories = append(preview.Categories, category)
