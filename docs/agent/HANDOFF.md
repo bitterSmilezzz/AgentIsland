@@ -2202,4 +2202,22 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **仍未做**：尝试（attempt）与客户端请求的归组——见上一条的未做项，这是同一块（账本口径）剩下的部分。
 
+## GW-14 告警的 p95 不再被缓存命中掩盖，并修一处覆盖声明失真（2026-12-01）
+
+**第三处同一根因**：`evaluateAlert` 把窗口内每条记录都喂给聚合，缓存命中的 0ms 进入 p95。于是
+`p95_ms:above:500` 在缓存占多数时**不触发**——而缓存多恰恰是上游最忙、最该报警的时候。实测：
+两条 900ms 的真实请求加 100 条命中，修复前 p95 被拉到 0、规则判定不触发。
+
+修法与 stats/export 完全相同（`Observation.AddServed`）：命中计入已服务请求、不进入时长样本。
+
+**顺带发现一处覆盖声明失真**（与之前 `gw04.select` 的零覆盖同型，只是这次是部分）：
+`gw14.stats` 声明 `test_files` 含 `alert_test.go`（9 条）与 `rule_test.go`（2 条），但正则只有
+`^TestGatewayStats`，**这两份文件一条都没被这条检查跑过**。它们确实被 `go.core` 的 `./...` 跑到，
+所以不是无人执行，而是这条检查的声明与实际不符——会让人误以为告警与规则有专属门禁。
+正则改为 `^(TestGatewayStats|TestAlert|TestParseThreshold)` 并同时指向两个包，实跑从 4 条变成 21 条。
+
+`test-test-registry.py` 只在**全部零匹配**时才拦，部分失真它看不见。这类问题只能靠人核对
+`test_files` 与 `-run` 是否对得上。
+
+
 

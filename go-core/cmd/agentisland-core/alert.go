@@ -127,9 +127,18 @@ func evaluateAlert(stateDir string, threshold gateway.Threshold, nowMS, windowMS
 	}
 	var observation gateway.Observation
 	for _, entry := range entries {
-		if entry.AtMS > nowMS-windowMS && entry.AtMS <= nowMS {
-			observation.Add(string(entry.Status), entry.DurationMS, entry.ErrorClass)
+		if entry.AtMS <= nowMS-windowMS || entry.AtMS > nowMS {
+			continue
 		}
+		// A cache hit was served without an upstream call. It counts as a served
+		// request, but its recorded 0ms is "nothing was measured" — feeding it to
+		// the p95 rule makes a slow upstream look fast exactly when caching masks
+		// the load, which is when the alert matters most.
+		if gateway.IsCacheHit(entry.Upstream) {
+			observation.AddServed(string(entry.Status))
+			continue
+		}
+		observation.Add(string(entry.Status), entry.DurationMS, entry.ErrorClass)
 	}
 	return threshold.Evaluate(observation), nil
 }

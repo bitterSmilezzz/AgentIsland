@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/alertstate"
 	"agentisland.local/core/gateway/ledger"
 	"agentisland.local/core/settings"
@@ -63,6 +65,52 @@ func TestAlertCheckReportsWhatWouldBeSent(t *testing.T) {
 	}
 	if answer.DedupKey != "error_rate:above:0.4|60000|180000" {
 		t.Fatalf("unexpected window key: %s", out)
+	}
+}
+
+// TestAlertCheckIgnoresCacheHitsForLatencyRule pins that a cached answer cannot
+// make a slow upstream look fast.
+//
+// The rule watches p95 over the window. A cache hit carries 0ms because nothing
+// was measured; counting it drags the percentile down exactly under heavy cache
+// traffic, which is when the upstream is busiest and the alert matters most.
+func TestAlertCheckIgnoresCacheHitsForLatencyRule(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := int64(1_800_000_000_000)
+	write := func(upstream string, duration int64, suffix string) {
+		id := ledger.NewID("alert-latency", upstream, suffix)
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: now - 1000, Token: "local", Model: "m", Upstream: upstream}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: duration}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("up", 900, "a")
+	write("up", 900, "b")
+	for i := 0; i < 100; i++ {
+		write(gateway.CacheUpstreamSentinel, 0, fmt.Sprint(i))
+	}
+	out, code, err := captureStdout(func() int {
+		return runGatewayAlert([]string{"check", "--state-dir", state,
+			"--rule", "p95_ms:above:500", "--now", fmt.Sprint(now)})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("alert check: code=%d err=%v out=%s", code, err, out)
+	}
+	var answer alertAnswer
+	if err := json.Unmarshal([]byte(out), &answer); err != nil {
+		t.Fatalf("not JSON: %v %s", err, out)
+	}
+	if !answer.Fired {
+		t.Fatalf("a 900ms upstream p95 must fire above 500: %s", out)
+	}
+	if answer.Value == nil || *answer.Value != 900 {
+		t.Fatalf("the rule must read the upstream latency: %s", out)
 	}
 }
 

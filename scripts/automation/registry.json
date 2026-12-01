@@ -3094,8 +3094,9 @@
         "test",
         "-count=1",
         "-run",
-        "^TestGatewayStats",
-        "./cmd/agentisland-core/"
+        "^(TestGatewayStats|TestAlert|TestParseThreshold)",
+        "./cmd/agentisland-core/",
+        "./gateway/"
       ],
       "host_os": [
         "darwin",
@@ -3110,6 +3111,7 @@
         "go-core/gateway/rule_test.go"
       ],
       "source": [
+        "2026-12-01 修一处权限失真：这条检查声明覆盖 alert_test.go（9 条 TestAlert*）与 rule_test.go（2 条 TestParseThreshold*），但正则只有 ^TestGatewayStats——两份文件被登记为已覆盖，实际一条都没被这条跑过。它们确实被 go.core 的 ./... 跑到，所以不是无人执行，而是这条检查的声明与实际不符，会让人误以为告警与规则有专属门禁。正则改为同时匹配三份文件的用例，命令同时指向两个包。",
         "2026-12-01 缓存命中不进时长样本：命中记录的 DurationMS 是 0，但那是「没有测量」而不是「瞬时」。此前它被当成一次 0ms 请求喂进分位，两条 100ms 请求加两条命中的中位数报成 0。新增 Observation.AddServed / Sliding.AddServed：计数与完成率照算，时长不进入样本；滑动窗口与扁平聚合走同一套分桶。变异：令 AddServed 退回按 0ms 记账 → p50=0 变红。",
         "2026-11-30 B5 首片：agentisland-core gateway stats --state-dir [--model] 输出账本聚合 JSON（schema_version 1）：计数、错误率、完成率、p50/p90/p95/p99、错误分类。",
         "账本 Entry 补上 DurationMS（此前只有 Result 有），否则聚合读不到时长、分位永远为 0。",
