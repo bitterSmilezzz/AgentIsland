@@ -42,6 +42,11 @@ func run(args []string) int {
 	if len(args) >= 1 && args[0] == "memory" {
 		return runMemory(args[1:])
 	}
+	// gateway redact-preview shows what an outbound request would carry after
+	// the redaction plane rewrites it (SEC-02 preview).
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "redact-preview" {
+		return runGatewayRedactPreview(args[2:])
+	}
 	// gateway cache reports what the exact-answer cache avoided.
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "cache" {
 		return runGatewayCache(args[2:])

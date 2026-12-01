@@ -460,10 +460,11 @@
     "SEC-02": {
       "title": "出站脱敏与可逆还原",
       "checks": [
-        "sec02.redact"
+        "sec02.redact",
+        "sec02.preview"
       ],
       "audit_ref": "docs/workbench/redaction-subsystem.md",
-      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。待做：按会话白名单与跨轮引用（需真实会话身份）、预览 UI、真实钥匙串生命周期验收。",
+      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。预览已落地（sec02.preview）：引擎 redact.Preview/Redactor.PreviewText 与 CLI gateway redact-preview 展示「将要出站的文本」、按类别计数、按名字列出原文出站的类别；预览绝不携带被检测到的原始值，停用时不谎报「0 改写」而是声明全部原文出站。引擎与 CLI 两处测试，隔离变异 3/3 变红。待做：按会话白名单与跨轮引用（需真实会话身份）、GUI 页面上的预览入口（引擎与 CLI 已就绪）、真实钥匙串生命周期验收。",
       "status": "partial"
     },
     "GW-11": {
@@ -2509,6 +2510,36 @@
         "go-core/gateway/server/redact_restore_test.go"
       ],
       "source": "2026-11-29 新建（SEC-02/S1）：可逆假名化引擎——身份证 GB 11643、统一社会信用代码 GB 32100、银行卡 Luhn 三道校验位（不过就不动，降误伤）；数字边界防订单号误伤；SSE 流式安全（缓冲到事件边界、UTF-8 不截半）；AES-GCM 加密映射（错密钥/篡改失败关闭）；姓名上下文门控默认关。12 条测试含负例与变异面：关掉校验位、放开数字边界、映射被篡改均变红。S2 接入 serve 出站/入站后补：JSON 协议感知、合成语料召回基线。2026-11-30 修正：还原作用域收紧到当前请求，归档不作授权；PolicyOff 维持原文出站语义；Restore 不再解析占位符形状，改按 token 表精确匹配（支持自定义 Format）。"
+    },
+    "sec02.preview": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestPreview|TestRedactPreview)",
+        "./redact/",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/redact/preview_test.go",
+        "go-core/cmd/agentisland-core/redactpreview_test.go"
+      ],
+      "source": [
+        "2026-12-01 SEC-02 预览 UI 的引擎与 CLI 面：redact.Preview/Redactor.PreviewText 返回「将要出站的文本」、按类别的改写计数，以及按名字列出的 in_clear 类；绝不携带任何被检测到的原始值——预览存在的意义就是给人看，看一眼不该成为泄漏时刻。",
+        "PolicyOff 的检测器直接跳过，所以 in_clear 类的 Matched 恒为 0（没测过，不是测了没找到）；PreviewCategory 的注释写明这一点，LeavesInClear 才是区别两者的旗标。",
+        "CLI gateway redact-preview --config <file> (--text <s> | --stdin)：启用与停用两种配置都返回同一份文档结构，停用时不谎报「0 改写」，而是把样例原文与全部类别列为 in_clear——原文出站这件事必须被说出来。",
+        "隔离变异 3/3 变红：mask 分支回显原值 → TestPreviewNeverEchoesARawValue 报「echoed raw value」；不列名 in_clear 类 → TestPreviewNamesTheCategoriesThatStayInClear 报空列表；停用分支把原文换成 (redacted) → TestRedactPreviewReportsDisabledPlaneAsDisabled 报未出站。"
+      ]
     },
     "gw11.config": {
       "command": [
@@ -4780,6 +4811,7 @@
       "not01.contracts",
       "gw03.protocolmatrix",
       "sec02.redact",
+      "sec02.preview",
       "gw11.config",
       "gw11.serve",
       "gw08.ledger",
@@ -4960,6 +4992,7 @@
       "go.core",
       "not01.contracts",
       "sec02.redact",
+      "sec02.preview",
       "gw11.config",
       "gw11.serve",
       "gw08.ledger",
