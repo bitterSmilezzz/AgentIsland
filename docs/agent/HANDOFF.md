@@ -2248,7 +2248,9 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **面板费用（2026-12-01）**：设置新增 `gateway_config_path`（绝对路径，留空＝不在面板计价）；`ReadGatewayLedger(dir, configPath)` 复用 `gateway/billing`（与 CLI 同一套入账规则）出只读账单摘要。**没有价目表就不显示金额**——未配置/加载失败只说明原因。
 
-**仍未做**：费用按账号/模型的分组金额（当前只到 token 维度）；会话维度（HTTP 面无可信会话身份）。
+**面板费用分组（2026-12-01）**：`BillDocument` 增加 `accounts` / `projects` 两种金额分组（名字取账本冻结值，未声明归入 `(unassigned)`），面板各出一表；畸形分组行（负数）不渲染。
+
+**仍未做**：按模型的金额分组（`BillByModel` 尚不存在，价目表按 model 定价但账单未出该维）；会话维度（HTTP 面无可信会话身份）。
 
 ## GW-08 配置名体的统一上限（2026-12-01）
 

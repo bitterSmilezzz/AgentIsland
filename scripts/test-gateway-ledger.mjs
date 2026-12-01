@@ -79,3 +79,18 @@ assert.match(billingOk, /1e-6 USD/);
 const billingBad = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [], billing_configured: true, billing_reason: '配置文件无法加载' });
 assert.match(billingBad, /无法计价/, 'a broken price table must not show numbers');
 assert.doesNotMatch(billingBad, /费用分组/);
+
+const grouped = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [],
+  billing_configured: true, bill: { complete: true, unpriced: 0, interrupted: 0, micro_unit: '1e-6 USD',
+    tokens: [{ token: 'local', requests: 1, micro: 1000000 }],
+    accounts: [{ name: 'team-a', requests: 1, unpriced: 0, micro: 1000000 }],
+    projects: [{ name: 'p1', requests: 1, unpriced: 0, micro: 1000000 }] } });
+assert.match(grouped, /按账号计费/, 'account totals must be visible');
+assert.match(grouped, /team-a<\/td><td>1<\/td><td>1000000/);
+assert.match(grouped, /按项目计费/);
+assert.match(grouped, /p1<\/td><td>1<\/td><td>1000000/);
+
+const noGroups = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [],
+  billing_configured: true, bill: { complete: true, unpriced: 0, interrupted: 0, micro_unit: '1e-6 USD', tokens: [], accounts: [{ name: 'bad', micro: -1 }], projects: [] } });
+assert.doesNotMatch(noGroups, /按账号计费/, 'a malformed group must not render');
+assert.match(noGroups, /没有可计价的记录/);

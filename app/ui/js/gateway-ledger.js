@@ -29,10 +29,25 @@ function billSection(view) {
   const rows = (bill.tokens || []).filter(t => t && typeof t.token === 'string' && count(t.micro));
   const head = '<p>计价单位：' + esc(bill.micro_unit || '') + '；完整：' + (bill.complete ? '是' : '否')
     + '；未计价 ' + esc(bill.unpriced) + ' 条；中断 ' + esc(bill.interrupted) + ' 条。</p>';
-  if (!rows.length) return head + '<p role="status">没有可计价的记录。</p>';
-  return head + '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="费用分组"><table><thead><tr><th scope="col">令牌</th><th scope="col">请求</th><th scope="col">微单位</th></tr></thead><tbody>'
-    + rows.map(t => '<tr><td>' + esc(t.token) + '</td><td>' + esc(t.requests) + '</td><td>' + esc(t.micro) + '</td></tr>').join('')
-    + '</tbody></table></div>';
+  const groups = (list) => (Array.isArray(list) ? list : [])
+    .filter(r => r && typeof r.name === 'string' && count(r.micro))
+    .map(r => '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.requests) + '</td><td>' + esc(r.micro) + '</td></tr>')
+    .join('');
+  const groupTable = (aria, label, list, basis) => {
+    const body = groups(list);
+    if (!body) return '';
+    return '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="' + esc(aria) + '"><table><thead><tr><th scope="col">' + esc(label) + '</th><th scope="col">请求</th><th scope="col">微单位</th></tr></thead><tbody>'
+      + body + '</tbody></table><p class="usage-context-limit">' + esc(basis) + '</p></div>';
+  };
+  const extra = groupTable('按账号计费', '账号', bill.accounts, '按请求时冻结进账本的 account 分组')
+    + groupTable('按项目计费', '项目', bill.projects, '按请求时冻结进账本的 project 分组');
+  if (!rows.length && !extra) return head + '<p role="status">没有可计价的记录。</p>';
+  return head + (rows.length
+    ? '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="费用分组"><table><thead><tr><th scope="col">令牌</th><th scope="col">请求</th><th scope="col">微单位</th></tr></thead><tbody>'
+      + rows.map(t => '<tr><td>' + esc(t.token) + '</td><td>' + esc(t.requests) + '</td><td>' + esc(t.micro) + '</td></tr>').join('')
+      + '</tbody></table></div>'
+    : '')
+    + extra;
 }
 
 export function gatewayLedgerHtml(view) {

@@ -45,3 +45,38 @@ func TestBuildBillDocumentSkipsCacheHits(t *testing.T) {
 		t.Fatalf("a cache hit spends nothing: %+v", doc.Tokens)
 	}
 }
+
+func TestBuildBillDocumentGroupsByFrozenAccountAndProject(t *testing.T) {
+	cfg := pricedConfig(t)
+	cfg.Currency = "USD"
+	cfg.Prices = []gateway.Price{{Model: "m", InputPerM: 1000000}}
+	entries := []ledger.Entry{
+		{ID: "a", Status: ledger.StatusOK, Token: "local", Model: "m", Account: "team-a", Project: "p1", Usage: map[string]int64{"input": 1000000}},
+		{ID: "b", Status: ledger.StatusOK, Token: "local", Model: "m", Usage: map[string]int64{"input": 1000000}},
+	}
+	doc, err := BuildBillDocument(&cfg, entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	find := func(rows []BillGroupRow, name string) BillGroupRow {
+		for _, r := range rows {
+			if r.Name == name {
+				return r
+			}
+		}
+		t.Fatalf("missing group %q in %+v", name, rows)
+		return BillGroupRow{}
+	}
+	if got := find(doc.Accounts, "team-a"); got.Micro <= 0 || got.Requests != 1 {
+		t.Fatalf("account group: %+v", got)
+	}
+	if got := find(doc.Accounts, gateway.UnassignedAccount); got.Requests != 1 {
+		t.Fatalf("unlabelled account must stay visible: %+v", got)
+	}
+	if got := find(doc.Projects, "p1"); got.Requests != 1 {
+		t.Fatalf("project group: %+v", got)
+	}
+	if got := find(doc.Projects, gateway.UnassignedProject); got.Requests != 1 {
+		t.Fatalf("unlabelled project must stay visible: %+v", got)
+	}
+}
