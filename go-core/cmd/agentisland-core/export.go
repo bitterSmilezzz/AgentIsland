@@ -74,7 +74,10 @@ func runGatewayExport(args []string) int {
 	if *nowMS != 0 {
 		at = time.UnixMilli(*nowMS)
 	}
-	receipt, err := otlp.Export(*endpoint, otlp.Snapshot{TokensTotal: tokensTotal, Gateway: gatewaySnapshot}, at)
+	// entriesCounted is the denominator the dashboard cannot derive from the
+	// aggregates: without it, "12 errors" cannot be checked against the ledger,
+	// and a mismatch has no starting point for an investigation.
+	receipt, err := otlp.Export(*endpoint, otlp.Snapshot{TokensTotal: tokensTotal, Gateway: gatewaySnapshot, EntriesCounted: int64(len(entries))}, at)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gateway:", err)
 		return 1

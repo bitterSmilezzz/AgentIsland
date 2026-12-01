@@ -2136,3 +2136,20 @@ GW-04 的待做里有一项「更细的候选属性（候选级模型名覆盖�
 **处置**：撤掉接线，删掉无调用者的 `BackoffFor` 与 `sameMemberRetryable`（不留死代码），只在 `go-core/gateway/server/server.go` 留一段注释说明**为什么不重试**——那是这轮唯一值得留下的东西，否则下一个人会重新接一遍线、然后再撤一遍。
 
 **登记**：`GW-06` 的 `coverage_note` 写明「同成员内重试刻意不做」，并注明若将来真要用，需先改那条契约（会改变选路语义）。
+
+## GW-14 OTLP 导出补「计入条数」，对账才有分母（2026-12-01）
+
+此前 `Snapshot` 与 `Receipt` 都**没有「本地计入条数」**。导出一个「12 次错误」的聚合后，面板上没法定点核对：背后的请求数从来没发出去，所以「数字对不上」连调查的起点都没有。
+
+**新增两处**：
+
+- `Snapshot.EntriesCounted` → OTLP 指标 `agentisland.gateway.entries.counted`，给采集端；
+- `Receipt.EntriesCounted` → 回执里的 `entriesCounted`，给跑导出的人。
+
+两处都要：只发 payload 则本地查不到自己发了多少，只回显则采集端没有分母。
+
+CLI `gateway export` 填入 `int64(len(entries))`。
+
+**顺带修一处脆弱断言**：`otlp_test.go` 原来断言 `len(receipt.Metrics) != 4`——每次加指标都会红，却测不出「那四个是否幸存」。改成「四个基础指标都在」。数量断言测的是数量，不是内容。
+
+变异两条均变红：回执不回显 → `EntriesCounted:0`；payload 不带指标 → 断言红。

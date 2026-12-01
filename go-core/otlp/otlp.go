@@ -18,6 +18,9 @@ const (
 	MetricCost          = "agentisland.cost.total"
 	MetricAgentsRunning = "agentisland.agents.running"
 	MetricPendingEvents = "agentisland.notifications.pending"
+	// MetricEntriesCounted is the denominator every other metric needs in order
+	// to be checkable against the ledger it was computed from.
+	MetricEntriesCounted = "agentisland.gateway.entries.counted"
 )
 
 type Snapshot struct {
@@ -29,9 +32,19 @@ type Snapshot struct {
 	// Gateway carries the request-side readings. It is a pointer so a caller
 	// that only knows the four above does not export invented zeros for it.
 	Gateway *GatewaySnapshot `json:"gateway,omitempty"`
+	// EntriesCounted is how many ledger entries the aggregates were built from.
+	//
+	// It exists so the export can be reconciled: a dashboard showing "12 errors"
+	// with no denominator cannot be checked against the ledger it came from,
+	// and "the numbers did not match" then has no way to be investigated.
+	EntriesCounted int64 `json:"entries_counted"`
 }
 
 type Receipt struct {
+	// EntriesCounted echoes what the payload claimed to aggregate. A receipt that
+	// does not carry it cannot answer "how many requests did this snapshot
+	// cover", which is the first question a reconciliation asks.
+	EntriesCounted    int64    `json:"entriesCounted"`
 	Status            uint16   `json:"status"`
 	ContentType       string   `json:"contentType"`
 	BytesSent         int      `json:"bytesSent"`
@@ -49,6 +62,7 @@ func (s Snapshot) payload(now time.Time) map[string]any {
 		gauge(MetricCost, "USD", s.CostTotal),
 		gauge(MetricAgentsRunning, "1", s.AgentsRunning),
 		gauge(MetricPendingEvents, "1", s.PendingEvents),
+		gauge(MetricEntriesCounted, "1", s.EntriesCounted),
 	}
 	if s.Gateway != nil {
 		metrics = append(metrics, s.Gateway.Metrics(nanos)...)
@@ -143,7 +157,7 @@ func Export(raw string, snapshot Snapshot, now time.Time) (Receipt, error) {
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return Receipt{}, fmt.Errorf("%w:%d", ErrHttpStatus, response.StatusCode)
 	}
-	return Receipt{Status: uint16(response.StatusCode), ContentType: "application/json", BytesSent: len(encoded), Metrics: metricNames(payload), SentAuthorization: false}, nil
+	return Receipt{EntriesCounted: snapshot.EntriesCounted, Status: uint16(response.StatusCode), ContentType: "application/json", BytesSent: len(encoded), Metrics: metricNames(payload), SentAuthorization: false}, nil
 }
 
 var _ = net.IPv4len

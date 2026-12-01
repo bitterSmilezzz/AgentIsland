@@ -24,7 +24,19 @@ func TestExportPostsAggregatesWithoutAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if receipt.Status != 200 || receipt.BytesSent == 0 || len(receipt.Metrics) != 4 || receipt.SentAuthorization {
+	// The four base metrics must be present; a count would break every time one
+	// is added, which says nothing about whether these four survived.
+	required := []string{MetricTokens, MetricCost, MetricAgentsRunning, MetricPendingEvents}
+	present := map[string]bool{}
+	for _, name := range receipt.Metrics {
+		present[name] = true
+	}
+	for _, name := range required {
+		if !present[name] {
+			t.Fatalf("base metric %q missing from receipt: %+v", name, receipt.Metrics)
+		}
+	}
+	if receipt.Status != 200 || receipt.BytesSent == 0 || receipt.SentAuthorization {
 		t.Fatalf("receipt: %+v", receipt)
 	}
 	if authorization != "" || len(received) == 0 {

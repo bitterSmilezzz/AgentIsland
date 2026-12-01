@@ -500,7 +500,8 @@
         "gw14.stats",
         "gw14.export",
         "gw14.alert",
-        "gw14.interrupted"
+        "gw14.interrupted",
+        "gw14.denominator"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
@@ -4151,6 +4152,35 @@
         "AlertEventKind 必须给映射（EventFailure），否则策略层会丢掉这条告警——用例专门断言这一点。",
         "变异两条均变红：用 Failed 代替 Interrupted 算比率；去掉事件映射。构造用例时踩了一次：初版数据里 failed 与 interrupted 都是 1，读错计数器也能通过——改成 1 failed + 2 interrupted 才抓住。"
       ]
+    },
+    "gw14.denominator": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestReceiptCarriesTheDenominator",
+        "./otlp/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/otlp/denominator_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-14「OTLP 导出与本地的对账口径」：此前 Snapshot 与 Receipt 都没有「本地计入条数」——导出一个「12 次错误」的聚合后，没人在面板上能把它和账本核对，因为背后的请求数从来没发出去。",
+        "新增 Snapshot.EntriesCounted，作为 OTLP 指标 agentisland.gateway.entries.counted 发出，并在 Receipt 里回显（entriesCounted）。两个位置都必需：payload 给采集端，回执给跑导出的人。",
+        "CLI gateway export 填入 int64(len(entries))。",
+        "顺带把既有断言 len(receipt.Metrics) != 4 改成「四个基础指标都在」：数量断言在每次加指标时都会红，却测不出这四个是否幸存。",
+        "变异两条均变红：回执不回显（EntriesCounted:0）、payload 不带该指标。"
+      ]
     }
   },
   "agents": {
@@ -4304,7 +4334,8 @@
       "gw04.subgroups",
       "not02.delivery",
       "not02.latencyconsistency",
-      "gw14.interrupted"
+      "gw14.interrupted",
+      "gw14.denominator"
     ],
     "browser": [
       "not01.latencyui",
@@ -4466,7 +4497,8 @@
       "gw04.subgroups",
       "not02.delivery",
       "not02.latencyconsistency",
-      "gw14.interrupted"
+      "gw14.interrupted",
+      "gw14.denominator"
     ],
     "client": [
       "task04.claudeplanclient"
