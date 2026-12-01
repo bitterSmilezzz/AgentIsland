@@ -226,10 +226,12 @@
         "gw08.spend",
         "gw08.attempts",
         "gw08.requestcounts",
-        "gw08.notdouble"
+        "gw08.notdouble",
+        "gw08.accountbill",
+        "gw08.intentfields"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。未知费用已显式呈现（gw08 关联的 gw13.bill：账单顶层声明 complete / unpriced / interrupted，未标价与中断尝试分列，合计不再被当成完整金额）。本机与网关不双计已钉住（gw08.notdouble：本机采集只读会话根与数据库，账本记录放在采集根下也贡献 0 token——按「不认识的格式贡献为零」断言，而不是数字对拍）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；账号维度（配置尚未声明上游账号标签）。",
+      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。未知费用已显式呈现（gw08 关联的 gw13.bill：账单顶层声明 complete / unpriced / interrupted，未标价与中断尝试分列，合计不再被当成完整金额）。本机与网关不双计已钉住（gw08.notdouble：本机采集只读会话根与数据库，账本记录放在采集根下也贡献 0 token——按「不认识的格式贡献为零」断言，而不是数字对拍）。账号维度已落地（gw08.accountbill：upstream 新增 account 标签并冻结进账本，账单按账号分组，未声明归入 (unassigned)）。字段回读有守卫（gw08.intentfields：给 Intent 加字段却不复制进 Reconcile 会让读者静默看到零）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）。",
       "status": "partial"
     },
     "GW-10": {
@@ -4314,6 +4316,60 @@
         "夹具曾经踩坑：起初把 upstream 与 usage 分成两行写，而解析器是逐行判断的，于是任何变异都测不出——判据形同虚设。改成单行同时携带两者后，变异「让解析器认账本记录」立刻报出 TokensTotal:1200000。",
         "变异：在 ParseUsageLine 里加一条认出账本形状的分支 → 用例红。"
       ]
+    },
+    "gw08.accountbill": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestBillByAccount",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/accountbill_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 账号维度：账本此前只知道上游名字，不知道这笔钱是哪个账号付的。账单能按 token 与项目分，但「team-a 花了多少」答不出来。",
+        "做法与项目维度同型：配置的 upstream 新增 account 标签（只是标签，凭据仍在 auth_ref），服务端在写 intent 时冻结进账本（会话面与端点面两处；缓存命中没有上游调用，账号留空）。",
+        "账单新增 accounts 数组，按冻结值分组定价——改上游的账号标签不能把旧请求挪到另一个账号，和改价不能重写旧账、改项目不能挪动旧请求是同一条规则。未声明账号的条目归入 (unassigned) 单列，不丢也不并入某个恰好叫空名的账号。",
+        "配置校验：账号标签必须是单行，拒绝换行与制表符（标签会进账本，多行会破坏记录形状）。",
+        "用例 TestBillByAccountGroupsFrozenAccount / TestBillByAccountKeepsUnlabelledSpendVisible / TestGatewayBillGroupsByAccount；变异 2/2 变红。"
+      ]
+    },
+    "gw08.intentfields": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestReconcileCarriesEveryIntentField",
+        "./gateway/ledger/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/ledger/intent_fields_test.go"
+      ],
+      "source": [
+        "顺带补 TestReconcileCarriesEveryIntentField：这轮真实踩到「给 Intent 加了 Account 但 Reconcile 没复制」，账单整列变成 (unassigned)。守卫按「有读者的字段」逐个断言，并说明 Strategy 只写不读、因此 Entry 不带它。"
+      ]
     }
   },
   "agents": {
@@ -4472,7 +4528,9 @@
       "not02.latencyconsistency",
       "gw14.interrupted",
       "gw14.denominator",
-      "gw08.notdouble"
+      "gw08.notdouble",
+      "gw08.accountbill",
+      "gw08.intentfields"
     ],
     "browser": [
       "not01.latencyui",
@@ -4639,7 +4697,9 @@
       "not02.latencyconsistency",
       "gw14.interrupted",
       "gw14.denominator",
-      "gw08.notdouble"
+      "gw08.notdouble",
+      "gw08.accountbill",
+      "gw08.intentfields"
     ],
     "client": [
       "task04.claudeplanclient"

@@ -46,16 +46,20 @@ type Intent struct {
 	// RequestID links records from one gateway HTTP request. Attempt is its
 	// one-based upstream attempt number, or zero for a cache response.
 	// Older records have no RequestID and cannot be linked.
-	RequestID string         `json:"request_id,omitempty"`
-	Attempt   int            `json:"attempt,omitempty"`
-	Version   int            `json:"v"`
-	ID        string         `json:"id"`
-	AtMS      int64          `json:"at_ms"`
-	Token     string         `json:"token"`
-	Model     string         `json:"model"`
-	Upstream  string         `json:"upstream"`
-	Strategy  string         `json:"strategy,omitempty"`
-	Redacted  map[string]int `json:"redacted,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
+	Attempt   int    `json:"attempt,omitempty"`
+	Version   int    `json:"v"`
+	ID        string `json:"id"`
+	AtMS      int64  `json:"at_ms"`
+	Token     string `json:"token"`
+	Model     string `json:"model"`
+	Upstream  string `json:"upstream"`
+	// Strategy is the route's selection strategy. It is written for forensics
+	// only: no reader folds entries by it, so Entry does not carry it. A field
+	// that gains a reader must be added to Entry and to Reconcile together, or
+	// the value is written and silently lost — see intent_fields_test.go.
+	Strategy string         `json:"strategy,omitempty"`
+	Redacted map[string]int `json:"redacted,omitempty"`
 	// Requested is the model name the client asked for when an alias or a rule
 	// resolved it to a different one. It is omitted when nothing was rewritten,
 	// so an unchanged request keeps the record it always had.
@@ -83,6 +87,9 @@ type Intent struct {
 	// request ran. Empty means the config declared none; it is not a project
 	// named "".
 	Project string `json:"project,omitempty"`
+	// Account is the upstream billing account declared for the member that
+	// answered. Empty means none was declared; it is not an account named "".
+	Account string `json:"account,omitempty"`
 }
 
 // Result is written after the stream ends (or fails before the header).
@@ -110,6 +117,8 @@ type Entry struct {
 	// gateway recorded them.
 	Requested string
 	Routing   string
+	// Account is the upstream billing account frozen from the intent.
+	Account string
 	// Tags carry the same three shapes as the intent: a bare label, the
 	// "tagged_by:" rule name, and the two "rewrite_" outcomes. Empty means no
 	// stage declared anything at all — not that a stage ran and did nothing,
@@ -309,7 +318,7 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 	for _, id := range order {
 		i := intents[id]
 		e := Entry{ID: id, RequestID: i.RequestID, Attempt: i.Attempt, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token,
-			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags, Project: i.Project}
+			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags, Project: i.Project, Account: i.Account}
 		if r, ok := results[id]; ok {
 			e.Status = r.Status
 			e.Usage = r.Usage

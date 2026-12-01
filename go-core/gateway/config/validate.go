@@ -83,6 +83,9 @@ func validateUpstreams(cfg Config, keys KeyResolver, add func(string, string)) {
 		} else if keys != nil && !keys.Has(u.AuthRef) {
 			add(path+".auth_ref", "references a credential that does not exist")
 		}
+		if strings.TrimSpace(u.Account) != "" && strings.ContainsAny(u.Account, "\n\r\t") {
+			add(path+".account", "must be a single-line label")
+		}
 		if len(u.Models) == 0 && u.ModelsAt == "" {
 			add(path+".models", "declare models or models_from")
 		}

@@ -212,7 +212,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		// failure modes rather than a side effect of adding a route.
 		id := ledger.NewID(requestID, fmt.Sprint(attempts))
 		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempts, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy), Tags: decision.Tags, Project: s.projectOf(token)}); err != nil {
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempts, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Account: up.Account, Strategy: string(route.Strategy), Tags: decision.Tags, Project: s.projectOf(token)}); err != nil {
 			s.selection.release(route.Model, index)
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return

@@ -439,6 +439,9 @@ type BillEntry struct {
 	Token string
 	// Project is the project frozen in the ledger at request time.
 	Project string
+	// Account is the upstream billing account frozen at request time. Empty
+	// means the operator declared none for that upstream.
+	Account string
 	Model   string
 	Group   string
 	Usage   map[string]int64

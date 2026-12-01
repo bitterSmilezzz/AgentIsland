@@ -89,7 +89,7 @@ func runGatewayBill(args []string) int {
 		}
 		billEntries = append(billEntries, gateway.BillEntry{
 			Token: entry.Token, Model: entry.Model, Group: groups[entry.Token], Usage: entry.Usage,
-			AtMS: entry.AtMS, Project: entry.Project,
+			AtMS: entry.AtMS, Project: entry.Project, Account: entry.Account,
 		})
 	}
 	// BillByToken prices each entry against the table resolved for its time.
@@ -97,6 +97,7 @@ func runGatewayBill(args []string) int {
 	// table existed then, and applying today's rates would rewrite history.
 	bills := gateway.BillByTokenWithHistory(table, history, billEntries)
 	projects := gateway.BillByProject(table, history, billEntries)
+	accounts := gateway.BillByAccount(table, history, billEntries)
 	// Sum one grouping. The project view covers the same entries.
 	unpriced := 0
 	for _, bill := range bills {
@@ -111,8 +112,9 @@ func runGatewayBill(args []string) int {
 		Interrupted   int                   `json:"interrupted"`
 		Tokens        []gateway.TokenBill   `json:"tokens"`
 		Projects      []gateway.ProjectBill `json:"projects"`
+		Accounts      []gateway.AccountBill `json:"accounts"`
 	}{SchemaVersion: 1, Currency: cfg.Currency, Complete: unpriced == 0 && interrupted == 0, Unpriced: unpriced, Interrupted: interrupted,
-		Tokens: bills, Projects: projects}
+		Tokens: bills, Projects: projects, Accounts: accounts}
 	// The unit is stated rather than left to the reader: every amount below is
 	// integer micro-units, i.e. 1/1,000,000 of the declared currency.
 	out.MicroUnit = "1e-6 " + currencyOrDefault(cfg.Currency)

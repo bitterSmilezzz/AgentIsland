@@ -62,7 +62,12 @@ type Listen struct {
 }
 
 type Upstream struct {
-	Name     string           `yaml:"name"`
+	Name string `yaml:"name"`
+	// Account is the operator-declared billing account for these credentials.
+	// It is a label, never the secret: the secret stays behind auth_ref. Empty
+	// means the operator declared none, which the bill reports as unassigned
+	// rather than guessing from the upstream name.
+	Account  string           `yaml:"account,omitempty"`
 	BaseURL  string           `yaml:"base_url"`
 	AuthRef  string           `yaml:"auth_ref"`
 	Models   []string         `yaml:"models"`

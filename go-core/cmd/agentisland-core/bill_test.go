@@ -338,6 +338,78 @@ prices:
 	}
 }
 
+// TestGatewayBillGroupsByAccount pins the end-to-end path: the account declared
+// on the upstream travels through the journal into the bill, so an operator can
+// say which account paid for what.
+func TestGatewayBillGroupsByAccount(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, account := range []string{"team-a", "team-b"} {
+		id := ledger.NewID("bill-account", fmt.Sprint(i))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "priced", Upstream: "up", Account: account}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 1_000_000}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+currency: USD
+prices:
+  - model: priced
+    input_per_m: 1000000
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	captured, code, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v", code, err)
+	}
+	var out struct {
+		Accounts []struct {
+			Account  string `json:"Account"`
+			Requests int    `json:"Requests"`
+			Micro    int64  `json:"Micro"`
+		} `json:"accounts"`
+	}
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("bill output is not JSON: %v %s", err, captured)
+	}
+	if len(out.Accounts) != 2 {
+		t.Fatalf("two accounts, one each: %s", captured)
+	}
+	for _, account := range out.Accounts {
+		if account.Requests != 1 || account.Micro != 1_000_000 {
+			t.Fatalf("each account paid for one request: %s", captured)
+		}
+		if account.Account != "team-a" && account.Account != "team-b" {
+			t.Fatalf("the frozen label must travel: %s", captured)
+		}
+	}
+}
+
 // captureStdout runs fn with stdout redirected to a pipe and returns what it
 // wrote, together with the exit code.
 //
