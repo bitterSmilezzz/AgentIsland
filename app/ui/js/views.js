@@ -4,6 +4,7 @@ import { trendCardHtml, bindTrend, hourRecords } from './usage-trend.js';
 import { toolBudgetsHtml, bindToolBudgets } from './tool-budgets.js';
 import { updatePanelHtml, bindUpdatePanel } from './update-panel.js';
 import { usageContextHtml, bindUsageContext } from './usage-context.js';
+import { gatewayLedgerHtml } from './gateway-ledger.js';
 import { reportPanelHtml, bindReport, visibleReportPanel, openUsageReport } from './report-panel.js';
 import { pageSessions, hydrateSessions, refreshSessions } from './sessions-page.js';
 import { bindQuickNavigation } from './quick-navigation.js';
@@ -556,7 +557,7 @@ export function pageAnalytics(eng) {
     </div>`;
 }
 
-function renderReportBody(report, showContext = false) {
+function renderReportBody(report, showContext = false, gateway = null) {
   const u = report.usage;
   const now = new Date();
   const remaining = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate());
@@ -597,7 +598,7 @@ function renderReportBody(report, showContext = false) {
             <span class="r"><span class="tk">${compact(m.tokens)}</span><span class="cost">${costText(m.cost, m.cost_estimated)}</span></span></div>
           <div class="hbar"><i style="width:${Math.max(2, 100 * m.tokens / maxTool)}%"></i></div>
         </div>`).join('') || '<div class="c-faint" style="font-size:10px;margin-top:6px">暂无模型明细</div>'}
-    </div>${showContext ? usageContextHtml(report.context24h, u.tokens24h, compact) : ''}`;
+    </div>${showContext ? usageContextHtml(report.context24h, u.tokens24h, compact) : ''}${gateway ? gatewayLedgerHtml(gateway) : ''}`;
 }
 
 // MARK: Agent 详情页（AgentDetailView）
@@ -846,7 +847,19 @@ export async function hydrateReport() {
     const contextFocused=body.contains(focus)&&focus.matches('[data-usage-context]>summary');
     const contextDetail=body.querySelector('[data-usage-context]');
     if(contextDetail)body.dataset.usageContextOpen=String(contextDetail.open);
-    body.innerHTML = analytics ? renderReportBody(report, isWorkbench()&&st.workbenchPage==='tokenAnalytics') : renderDetailBody(report, snap);
+        // The gateway journal belongs to a separate process. It is fetched only for
+    // the analytics page, and a read failure is reported as "could not read"
+    // rather than as "nothing configured" - the two mean different things.
+    let gateway = null;
+    if (analytics && isWorkbench() && st.workbenchPage === 'tokenAnalytics') {
+      try {
+        gateway = await invoke('get_gateway_ledger', {});
+      } catch {
+        gateway = { configured: true, dir: '', reason: 'read failed' };
+      }
+    }
+    if (!current()) return;
+    body.innerHTML = analytics ? renderReportBody(report, isWorkbench()&&st.workbenchPage==='tokenAnalytics', gateway) : renderDetailBody(report, snap);
     bindUsageContext(body);
     if(contextFocused)body.querySelector('[data-usage-context]>summary')?.focus({preventScroll:true});
     if(analytics){bindTrend(body.querySelector('[data-usage-trend]'),report.hourly30d,body.dataset.trendRange??'24',range=>{body.dataset.trendRange=range;});if(rangeFocused)body.querySelector(`[data-usage-range="${body.dataset.trendRange}"]`)?.focus({preventScroll:true});}

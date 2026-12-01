@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { gatewayLedgerHtml } from '../app/ui/js/gateway-ledger.js';
+
+// 未配置：没有测量过，措辞不能出现任何数字。
+const off = gatewayLedgerHtml({ configured: false });
+assert.match(off, /未接入/);
+assert.match(off, /没有测量过网关花费/);
+assert.doesNotMatch(off, /0 条|0 tokens|<table/, 'a disconnected gateway has no readings to show');
+assert.doesNotMatch(off, /<details[^>]* open/, 'starts collapsed');
+
+// 已配置但读不到：必须给出原因，且不冒充零。
+const broken = gatewayLedgerHtml({ configured: true, dir: '/tmp/x', reason: 'no journal under the configured directory' });
+assert.match(broken, /待核对/);
+assert.match(broken, /未能读取账本/);
+assert.match(broken, /no journal under the configured directory/);
+assert.doesNotMatch(broken, /暂无记录|<table/, 'an unreadable journal is not an empty one');
+
+// 已配置且可读：数字来自账本，且各自带口径。
+const ok = { configured: true, dir: '/var/state', entries: 3, requests: 1, attempts: 2, unlinked: 1 };
+const html = gatewayLedgerHtml(ok);
+assert.match(html, /已接入 · 3 条记录/);
+assert.match(html, /已记录请求<\/td><td>1<\/td><td>按 RequestID 去重/);
+assert.match(html, /上游尝试<\/td><td>2<\/td>/);
+assert.match(html, /无法归组的历史记录<\/td><td>1<\/td>/);
+assert.match(html, /账本条目总数<\/td><td>3<\/td>/);
+assert.match(html, /写账本的不是本机采集/);
+
+// 已配置、可读、但账本为空：这是「接入成功且暂无记录」，不是「未接入」。
+const empty = gatewayLedgerHtml({ configured: true, dir: '/var/state', entries: 0, requests: 0, attempts: 0, unlinked: 0 });
+assert.match(empty, /已接入 · 暂无记录/);
+assert.match(empty, /账本里还没有任何记录/);
+assert.doesNotMatch(empty, /未接入/);
+
+// 拒绝形状不对的载荷：计数缺失、负数、entries < requests 都不可当作已读。
+for (const bad of [
+  { configured: true, dir: '/v', entries: 1, requests: 2, attempts: 2, unlinked: 0 },
+  { configured: true, dir: '/v', entries: -1, requests: 0, attempts: 0, unlinked: 0 },
+  { configured: true, dir: '/v', entries: 1 },
+  { configured: true, dir: '/v', entries: 1.5, requests: 1, attempts: 1, unlinked: 0 },
+]) {
+  assert.match(gatewayLedgerHtml(bad), /待核对/, JSON.stringify(bad));
+}
+assert.match(gatewayLedgerHtml({ configured: true, dir: '/v', entries: 2, requests: 1, attempts: 1, unlinked: 0, reason: 'stale' }), /待核对/,
+  'a stale reason must not be ignored');
+
+// 转义：目录与原因都可能来自用户输入。
+const hostile = { configured: true, dir: '<img src=x onerror=1>', entries: 1, requests: 1, attempts: 1, unlinked: 0, reason: '' };
+assert.doesNotMatch(gatewayLedgerHtml(hostile), /<img/);
+assert.match(gatewayLedgerHtml(hostile), /&lt;img/);
+const hostileReason = { configured: true, dir: '/v', reason: '<script>alert(1)</script>' };
+assert.doesNotMatch(gatewayLedgerHtml(hostileReason), /<script/);
+
+console.log('PASS: gateway ledger keeps not-configured, unreadable and empty apart, counts carry their basis, hostile paths escape');
