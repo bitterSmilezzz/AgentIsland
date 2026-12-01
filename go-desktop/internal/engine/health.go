@@ -21,9 +21,20 @@ func IsHung(observedSince, highSince *time.Time, now time.Time, duration time.Du
 	return &value
 }
 
-// EvaluateHealth mirrors the Rust health::evaluate rules for the dimensions this
-// build can observe. isHung stays nil until sustained-observation tracking exists.
+// EvaluateHealth scores the dimensions this build can observe, with no memory
+// trend (a caller that has one must use EvaluateHealthWithGrowth).
 func EvaluateHealth(running bool, isHung *bool, cpu *float64, memoryText string) Health {
+	return EvaluateHealthWithGrowth(running, isHung, cpu, memoryText, MemoryGrowthEvidence{})
+}
+
+// EvaluateHealthWithGrowth folds the sustained memory-growth evidence into the
+// score.
+//
+// Growth is a *trend* reading, not a leak: CONTEXT 的「内存增长观测」 says steady
+// high RSS must not be scored, and only the two-window increase earns a
+// deduction. It is deliberately a small deduction with a "look, do not restart"
+// suggestion, because the evidence proves a trend and nothing more.
+func EvaluateHealthWithGrowth(running bool, isHung *bool, cpu *float64, memoryText string, growth MemoryGrowthEvidence) Health {
 	if !running {
 		return Health{Score: 100, Grade: "healthy", GradeLabel: "健康", Summary: "未运行（待机休眠）", Issues: []string{}, Suggestion: "智能体未启动或在会话间隙休眠，无系统资源占用"}
 	}
@@ -41,6 +52,11 @@ func EvaluateHealth(running bool, isHung *bool, cpu *float64, memoryText string)
 			deduction += 10
 			issues = append(issues, fmt.Sprintf("CPU 负荷较高 (%.1f%%)", *cpu))
 		}
+	}
+	if growth.Growing {
+		// A trend, not a diagnosis: one notch, never critical on its own.
+		deduction += 10
+		issues = append(issues, growth.Text)
 	}
 	if deduction > 100 {
 		deduction = 100

@@ -33,32 +33,36 @@ type WorkStats struct {
 }
 
 type Snapshot struct {
-	ID                 string        `json:"id"`
-	Name               string        `json:"name"`
-	Glyph              string        `json:"glyph"`
-	Emoji              string        `json:"emoji"`
-	Level              string        `json:"level"`
-	LevelLabel         string        `json:"level_label"`
-	Observability      Observability `json:"observability"`
-	IsHung             *bool         `json:"is_hung"`
-	Health             Health        `json:"health"`
-	ProcessRunning     bool          `json:"process_running"`
-	Installed          *bool         `json:"installed"`
-	CPUPercent         float64       `json:"cpu_percent"`
-	WorkStats          WorkStats     `json:"work_stats"`
-	Provenance         *string       `json:"provenance"`
-	ProvenanceSuffix   string        `json:"provenance_suffix"`
-	MemoryBytes        uint64        `json:"memory_bytes"`
-	MemoryText         string        `json:"memory_text"`
-	LastActivityText   string        `json:"last_activity_text"`
-	TokenUsage         *TokenUsage   `json:"token_usage"`
-	PID                *int          `json:"pid"`
-	CurrentAction      string        `json:"current_action"`
-	SubagentCount      int           `json:"subagent_count"`
-	SessionProbeHealth any           `json:"session_probe_health"`
-	BackgroundTasks    []any         `json:"background_tasks"`
-	Subagents          []any         `json:"subagents"`
-	TokenBreakdown     any           `json:"token_breakdown"`
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	Glyph         string        `json:"glyph"`
+	Emoji         string        `json:"emoji"`
+	Level         string        `json:"level"`
+	LevelLabel    string        `json:"level_label"`
+	Observability Observability `json:"observability"`
+	IsHung        *bool         `json:"is_hung"`
+	// MemoryGrowth carries the structured sustained-growth verdict. The UI reads
+	// this instead of matching wording in Issues: a string match stops working
+	// silently the day somebody rewords the text.
+	MemoryGrowth       *MemoryGrowthEvidence `json:"memory_growth,omitempty"`
+	Health             Health                `json:"health"`
+	ProcessRunning     bool                  `json:"process_running"`
+	Installed          *bool                 `json:"installed"`
+	CPUPercent         float64               `json:"cpu_percent"`
+	WorkStats          WorkStats             `json:"work_stats"`
+	Provenance         *string               `json:"provenance"`
+	ProvenanceSuffix   string                `json:"provenance_suffix"`
+	MemoryBytes        uint64                `json:"memory_bytes"`
+	MemoryText         string                `json:"memory_text"`
+	LastActivityText   string                `json:"last_activity_text"`
+	TokenUsage         *TokenUsage           `json:"token_usage"`
+	PID                *int                  `json:"pid"`
+	CurrentAction      string                `json:"current_action"`
+	SubagentCount      int                   `json:"subagent_count"`
+	SessionProbeHealth any                   `json:"session_probe_health"`
+	BackgroundTasks    []any                 `json:"background_tasks"`
+	Subagents          []any                 `json:"subagents"`
+	TokenBreakdown     any                   `json:"token_breakdown"`
 }
 
 type State struct {

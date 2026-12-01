@@ -49,3 +49,34 @@ func TestHealthMatchesRustRules(t *testing.T) {
 		t.Fatalf("unmeasured: %+v", unmeasured)
 	}
 }
+
+// TestHealthScoresSustainedGrowthButNotSteadyUsage pins the split ADR 0019 exists
+// for: a sustained increase earns a small deduction and a look-at-it suggestion,
+// while a steady high resident set earns nothing at all.
+func TestHealthScoresSustainedGrowthButNotSteadyUsage(t *testing.T) {
+	cpu := 10.0
+	hung := false
+	flat := EvaluateHealthWithGrowth(true, &hung, &cpu, "4.0G", MemoryGrowthEvidence{})
+	if flat.Score != 100 {
+		t.Fatalf("a steady 4GiB resident set must not cost score: %+v", flat)
+	}
+	growing := MemoryGrowthEvidence{Kind: MemoryGrowthKind, Growing: true, DeltaBytes: 1024 * mi,
+		CurrentBytes: 4 * gi, WindowSeconds: 600, Text: "十分钟内增长 1 GiB，当前占用 4 GiB。这是资源趋势提醒，不证明泄漏"}
+	scored := EvaluateHealthWithGrowth(true, &hung, &cpu, "4.0G", growing)
+	if scored.Score != 90 {
+		t.Fatalf("one notch off for a trend: %+v", scored)
+	}
+	found := false
+	for _, issue := range scored.Issues {
+		if strings.Contains(issue, "不证明泄漏") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the growth evidence must reach the issue list verbatim: %+v", scored.Issues)
+	}
+	// A trend alone must never be critical: it proves growth, not a fault.
+	if scored.Grade == "critical" {
+		t.Fatalf("growth alone must not read as critical: %+v", scored)
+	}
+}

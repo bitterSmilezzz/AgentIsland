@@ -2,8 +2,13 @@
 export function healthReason(snapshot) {
   const issues = snapshot.health?.issues ?? [];
   if (snapshot.is_hung === true) return { label: '疑似卡死', detail: issues.join('；') || '持续高负荷，请检查任务是否仍有进展' };
-  const memory = issues.find(s => s.includes('内存连续增长'));
-  if (memory) return { label: '内存增长', detail: memory };
+  // Read the structured verdict, not the wording of an issue string. Matching
+  // 中文 text is exactly how the previous build shipped a branch that no real
+  // input could ever reach (BUG-032).
+  const growth = snapshot.memory_growth;
+  if (growth?.growing === true) {
+    return { label: '内存增长', detail: growth.text || issues.join('；') };
+  }
   const cpu = issues.find(s => s.includes('CPU'));
   if (cpu) return { label: 'CPU 偏高', detail: cpu };
   return issues.length ? { label: '资源提醒', detail: issues.join('；') } : null;

@@ -110,20 +110,23 @@ type processSample struct {
 }
 
 type processSampler struct {
-	mu             sync.Mutex
-	last           map[int]sampleMark
-	lastTime       time.Time
-	profiles       []agents.AgentProfile
-	table          []trees.Hit
-	apps           *installed.Apps
-	cliNames       []string
-	codexHome      string
-	agentHome      string
-	catalog        sessioncatalog.Store
-	catalogAt      time.Time
-	lastWrite      map[string]int64
-	observed       map[string]time.Time
-	high           map[string]time.Time
+	mu        sync.Mutex
+	last      map[int]sampleMark
+	lastTime  time.Time
+	profiles  []agents.AgentProfile
+	table     []trees.Hit
+	apps      *installed.Apps
+	cliNames  []string
+	codexHome string
+	agentHome string
+	catalog   sessioncatalog.Store
+	catalogAt time.Time
+	lastWrite map[string]int64
+	observed  map[string]time.Time
+	high      map[string]time.Time
+	// memoryGrowth keeps one bounded RSS series per profile so the sustained
+	// growth rule can be evaluated. Steady high RSS must never score here.
+	memoryGrowth   map[string]*engine.MemoryGrowthWindow
 	tokenRoots     map[string][]string
 	usageDB        map[string]tokens.Database
 	disabledAgents []string
@@ -183,7 +186,8 @@ func newProcessSampler(codexHome, agentHome string) *processSampler {
 	}
 	return &processSampler{
 		last: map[int]sampleMark{}, observed: map[string]time.Time{}, high: map[string]time.Time{},
-		profiles: profiles, cliNames: cliNames, apps: installed.New(cliNames),
+		memoryGrowth: map[string]*engine.MemoryGrowthWindow{},
+		profiles:     profiles, cliNames: cliNames, apps: installed.New(cliNames),
 		tokenRoots: roots, usageDB: usageDB, tokenUsage: map[string]*engine.TokenUsage{},
 		codexHome: codexHome, agentHome: agentHome, lastWrite: map[string]int64{},
 		taskActivity: taskActivity{spans: map[string]workSpan{}, durations: duration.NewTracker()},
@@ -582,7 +586,15 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 		}
 		observed := s.observed[profile.ID]
 		hung := engine.IsHung(&observed, highSince, now, time.Duration(current.RunawayDurationThreshold*float64(time.Second)))
+		window := s.memoryGrowth[profile.ID]
+		if window == nil {
+			window = &engine.MemoryGrowthWindow{}
+			s.memoryGrowth[profile.ID] = window
+		}
+		growth := window.Observe(sample.pid, sample.memory, now)
 		snapshot := engine.MakeSnapshot(profile, profile.Glyph, profile.Emoji, profile.CPUFloor, current.CPUThreshold, sample.pid, cpu, sample.memory, hung, usage)
+		snapshot.Health = engine.EvaluateHealthWithGrowth(true, hung, &cpu, snapshot.MemoryText, growth)
+		snapshot.MemoryGrowth = &growth
 		var probe sessionprobe.Probe
 		var sessionMod int64
 		switch profile.ID {
