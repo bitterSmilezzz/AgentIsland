@@ -29,6 +29,8 @@ func Validate(cfg Config, keys KeyResolver) error {
 	validateTokens(cfg, add)
 	validateRoutes(cfg, add)
 	validateRouting(cfg, add)
+	// Every name that lands in a ledger record is bounded in one place.
+	validateNames(cfg, add)
 	validatePrices(cfg, add)
 	validateGovernance(cfg, add)
 	validateCache(cfg, add)
