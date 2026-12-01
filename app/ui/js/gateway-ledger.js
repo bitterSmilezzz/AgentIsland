@@ -17,6 +17,24 @@ function breakdownTable(aria, headers, rows, basis) {
 
 // gatewayLedgerHtml renders the desktop's read-only view of a separately-run
 // gateway journal.
+function billSection(view) {
+  if (view?.billing_configured !== true) {
+    return '<p class="usage-context-limit" role="status">未配置网关配置文件：不显示金额，因为没人测量过花费。</p>';
+  }
+  const reason = typeof view?.billing_reason === 'string' ? view.billing_reason.trim() : '';
+  if (reason || !view?.bill) {
+    return '<p class="usage-context-limit" role="status">无法计价：' + esc(reason || '账本或价目表不可用') + '</p>';
+  }
+  const bill = view.bill;
+  const rows = (bill.tokens || []).filter(t => t && typeof t.token === 'string' && count(t.micro));
+  const head = '<p>计价单位：' + esc(bill.micro_unit || '') + '；完整：' + (bill.complete ? '是' : '否')
+    + '；未计价 ' + esc(bill.unpriced) + ' 条；中断 ' + esc(bill.interrupted) + ' 条。</p>';
+  if (!rows.length) return head + '<p role="status">没有可计价的记录。</p>';
+  return head + '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="费用分组"><table><thead><tr><th scope="col">令牌</th><th scope="col">请求</th><th scope="col">微单位</th></tr></thead><tbody>'
+    + rows.map(t => '<tr><td>' + esc(t.token) + '</td><td>' + esc(t.requests) + '</td><td>' + esc(t.micro) + '</td></tr>').join('')
+    + '</tbody></table></div>';
+}
+
 export function gatewayLedgerHtml(view) {
 
   const heading = '<details class="usage-context" data-gateway-ledger><summary>网关账本<span>';
@@ -52,7 +70,8 @@ export function gatewayLedgerHtml(view) {
       + rows.map(([label, value, basis]) => '<tr><td>' + esc(label) + '</td><td>' + esc(value) + '</td><td>' + esc(basis) + '</td></tr>').join('')
       + '</tbody></table></div>';
   const extra = breakdownTable('账号分组', ['账号', '记录条数', '口径'], accounts, '冻结进账本的 account 字段')
-    + breakdownTable('模型分组', ['模型', '记录条数', '口径'], models, '冻结进账本的 route model 字段');
+    + breakdownTable('模型分组', ['模型', '记录条数', '口径'], models, '冻结进账本的 route model 字段')
+    + billSection(view);
   return heading + (empty ? '已接入 · 暂无记录</span></summary>' : '已接入 · ' + esc(view.entries) + ' 条记录</span></summary>')
     + '<div class="usage-context-body"><p>下表统计网关账本中保留的记录。</p>' + mainTable + extra
     + '<p class="usage-context-limit">' + esc(view.dir) + '</p></div></details>';

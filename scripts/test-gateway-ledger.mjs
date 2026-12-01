@@ -66,3 +66,16 @@ assert.match(models, />m<\/td><td>2/);
 
 const hostileBreakdown = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'bad', intents: -1 }], models: [] });
 assert.match(hostileBreakdown, /待核对/, 'malformed breakdown must not show numbers');
+
+const billingOff = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [], billing_configured: false });
+assert.match(billingOff, /未配置网关配置文件/, 'no config means no money figures');
+assert.doesNotMatch(billingOff, /微单位/, 'must not invent zero spend');
+
+const billingOk = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [],
+  billing_configured: true, bill: { complete: true, unpriced: 0, interrupted: 0, micro_unit: '1e-6 USD', tokens: [{ token: 'local', requests: 1, micro: 1000000 }] } });
+assert.match(billingOk, /费用分组/);
+assert.match(billingOk, /1e-6 USD/);
+
+const billingBad = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [], billing_configured: true, billing_reason: '配置文件无法加载' });
+assert.match(billingBad, /无法计价/, 'a broken price table must not show numbers');
+assert.doesNotMatch(billingBad, /费用分组/);

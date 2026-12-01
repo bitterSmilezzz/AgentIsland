@@ -856,7 +856,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "无法读取网关账本设置")
 			return
 		}
-		writeJSON(w, ReadGatewayLedger(current.GatewayStateDir))
+		writeJSON(w, ReadGatewayLedger(current.GatewayStateDir, current.GatewayConfigPath))
 		return
 	case "provider_scan_tools":
 		writeJSON(w, provider.ScanTools(a.CodexHome))

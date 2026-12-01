@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/billing"
 	"agentisland.local/core/gateway/config"
 	"agentisland.local/core/gateway/ledger"
 )
@@ -68,30 +69,10 @@ func runGatewayBill(args []string) int {
 		fmt.Fprintln(os.Stderr, "gateway: ledger reconcile:", err)
 		return 2
 	}
-	groups := map[string]string{}
-	for _, token := range cfg.Tokens {
-		groups[token.ID] = token.Group
-	}
-	billEntries := make([]gateway.BillEntry, 0, len(entries))
-	interrupted := 0
-	for _, entry := range entries {
-		if gateway.IsCacheHit(entry.Upstream) {
-			continue
-		}
-		switch entry.Status {
-		case ledger.StatusInterrupted:
-			// An upstream attempt may have consumed tokens before interruption.
-			interrupted++
-			continue
-		case ledger.StatusOK, ledger.StatusFailed:
-		default:
-			continue
-		}
-		billEntries = append(billEntries, gateway.BillEntry{
-			Token: entry.Token, Model: entry.Model, Group: groups[entry.Token], Usage: entry.Usage,
-			AtMS: entry.AtMS, Project: entry.Project, Account: entry.Account,
-		})
-	}
+	// The inclusion rules live in one place (billing.BillEntriesFromLedger) so the
+	// CLI and the desktop panel cannot drift into two different definitions of
+	// "what gets billed".
+	billEntries, interrupted := billing.BillEntriesFromLedger(&cfg, entries)
 	// BillByToken prices each entry against the table resolved for its time.
 	// An entry before the first declared version is listed as unpriced: no
 	// table existed then, and applying today's rates would rewrite history.

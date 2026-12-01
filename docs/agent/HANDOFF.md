@@ -2246,7 +2246,9 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **面板模型（2026-12-01）**：`models` 数组与账号表同型（`CountModelsByIntent`，route model 计价名）。
 
-**仍未做**：五维账目的**费用**界面；会话维度（HTTP 面无可信会话身份）。
+**面板费用（2026-12-01）**：设置新增 `gateway_config_path`（绝对路径，留空＝不在面板计价）；`ReadGatewayLedger(dir, configPath)` 复用 `gateway/billing`（与 CLI 同一套入账规则）出只读账单摘要。**没有价目表就不显示金额**——未配置/加载失败只说明原因。
+
+**仍未做**：费用按账号/模型的分组金额（当前只到 token 维度）；会话维度（HTTP 面无可信会话身份）。
 
 ## GW-08 配置名体的统一上限（2026-12-01）
 

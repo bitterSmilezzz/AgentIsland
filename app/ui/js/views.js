@@ -1904,6 +1904,8 @@ const SETTING_FIELDS = [
   { group: '网关账本', items: [
     { key: 'gateway_state_dir', label: '网关状态目录', type: 'text',
       hint: '填写 gateway serve --state-dir 的绝对路径，留空解除关联' },
+    { key: 'gateway_config_path', label: '网关配置文件', type: 'text',
+      hint: '填写 gateway serve --config 的绝对路径，留空表示不在面板计价' },
   ]},
   { group: 'Token 与预算', items: [
     { key: 'token_alert_enabled', label: 'Token 暴涨告警', type: 'bool' },

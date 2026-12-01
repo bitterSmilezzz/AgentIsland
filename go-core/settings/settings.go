@@ -77,6 +77,8 @@ type Settings struct {
 	// line in another process. Empty means no gateway is connected, which the
 	// UI must show as "not connected" rather than as zero spend.
 	GatewayStateDir      string
+	// GatewayConfigPath is gateway config.yaml paired with the state dir for billing.
+	GatewayConfigPath    string
 	OTLPEndpoint         string
 	OTLPInterval         float64
 	ToolTokenBudgets     map[string]int64

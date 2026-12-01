@@ -42,6 +42,7 @@ func decode(data []byte) (Settings, error) {
 	assignInt(raw, "daily_token_budget", &s.DailyTokenBudget)
 	assignBool(raw, "otlp_enabled", &s.OTLPEnabled)
 	assignString(raw, "gateway_state_dir", &s.GatewayStateDir)
+	assignString(raw, "gateway_config_path", &s.GatewayConfigPath)
 	assignString(raw, "otlp_endpoint", &s.OTLPEndpoint)
 	assignFloat(raw, "otlp_interval", &s.OTLPInterval)
 	assignBool(raw, "budget_alert_enabled", &s.BudgetAlertEnabled)
@@ -299,6 +300,12 @@ func (s Settings) Patch(patch map[string]json.RawMessage) (Settings, error) {
 			if err := json.Unmarshal(field, &directory); err != nil || directory == nil ||
 				(*directory != "" && !filepath.IsAbs(*directory)) {
 				return s, errors.New("网关状态目录需要绝对路径，留空可解除关联")
+			}
+		} else if key == "gateway_config_path" {
+			var path *string
+			if err := json.Unmarshal(field, &path); err != nil || path == nil ||
+				(*path != "" && !filepath.IsAbs(*path)) {
+				return s, errors.New("网关配置文件需要绝对路径，留空表示不在面板计价")
 			}
 		} else if _, ok := merged[key]; !ok {
 			return s, errors.New("unknown setting: " + key)

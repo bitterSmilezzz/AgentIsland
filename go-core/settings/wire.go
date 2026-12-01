@@ -56,6 +56,7 @@ type wireSettings struct {
 	// Rust never wrote must not appear in the default document. It travels only
 	// once the operator actually connects a gateway.
 	GatewayStateDir      string           "json:\"gateway_state_dir,omitempty\""
+	GatewayConfigPath      string           "json:\"gateway_config_path,omitempty\""
 	OTLPInterval         rustFloat        "json:\"otlp_interval\""
 	ToolTokenBudgets     map[string]int64 "json:\"tool_token_budgets\""
 	BudgetAlertEnabled   bool             "json:\"budget_alert_enabled\""
@@ -144,6 +145,7 @@ func (s Settings) wire() wireSettings {
 		DailyTokenBudget: s.DailyTokenBudget, OTLPEnabled: s.OTLPEnabled,
 		OTLPEndpoint: s.OTLPEndpoint, OTLPInterval: rustFloat(s.OTLPInterval),
 		GatewayStateDir:  s.GatewayStateDir,
+		GatewayConfigPath: s.GatewayConfigPath,
 		ToolTokenBudgets: budgets, BudgetAlertEnabled: s.BudgetAlertEnabled,
 		NotificationPolicy: s.NotificationPolicy, PlayCompletionSound: s.PlayCompletionSound,
 		DisabledAgents: disabled, LaunchAtLogin: s.LaunchAtLogin, HideDockedSliver: s.HideDockedSliver,

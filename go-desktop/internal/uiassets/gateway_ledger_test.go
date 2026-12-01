@@ -18,12 +18,12 @@ import (
 // exists for: "no gateway connected" and "connected gateway with nothing
 // served" are different answers, and neither may read as zero spend.
 func TestGatewayLedgerKeepsUnconfiguredApartFromEmpty(t *testing.T) {
-	if view := ReadGatewayLedger(""); view.Configured || view.Entries != 0 || view.Requests != 0 || view.Reason != "" {
+	if view := ReadGatewayLedger("", ""); view.Configured || view.Entries != 0 || view.Requests != 0 || view.Reason != "" {
 		t.Fatalf("an undeclared directory is not configured and has no reason: %+v", view)
 	}
 	// A configured directory that holds no journal is configured-but-missing,
 	// not empty: the two call for different UI copy.
-	missing := ReadGatewayLedger(t.TempDir())
+	missing := ReadGatewayLedger(t.TempDir(), "")
 	if !missing.Configured || missing.Reason == "" || missing.Entries != 0 {
 		t.Fatalf("a missing journal must be named, not reported as empty: %+v", missing)
 	}
@@ -57,7 +57,7 @@ func TestGatewayLedgerReadsTheJournalWithoutCreatingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	view := ReadGatewayLedger(dir)
+	view := ReadGatewayLedger(dir, "")
 	if !view.Configured || view.Reason != "" {
 		t.Fatalf("a readable journal must not carry a reason: %+v", view)
 	}
@@ -77,7 +77,7 @@ func TestGatewayLedgerReadsTheJournalWithoutCreatingIt(t *testing.T) {
 	// A directory with no journal: reading it must leave it untouched.
 	empty := t.TempDir()
 	before, _ := os.ReadDir(empty)
-	if got := ReadGatewayLedger(empty); got.Configured == false || got.Reason == "" {
+	if got := ReadGatewayLedger(empty, ""); got.Configured == false || got.Reason == "" {
 		t.Fatalf("an empty directory has no journal: %+v", got)
 	}
 	after, _ := os.ReadDir(empty)
@@ -178,5 +178,59 @@ func TestGatewayLedgerWorkbenchBrowser(t *testing.T) {
 		t.Fatalf("gateway ledger browser check: %v\n%s", err, out)
 	} else {
 		t.Logf("%s", out)
+	}
+}
+
+// TestGatewayLedgerBillsWhenAConfigIsDeclared pins the fee view: with a
+// config path the ledger gains a priced bill, and without one it must say so
+// rather than show zero spend.
+func TestGatewayLedgerBillsWhenAConfigIsDeclared(t *testing.T) {
+	dir := t.TempDir()
+	journal, err := ledger.New(filepath.Join(dir, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ledger.NewID("bill", "1")
+	if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "priced", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 1000000}}); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+    group: team
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+currency: USD
+prices:
+  - model: priced
+    input_per_m: 1000000
+`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	view := ReadGatewayLedger(dir, cfgPath)
+	if !view.BillingConfigured || view.BillingReason != "" {
+		t.Fatalf("a loadable config is billing-configured: %+v", view)
+	}
+	if view.Bill == nil || !view.Bill.Complete || len(view.Bill.Tokens) != 1 || view.Bill.Tokens[0].Micro <= 0 {
+		t.Fatalf("the bill must price the recorded usage: %+v", view.Bill)
+	}
+	countsOnly := ReadGatewayLedger(dir, "")
+	if countsOnly.BillingConfigured || countsOnly.Bill != nil {
+		t.Fatalf("without a config path there is no price: %+v", countsOnly)
 	}
 }
