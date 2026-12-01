@@ -8,20 +8,41 @@ import (
 
 // TestGatewayMetricsCarryTheFourDimensions pins what is exported: counts and
 // one latency percentile, each as its own gauge.
-func TestGatewayMetricsCarryTheFourDimensions(t *testing.T) {
+func TestGatewayMetricsCarryEveryDeclaredGauge(t *testing.T) {
 	p95 := int64(120)
-	metrics := GatewaySnapshot{Requests: 10, Errors: 2, Interrupted: 1, P95MS: &p95}.Metrics("1700000000000000000")
-	if len(metrics) != 4 {
-		t.Fatalf("four gauges, got %d", len(metrics))
-	}
-	names := map[string]bool{}
+	metrics := GatewaySnapshot{
+		Requests: 10, Errors: 2, Interrupted: 1, P95MS: &p95,
+		RequestCounts: &GatewayRequestCounts{RecordedRequests: 4, RecordedAttempts: 6, UnlinkedEntries: 1},
+	}.Metrics("1700000000000000000")
+	// A count assertion would go red every time a gauge is added without
+	// checking that the older ones survived. Every declared name must be present
+	// exactly once instead.
+	names := map[string]int{}
 	for _, raw := range metrics {
 		metric := raw.(map[string]any)
-		names[metric["name"].(string)] = true
+		names[metric["name"].(string)]++
 	}
-	for _, want := range []string{MetricGatewayRequests, MetricGatewayErrors, MetricGatewayInterrupted, MetricGatewayP95MS} {
-		if !names[want] {
-			t.Fatalf("missing %s in %v", want, names)
+	want := []string{MetricGatewayRequests, MetricGatewayErrors, MetricGatewayInterrupted, MetricGatewayP95MS,
+		MetricGatewayRecordedRequests, MetricGatewayRecordedAttempts, MetricGatewayUnlinkedEntries}
+	if len(names) != len(want) || len(metrics) != len(want) {
+		t.Fatalf("every declared gauge, once each: %v", names)
+	}
+	for _, name := range want {
+		if names[name] != 1 {
+			t.Fatalf("missing or duplicated %s in %v", name, names)
+		}
+	}
+}
+
+// TestRequestCountGaugesAreOmittedWithoutThem keeps the ledger reconciliation
+// from appearing as a measured zero when the caller did not pass it.
+func TestRequestCountGaugesAreOmittedWithoutThem(t *testing.T) {
+	metrics := GatewaySnapshot{Requests: 3, Errors: 0}.Metrics("1")
+	for _, raw := range metrics {
+		metric := raw.(map[string]any)
+		name := metric["name"].(string)
+		if name == MetricGatewayRecordedRequests || name == MetricGatewayRecordedAttempts || name == MetricGatewayUnlinkedEntries {
+			t.Fatalf("an absent reconciliation must not travel as zero: %s", name)
 		}
 	}
 }

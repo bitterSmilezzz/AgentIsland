@@ -69,8 +69,10 @@ func runGatewayExport(args []string) int {
 	requests := int64(observation.Requests)
 	errorsCount := int64(observation.Failed)
 	interrupted := int64(observation.Interrupted)
+	counts := otlp.GatewayRequestCounts(ledger.CountRequests(entries))
 	gatewaySnapshot := &otlp.GatewaySnapshot{
-		Requests: requests, Errors: errorsCount, Interrupted: interrupted,
+		RequestCounts: &counts,
+		Requests:      requests, Errors: errorsCount, Interrupted: interrupted,
 	}
 	// The percentile is only reported when there is a measured sample: a zero
 	// p95 would read as "fast" when it means "nothing measured".

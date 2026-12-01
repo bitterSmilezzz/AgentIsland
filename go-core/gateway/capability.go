@@ -9,20 +9,14 @@ import "sort"
 // dispatches that command" are different facts that drift apart silently. It is
 // data rather than prose so a gate can check it in both directions: a claimed
 // subcommand must exist, and an implemented subcommand must be claimed.
-//
-// The GUI and web columns are deliberately absent. Declaring a column nothing
-// checks would put unchecked claims next to checked ones in the same table,
-// which is how a matrix stops being evidence.
+// Workbench references are checked against the navigation table.
 type EntryCapability struct {
 	// Name is the operator-facing ability, in the words a person would use.
 	Name string
 	// Command is the gateway subcommand that performs it, e.g. "bill".
 	Command string
-	// Page is the workbench page key that shows the same readings, empty when
-	// the GUI has no equivalent.
-	//
-	// It is a claim about another table, so it is checked against that table
-	// (app/ui/js/navigation.js workbenchPages) rather than trusted.
+	// Page is a related workbench navigation key. The navigation check
+	// establishes that the page exists. Functional parity requires UI evidence.
 	Page string
 	// Reads and Writes say whether the subcommand touches state: a reader is
 	// safe to run while the service is up, a writer is not.

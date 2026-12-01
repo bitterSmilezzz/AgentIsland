@@ -205,7 +205,9 @@ func (s *Server) UseRedactionStore(dir string, key []byte) error {
 }
 
 // nextSequence returns a per-process increasing number for request identity.
-func (s *Server) nextSequence() uint64 { return s.sequence.Add(1) }
+func (s *Server) newRequestID() string {
+	return ledger.NewID(s.instance, fmt.Sprint(s.sequence.Add(1)))
+}
 
 // instanceID is a random per-process token. It is generated once and never
 // persisted, so two processes sharing one ledger directory cannot mint the
@@ -510,6 +512,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	// failing candidates stops instead of alternating between them.
 	tried := make(map[string]bool, len(route.Members))
 	lastClass, lastStatus := "no_candidate", http.StatusServiceUnavailable
+	requestID := s.newRequestID()
 	attempts := 0
 	for {
 		index, member, err := s.selection.pick(route.Model, tried)
@@ -595,14 +598,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			// same route differently must not share an answer, because the
 			// upstreams behind them are different services.
 			key = gateway.NewCacheKey(up.Name, upstreamModel, string(to), out)
-			if s.lookupCache(w, key, token, model, restorer) {
+			if s.lookupCache(w, key, token, model, requestID, restorer) {
 				s.selection.release(route.Model, index)
 				return
 			}
 		}
-		id := ledger.NewID(token, model, s.instance, fmt.Sprint(s.nextSequence()))
+		id := ledger.NewID(requestID, fmt.Sprint(attempts))
 		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy), Tags: decision.Tags, Project: s.projectOf(token)}); err != nil {
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempts, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy), Tags: decision.Tags, Project: s.projectOf(token)}); err != nil {
 			s.selection.release(route.Model, index)
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return

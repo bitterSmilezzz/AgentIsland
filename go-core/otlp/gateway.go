@@ -5,7 +5,10 @@ package otlp
 // two.
 const (
 	// MetricGatewayRequests is the number of requests in the sampled set.
-	MetricGatewayRequests = "agentisland.gateway.requests"
+	MetricGatewayRequests         = "agentisland.gateway.requests"
+	MetricGatewayRecordedRequests = "agentisland.gateway.recorded_requests"
+	MetricGatewayRecordedAttempts = "agentisland.gateway.recorded_attempts"
+	MetricGatewayUnlinkedEntries  = "agentisland.gateway.unlinked_entries"
 	// MetricGatewayErrors is the number that failed.
 	MetricGatewayErrors = "agentisland.gateway.errors"
 	// MetricGatewayInterrupted is the number that never produced a result. It
@@ -28,7 +31,15 @@ type GatewaySnapshot struct {
 	Errors      int64
 	Interrupted int64
 	// P95MS is present only when at least one completed request was timed.
-	P95MS *int64
+	P95MS         *int64
+	RequestCounts *GatewayRequestCounts
+}
+
+// GatewayRequestCounts holds the ledger request and attempt reconciliation.
+type GatewayRequestCounts struct {
+	RecordedRequests int64
+	RecordedAttempts int64
+	UnlinkedEntries  int64
 }
 
 // Metrics renders the gateway gauges for an export payload.
@@ -37,6 +48,13 @@ func (g GatewaySnapshot) Metrics(nanos string) []any {
 		gatewayGauge(MetricGatewayRequests, "1", g.Requests, nanos),
 		gatewayGauge(MetricGatewayErrors, "1", g.Errors, nanos),
 		gatewayGauge(MetricGatewayInterrupted, "1", g.Interrupted, nanos),
+	}
+	if counts := g.RequestCounts; counts != nil {
+		metrics = append(metrics,
+			gatewayGauge(MetricGatewayRecordedRequests, "1", counts.RecordedRequests, nanos),
+			gatewayGauge(MetricGatewayRecordedAttempts, "1", counts.RecordedAttempts, nanos),
+			gatewayGauge(MetricGatewayUnlinkedEntries, "1", counts.UnlinkedEntries, nanos),
+		)
 	}
 	if g.P95MS != nil {
 		metrics = append(metrics, gatewayGauge(MetricGatewayP95MS, "ms", *g.P95MS, nanos))

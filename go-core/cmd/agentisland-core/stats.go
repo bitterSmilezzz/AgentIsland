@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/ledger"
@@ -38,6 +39,9 @@ func runGatewayStats(args []string) int {
 		fmt.Fprintln(os.Stderr, "gateway: ledger reconcile:", err)
 		return 2
 	}
+	if *model != "" {
+		entries = slices.DeleteFunc(entries, func(entry ledger.Entry) bool { return entry.Model != *model })
+	}
 	var observation gateway.Observation
 	var sliding *gateway.Sliding
 	if *windowMS > 0 {
@@ -55,9 +59,6 @@ func runGatewayStats(args []string) int {
 		sliding, _ = gateway.NewSliding(*windowMS, nowMS, 4)
 	}
 	for _, entry := range entries {
-		if *model != "" && entry.Model != *model {
-			continue
-		}
 		// A cache hit was served without an upstream call: it counts as a served
 		// request, and it has no latency to contribute. Its recorded 0 is
 		// "nothing was measured", so feeding it to the percentiles would report
@@ -87,6 +88,7 @@ func runGatewayStats(args []string) int {
 		Percentiles []metric `json:"percentiles"`
 	}
 	out := struct {
+		ledger.RequestCounts
 		SchemaVersion int    `json:"schema_version"`
 		Model         string `json:"model,omitempty"`
 		Requests      int    `json:"requests"`
@@ -101,7 +103,7 @@ func runGatewayStats(args []string) int {
 		Percentiles  []metric       `json:"percentiles"`
 		ErrorClasses map[string]int `json:"error_classes,omitempty"`
 		Windows      []windowOut    `json:"windows,omitempty"`
-	}{SchemaVersion: 1, Model: *model, Requests: observation.Requests, OK: observation.OK,
+	}{RequestCounts: ledger.CountRequests(entries), SchemaVersion: 1, Model: *model, Requests: observation.Requests, OK: observation.OK,
 		Failed: observation.Failed, Interrupted: observation.Interrupted,
 		ErrorClasses: observation.ErrorClasses}
 	if rate, ok := observation.ErrorRate(); ok {

@@ -1,7 +1,7 @@
 // Package ledger is the gateway request journal. Records are append-only,
 // fsynced at the required point, and bounded on disk. Two records describe
-// one request: intent (before the response header) and result (after the
-// stream). A request with only an intent is incomplete, never a success.
+// one upstream attempt or cache response: intent and result. An intent
+// without a result is incomplete.
 package ledger
 
 import (
@@ -43,14 +43,19 @@ const (
 
 // Intent is written and fsynced before any response header is sent.
 type Intent struct {
-	Version  int            `json:"v"`
-	ID       string         `json:"id"`
-	AtMS     int64          `json:"at_ms"`
-	Token    string         `json:"token"`
-	Model    string         `json:"model"`
-	Upstream string         `json:"upstream"`
-	Strategy string         `json:"strategy,omitempty"`
-	Redacted map[string]int `json:"redacted,omitempty"`
+	// RequestID links records from one gateway HTTP request. Attempt is its
+	// one-based upstream attempt number, or zero for a cache response.
+	// Older records have no RequestID and cannot be linked.
+	RequestID string         `json:"request_id,omitempty"`
+	Attempt   int            `json:"attempt,omitempty"`
+	Version   int            `json:"v"`
+	ID        string         `json:"id"`
+	AtMS      int64          `json:"at_ms"`
+	Token     string         `json:"token"`
+	Model     string         `json:"model"`
+	Upstream  string         `json:"upstream"`
+	Strategy  string         `json:"strategy,omitempty"`
+	Redacted  map[string]int `json:"redacted,omitempty"`
 	// Requested is the model name the client asked for when an alias or a rule
 	// resolved it to a different one. It is omitted when nothing was rewritten,
 	// so an unchanged request keeps the record it always had.
@@ -90,14 +95,16 @@ type Result struct {
 	ErrorClass string           `json:"error_class,omitempty"`
 }
 
-// Entry is a reconciled request view used by readers.
+// Entry is a reconciled view of one attempt or cache response.
 type Entry struct {
-	ID       string
-	Status   Status // StatusInterrupted means intent without result
-	AtMS     int64
-	Model    string
-	Upstream string
-	Token    string
+	RequestID string
+	Attempt   int
+	ID        string
+	Status    Status // StatusInterrupted means intent without result
+	AtMS      int64
+	Model     string
+	Upstream  string
+	Token     string
 	// Requested and Routing carry the routing trail: what the client asked for
 	// and how it was resolved. Both are empty on records written before the
 	// gateway recorded them.
@@ -301,7 +308,7 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 	entries := make([]Entry, 0, len(order))
 	for _, id := range order {
 		i := intents[id]
-		e := Entry{ID: id, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token,
+		e := Entry{ID: id, RequestID: i.RequestID, Attempt: i.Attempt, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token,
 			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags, Project: i.Project}
 		if r, ok := results[id]; ok {
 			e.Status = r.Status

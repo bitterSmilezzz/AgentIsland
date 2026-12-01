@@ -193,6 +193,58 @@ func TestGatewayExportExcludesCacheHitsFromLatency(t *testing.T) {
 	}
 }
 
+// TestGatewayExportCarriesRequestAttemptCounts pins the exported denominators:
+// one client request with two attempts, plus one unlinked legacy record.
+func TestGatewayExportCarriesRequestAttemptCounts(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const requestID = "req-export"
+	for attempt, status := range []ledger.Status{ledger.StatusFailed, ledger.StatusOK} {
+		id := ledger.NewID(requestID, fmt.Sprint(attempt+1))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempt + 1, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: status, DurationMS: 100}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	legacy := ledger.NewID("legacy-export")
+	if err := journal.WriteIntent(ledger.Intent{ID: legacy, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.WriteResult(ledger.Result{ID: legacy, Status: ledger.StatusOK, DurationMS: 50}); err != nil {
+		t.Fatal(err)
+	}
+	var received []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	if code := runGatewayExport([]string{"--state-dir", state, "--endpoint", srv.URL}); code != 0 {
+		t.Fatalf("export: %d", code)
+	}
+	for _, want := range []struct {
+		name  string
+		value float64
+	}{
+		{"agentisland.gateway.recorded_requests", 1},
+		{"agentisland.gateway.recorded_attempts", 2},
+		{"agentisland.gateway.unlinked_entries", 1},
+	} {
+		got, ok := exportedGauge(t, string(received), want.name)
+		if !ok {
+			t.Fatalf("the payload must carry %s: %s", want.name, received)
+		}
+		if got != want.value {
+			t.Fatalf("%s: got %v, want %v", want.name, got, want.value)
+		}
+	}
+}
+
 // TestGatewayExportOmitsUnmeasuredPercentile pins that an empty journal does
 // not report a zero latency.
 func TestGatewayExportOmitsUnmeasuredPercentile(t *testing.T) {

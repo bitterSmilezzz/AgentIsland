@@ -2202,6 +2202,41 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **仍未做**：尝试（attempt）与客户端请求的归组——见上一条的未做项，这是同一块（账本口径）剩下的部分。
 
+## GW-08 请求与上游尝试分开计数（2026-12-01）
+
+此前 fallback 时每次尝试各写一条账本记录、id 互不相关，日志里分不出「1 个客户端请求试了 3 次」与「3 个客户端请求」。
+
+**做法**：进入路由循环前生成一个 HTTP 请求级的 `RequestID`，每次尝试写一个从 1 起的 `Attempt` 序号。记录 ID 仍由二者派生，所以同一请求的不同结果不会写到同一个 ID 上——`noadd` 的「重复结果覆盖而非累加」语义不变；跨进程唯一性沿用 `instance`。
+
+**缓存边界（本轮踩到自己挖的坑）**：先把缓存命中的 ID 改成请求级，结果三条重复命中不再合并，`TestTokenBudgetIgnoresCacheAvoidedUsage` 当场变红——「节省用量」会按命中次数重复累加。正确做法是两个身份分开：`ID` 仍按「答案键 + 配置修订」稳定派生（重复命中覆盖），`RequestID` 写真实请求。否则「一次请求失败后命中缓存」会被算成两个请求。`Attempt=0` 明确表示没有发生上游调用。
+
+**对账口径只声明一次**：`ledger.CountRequests` 输出 `RecordedRequests / RecordedAttempts / UnlinkedEntries`，CLI `stats` 与 OTLP 导出都调它（各自用自己的用例断言接线）。无 `RequestID` 的历史条目单列，不冒充前两个计数。既有 `stats.requests` 仍是账本条目数——只新增字段，不改旧字段语义，避免升级后同一个字段换一个意思。
+
+**`--model` 过滤放在计数与窗口锚点之前**：否则筛选范围与报出的数字不对应；已加用例钉住。
+
+**文档更正**：`docs/spec/入口能力矩阵.md` 与 `capability.go` 里「GUI 列没有可机检锚点」的表述已删除——该说法在上一提交后就不再成立。现在写明：页面键存在性有单向核对，功能对拍仍待验收。
+
+**变异**：每次尝试各生成 RequestID → 两个 ID 不同，用例红；缓存记录改回 `RequestID: id` → 报「答案身份与请求身份是不同的事实」。第二条起初不变红，因为 ID 与 RequestID 在正常路径下本就不同——补上「二者不得相等」的断言后才真拒错。
+
+**未做**：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；本机与网关不双计的对账口径。
+
+## GW-08 请求和上游尝试分开计数（2026-12-01）
+
+此前 fallback 时每次尝试各写一条账本记录，id 互不相关，所以日志里分不出「1 个客户端请求试了 3 次」与「3 个客户端请求」。
+
+**做法**：进入路由循环前生成一个 HTTP 请求级的 `RequestID`（`ledger.NewID(instance, sequence）`），每次尝试写入 `Attempt` 序号（从 1 起）。记录 ID 仍由 `RequestID + Attempt` 派生，因此同一请求的不同结果不会写到同一个 ID 上——`noadd` 的「重复结果覆盖而非累加」语义不变。跨进程唯一性沿用 `instance`。
+
+**缓存边界**：缓存命中的 ID 仍按「答案键 + 配置修订」稳定派生，重复命中合并一条，否则「节省用量」会按命中次数重复累加。后来把 `RequestID` 与稳定 ID 绑定：这样对账时能看到「一个记录代表一个被压缩的缓存答案」。`Attempt=0` 明确表示没有发生上游调用。任何把缓存 ID 改成请求级 ID 的尝试都会让 `TestTokenBudgetIgnoresCacheAvoidedUsage` 变红——本轮真实发生过一次，已当场修复。
+
+**对账口径只声明一次**：`ledger.CountRequests` 输出 `RecordedRequests / RecordedAttempts / UnlinkedEntries`。CLI stats 与 OTLP 导出都调用它。无 `RequestID` 的历史条目单列，不冒充前两个计数。
+
+**兼容性**：`--model` 在计数前生效，筛选后的请求数与尝试数才与范围一致。既有 `stats.requests` 仍是账本条目数，只新增字段、不改旧字段语义。
+
+**文档更正**：删除「能力矩阵没有 GUI 锚点」的过时表述，改为「页面键存在性有单向核对，功能对拍仍待验收」。
+
+**验证**：新增检查项 `gw08.attempts` 与 `gw08.requestcounts` 加入 fast/ci；变异「每次尝试各生成 RequestID」→ `TestRequestIDLinksEveryAttemptOfOneClientRequest` 报出两个不同的 ID；缓存 ID 回归由预算用例拒住。全量 Go 测试 core 50 包 + desktop 全部通过。
+
+
 ## GW-14 告警的 p95 不再被缓存命中掩盖，并修一处覆盖声明失真（2026-12-01）
 
 **第三处同一根因**：`evaluateAlert` 把窗口内每条记录都喂给聚合，缓存命中的 0ms 进入 p95。于是

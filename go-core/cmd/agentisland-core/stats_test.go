@@ -131,6 +131,99 @@ func TestGatewayStatsExcludesCacheHitsFromLatency(t *testing.T) {
 	}
 }
 
+// TestGatewayStatsSeparatesRequestsFromAttempts pins the two denominators on the
+// CLI surface: a failover is one request with two attempts, and the counts
+// agree with the ledger instead of adding up to three.
+func TestGatewayStatsSeparatesRequestsFromAttempts(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const requestID = "req-1"
+	for attempt, status := range []ledger.Status{ledger.StatusFailed, ledger.StatusOK} {
+		id := ledger.NewID(requestID, fmt.Sprint(attempt+1))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempt + 1, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: status, DurationMS: int64(100 * (attempt + 1))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One legacy record with no request id: it cannot be linked and must be
+	// reported apart rather than silently counted as another request.
+	legacy := ledger.NewID("legacy")
+	if err := journal.WriteIntent(ledger.Intent{ID: legacy, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.WriteResult(ledger.Result{ID: legacy, Status: ledger.StatusOK, DurationMS: 50}); err != nil {
+		t.Fatal(err)
+	}
+	out, code, err := captureStdout(func() int {
+		return runGatewayStats([]string{"--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("stats: code=%d err=%v", code, err)
+	}
+	var result struct {
+		Requests         int `json:"requests"`
+		RecordedRequests int `json:"recorded_requests"`
+		RecordedAttempts int `json:"recorded_attempts"`
+		UnlinkedEntries  int `json:"unlinked_entries"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("stats output is not JSON: %v %s", err, out)
+	}
+	// Existing counts stay entry-based so earlier readers do not change meaning.
+	if result.Requests != 3 {
+		t.Fatalf("the journal holds three entries: %+v", result)
+	}
+	if result.RecordedRequests != 1 || result.RecordedAttempts != 2 || result.UnlinkedEntries != 1 {
+		t.Fatalf("one request, two attempts, one unlinked record: %+v", result)
+	}
+}
+
+// TestGatewayStatsModelFilterPrecedesCounts pins the filter order: counts, the
+// request/attempt denominators and the window anchor all describe the same
+// scope. Counting before filtering would report requests the caller did not ask
+// about.
+func TestGatewayStatsModelFilterPrecedesCounts(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(model, requestID string, attempt int) {
+		id := ledger.NewID(requestID, fmt.Sprint(attempt))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempt, AtMS: 1, Token: "local", Model: model, Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 10}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("kept", "req-kept", 1)
+	write("kept", "req-kept", 2)
+	write("other", "req-other", 1)
+	out, code, err := captureStdout(func() int {
+		return runGatewayStats([]string{"--state-dir", state, "--model", "kept"})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("stats: code=%d err=%v", code, err)
+	}
+	var result struct {
+		Requests         int `json:"requests"`
+		RecordedRequests int `json:"recorded_requests"`
+		RecordedAttempts int `json:"recorded_attempts"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("stats output is not JSON: %v %s", err, out)
+	}
+	if result.Requests != 2 || result.RecordedRequests != 1 || result.RecordedAttempts != 2 {
+		t.Fatalf("the counts must describe only the asked-for model: %+v", result)
+	}
+}
+
 // TestGatewayStatsReportsNotMeasured keeps an empty journal from looking
 // healthy: no data is not a zero error rate.
 func TestGatewayStatsReportsNotMeasured(t *testing.T) {

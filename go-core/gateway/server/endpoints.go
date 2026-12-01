@@ -184,6 +184,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 	}
 	tried := make(map[string]bool, len(route.Members))
 	lastClass, lastStatus := "no_candidate", http.StatusServiceUnavailable
+	requestID := s.newRequestID()
 	attempts := 0
 	for {
 		index, member, err := s.selection.pick(route.Model, tried)
@@ -209,9 +210,9 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 		// and replays a JSON answer; an image or speech reply is a different
 		// kind of value, and semantic reuse is a separate feature with its own
 		// failure modes rather than a side effect of adding a route.
-		id := ledger.NewID(token, model, s.instance, fmt.Sprint(s.nextSequence()))
+		id := ledger.NewID(requestID, fmt.Sprint(attempts))
 		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy), Tags: decision.Tags, Project: s.projectOf(token)}); err != nil {
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempts, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Strategy: string(route.Strategy), Tags: decision.Tags, Project: s.projectOf(token)}); err != nil {
 			s.selection.release(route.Model, index)
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return

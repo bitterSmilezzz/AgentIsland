@@ -223,10 +223,12 @@
         "gw08.reportpanel",
         "gw08.ledger",
         "gw08.noadd",
-        "gw08.spend"
+        "gw08.spend",
+        "gw08.attempts",
+        "gw08.requestcounts"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径已落地（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；尝试与客户端请求的归组（账本目前每次尝试各写一条记录，日志里无法归组）；本机与网关不双计的对账口径。",
+      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；本机与网关不双计的对账口径。",
       "status": "partial"
     },
     "GW-10": {
@@ -2580,6 +2582,64 @@
         "已知压缩：缓存命中的 id 按答案键与配置修订派生，重复命中合成一条记录（这是\u300c不重复相加\u300d的既有设计），所以账本无法回答\u300c一个缓存答案服务了多少次\u300d。"
       ]
     },
+    "gw08.attempts": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRequestID",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/request_id_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 请求与尝试的账目归组：fallback 时每次尝试各写一条记录、id 互不相关，日志里分不出「1 个客户端请求试了 3 次」与「3 个客户端请求」。",
+        "做法：进入路由循环前生成一个 HTTP 请求级的 RequestID，每次尝试写一个从 1 起的 Attempt 序号；记录 ID 仍由二者派生，所以同一请求的不同结果不会写到同一个 ID 上（noadd 的覆盖语义不变）。",
+        "缓存命中的两个身份分开：ID 仍按答案键与配置修订稳定派生（重复命中覆盖而非累加节省用量），RequestID 写真实请求（否则「一次请求失败后命中缓存」会被算成两个请求）。Attempt=0 表示未发生上游调用。",
+        "模型过滤在计数与窗口锚点之前生效：--model 下的请求数、尝试数与分位都描述同一个范围。",
+        "变异两条均变红：每次尝试各生成 RequestID → 两个 ID 不同；缓存记录改回 RequestID: id → 报「答案身份与请求身份是不同的事实」。本轮曾自带一次回归（缓存 ID 改成请求级后三条命中不再合并，TestTokenBudgetIgnoresCacheAvoidedUsage 变红），已修。"
+      ]
+    },
+    "gw08.requestcounts": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestCountRequests",
+        "./gateway/ledger/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/ledger/request_counts_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 五维账目里「请求」与「尝试」是两个不同分母，且必须一次声明。ledger.CountRequests 是唯一实现，CLI stats 与 OTLP 导出都调它。",
+        "三个读数分开：RecordedRequests（有 RequestID 的去重计数）、RecordedAttempts（Attempt>0 的条目）、UnlinkedEntries（无 RequestID 的历史条目）。历史条目不计入前两者，避免把未测当成测得。",
+        "既有 stats 字段保留原语义（requests = 账本条目数），只新增字段，不改旧值：升级后同一个字段不会突然变一个意思。",
+        "已登记的局限：缓存命中按答案键合并，所以 RecordedRequests 是「账本里能归组的请求数」，不是服务过的请求数；入口就被拒绝（未写账本）的请求不在其中。",
+        "变异：把 UnlinkedEntries 归入 RecordedRequests，或把缓存命中算作一次尝试，用例均变红。"
+      ]
+    },
     "gw08.ledger": {
       "command": [
         "go",
@@ -4269,6 +4329,8 @@
       "gw08.budgets",
       "gw08.usagecontext",
       "gw08.spend",
+      "gw08.attempts",
+      "gw08.requestcounts",
       "gw08.usagetrend",
       "gw08.reportpanel",
       "gw10.prompts",
@@ -4418,6 +4480,8 @@
       "gw08.budgets",
       "gw08.usagecontext",
       "gw08.spend",
+      "gw08.attempts",
+      "gw08.requestcounts",
       "gw08.usagetrend",
       "gw08.reportpanel",
       "gw10.prompts",

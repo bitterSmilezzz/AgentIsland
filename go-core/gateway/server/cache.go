@@ -27,7 +27,7 @@ func (s *Server) cacheRevision() string {
 // A hit is recorded in the ledger with its own status: an answer served from
 // cache cost no upstream call, and a usage page that counted it as a request
 // would overstate spend. It is still a served request, so the entry exists.
-func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token, model string, restore *restorer) bool {
+func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token, model, requestID string, restore *restorer) bool {
 	if s.cache == nil {
 		return false
 	}
@@ -35,8 +35,10 @@ func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token,
 	if !found.Hit {
 		return false
 	}
-	// The id names the request identity and the revision, not the answer bytes:
-	// two hits of the same entry must not look like two different requests.
+	// Two identities are needed here. ID names the answer and the revision, so a
+	// repeated hit replaces the previous result instead of adding the avoided
+	// usage again. RequestID names the request that was served, so a request
+	// which failed over and then hit the cache still counts once.
 	id := ledger.NewID(token, model, s.instance, "cache", key.String(), s.cacheRevision())
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-AgentIsland-Cache", "hit")
@@ -55,7 +57,7 @@ func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token,
 	// what makes "how much did the cache save" answerable from the journal: a
 	// hit spends nothing now, but the saving is exactly the call it avoided.
 	// Empty usage stays empty: an unrecorded figure must not read as zero.
-	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: cacheUpstream, Project: s.projectOf(token)})
+	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: cacheUpstream, Project: s.projectOf(token)})
 	_ = s.ledger.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 0,
 		Usage: s.cache.Usage(key, s.cacheRevision())})
 	return true
