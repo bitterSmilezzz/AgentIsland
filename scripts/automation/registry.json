@@ -350,10 +350,11 @@
         "gw04.select",
         "gw04.aliaschain",
         "gw04.candmodel",
-        "gw04.subgroups"
+        "gw04.subgroups",
+        "gw04.routequota"
       ],
-      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。嵌套组已完成（gw04.subgroups：Decode 校验前展开，跨组共享的叶子不再重复加权）；候选级模型名覆盖已完成（gw04.candmodel：只改发给上游的字节，缓存键随上游名，账本仍记 route 名以便对得上价目表）。待做：路由组配额。",
-      "status": "partial"
+      "coverage_note": "done — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。嵌套组已完成（gw04.subgroups：Decode 校验前展开，跨组共享的叶子不再重复加权）；候选级模型名覆盖已完成（gw04.candmodel：只改发给上游的字节，缓存键随上游名，账本仍记 route 名以便对得上价目表）。路由组额度由 routes[].budget 声明（gw04.routequota），同一路由的别名、令牌与端点共享额度。按账本已记录输入与输出用量及在途预留核算，缓存命中不扣额度。",
+      "status": "done"
     },
     "GW-05": {
       "title": "条件/意图/会话路由",
@@ -4157,6 +4158,33 @@
         "2026-12-01 补 TestCandidateModelOverrideSplitsTheCache：两成员不同 upstream 拼写各打一遍，缓存打开，各上游必须各收 1 次（键跟 upstream 名不按 route 共享）。"
       ]
     },
+    "gw04.routequota": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRouteBudget",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/route_budget_test.go"
+      ],
+      "source": [
+        "routes[].budget 缺省或为 0 时不限额。额度按账本中解析后的路由名核算，令牌预算、令牌组预算和路由预算可同时使用。",
+        "会话和端点共用路由预留。拒绝返回 429 route_budget_exceeded，回收已占用的令牌和令牌组预留。热更新额度沿用保留账本中的既有用量，并出现在配置预览。",
+        "隔离变异删除路由预留导致第二个令牌触达上游；改用令牌归集路由历史用量导致耗尽后仍返回 200。"
+      ]
+    },
     "gw04.subgroups": {
       "command": [
         "go",
@@ -4755,6 +4783,7 @@
       "gw04.candmodel",
       "gw13.groupquota",
       "gw04.subgroups",
+      "gw04.routequota",
       "not02.delivery",
       "not02.latencyconsistency",
       "gw14.interrupted",
@@ -4932,6 +4961,7 @@
       "gw04.candmodel",
       "gw13.groupquota",
       "gw04.subgroups",
+      "gw04.routequota",
       "not02.delivery",
       "not02.latencyconsistency",
       "gw14.interrupted",

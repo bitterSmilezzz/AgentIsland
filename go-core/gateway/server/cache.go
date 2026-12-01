@@ -57,7 +57,7 @@ func (s *Server) lookupCache(w http.ResponseWriter, key gateway.CacheKey, token,
 	// what makes "how much did the cache save" answerable from the journal: a
 	// hit spends nothing now, but the saving is exactly the call it avoided.
 	// Empty usage stays empty: an unrecorded figure must not read as zero.
-	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: cacheUpstream, Project: claim.project})
+	_ = s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, AtMS: s.now().UnixMilli(), Token: token, Model: model, Upstream: cacheUpstream, Project: claim.project, GroupID: claim.groupID})
 	_ = s.ledger.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 0,
 		Usage: s.cache.Usage(key, s.cacheRevision())})
 	return true

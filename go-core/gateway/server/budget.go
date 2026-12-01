@@ -36,11 +36,15 @@ func budgetEstimate(bodyBytes int, maxOutput int) uint64 {
 type budgetHold struct {
 	token   gateway.Reservation
 	group   gateway.Reservation
+	route   gateway.Reservation
 	groupID string
+	routeID string
 	project string
 }
 
-func (h budgetHold) Empty() bool { return h.token.Tokens == 0 && h.group.Tokens == 0 }
+func (h budgetHold) Empty() bool {
+	return h.token.Tokens == 0 && h.group.Tokens == 0 && h.route.Tokens == 0
+}
 
 const budgetLedgerUnavailable = "budget_ledger_unavailable"
 
@@ -50,6 +54,7 @@ func (s *Server) reserveBudget(token, model, remoteAddr string, estimate uint64)
 	s.mu.Lock()
 	policy, ok := s.policies[token]
 	groupBudget, groupDeclared := s.groupBudgets[policy.Group]
+	routeBudget := s.routeBudgets[model]
 	s.mu.Unlock()
 	if !ok {
 		return budgetHold{}, false, gateway.TokenUnknown
@@ -61,7 +66,13 @@ func (s *Server) reserveBudget(token, model, remoteAddr string, estimate uint64)
 	if groupDeclared {
 		hold.groupID = ledger.NewID("quota-group", policy.Group)
 	}
-	if policy.Budget == 0 && groupBudget == 0 {
+	// The route budget is keyed on the route model, which is exactly what the
+	// ledger freezes on every record: no extra field is needed to attribute an
+	// old request to the route it ran.
+	if routeBudget != 0 {
+		hold.routeID = model
+	}
+	if policy.Budget == 0 && groupBudget == 0 && routeBudget == 0 {
 		return hold, true, ""
 	}
 
@@ -71,7 +82,7 @@ func (s *Server) reserveBudget(token, model, remoteAddr string, estimate uint64)
 	if err != nil {
 		return budgetHold{}, false, budgetLedgerUnavailable
 	}
-	var tokenUsed, groupUsed uint64
+	var tokenUsed, groupUsed, routeUsed uint64
 	for _, entry := range entries {
 		usage := gateway.SpendUsage(entry.Upstream, entry.Usage)
 		if policy.Budget != 0 && entry.Token == token {
@@ -79,6 +90,9 @@ func (s *Server) reserveBudget(token, model, remoteAddr string, estimate uint64)
 		}
 		if groupBudget != 0 && entry.GroupID == hold.groupID {
 			groupUsed = addBudgetUsage(groupUsed, usage)
+		}
+		if routeBudget != 0 && entry.Model == hold.routeID {
+			routeUsed = addBudgetUsage(routeUsed, usage)
 		}
 	}
 	hold.token, ok = reserveRemaining(s.reservations, token, estimate, tokenUsed, policy.Budget)
@@ -89,6 +103,12 @@ func (s *Server) reserveBudget(token, model, remoteAddr string, estimate uint64)
 	if !ok {
 		s.reservations.Settle(token, hold.token)
 		return budgetHold{}, false, gateway.GroupBudgetExceeded
+	}
+	hold.route, ok = reserveRemaining(s.routeReservations, hold.routeID, estimate, routeUsed, routeBudget)
+	if !ok {
+		s.reservations.Settle(token, hold.token)
+		s.groupReservations.Settle(hold.groupID, hold.group)
+		return budgetHold{}, false, gateway.RouteBudgetExceeded
 	}
 	return hold, true, ""
 }
@@ -121,6 +141,7 @@ func (s *Server) settleBudget(token string, hold budgetHold) {
 	defer s.budgetMu.Unlock()
 	s.reservations.Settle(token, hold.token)
 	s.groupReservations.Settle(hold.groupID, hold.group)
+	s.routeReservations.Settle(hold.routeID, hold.route)
 }
 
 // maxOutputOf reads the declared output ceiling from the request body.

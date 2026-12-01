@@ -12,3 +12,11 @@ func groupBudgetTable(cfg config.Config) map[string]uint64 {
 	}
 	return table
 }
+
+func routeBudgetTable(cfg config.Config) map[string]uint64 {
+	table := make(map[string]uint64, len(cfg.Routes))
+	for _, route := range cfg.Routes {
+		table[route.Model] = route.Budget
+	}
+	return table
+}

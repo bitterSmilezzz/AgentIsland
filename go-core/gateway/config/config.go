@@ -129,7 +129,11 @@ func (t Token) Policy(used uint64) (gateway.TokenPolicy, error) {
 }
 
 type Route struct {
-	Model      string              `yaml:"model"`
+	Model string `yaml:"model"`
+	// Budget caps what this route may spend in total, across every token that
+	// names it. Zero means "not declared", which is distinct from "spent": a
+	// route without a budget is unlimited, not empty.
+	Budget     uint64              `yaml:"budget,omitempty"`
 	Strategy   gateway.Strategy    `yaml:"strategy"`
 	Members    []string            `yaml:"members"`
 	Conditions []gateway.Condition `yaml:"conditions"`

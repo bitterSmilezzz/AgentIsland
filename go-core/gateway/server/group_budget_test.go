@@ -150,7 +150,6 @@ func TestGroupHoldStopsTwoTokensAtOnce(t *testing.T) {
 		fmt.Fprint(w, `{"id":"x","choices":[],"usage":{"prompt_tokens":4,"completion_tokens":2}}`)
 	}))
 	defer up.Close()
-	defer close(release)
 	cfg := groupConfig(up.URL, []config.Group{{Name: "team", Budget: 8}},
 		config.Token{ID: "secret-a", Group: "team"}, config.Token{ID: "secret-b", Group: "team"})
 	s := newTestServer(t, cfg)
@@ -174,6 +173,13 @@ func TestGroupHoldStopsTwoTokensAtOnce(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("second request did not resolve")
+	}
+	// The upstream handler is still parked on release: it has to be let go
+	// before the test ends, or the server close waits for a request that never
+	// finishes and the temporary directory cannot be removed.
+	close(release)
+	if code := <-first; code != http.StatusOK {
+		t.Fatalf("the first request must be served: %d", code)
 	}
 }
 

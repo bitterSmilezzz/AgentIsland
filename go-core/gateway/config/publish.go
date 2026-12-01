@@ -98,6 +98,7 @@ func flatten(cfg Config) map[string]string {
 		p := fmt.Sprintf("routes[%d]", i)
 		out[p+".model"] = r.Model
 		out[p+".strategy"] = string(r.Strategy)
+		out[p+".budget"] = fmt.Sprint(r.Budget)
 		out[p+".members"] = strings.Join(r.Members, ",")
 		out[p+".conditions"] = fmt.Sprintf("%d", len(r.Conditions))
 		for j, a := range r.Candidates {

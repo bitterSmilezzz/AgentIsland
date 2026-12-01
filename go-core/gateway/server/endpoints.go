@@ -124,7 +124,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 	claim, allowed, reason := s.reserveBudget(token, resolved.Model, r.RemoteAddr, budgetEstimate(len(request.Body), maxOutputOf(request.Body)))
 	if !allowed {
 		status := http.StatusForbidden
-		if reason == gateway.TokenBudgetExceeded || reason == gateway.GroupBudgetExceeded {
+		if reason == gateway.TokenBudgetExceeded || reason == gateway.GroupBudgetExceeded || reason == gateway.RouteBudgetExceeded {
 			status = http.StatusTooManyRequests
 			w.Header().Set("Retry-After", "60")
 		} else if reason == budgetLedgerUnavailable {

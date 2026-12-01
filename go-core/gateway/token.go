@@ -42,6 +42,10 @@ const (
 	// group is spent. It is a separate code from the token's own budget: the
 	// caller has to know which limit to raise.
 	GroupBudgetExceeded = "group_budget_exceeded"
+	// RouteBudgetExceeded reports that the shared allowance of the route is
+	// spent. It is separate from the token's and the group's codes: the
+	// operator has to know which of the three limits to raise.
+	RouteBudgetExceeded = "route_budget_exceeded"
 	TokenModelDenied    = "token_model_denied"
 	TokenAddressDenied  = "token_address_denied"
 )

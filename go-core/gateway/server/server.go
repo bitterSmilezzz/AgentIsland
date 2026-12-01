@@ -93,6 +93,8 @@ type Server struct {
 	// id and a group's hold is settled on its own schedule.
 	groupBudgets      map[string]uint64
 	groupReservations *gateway.ReservationLedger
+	routeBudgets      map[string]uint64
+	routeReservations *gateway.ReservationLedger
 }
 
 // localMinutes returns the local time as minutes from midnight. The routing
@@ -156,6 +158,7 @@ func (s *Server) ApplyConfig(cfg config.Config) error {
 	s.upstreams = upstreams
 	s.policies = policies
 	s.groupBudgets = groupBudgetTable(cfg)
+	s.routeBudgets = routeBudgetTable(cfg)
 	s.mu.Unlock()
 	if s.cache != nil {
 		s.cache.InvalidateRevision(config.Revision(cfg))
@@ -294,7 +297,9 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 	s.cache = buildCache(cfg)
 	s.reservations = gateway.NewReservationLedger()
 	s.groupBudgets = groupBudgetTable(cfg)
+	s.routeBudgets = routeBudgetTable(cfg)
 	s.groupReservations = gateway.NewReservationLedger()
+	s.routeReservations = gateway.NewReservationLedger()
 	return s, nil
 }
 
@@ -482,7 +487,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	claim, allowed, reason := s.reserveBudget(token, resolved.Model, r.RemoteAddr, estimate)
 	if !allowed {
 		status := http.StatusForbidden
-		if reason == gateway.TokenBudgetExceeded || reason == gateway.GroupBudgetExceeded {
+		if reason == gateway.TokenBudgetExceeded || reason == gateway.GroupBudgetExceeded || reason == gateway.RouteBudgetExceeded {
 			// A spent budget is a limit, not a permission problem: 429 with a
 			// hint is the honest answer for a caller deciding whether to retry.
 			status = http.StatusTooManyRequests
