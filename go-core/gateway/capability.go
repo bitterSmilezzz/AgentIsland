@@ -18,6 +18,12 @@ type EntryCapability struct {
 	Name string
 	// Command is the gateway subcommand that performs it, e.g. "bill".
 	Command string
+	// Page is the workbench page key that shows the same readings, empty when
+	// the GUI has no equivalent.
+	//
+	// It is a claim about another table, so it is checked against that table
+	// (app/ui/js/navigation.js workbenchPages) rather than trusted.
+	Page string
 	// Reads and Writes say whether the subcommand touches state: a reader is
 	// safe to run while the service is up, a writer is not.
 	Reads  bool
@@ -31,13 +37,13 @@ type EntryCapability struct {
 // not exist.
 func GatewayCapabilities() []EntryCapability {
 	return []EntryCapability{
-		{Name: "serve the loopback gateway", Command: "serve", Writes: true},
-		{Name: "bill the ledger", Command: "bill", Reads: true},
-		{Name: "aggregate ledger statistics", Command: "stats", Reads: true},
-		{Name: "validate or publish the config", Command: "config", Reads: true, Writes: true},
-		{Name: "export request readings over OTLP", Command: "export", Reads: true, Writes: true},
-		{Name: "report cache savings", Command: "cache", Reads: true},
-		{Name: "evaluate alert thresholds", Command: "alert", Reads: true},
+		{Name: "serve the loopback gateway", Command: "serve", Page: "overview", Writes: true},
+		{Name: "bill the ledger", Command: "bill", Page: "tokenAnalytics", Reads: true},
+		{Name: "aggregate ledger statistics", Command: "stats", Page: "tokenAnalytics", Reads: true},
+		{Name: "validate or publish the config", Command: "config", Page: "settings", Reads: true, Writes: true},
+		{Name: "export request readings over OTLP", Command: "export", Page: "settings", Reads: true, Writes: true},
+		{Name: "report cache savings", Command: "cache", Page: "tokenAnalytics", Reads: true},
+		{Name: "evaluate alert thresholds", Command: "alert", Page: "remote", Reads: true},
 	}
 }
 

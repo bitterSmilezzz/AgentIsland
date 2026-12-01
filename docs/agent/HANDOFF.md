@@ -2153,3 +2153,19 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 **顺带修一处脆弱断言**：`otlp_test.go` 原来断言 `len(receipt.Metrics) != 4`——每次加指标都会红，却测不出「那四个是否幸存」。改成「四个基础指标都在」。数量断言测的是数量，不是内容。
 
 变异两条均变红：回执不回显 → `EntriesCounted:0`；payload 不带指标 → 断言红。
+
+## GW-09 能力矩阵补 GUI 列（2026-12-01）
+
+此前把 GUI 列判为「无可机检锚点」。核实后发现**导航表就是锚点**：`app/ui/js/navigation.js` 的 `workbenchPages` 列出 12 个页面 key，是 GUI 唯一的事实来源。
+
+**做法**：`EntryCapability` 增加 `Page` 字段；用例读 `workbenchPages` 做**单向**核对——声称的页面必须在表里。
+
+**为什么只做单向**：页面可以存在而没有对应网关能力（`overview` 就是），强制反向会把「GUI 有、CLI 无」的正常情况判成缺陷。这与 CLI 列的双向核对不同：CLI 子命令都能对应到一项能力，页面不必。
+
+**映射**：`serve`→`overview`、`bill`/`stats`/`cache`→`tokenAnalytics`、`config`/`export`→`settings`、`alert`→`remote`。
+
+变异：把 `alert` 的页面改成不存在的 `notifications` → 用例红并报出具体行。
+
+**边界**：页面 key 存在于表里，只说明「这个页面存在」，不说明「页面渲染了这份数据」。后者要浏览器回归，不在本用例范围。
+
+**门禁命令留前缀不逐名枚举**：这条检查的 `-run` 保持 `^TestCapability`。曾试过把四条用例逐名列出，看似更精确，实则更脆——重命名其中一条后枚举仍匹配到其余三条，`test-test-registry.py` 只在**零匹配**时才报错，于是覆盖率悄悄少一条而门禁全绿。前缀的失败模式是响的（新用例需要外部服务就会当场红），枚举的失败模式是静的。

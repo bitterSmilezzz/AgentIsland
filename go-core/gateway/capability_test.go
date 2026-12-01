@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -111,5 +112,41 @@ func TestCapabilityMatrixRefusals(t *testing.T) {
 				t.Fatalf("want %q, got %v", c.code, err)
 			}
 		})
+	}
+}
+
+// TestCapabilityPagesExistInTheWorkbench pins the GUI column against the table
+// that owns it.
+//
+// A matrix row can claim a page key that no longer exists after a rename. The
+// claim is about app/ui/js/navigation.js workbenchPages, so that file is read
+// here rather than restated: a restated list would drift exactly the same way.
+//
+// Direction one: every declared page must appear in the workbench. Direction two
+// is deliberately not required — a page may exist without a gateway capability,
+// which is what the overview page is.
+func TestCapabilityPagesExistInTheWorkbench(t *testing.T) {
+	// The test runs in its own package directory, so the repository root is two
+	// levels up.
+	source, err := os.ReadFile(filepath.Join("..", "..", "app", "ui", "js", "navigation.js"))
+	if err != nil {
+		t.Fatalf("the navigation table must be readable: %v", err)
+	}
+	declared := string(source)
+	rows := GatewayCapabilities()
+	claimed := 0
+	for _, row := range rows {
+		if row.Page == "" {
+			continue
+		}
+		claimed++
+		// The key appears as a quoted literal in the page list, so quoting it is
+		// what keeps "tokenAnalytics" from matching a longer key that contains it.
+		if !strings.Contains(declared, "['"+row.Page+"'") && !strings.Contains(declared, "\""+row.Page+"\"") {
+			t.Errorf("%s claims page %q, which the workbench does not list", row.Name, row.Page)
+		}
+	}
+	if claimed == 0 {
+		t.Fatal("no row declares a page; the GUI column checks nothing")
 	}
 }
