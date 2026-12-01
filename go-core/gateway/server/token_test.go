@@ -39,6 +39,53 @@ func askFrom(t *testing.T, s *Server, addr string) *httptest.ResponseRecorder {
 	return w
 }
 
+// TestTokenBudgetIgnoresCacheAvoidedUsage pins where the saving stops being a
+// saving: a hit records the usage it avoided so the saving stays computable, but
+// it must not spend the budget.
+//
+// The stub reports 4 input + 2 output tokens. With a budget of 10 the first
+// request spends 6. Requests two and three are served from cache: if their
+// avoided 6 tokens each were counted, the recorded spend would be 12 and 18, and
+// the caller would be refused for having used the cache.
+func TestTokenBudgetIgnoresCacheAvoidedUsage(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"x","choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2}}`)
+	}))
+	defer up.Close()
+	cfg := tokenConfig(up.URL, config.Token{AllowModels: []string{"*"}, Budget: 10})
+	cfg.Cache = config.Cache{Enabled: true, MaxEntries: 8, MaxAnswerBytes: 1 << 20}
+	s := newTestServer(t, cfg)
+
+	for i := 1; i <= 3; i++ {
+		if w := askFrom(t, s, "127.0.0.1:1"); w.Code != http.StatusOK {
+			t.Fatalf("request %d must be served: %d %q", i, w.Code, w.Body.String())
+		}
+	}
+	entries := reconcile(t, s)
+	// Two records, not three: a cache hit's id is derived from the answer's key
+	// and the config revision, so repeat hits collapse into one record under the
+	// journal's "never add twice" rule. The compression is deliberate — it is
+	// what keeps the avoided usage from being summed once per hit — and it means
+	// the journal cannot report how many callers a cached answer served.
+	if len(entries) != 2 {
+		t.Fatalf("one miss and one compressed hit: %+v", entries)
+	}
+	if entries[0].Upstream != "up" {
+		t.Fatalf("the first request is the one that reached upstream: %+v", entries[0])
+	}
+	// The avoided figure is really in the journal — otherwise this test would
+	// pass for the wrong reason.
+	for _, entry := range entries[1:] {
+		if !gateway.IsCacheHit(entry.Upstream) {
+			t.Fatalf("later requests must be cache hits: %+v", entry)
+		}
+		if entry.Usage["input"] != 4 || entry.Usage["output"] != 2 {
+			t.Fatalf("the hit records what it avoided: %+v", entry.Usage)
+		}
+	}
+}
+
 // TestTokenExpiryIsRefused pins the expiry limit at the ingress: an expired
 // token is a 403 that names the reason, and no upstream is contacted.
 func TestTokenExpiryIsRefused(t *testing.T) {

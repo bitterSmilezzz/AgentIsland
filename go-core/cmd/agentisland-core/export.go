@@ -51,8 +51,12 @@ func runGatewayExport(args []string) int {
 	tokensTotal := int64(0)
 	for _, entry := range entries {
 		observation.Add(string(entry.Status), entry.DurationMS, entry.ErrorClass)
+		// Only what the upstream was actually paid for. A cache hit's usage is
+		// the usage it avoided, and exporting it would double-count the same
+		// tokens against the same request.
+		usage := gateway.SpendUsage(entry.Upstream, entry.Usage)
 		for _, key := range []string{"input", "output"} {
-			if value := entry.Usage[key]; value > 0 {
+			if value := usage[key]; value > 0 {
 				tokensTotal += value
 			}
 		}

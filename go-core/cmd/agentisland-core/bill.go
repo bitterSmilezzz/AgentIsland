@@ -79,6 +79,14 @@ func runGatewayBill(args []string) int {
 		if entry.Status != ledger.StatusOK && entry.Status != ledger.StatusFailed {
 			continue
 		}
+		// A cache hit never reached an upstream, so there is nothing to price.
+		// Its recorded usage is the usage it avoided — keeping it here would bill
+		// the same tokens twice, once for the call that stored the answer and once
+		// for every hit it served. The cache's own view keeps that figure:
+		// "gateway cache stats".
+		if gateway.IsCacheHit(entry.Upstream) {
+			continue
+		}
 		billEntries = append(billEntries, gateway.BillEntry{
 			Token: entry.Token, Model: entry.Model, Group: groups[entry.Token], Usage: entry.Usage,
 			AtMS: entry.AtMS, Project: entry.Project,

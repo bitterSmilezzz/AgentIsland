@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/ledger"
 )
 
@@ -107,6 +108,88 @@ prices:
 	}
 	if bill.Group != "team" {
 		t.Fatalf("the token's group must travel with the bill: %+v", bill)
+	}
+}
+
+// TestGatewayBillExcludesCacheAvoidedUsage is the accounting boundary: a cache
+// hit carries the usage it avoided, and that usage must not be billed.
+//
+// One upstream call of 1M input tokens was made. The second record is the
+// answer replayed from cache — the same 1M tokens, spent once. Billing both
+// would charge for a call that never happened, which is exactly the "double
+// count" the ledger's rule (one fact, one price) forbids.
+func TestGatewayBillExcludesCacheAvoidedUsage(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := []struct {
+		upstream string
+	}{{"up"}, {gateway.CacheUpstreamSentinel}}
+	for i, record := range records {
+		id := ledger.NewID("cache-bill", fmt.Sprint(i))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "priced", Upstream: record.upstream}); err != nil {
+			t.Fatal(err)
+		}
+		usage := map[string]int64{"input": 1_000_000}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: usage}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+currency: USD
+prices:
+  - model: priced
+    input_per_m: 1000000
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	captured, code, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v", code, err)
+	}
+	var out billOutput
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("bill output is not JSON: %v %s", err, captured)
+	}
+	if len(out.Tokens) != 1 {
+		t.Fatalf("one token, one bill: %s", captured)
+	}
+	bill := out.Tokens[0]
+	// One record is a real upstream call, one is a replay from cache. The bill
+	// answers "what do I owe", so only the real call is a billed request. The
+	// cache's own count lives in "gateway cache stats".
+	if bill.Requests != 1 {
+		t.Fatalf("only a real upstream call is billed: %+v", bill)
+	}
+	// One call's worth of input tokens, priced once.
+	if bill.Micro != 1_000_000 {
+		t.Fatalf("the avoided usage must not be billed: %+v", bill)
+	}
+	if bill.Unpriced != 0 {
+		t.Fatalf("nothing here is unpriced: %+v", bill)
 	}
 }
 

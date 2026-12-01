@@ -41,14 +41,23 @@ func (s *Server) tokenPolicy(token, model, remoteAddr string) (gateway.TokenPoli
 	}
 	used := uint64(0)
 	for _, entry := range entries {
-		if entry.Token != token || entry.Usage == nil {
+		if entry.Token != token {
 			continue
 		}
+		// A cache hit spent nothing upstream: the figure on its record is the
+		// usage it avoided. Budgeting it would spend the same tokens twice —
+		// once for the call that stored the answer, once for every hit — and
+		// turn a saving into a refusal.
+		//
 		// Usage is per-request accounting of input plus output; cached and
 		// reasoning detail are parts of those two counts and must not be added
 		// again.
+		usage := gateway.SpendUsage(entry.Upstream, entry.Usage)
+		if usage == nil {
+			continue
+		}
 		for _, key := range []string{"input", "output"} {
-			if value := entry.Usage[key]; value > 0 {
+			if value := usage[key]; value > 0 {
 				used += uint64(value)
 			}
 		}

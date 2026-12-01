@@ -222,10 +222,11 @@
         "gw08.usagetrend",
         "gw08.reportpanel",
         "gw08.ledger",
-        "gw08.noadd"
+        "gw08.noadd",
+        "gw08.spend"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。待做：请求/尝试/账号/模型/会话五维账目的界面呈现、OTLP 导出与本地的对账口径。",
+      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径已落地（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；尝试与客户端请求的归组（账本目前每次尝试各写一条记录，日志里无法归组）；本机与网关不双计的对账口径。",
       "status": "partial"
     },
     "GW-10": {
@@ -291,7 +292,7 @@
         "gw09.configcli",
         "gw09.gwmatrix"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。待做：GUI 侧与 Web 列的同等入口（无可机检锚点，未做）、共享与同步。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。待做：TUI 列与 Web 列（本仓这两列仍无可机检锚点）、共享与同步。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -338,7 +339,7 @@
         "gw04.candmodel",
         "gw04.subgroups"
       ],
-      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。待做：嵌套组与组间配额、更细的候选属性（候选级模型名覆盖等）。",
+      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。嵌套组已完成（gw04.subgroups：Decode 校验前展开，跨组共享的叶子不再重复加权）；候选级模型名覆盖已完成（gw04.candidates：只改发给上游的字节，缓存键随上游名，账本仍记 route 名以便对得上价目表）。待做：组间配额。",
       "status": "partial"
     },
     "GW-05": {
@@ -490,7 +491,7 @@
         "gw13.address"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费不做（HTTP 面无可信会话身份）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。",
+      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费不做（HTTP 面无可信会话身份）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。",
       "status": "partial"
     },
     "GW-14": {
@@ -504,7 +505,7 @@
         "gw14.denominator"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
       "status": "partial"
     },
     "GW-15": {
@@ -2549,6 +2550,36 @@
         "请求 ID 由随机进程实例标识加进程内序列构成：账本比进程活得久，只用序列会在重启或双实例共用账本时重号并互配。回归用两个实例并发打同一账本，必须 8 条且全为 ok；去掉实例标识该用例变红。"
       ]
     },
+    "gw08.spend": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSpend",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/spend_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 花费口径：缓存命中那条记录带着它\u300c节省\u300d的用量——那是为了让节省额度可算，不是已经花掉的钱。",
+        "此前 gateway bill、令牌预算、OTLP 导出三处都按 usage 直接累加，于是同一次上游调用被计两遍：一次是存下答案的那次，一次是之后每次命中。实测一次 1M input token 的调用被开成 2M 的账单。",
+        "规则只声明一次（gateway.IsCacheHit / gateway.SpendUsage），三处调同一条：账单整条跳过（缓存命中不是一次上游调用，也不计入已计费请求数）；预算跳过（否则省下的钱会变成 429）；导出跳过（否则面板与账单对不上同一段时间）。",
+        "nil 与空 map 分开：未记录用量是未知，空的已测用量是零。",
+        "变异：令 IsCacheHit 恒假 → 四处用例全红并报出具体断言（spend_test.go:20、token_test.go:62 的 429 token_budget_exceeded、export_test.go:146 的 240 对 120、bill 的 Requests 变 2）。",
+        "已知压缩：缓存命中的 id 按答案键与配置修订派生，重复命中合成一条记录（这是\u300c不重复相加\u300d的既有设计），所以账本无法回答\u300c一个缓存答案服务了多少次\u300d。"
+      ]
+    },
     "gw08.ledger": {
       "command": [
         "go",
@@ -2928,6 +2959,7 @@
         "go-core/gateway/server/token_test.go"
       ],
       "source": [
+        "2026-12-01 预算只计真实上游花费：缓存命中记录的用量是它节省的量，计入后一次命中会把调用方拒成 429。用例同时断言该用量确实写在账本里，避免没记所以没算的假通过。",
         "2026-11-30 B4 首片：四要素接 HTTP 入口。预算的执行读账本里该令牌已记录的用量，不用内存计数器——重启、第二个进程或一次写失败都不能让预算读数变小。",
         "账本读不出来时拒绝（token_unknown），不当作 0：查不了不能看起来像没花过。",
         "超预算返回 429 + Retry-After（是额度限制，不是权限问题）；过期/模型/地址返回 403 并点名原因；被拒绝的请求不发上游、不写账本。",
@@ -3005,6 +3037,7 @@
         "go-core/gateway/projectbill_test.go"
       ],
       "source": [
+        "2026-12-01 账单不再给缓存命中开票：命中记录里的用量是它节省的量，整条跳过；它也不计入已计费请求数（服务了多少请求看 gateway stats 与 gateway cache stats）。",
         "2026-11-30 B4 二片：gateway bill 子命令从账本按令牌汇总并输出 JSON（schema_version 1）。",
         "只计 ok 与 failed：interrupted（只有 intent）与 rejected 不参与计费，避免把没完成的请求算成消费。",
         "每个令牌带分组；未标价与无用量记录单列，总额只汇总已计价条目——不让一个看着完整的数字掩盖缺口。",
@@ -3479,6 +3512,7 @@
         "go-core/cmd/agentisland-core/export_test.go"
       ],
       "source": [
+        "2026-12-01 OTLP 导出的 tokens_total 只含真实花费：缓存命中的节省用量不再计入，否则面板与账单对不上同一段时间。",
         "2026-12-01 B5 OTLP 导出接线：otlp 包此前只有四个产品级指标（tokens/cost/agents/pending），网关的请求侧读数没有出口。新增网关指标（requests/errors/interrupted/p95_ms）并以可选子结构并入导出快照。",
         "四类读数分开：interrupted 不与 errors 合并（没结束与结束错了是两种问题）；分位单独一个指标，不让网关替采集端决定哪一维更重要。",
         "「无法测量」不发送 0：分位没有样本时整条指标缺省而不是发 0——0 延迟读起来是「很快」，与「没有数据」相反。",
@@ -4230,6 +4264,7 @@
       "gw07.provfeedback",
       "gw08.budgets",
       "gw08.usagecontext",
+      "gw08.spend",
       "gw08.usagetrend",
       "gw08.reportpanel",
       "gw10.prompts",
@@ -4378,6 +4413,7 @@
       "gw07.provfeedback",
       "gw08.budgets",
       "gw08.usagecontext",
+      "gw08.spend",
       "gw08.usagetrend",
       "gw08.reportpanel",
       "gw10.prompts",

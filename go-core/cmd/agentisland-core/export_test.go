@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
 
+	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/ledger"
 )
 
@@ -69,6 +71,79 @@ func TestGatewayExportPostsMeasuredReadings(t *testing.T) {
 		if !contains(text, want) {
 			t.Fatalf("payload must carry %q: %s", want, text)
 		}
+	}
+}
+
+// exportedGauge reads one gauge value out of an OTLP payload.
+func exportedGauge(t *testing.T, payload, name string) (float64, bool) {
+	t.Helper()
+	var root map[string]any
+	if err := json.Unmarshal([]byte(payload), &root); err != nil {
+		t.Fatalf("payload is not JSON: %v", err)
+	}
+	resources, _ := root["resourceMetrics"].([]any)
+	for _, resource := range resources {
+		entry, _ := resource.(map[string]any)
+		scopes, _ := entry["scopeMetrics"].([]any)
+		for _, scope := range scopes {
+			scopeMap, _ := scope.(map[string]any)
+			metrics, _ := scopeMap["metrics"].([]any)
+			for _, metric := range metrics {
+				metricMap, _ := metric.(map[string]any)
+				if metricMap["name"] != name {
+					continue
+				}
+				gauge, _ := metricMap["gauge"].(map[string]any)
+				points, _ := gauge["dataPoints"].([]any)
+				if len(points) == 0 {
+					return 0, false
+				}
+				point, _ := points[0].(map[string]any)
+				value, ok := point["asDouble"].(float64)
+				return value, ok
+			}
+		}
+	}
+	return 0, false
+}
+
+// TestGatewayExportExcludesCacheAvoidedUsage pins what travels to a collector:
+// the tokens actually spent, not the tokens a hit avoided.
+//
+// One upstream call of 100+20 tokens, plus the same answer served from cache.
+// Exporting both would report 240 tokens for a request that cost 120, and the
+// dashboard would then disagree with the bill for the same period.
+func TestGatewayExportExcludesCacheAvoidedUsage(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, upstream := range []string{"up", gateway.CacheUpstreamSentinel} {
+		id := ledger.NewID("export-cache", fmt.Sprint(i))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "m", Upstream: upstream}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK,
+			Usage: map[string]int64{"input": 100, "output": 20}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var received []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	if code := runGatewayExport([]string{"--state-dir", state, "--endpoint", srv.URL}); code != 0 {
+		t.Fatalf("export: %d", code)
+	}
+	tokens, ok := exportedGauge(t, string(received), "agentisland.tokens.total")
+	if !ok {
+		t.Fatalf("the payload must carry the token total: %s", received)
+	}
+	if tokens != 120 {
+		t.Fatalf("only spent tokens travel: got %v, want 120", tokens)
 	}
 }
 

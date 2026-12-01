@@ -57,3 +57,29 @@ func (s *CacheSavings) Add(upstream, status string, usage map[string]int64) {
 // CacheUpstreamSentinel marks a ledger record served from cache. No upstream
 // may use this name, so a real upstream can never be counted as a hit.
 const CacheUpstreamSentinel = "cache"
+
+// IsCacheHit reports whether a ledger record was answered from cache instead of
+// being sent to an upstream.
+//
+// The sentinel is the only thing that tells the two apart, so every reader that
+// turns usage into money, spend or an exported total asks this first. The record
+// still exists on purpose: it is the evidence the cache saved that call.
+func IsCacheHit(upstream string) bool { return upstream == CacheUpstreamSentinel }
+
+// SpendUsage returns the upstream usage a ledger record actually spent, or nil
+// when it spent nothing.
+//
+// A cache hit carries the usage its answer avoided — that figure is what makes
+// "how much did the cache save" computable from the journal, so it stays in the
+// record. It was never spent, though. Returning it here would charge, budget and
+// export a call that did not happen: once for the request that stored the
+// answer, and again for every later hit it served.
+//
+// Nil means "spent nothing" or "not measured": an unrecorded figure must not
+// read as zero.
+func SpendUsage(upstream string, usage map[string]int64) map[string]int64 {
+	if IsCacheHit(upstream) || usage == nil {
+		return nil
+	}
+	return usage
+}
