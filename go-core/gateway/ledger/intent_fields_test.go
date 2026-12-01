@@ -15,7 +15,7 @@ func TestReconcileCarriesEveryIntentField(t *testing.T) {
 		ID: "rec-1", RequestID: "req-1", Attempt: 2, AtMS: 1, Token: "local",
 		Model: "m", Upstream: "up", Requested: "asked", Routing: "alias:a",
 		Strategy: "order", Tags: []string{"tagged_by:stage"}, Project: "team-p",
-		Account: "team-a", Redacted: map[string]int{"phone": 1},
+		Account: "team-a", GroupID: "quota-group-id", Redacted: map[string]int{"phone": 1},
 	}
 	if err := journal.WriteIntent(intent); err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestReconcileCarriesEveryIntentField(t *testing.T) {
 	if got.Requested != intent.Requested || got.Routing != intent.Routing {
 		t.Fatalf("trail fields must survive: %+v", got)
 	}
-	if got.Project != intent.Project || got.Account != intent.Account {
+	if got.Project != intent.Project || got.Account != intent.Account || got.GroupID != intent.GroupID {
 		t.Fatalf("billing labels must survive: %+v", got)
 	}
 	if len(got.Tags) != 1 || got.Tags[0] != "tagged_by:stage" {

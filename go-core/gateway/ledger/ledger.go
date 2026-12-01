@@ -90,6 +90,8 @@ type Intent struct {
 	// Account is the upstream billing account declared for the member that
 	// answered. Empty means none was declared; it is not an account named "".
 	Account string `json:"account,omitempty"`
+	// GroupID identifies the token quota group at admission time.
+	GroupID string `json:"group_id,omitempty"`
 }
 
 // Result is written after the stream ends (or fails before the header).
@@ -119,6 +121,8 @@ type Entry struct {
 	Routing   string
 	// Account is the upstream billing account frozen from the intent.
 	Account string
+	// GroupID is the quota group identity recorded on the intent.
+	GroupID string
 	// Tags carry the same three shapes as the intent: a bare label, the
 	// "tagged_by:" rule name, and the two "rewrite_" outcomes. Empty means no
 	// stage declared anything at all — not that a stage ran and did nothing,
@@ -318,7 +322,7 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 	for _, id := range order {
 		i := intents[id]
 		e := Entry{ID: id, RequestID: i.RequestID, Attempt: i.Attempt, Status: StatusInterrupted, AtMS: i.AtMS, Model: i.Model, Upstream: i.Upstream, Token: i.Token,
-			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags, Project: i.Project, Account: i.Account}
+			Requested: i.Requested, Routing: i.Routing, Tags: i.Tags, Project: i.Project, Account: i.Account, GroupID: i.GroupID}
 		if r, ok := results[id]; ok {
 			e.Status = r.Status
 			e.Usage = r.Usage

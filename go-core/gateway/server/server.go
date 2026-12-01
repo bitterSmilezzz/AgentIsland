@@ -85,7 +85,14 @@ type Server struct {
 	cache *gateway.Cache
 	// reservations holds the in-flight budget claims. Two requests that arrive
 	// together must not both pass a budget checked only against the ledger.
+	budgetMu     sync.Mutex
 	reservations *gateway.ReservationLedger
+	// groupBudgets holds the shared allowance of each declared group, and
+	// groupReservations holds their in-flight claims. They live apart from the
+	// token's own reservation so a group scope can never collide with a token
+	// id and a group's hold is settled on its own schedule.
+	groupBudgets      map[string]uint64
+	groupReservations *gateway.ReservationLedger
 }
 
 // localMinutes returns the local time as minutes from midnight. The routing
@@ -148,6 +155,7 @@ func (s *Server) ApplyConfig(cfg config.Config) error {
 	s.cfg = cfg
 	s.upstreams = upstreams
 	s.policies = policies
+	s.groupBudgets = groupBudgetTable(cfg)
 	s.mu.Unlock()
 	if s.cache != nil {
 		s.cache.InvalidateRevision(config.Revision(cfg))
@@ -285,6 +293,8 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 	s.stages = stages
 	s.cache = buildCache(cfg)
 	s.reservations = gateway.NewReservationLedger()
+	s.groupBudgets = groupBudgetTable(cfg)
+	s.groupReservations = gateway.NewReservationLedger()
 	return s, nil
 }
 
@@ -472,18 +482,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	claim, allowed, reason := s.reserveBudget(token, resolved.Model, r.RemoteAddr, estimate)
 	if !allowed {
 		status := http.StatusForbidden
-		if reason == gateway.TokenBudgetExceeded {
+		if reason == gateway.TokenBudgetExceeded || reason == gateway.GroupBudgetExceeded {
 			// A spent budget is a limit, not a permission problem: 429 with a
 			// hint is the honest answer for a caller deciding whether to retry.
 			status = http.StatusTooManyRequests
 			w.Header().Set("Retry-After", "60")
+		} else if reason == budgetLedgerUnavailable {
+			status = http.StatusServiceUnavailable
 		}
 		http.Error(w, reason, status)
 		return
 	}
 	// The claim is released on every exit below, settled or not: a hold that
 	// outlives its request shrinks the budget for everything after it.
-	if claim.Tokens != 0 {
+	if !claim.Empty() {
 		defer s.settleBudget(token, claim)
 	}
 	model := resolved.Model
@@ -598,14 +610,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			// same route differently must not share an answer, because the
 			// upstreams behind them are different services.
 			key = gateway.NewCacheKey(up.Name, upstreamModel, string(to), out)
-			if s.lookupCache(w, key, token, model, requestID, restorer) {
+			if s.lookupCache(w, key, token, model, requestID, claim, restorer) {
 				s.selection.release(route.Model, index)
 				return
 			}
 		}
 		id := ledger.NewID(requestID, fmt.Sprint(attempts))
 		started := time.Now()
-		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempts, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Account: up.Account, Strategy: string(route.Strategy), Tags: decision.Tags, Project: s.projectOf(token)}); err != nil {
+		if err := s.ledger.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempts, AtMS: started.UnixMilli(), Token: token, Model: model, Requested: requested, Routing: resolved.Source, Upstream: up.Name, Account: up.Account, Strategy: string(route.Strategy), Tags: decision.Tags, Project: claim.project, GroupID: claim.groupID}); err != nil {
 			s.selection.release(route.Model, index)
 			http.Error(w, "ledger unavailable", http.StatusServiceUnavailable)
 			return

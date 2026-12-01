@@ -38,6 +38,10 @@ const (
 	TokenUnknown        = "token_unknown"
 	TokenExpired        = "token_expired"
 	TokenBudgetExceeded = "token_budget_exceeded"
+	// GroupBudgetExceeded reports that the shared allowance of the token's
+	// group is spent. It is a separate code from the token's own budget: the
+	// caller has to know which limit to raise.
+	GroupBudgetExceeded = "group_budget_exceeded"
 	TokenModelDenied    = "token_model_denied"
 	TokenAddressDenied  = "token_address_denied"
 )

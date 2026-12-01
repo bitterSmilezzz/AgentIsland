@@ -31,7 +31,11 @@ type Config struct {
 	Listen        Listen     `yaml:"listen"`
 	Upstreams     []Upstream `yaml:"upstreams"`
 	Tokens        []Token    `yaml:"tokens"`
-	Routes        []Route    `yaml:"routes"`
+	// Groups are shared allowances. A token declares the group it belongs to
+	// and the group carries one budget that all its tokens draw from, so a
+	// team can be capped in total rather than per token.
+	Groups []Group `yaml:"groups,omitempty"`
+	Routes []Route `yaml:"routes"`
 	// Routing is the optional facts-based block: aliases and rules. A config
 	// that declares neither keeps the plain "the model names a route" meaning.
 	Routing RoutingRules `yaml:"routing,omitempty"`
@@ -82,6 +86,16 @@ func ProtocolOf(u Upstream) gateway.Protocol {
 		return gateway.ProtocolChat
 	}
 	return u.Protocol
+}
+
+// Group is a shared allowance for the tokens that name it.
+//
+// The budget is the group's total, not a per-token one: several tokens draw
+// from the same pool. A token whose group is not declared here has no shared
+// cap, which is different from a group with a spent cap.
+type Group struct {
+	Name   string `yaml:"name"`
+	Budget uint64 `yaml:"budget,omitempty"`
 }
 
 type Token struct {

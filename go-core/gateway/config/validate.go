@@ -27,6 +27,7 @@ func Validate(cfg Config, keys KeyResolver) error {
 	validateListen(cfg.Listen, add)
 	validateUpstreams(cfg, keys, add)
 	validateTokens(cfg, add)
+	validateGroups(cfg, add)
 	validateRoutes(cfg, add)
 	validateRouting(cfg, add)
 	// Every name that lands in a ledger record is bounded in one place.
@@ -192,6 +193,28 @@ func validateTokens(cfg Config, add func(string, string)) {
 			if strings.TrimSpace(address) == "" {
 				add(fmt.Sprintf("%s.allow_ips[%d]", path, j), "must not be empty")
 			}
+		}
+	}
+}
+
+// validateGroups checks the shared allowances: a group needs a name and the
+// name must be unique.
+//
+// A token may name a group that is not declared here. That is not an error:
+// before this feature the group field was only a billing label, and an
+// undeclared group simply carries no shared cap — which is a different thing
+// from a group whose cap is spent. Refusing it would break every config that
+// used the label for billing alone.
+func validateGroups(cfg Config, add func(string, string)) {
+	seen := map[string]bool{}
+	for i, g := range cfg.Groups {
+		path := fmt.Sprintf("groups[%d]", i)
+		if strings.TrimSpace(g.Name) == "" {
+			add(path+".name", "must not be empty")
+		} else if seen[g.Name] {
+			add(path+".name", "duplicate group name "+g.Name)
+		} else {
+			seen[g.Name] = true
 		}
 	}
 }

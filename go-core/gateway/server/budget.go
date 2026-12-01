@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"agentisland.local/core/gateway"
+	"agentisland.local/core/gateway/ledger"
 )
 
 // budgetEstimate is the in-flight claim one request makes before its real usage
@@ -31,46 +32,95 @@ func budgetEstimate(bodyBytes int, maxOutput int) uint64 {
 	return uint64(maxOutput)
 }
 
-// reserveBudget takes the in-flight claim for one request, reading the recorded
-// spend from the journal so a restart cannot hand a spent budget back.
-//
-// Every path that refuses here writes no ledger entry and sends nothing: the
-// claim is the gate, not a record.
-func (s *Server) reserveBudget(token, model, remoteAddr string, estimate uint64) (gateway.Reservation, bool, string) {
-	policy, err := s.tokenPolicy(token, model, remoteAddr)
-	if err != nil {
-		return gateway.Reservation{}, false, err.Error()
-	}
-	if policy.Budget == 0 {
-		// Nothing declared, nothing to reserve.
-		return gateway.Reservation{}, true, ""
-	}
-	// The claim is capped at what is actually left. Taking the whole declared
-	// ceiling would make a small budget unusable: a request declaring eight
-	// output tokens against six remaining would be refused although it could
-	// legitimately run and simply be cut off by the upstream. The claim below
-	// one token means there is nothing left at all.
-	remaining := uint64(0)
-	if policy.Used < policy.Budget {
-		remaining = policy.Budget - policy.Used
-	}
-	if held := s.reservations.Held(token); held >= remaining {
-		return gateway.Reservation{}, false, gateway.TokenBudgetExceeded
-	}
-	if room := remaining - s.reservations.Held(token); estimate > room {
-		estimate = room
-	}
-	claim, ok := s.reservations.Reserve(token, estimate, policy.Used, policy.Budget)
-	if !ok {
-		return gateway.Reservation{}, false, gateway.TokenBudgetExceeded
-	}
-	return claim, true, ""
+// budgetHold binds the ledger attribution to the same policy used to admit the request.
+type budgetHold struct {
+	token   gateway.Reservation
+	group   gateway.Reservation
+	groupID string
+	project string
 }
 
-// settleBudget releases the claim. The recorded usage replaces it on the next
-// request, because the journal is read again then.
-func (s *Server) settleBudget(token string, claim gateway.Reservation) {
-	s.reservations.Settle(token, claim)
+func (h budgetHold) Empty() bool { return h.token.Tokens == 0 && h.group.Tokens == 0 }
+
+const budgetLedgerUnavailable = "budget_ledger_unavailable"
+
+// Serialize the read and reserve step with claim release. A completed request
+// publishes its result before releasing its claim, so a reader cannot miss both.
+func (s *Server) reserveBudget(token, model, remoteAddr string, estimate uint64) (budgetHold, bool, string) {
+	s.mu.Lock()
+	policy, ok := s.policies[token]
+	groupBudget, groupDeclared := s.groupBudgets[policy.Group]
+	s.mu.Unlock()
+	if !ok {
+		return budgetHold{}, false, gateway.TokenUnknown
+	}
+	if err := policy.Allows(model, remoteAddr, s.now().UnixMilli()); err != nil {
+		return budgetHold{}, false, err.Error()
+	}
+	hold := budgetHold{project: policy.Project}
+	if groupDeclared {
+		hold.groupID = ledger.NewID("quota-group", policy.Group)
+	}
+	if policy.Budget == 0 && groupBudget == 0 {
+		return hold, true, ""
+	}
+
+	s.budgetMu.Lock()
+	defer s.budgetMu.Unlock()
+	entries, err := s.ledger.Reconcile()
+	if err != nil {
+		return budgetHold{}, false, budgetLedgerUnavailable
+	}
+	var tokenUsed, groupUsed uint64
+	for _, entry := range entries {
+		usage := gateway.SpendUsage(entry.Upstream, entry.Usage)
+		if policy.Budget != 0 && entry.Token == token {
+			tokenUsed = addBudgetUsage(tokenUsed, usage)
+		}
+		if groupBudget != 0 && entry.GroupID == hold.groupID {
+			groupUsed = addBudgetUsage(groupUsed, usage)
+		}
+	}
+	hold.token, ok = reserveRemaining(s.reservations, token, estimate, tokenUsed, policy.Budget)
+	if !ok {
+		return budgetHold{}, false, gateway.TokenBudgetExceeded
+	}
+	hold.group, ok = reserveRemaining(s.groupReservations, hold.groupID, estimate, groupUsed, groupBudget)
+	if !ok {
+		s.reservations.Settle(token, hold.token)
+		return budgetHold{}, false, gateway.GroupBudgetExceeded
+	}
+	return hold, true, ""
+}
+
+func addBudgetUsage(used uint64, usage map[string]int64) uint64 {
+	for _, key := range [...]string{"input", "output"} {
+		if value := usage[key]; value > 0 {
+			used = gateway.ReserveInFlight(used, uint64(value))
+		}
+	}
+	return used
+}
+
+func reserveRemaining(claims *gateway.ReservationLedger, key string, estimate, recorded, budget uint64) (gateway.Reservation, bool) {
+	if budget == 0 {
+		return gateway.Reservation{}, true
+	}
+	used := gateway.ReserveInFlight(recorded, claims.Held(key))
+	if used >= budget {
+		return gateway.Reservation{}, false
+	}
+	if room := budget - used; estimate > room {
+		estimate = room
+	}
+	return claims.Reserve(key, estimate, recorded, budget)
+}
+
+func (s *Server) settleBudget(token string, hold budgetHold) {
+	s.budgetMu.Lock()
+	defer s.budgetMu.Unlock()
+	s.reservations.Settle(token, hold.token)
+	s.groupReservations.Settle(hold.groupID, hold.group)
 }
 
 // maxOutputOf reads the declared output ceiling from the request body.

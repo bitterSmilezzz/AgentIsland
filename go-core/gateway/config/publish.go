@@ -89,6 +89,11 @@ func flatten(cfg Config) map[string]string {
 		out[p+".group"] = t.Group
 		out[p+".project"] = t.Project
 	}
+	for i, group := range cfg.Groups {
+		p := fmt.Sprintf("groups[%d]", i)
+		out[p+".name"] = group.Name
+		out[p+".budget"] = fmt.Sprint(group.Budget)
+	}
 	for i, r := range cfg.Routes {
 		p := fmt.Sprintf("routes[%d]", i)
 		out[p+".model"] = r.Model

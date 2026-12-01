@@ -352,7 +352,7 @@
         "gw04.candmodel",
         "gw04.subgroups"
       ],
-      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。嵌套组已完成（gw04.subgroups：Decode 校验前展开，跨组共享的叶子不再重复加权）；候选级模型名覆盖已完成（gw04.candidates：只改发给上游的字节，缓存键随上游名，账本仍记 route 名以便对得上价目表）。待做：组间配额。",
+      "coverage_note": "partial — 六种候选策略已接 HTTP 入口并用真实账本核对所记上游，暂停、权重与未知读数语义有门禁。别名链已完成并补齐端到端证据（gw04.aliaschain：resolver 层 MaxAliasDepth=8 + 环检测 + 悬空目标拒绝，HTTP 层三跳链断言上游收终点名、中间名不外泄、账本记终点名）。嵌套组已完成（gw04.subgroups：Decode 校验前展开，跨组共享的叶子不再重复加权）；候选级模型名覆盖已完成（gw04.candmodel：只改发给上游的字节，缓存键随上游名，账本仍记 route 名以便对得上价目表）。待做：路由组配额。",
       "status": "partial"
     },
     "GW-05": {
@@ -497,6 +497,7 @@
       "checks": [
         "gw13.token",
         "gw13.budget",
+        "gw13.groupquota",
         "gw13.pricing",
         "gw13.bill",
         "gw13.reserve",
@@ -504,7 +505,7 @@
         "gw13.address"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素与分组、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费不做（HTTP 面无可信会话身份）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。",
+      "coverage_note": "partial — 令牌四要素与分组、令牌组共享额度（gw13.groupquota，按请求时冻结的组标识汇总）、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费不做（HTTP 面无可信会话身份）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。",
       "status": "partial"
     },
     "GW-14": {
@@ -4401,6 +4402,32 @@
         "变异 2/2 变红（隔离副本）：分组键换成 entry.Token → TestBillByModel 两条报 Model:t；BillDocument 去掉 modelRows → TestBuildBillDocumentGroupsByRouteModel 报「two route models, got []」。面板侧补齐畸形分组（负数 requests/unpriced 不渲染）。"
       ]
     },
+    "gw13.groupquota": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestGroup",
+        "./gateway/server/",
+        "./gateway/config/"
+      ],
+      "host_os": ["darwin", "linux", "windows"],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/group_budget_test.go",
+        "go-core/gateway/config/group_test.go"
+      ],
+      "source": [
+        "GW-13 令牌组共享额度：顶层 groups 声明分组和额度。只用 group 作计费标签的旧配置仍可加载。",
+        "接纳请求时冻结定长组标识，按保留账本中归属该组的输入和输出用量核算。旧账缺少组标识时保留为未知，调整令牌归属后仅新记录使用新组。缓存命中不消耗额度。",
+        "令牌与组分别预留。账本读取与预留释放串行，同组额度不足返回 429 group_budget_exceeded，账本无法读取返回 503。",
+        "隔离变异验证：跳过组预留触发 TestGroupHoldStopsTwoTokensAtOnce；忽略账本组标识触发 TestGroupBudgetKeepsOriginalAttributionAfterReload。"
+      ]
+    },
     "gw08.intentfields": {
       "command": [
         "go",
@@ -4724,6 +4751,7 @@
       "gw08.noadd",
       "gw13.address",
       "gw04.candmodel",
+      "gw13.groupquota",
       "gw04.subgroups",
       "not02.delivery",
       "not02.latencyconsistency",
@@ -4900,6 +4928,7 @@
       "gw08.noadd",
       "gw13.address",
       "gw04.candmodel",
+      "gw13.groupquota",
       "gw04.subgroups",
       "not02.delivery",
       "not02.latencyconsistency",
