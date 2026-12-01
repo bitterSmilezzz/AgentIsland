@@ -232,10 +232,11 @@
         "gw08.gatewayledger",
         "gw08.gatewaypanel",
         "task08.go_desktop",
-        "gw08.accountcap"
+        "gw08.accountcap",
+        "gw08.tagcap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。待做：工作台显示账号、模型与费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
+      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。待做：工作台显示账号、模型与费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
       "status": "partial"
     },
     "GW-10": {
@@ -4460,6 +4461,36 @@
         "变异 3/3 变红：上限放大、检查恒假、把编码字节误算成字符数（后者报「150 encoded bytes must be refused」，正好显示误算）。",
         "未做：其它 Intent 字段的界；HTTP 端到端走一遍写账本拒绝路径。"
       ]
+    },
+    "gw08.tagcap": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestStageNameAndPatternAreBoundedToTheRecord$|^TestStageLimitsAreRefusedAtLoad$",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/governance_limits_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 治理标签的体积界：此前只界定了账号字段，而标签是另一条能无限增长的路径——每个 tag 阶段把 Pattern 原样写成一个标签，再加一条 tagged_by:阶段名；每个 rewrite 阶段也会写一条带前缀的标签。",
+        "实测：8 个 300 字符的标签就是 7406 字节，远超 2048 的记录上限。单字段 300 字符（model/upstream/project/requested/routing/strategy）只到约 1080 字节，不是主要风险。",
+        "做法：阶段名上限 64 字节、tag 的 Pattern 上限 64 字节（都按字节，因为被限的是编码后的记录）。8 个阶段在双上限下最坏约 1152 字节标签，加约 500 字节基础记录仍在 2048 内。超限在配置加载期拒绝。",
+        "deny 的 Pattern 是匹配值、不写账本，因此不受 tag 上限约束——用例专门钉住这一点，避免把界加到不该加的地方。",
+        "变异 3/3 变红：名字检查恒假、标签检查恒假、上限放到 4096（后者报「33590 > 2048」）。",
+        "仍未做：model/upstream/project/requested/routing/strategy 未加界（单个 300 字符实测约 1080 字节，风险低于标签，但记录整体仍不设限）。"
+      ]
     }
   },
   "agents": {
@@ -4623,7 +4654,8 @@
       "gw08.intentfields",
       "gw08.gatewayledger",
       "gw08.gatewaypanel",
-      "gw08.accountcap"
+      "gw08.accountcap",
+      "gw08.tagcap"
     ],
     "browser": [
       "not01.latencyui",
@@ -4795,7 +4827,8 @@
       "gw08.intentfields",
       "gw08.gatewayledger",
       "gw08.gatewaypanel",
-      "gw08.accountcap"
+      "gw08.accountcap",
+      "gw08.tagcap"
     ],
     "client": [
       "task04.claudeplanclient"

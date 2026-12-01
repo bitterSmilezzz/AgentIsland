@@ -50,6 +50,18 @@ type StageConfig struct {
 }
 
 // The governance stage points and kinds.
+// MaxStageNameBytes bounds a stage name. The ledger stores it twice per
+// attached label (as the label and as its "tagged_by:" value).
+//
+// MaxStagePatternBytes bounds a tag pattern, which becomes a label verbatim.
+// Both are byte bounds because the capped thing is the encoded record: eight
+// stages at their limits cost at most 8*(64+64+16) = 1152 bytes of tags on top
+// of a ~500-byte record, still inside ledger.MaxRecordBytes.
+const (
+	MaxStageNameBytes    = 64
+	MaxStagePatternBytes = 64
+)
+
 const (
 	StageRequest  = "request"
 	StageResponse = "response"
@@ -82,8 +94,12 @@ const (
 	GovernanceBadRewriteOnError = "stage_bad_rewrite_on_error"
 	GovernanceEmptyName         = "empty_stage_name"
 	GovernanceDuplicateName     = "duplicate_stage_name"
-	GovernanceMissingPattern    = "stage_missing_pattern"
-	GovernanceBadLimit          = "stage_bad_limit"
+	// The two size refusals exist because the ledger caps one record: a name
+	// or label that cannot fit is refused at load, not per request.
+	GovernanceLongName       = "stage_name_too_long"
+	GovernanceLongPattern    = "tag_pattern_too_long"
+	GovernanceMissingPattern = "stage_missing_pattern"
+	GovernanceBadLimit       = "stage_bad_limit"
 )
 
 // GovernanceRefusal is the reason a governance block was rejected.
@@ -117,6 +133,12 @@ func (g Governance) ActiveStages() ([]StageConfig, error) {
 		if seen[name] {
 			return nil, &GovernanceRefusal{Code: GovernanceDuplicateName, Stage: name}
 		}
+		// The name is written into the ledger, once per attached label and again
+		// as its "tagged_by:" value. An unbounded name would push the record
+		// past its size cap and the request would fail as "ledger unavailable".
+		if len(name) > MaxStageNameBytes {
+			return nil, &GovernanceRefusal{Code: GovernanceLongName, Stage: name}
+		}
 		seen[name] = true
 		switch stage.Point {
 		case StageRequest, StageResponse:
@@ -127,6 +149,10 @@ func (g Governance) ActiveStages() ([]StageConfig, error) {
 		case KindDeny, KindTag:
 			if strings.TrimSpace(stage.Pattern) == "" {
 				return nil, &GovernanceRefusal{Code: GovernanceMissingPattern, Stage: name}
+			}
+			// A tag stage writes its pattern into the ledger as a label.
+			if stage.Kind == KindTag && len(stage.Pattern) > MaxStagePatternBytes {
+				return nil, &GovernanceRefusal{Code: GovernanceLongPattern, Stage: name}
 			}
 		case KindTruncate:
 			if stage.Limit <= 0 {
