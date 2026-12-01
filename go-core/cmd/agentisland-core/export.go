@@ -50,10 +50,15 @@ func runGatewayExport(args []string) int {
 	var observation gateway.Observation
 	tokensTotal := int64(0)
 	for _, entry := range entries {
+		// A cache hit was served without an upstream call. It is a served
+		// request, but it spent nothing and its recorded 0ms is not a latency
+		// reading — exporting either would misreport the same period the bill
+		// reports on.
+		if gateway.IsCacheHit(entry.Upstream) {
+			observation.AddServed(string(entry.Status))
+			continue
+		}
 		observation.Add(string(entry.Status), entry.DurationMS, entry.ErrorClass)
-		// Only what the upstream was actually paid for. A cache hit's usage is
-		// the usage it avoided, and exporting it would double-count the same
-		// tokens against the same request.
 		usage := gateway.SpendUsage(entry.Upstream, entry.Usage)
 		for _, key := range []string{"input", "output"} {
 			if value := usage[key]; value > 0 {

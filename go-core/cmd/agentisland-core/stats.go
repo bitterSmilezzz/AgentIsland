@@ -58,6 +58,17 @@ func runGatewayStats(args []string) int {
 		if *model != "" && entry.Model != *model {
 			continue
 		}
+		// A cache hit was served without an upstream call: it counts as a served
+		// request, and it has no latency to contribute. Its recorded 0 is
+		// "nothing was measured", so feeding it to the percentiles would report
+		// an instant answer for a slow service.
+		if gateway.IsCacheHit(entry.Upstream) {
+			observation.AddServed(string(entry.Status))
+			if sliding != nil {
+				sliding.AddServed(entry.AtMS, string(entry.Status))
+			}
+			continue
+		}
 		observation.Add(string(entry.Status), durationOf(entry), entry.ErrorClass)
 		if sliding != nil {
 			sliding.Add(entry.AtMS, string(entry.Status), durationOf(entry), entry.ErrorClass)

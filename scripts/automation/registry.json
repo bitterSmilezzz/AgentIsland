@@ -505,7 +505,7 @@
         "gw14.denominator"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
       "status": "partial"
     },
     "GW-15": {
@@ -3110,6 +3110,7 @@
         "go-core/gateway/rule_test.go"
       ],
       "source": [
+        "2026-12-01 缓存命中不进时长样本：命中记录的 DurationMS 是 0，但那是「没有测量」而不是「瞬时」。此前它被当成一次 0ms 请求喂进分位，两条 100ms 请求加两条命中的中位数报成 0。新增 Observation.AddServed / Sliding.AddServed：计数与完成率照算，时长不进入样本；滑动窗口与扁平聚合走同一套分桶。变异：令 AddServed 退回按 0ms 记账 → p50=0 变红。",
         "2026-11-30 B5 首片：agentisland-core gateway stats --state-dir [--model] 输出账本聚合 JSON（schema_version 1）：计数、错误率、完成率、p50/p90/p95/p99、错误分类。",
         "账本 Entry 补上 DurationMS（此前只有 Result 有），否则聚合读不到时长、分位永远为 0。",
         "没结束的请求不参与分位：用例用 10 条 10..100ms 加一条 interrupted，断言 p50=50、p95=100；若中断条目以 0 进样本集会变成 40/90。",
@@ -3512,6 +3513,7 @@
         "go-core/cmd/agentisland-core/export_test.go"
       ],
       "source": [
+        "2026-12-01 导出侧同型修正：缓存命中只计入已服务请求数，不再进入 p95 与 tokens_total。用例夹具刻意做成缓存占多数（100 条命中对 2 条 100ms）——零星的 0 毫秒影响不到 p95，小夹具会\u300c通过\u300d却什么都没证明。",
         "2026-12-01 OTLP 导出的 tokens_total 只含真实花费：缓存命中的节省用量不再计入，否则面板与账单对不上同一段时间。",
         "2026-12-01 B5 OTLP 导出接线：otlp 包此前只有四个产品级指标（tokens/cost/agents/pending），网关的请求侧读数没有出口。新增网关指标（requests/errors/interrupted/p95_ms）并以可选子结构并入导出快照。",
         "四类读数分开：interrupted 不与 errors 合并（没结束与结束错了是两种问题）；分位单独一个指标，不让网关替采集端决定哪一维更重要。",

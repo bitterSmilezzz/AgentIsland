@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/ledger"
 )
 
@@ -69,6 +70,64 @@ func TestGatewayStatsReadsRecordedDurations(t *testing.T) {
 	}
 	if byPercentile[95] != 100 {
 		t.Fatalf("p95: %v", byPercentile)
+	}
+}
+
+// TestGatewayStatsExcludesCacheHitsFromLatency pins that a cache hit cannot be
+// read as a fast request.
+//
+// A hit records DurationMS 0 because no upstream call happened — the zero is
+// "nothing was measured", not "it took no time". Feeding it into the duration
+// sample makes the median of two 100ms requests and two hits report 0ms, which
+// is the same mistake as counting an interrupted request as fast.
+func TestGatewayStatsExcludesCacheHitsFromLatency(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		id := ledger.NewID("latency", "up", fmt.Sprint(i))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 100}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		id := ledger.NewID("latency", gateway.CacheUpstreamSentinel, fmt.Sprint(i))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "m", Upstream: gateway.CacheUpstreamSentinel}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, code, err := captureStdout(func() int {
+		return runGatewayStats([]string{"--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("stats: code=%d err=%v", code, err)
+	}
+	var result struct {
+		Requests    int `json:"requests"`
+		Percentiles []struct {
+			Percentile float64 `json:"percentile"`
+			ValueMS    int64   `json:"value_ms"`
+		} `json:"percentiles"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("stats output is not JSON: %v %s", err, out)
+	}
+	// All four records were served requests, so the count still includes the hits.
+	if result.Requests != 4 {
+		t.Fatalf("a hit is still a served request: %+v", result)
+	}
+	for _, q := range result.Percentiles {
+		if q.Percentile == 50 && q.ValueMS != 100 {
+			t.Fatalf("a cache hit must not enter the latency sample: p50=%d", q.ValueMS)
+		}
 	}
 }
 

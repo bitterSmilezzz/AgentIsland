@@ -39,21 +39,45 @@ func (s *Sliding) Limit() int { return cap(s.window) }
 // silently dropped rather than widening the window, because a late arrival
 // cannot change a window that has already slid out.
 func (s *Sliding) Add(atMS int64, status string, durationMS int64, errorClass string) bool {
-	if s == nil || s.SizeMS <= 0 || atMS > s.NowMS {
+	o := s.bucket(atMS)
+	if o == nil {
 		return false
+	}
+	o.Add(status, durationMS, errorClass)
+	return true
+}
+
+// AddServed folds in a request that was answered without an upstream call, the
+// same way the flat aggregate does: counted as served, contributing no duration.
+// The windows have to agree with the flat view, or a per-window median would
+// collapse to zero while the aggregate's did not.
+func (s *Sliding) AddServed(atMS int64, status string) bool {
+	o := s.bucket(atMS)
+	if o == nil {
+		return false
+	}
+	o.AddServed(status)
+	return true
+}
+
+// bucket returns the observation of the window atMS falls in, creating that
+// window in time order. A nil return means the timestamp is outside the retained
+// history.
+func (s *Sliding) bucket(atMS int64) *Observation {
+	if s == nil || s.SizeMS <= 0 || atMS > s.NowMS {
+		return nil
 	}
 	limit := s.Limit()
 	// A window starting exactly at oldest is still retained; only requests
 	// before that boundary fall outside the history.
 	oldest := s.NowMS - (int64(limit)-1)*s.SizeMS
 	if atMS < oldest {
-		return false
+		return nil
 	}
 	start := (atMS / s.SizeMS) * s.SizeMS
 	for i := range s.window {
 		if s.window[i].StartMS == start {
-			s.window[i].Observation.Add(status, durationMS, errorClass)
-			return true
+			return &s.window[i].Observation
 		}
 	}
 	// Insert in time order. A ledger is read in file order rather than strict
@@ -68,11 +92,17 @@ func (s *Sliding) Add(atMS int64, status string, durationMS int64, errorClass st
 	s.window = append(s.window, Window{})
 	copy(s.window[index+1:], s.window[index:])
 	s.window[index] = Window{StartMS: start}
-	s.window[index].Observation.Add(status, durationMS, errorClass)
 	if len(s.window) > limit {
 		s.window = s.window[1:]
 	}
-	return true
+	// Eviction renumbers the slice, so the new window is found again rather than
+	// taken by the index computed before it.
+	for i := range s.window {
+		if s.window[i].StartMS == start {
+			return &s.window[i].Observation
+		}
+	}
+	return nil
 }
 
 // Windows returns a copy of the retained buckets, oldest first.

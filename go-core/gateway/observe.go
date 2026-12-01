@@ -50,6 +50,26 @@ func (o *Observation) Add(status string, durationMS int64, errorClass string) {
 	}
 }
 
+// AddServed folds in a request that was answered without an upstream call.
+//
+// A cache hit is a served request: the caller got a real answer, so it belongs
+// in the request count and in the completion rate. It has no latency to report
+// — the journal stores 0 for it because nothing was measured, not because it
+// was instant — so it must not enter the duration sample. Two cached answers
+// among two slow requests would otherwise report a median of zero, which is the
+// same mistake as counting an interrupted request as fast.
+func (o *Observation) AddServed(status string) {
+	o.Requests++
+	switch status {
+	case "ok":
+		o.OK++
+	case "interrupted":
+		o.Interrupted++
+	default:
+		o.Failed++
+	}
+}
+
 func nonNegative(value int64) int64 {
 	if value < 0 {
 		return 0

@@ -147,6 +147,52 @@ func TestGatewayExportExcludesCacheAvoidedUsage(t *testing.T) {
 	}
 }
 
+// TestGatewayExportExcludesCacheHitsFromLatency pins the exported percentile the
+// same way the CLI does: a cache hit spent no time upstream, so its recorded 0
+// is not a latency reading.
+//
+// The fixture is deliberately cache-heavy (100 hits to two real requests). A
+// couple of zeros among a couple of hundred-millisecond readings leaves p95 at
+// 100 either way, so a small fixture would pass without proving anything: the
+// 95th percentile only lands on a zero once the zeros are the majority.
+func TestGatewayExportExcludesCacheHitsFromLatency(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(upstream string, duration int64, suffix string) {
+		id := ledger.NewID("export-latency", upstream, suffix)
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "m", Upstream: upstream}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: duration}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("up", 100, "a")
+	write("up", 100, "b")
+	for i := 0; i < 100; i++ {
+		write(gateway.CacheUpstreamSentinel, 0, fmt.Sprint(i))
+	}
+	var received []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	if code := runGatewayExport([]string{"--state-dir", state, "--endpoint", srv.URL}); code != 0 {
+		t.Fatalf("export: %d", code)
+	}
+	p95, ok := exportedGauge(t, string(received), "agentisland.gateway.p95_ms")
+	if !ok {
+		t.Fatalf("the payload must carry a measured p95: %s", received)
+	}
+	if p95 != 100 {
+		t.Fatalf("a cache hit is not a latency reading: p95=%v, want 100", p95)
+	}
+}
+
 // TestGatewayExportOmitsUnmeasuredPercentile pins that an empty journal does
 // not report a zero latency.
 func TestGatewayExportOmitsUnmeasuredPercentile(t *testing.T) {
