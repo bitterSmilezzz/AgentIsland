@@ -24,8 +24,8 @@ func currencyOrDefault(currency string) string {
 // runGatewayBill is the B4 CLI entry: agentisland-core gateway bill
 // --config <file> --state-dir <dir>.
 //
-// It prints one JSON document per token. An unpriced model and an unrecorded
-// usage are counted separately, so a total never looks complete when it is not.
+// It prints one JSON document with token and project subtotals and the
+// completeness of pricing for the reconciled journal.
 func runGatewayBill(args []string) int {
 	flags := flag.NewFlagSet("gateway bill", flag.ContinueOnError)
 	configPath := flags.String("config", "", "path to gateway config.yaml")
@@ -73,18 +73,18 @@ func runGatewayBill(args []string) int {
 		groups[token.ID] = token.Group
 	}
 	billEntries := make([]gateway.BillEntry, 0, len(entries))
+	interrupted := 0
 	for _, entry := range entries {
-		// A refused or unfinished request is not billable. Interrupted means
-		// the journal never saw a result, and rejected means nothing was sent.
-		if entry.Status != ledger.StatusOK && entry.Status != ledger.StatusFailed {
+		if gateway.IsCacheHit(entry.Upstream) {
 			continue
 		}
-		// A cache hit never reached an upstream, so there is nothing to price.
-		// Its recorded usage is the usage it avoided — keeping it here would bill
-		// the same tokens twice, once for the call that stored the answer and once
-		// for every hit it served. The cache's own view keeps that figure:
-		// "gateway cache stats".
-		if gateway.IsCacheHit(entry.Upstream) {
+		switch entry.Status {
+		case ledger.StatusInterrupted:
+			// An upstream attempt may have consumed tokens before interruption.
+			interrupted++
+			continue
+		case ledger.StatusOK, ledger.StatusFailed:
+		default:
 			continue
 		}
 		billEntries = append(billEntries, gateway.BillEntry{
@@ -97,15 +97,22 @@ func runGatewayBill(args []string) int {
 	// table existed then, and applying today's rates would rewrite history.
 	bills := gateway.BillByTokenWithHistory(table, history, billEntries)
 	projects := gateway.BillByProject(table, history, billEntries)
-	// The amounts are micro-units of this currency. It is echoed rather than
-	// assumed: a bill whose unit is unknown cannot be paid or reconciled.
+	// Sum one grouping. The project view covers the same entries.
+	unpriced := 0
+	for _, bill := range bills {
+		unpriced += bill.Unpriced
+	}
 	out := struct {
 		SchemaVersion int                   `json:"schema_version"`
 		Currency      string                `json:"currency,omitempty"`
 		MicroUnit     string                `json:"micro_unit"`
+		Complete      bool                  `json:"complete"`
+		Unpriced      int                   `json:"unpriced"`
+		Interrupted   int                   `json:"interrupted"`
 		Tokens        []gateway.TokenBill   `json:"tokens"`
 		Projects      []gateway.ProjectBill `json:"projects"`
-	}{SchemaVersion: 1, Currency: cfg.Currency, Tokens: bills, Projects: projects}
+	}{SchemaVersion: 1, Currency: cfg.Currency, Complete: unpriced == 0 && interrupted == 0, Unpriced: unpriced, Interrupted: interrupted,
+		Tokens: bills, Projects: projects}
 	// The unit is stated rather than left to the reader: every amount below is
 	// integer micro-units, i.e. 1/1,000,000 of the declared currency.
 	out.MicroUnit = "1e-6 " + currencyOrDefault(cfg.Currency)

@@ -14,7 +14,10 @@ import (
 )
 
 type billOutput struct {
-	SchemaVersion int `json:"schema_version"`
+	SchemaVersion int   `json:"schema_version"`
+	Complete      *bool `json:"complete"`
+	Unpriced      *int  `json:"unpriced"`
+	Interrupted   *int  `json:"interrupted"`
 	Tokens        []struct {
 		Token    string           `json:"Token"`
 		Group    string           `json:"Group"`
@@ -106,6 +109,9 @@ prices:
 	if bill.Micro != 1_000_000 {
 		t.Fatalf("priced total: %+v", bill)
 	}
+	if out.Complete == nil || *out.Complete || out.Unpriced == nil || *out.Unpriced != 1 || out.Interrupted == nil || *out.Interrupted != 1 {
+		t.Fatalf("missing usage and interrupted attempts must be reported separately: %s", captured)
+	}
 	if bill.Group != "team" {
 		t.Fatalf("the token's group must travel with the bill: %+v", bill)
 	}
@@ -190,6 +196,145 @@ prices:
 	}
 	if bill.Unpriced != 0 {
 		t.Fatalf("nothing here is unpriced: %+v", bill)
+	}
+	if out.Complete == nil || !*out.Complete || out.Unpriced == nil || *out.Unpriced != 0 || out.Interrupted == nil || *out.Interrupted != 0 {
+		t.Fatalf("a priced request plus a cache hit is complete: %s", captured)
+	}
+}
+
+// TestGatewayBillDeclaresIncompleteTotals pins what a bill must not imply: a
+// total that silently omits unpriced requests reads as the whole invoice. The
+// document has to say the number is short and by how much.
+func TestGatewayBillDeclaresIncompleteTotals(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, model := range []string{"priced", "unknown"} {
+		id := ledger.NewID("bill-incomplete", fmt.Sprint(i))
+		if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: model, Upstream: "up"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 1_000_000}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced, unknown]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+currency: USD
+prices:
+  - model: priced
+    input_per_m: 1000000
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	captured, code, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v", code, err)
+	}
+	var out struct {
+		Complete *bool `json:"complete"`
+		Unpriced int   `json:"unpriced"`
+		Tokens   []struct {
+			Micro int64 `json:"Micro"`
+		} `json:"tokens"`
+	}
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("bill output is not JSON: %v %s", err, captured)
+	}
+	if out.Complete == nil || *out.Complete {
+		t.Fatalf("a bill with unpriced requests must declare itself incomplete: %s", captured)
+	}
+	if out.Unpriced != 1 {
+		t.Fatalf("the shortfall must be counted once, in the document: %s", captured)
+	}
+	if out.Tokens[0].Micro != 1_000_000 {
+		t.Fatalf("the priced part stays a real figure: %s", captured)
+	}
+}
+
+// TestGatewayBillDeclaresInterruptedAttempts pins the other kind of unknown:
+// an intent with no result may have consumed tokens upstream. Skipping the
+// record silently would let the invoice read as final.
+func TestGatewayBillDeclaresInterruptedAttempts(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	journal, err := ledger.New(filepath.Join(state, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ledger.NewID("bill-interrupted", "served")
+	if err := journal.WriteIntent(ledger.Intent{ID: id, AtMS: 1, Token: "local", Model: "priced", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, Usage: map[string]int64{"input": 1_000_000}}); err != nil {
+		t.Fatal(err)
+	}
+	cut := ledger.NewID("bill-interrupted", "cut")
+	if err := journal.WriteIntent(ledger.Intent{ID: cut, AtMS: 1, Token: "local", Model: "priced", Upstream: "up"}); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(root, "config.yaml")
+	body := `schema_version: 1
+listen: {host: 127.0.0.1, port: 3425}
+upstreams:
+  - name: up
+    base_url: https://api.example.com/v1
+    auth_ref: ENV:K
+    models: [priced]
+tokens:
+  - id: local
+    hash: sha256:abc
+    allow_models: ["*"]
+routes:
+  - model: priced
+    strategy: order
+    members: [up]
+currency: USD
+prices:
+  - model: priced
+    input_per_m: 1000000
+`
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	captured, code, err := captureStdout(func() int {
+		return runGatewayBill([]string{"--config", configPath, "--state-dir", state})
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("bill: code=%d err=%v", code, err)
+	}
+	var out billOutput
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("bill output is not JSON: %v %s", err, captured)
+	}
+	if out.Interrupted == nil || *out.Interrupted != 1 {
+		t.Fatalf("the unfinished attempt must be counted: %s", captured)
+	}
+	if out.Complete == nil || *out.Complete {
+		t.Fatalf("an unfinished attempt makes the total a floor: %s", captured)
+	}
+	if out.Unpriced == nil || *out.Unpriced != 0 {
+		t.Fatalf("an unfinished attempt is not an unpriced one: %s", captured)
 	}
 }
 

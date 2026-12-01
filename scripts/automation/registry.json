@@ -228,7 +228,7 @@
         "gw08.requestcounts"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；本机与网关不双计的对账口径。",
+      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。未知费用已显式呈现（gw08 关联的 gw13.bill：账单顶层声明 complete / unpriced / interrupted，未标价与中断尝试分列，合计不再被当成完整金额）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；本机与网关不双计的对账口径。",
       "status": "partial"
     },
     "GW-10": {
@@ -2574,12 +2574,12 @@
         "go-core/gateway/spend_test.go"
       ],
       "source": [
-        "2026-12-01 GW-08 花费口径：缓存命中那条记录带着它\u300c节省\u300d的用量——那是为了让节省额度可算，不是已经花掉的钱。",
+        "2026-12-01 GW-08 花费口径：缓存命中那条记录带着它「节省」的用量——那是为了让节省额度可算，不是已经花掉的钱。",
         "此前 gateway bill、令牌预算、OTLP 导出三处都按 usage 直接累加，于是同一次上游调用被计两遍：一次是存下答案的那次，一次是之后每次命中。实测一次 1M input token 的调用被开成 2M 的账单。",
         "规则只声明一次（gateway.IsCacheHit / gateway.SpendUsage），三处调同一条：账单整条跳过（缓存命中不是一次上游调用，也不计入已计费请求数）；预算跳过（否则省下的钱会变成 429）；导出跳过（否则面板与账单对不上同一段时间）。",
         "nil 与空 map 分开：未记录用量是未知，空的已测用量是零。",
         "变异：令 IsCacheHit 恒假 → 四处用例全红并报出具体断言（spend_test.go:20、token_test.go:62 的 429 token_budget_exceeded、export_test.go:146 的 240 对 120、bill 的 Requests 变 2）。",
-        "已知压缩：缓存命中的 id 按答案键与配置修订派生，重复命中合成一条记录（这是\u300c不重复相加\u300d的既有设计），所以账本无法回答\u300c一个缓存答案服务了多少次\u300d。"
+        "已知压缩：缓存命中的 id 按答案键与配置修订派生，重复命中合成一条记录（这是「不重复相加」的既有设计），所以账本无法回答「一个缓存答案服务了多少次」。"
       ]
     },
     "gw08.attempts": {
@@ -3105,7 +3105,11 @@
         "2026-12-01 项目维度计费：配置令牌新增 project 标签，服务端在写 intent 时冻结进账本（三处写入点：会话面、端点面、缓存命中面）。BillByProject 按账本里冻结的值分组，不查当前配置——改令牌的项目不能把一次旧请求挪到另一个项目，和改价不能重写旧账是同一条规则。",
         "没有项目标签的旧条目归到 (unassigned) 单列，不丢、也不并入某个恰好叫空名的项目。账单 CLI 在原有 tokens 之外新增 projects 数组，旧消费者不受影响。",
         "会话维度不做：HTTP 面没有可信的会话身份，靠客户端自报 header 等于用不可信输入定义账单的键。这条取舍要写进 CONTEXT/ADR。",
-        "新增用例 TestBillByProjectGroupsFrozenProject、TestBillByProjectUsesFrozenValue、TestGatewayBillProjectsUsesLedgerValue、TestEndpointFreezesProjectIntoLedger。变异 3/3 变红并复绿：服务端不冻结、未分配条目被丢、按当前项目而非冻结值分组。"
+        "新增用例 TestBillByProjectGroupsFrozenProject、TestBillByProjectUsesFrozenValue、TestGatewayBillProjectsUsesLedgerValue、TestEndpointFreezesProjectIntoLedger。变异 3/3 变红并复绿：服务端不冻结、未分配条目被丢、按当前项目而非冻结值分组。",
+        "2026-12-01 账单声明合计完整性：此前 Unpriced 只在每个令牌行内，文档层没有说明合计是短少的，一条带未标价请求的账单读起来仍是完整金额。",
+        "顶层新增 complete / unpriced / interrupted。complete=false 表示「下面这个金额是下限，不是应付额」；unpriced 是文档级短少数（模型无档位或账本无用量记录）；interrupted 是只有 intent、上游可能已消耗却没有结果的尝试数——它单列而不并入 unpriced，因为「不知道花了多少」与「知道花了多少但没有价格」是两件事。",
+        "行的 Unpriced 保留：哪一行短少仍要看得到。中断条目仍不参与定价。",
+        "变异：把 complete 恒为 true → TestGatewayBillPricesRecordedUsage 与 TestGatewayBillExcludesCacheAvoidedUsage 分别报出未计价/中断数不符。"
       ]
     },
     "gw14.metrics": {
@@ -3575,7 +3579,7 @@
         "go-core/cmd/agentisland-core/export_test.go"
       ],
       "source": [
-        "2026-12-01 导出侧同型修正：缓存命中只计入已服务请求数，不再进入 p95 与 tokens_total。用例夹具刻意做成缓存占多数（100 条命中对 2 条 100ms）——零星的 0 毫秒影响不到 p95，小夹具会\u300c通过\u300d却什么都没证明。",
+        "2026-12-01 导出侧同型修正：缓存命中只计入已服务请求数，不再进入 p95 与 tokens_total。用例夹具刻意做成缓存占多数（100 条命中对 2 条 100ms）——零星的 0 毫秒影响不到 p95，小夹具会「通过」却什么都没证明。",
         "2026-12-01 OTLP 导出的 tokens_total 只含真实花费：缓存命中的节省用量不再计入，否则面板与账单对不上同一段时间。",
         "2026-12-01 B5 OTLP 导出接线：otlp 包此前只有四个产品级指标（tokens/cost/agents/pending），网关的请求侧读数没有出口。新增网关指标（requests/errors/interrupted/p95_ms）并以可选子结构并入导出快照。",
         "四类读数分开：interrupted 不与 errors 合并（没结束与结束错了是两种问题）；分位单独一个指标，不让网关替采集端决定哪一维更重要。",

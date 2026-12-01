@@ -277,8 +277,7 @@ type TokenBill struct {
 	Group string
 	// Requests counts entries that were actually served.
 	Requests int
-	// Unpriced counts entries whose model no tier covered. They are listed
-	// separately so a total never looks complete when it is not.
+	// Unpriced counts entries missing an applicable price or recorded usage.
 	Unpriced int
 	// Micro sums the priced entries only.
 	Micro int64
@@ -286,11 +285,6 @@ type TokenBill struct {
 	Usage map[string]int64
 }
 
-// BillByToken groups ledger entries per token and prices them.
-//
-// Entries with no recorded usage are counted as unpriced usage rather than as
-// zero: an incomplete record must not silently lower a bill. The same applies
-// to a model with no tier.
 // BillByToken groups ledger entries per token and prices each group once.
 //
 // Entries with no recorded usage are counted as unpriced usage rather than as

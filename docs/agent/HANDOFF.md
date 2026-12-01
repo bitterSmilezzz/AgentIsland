@@ -2220,6 +2220,18 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **未做**：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）；本机与网关不双计的对账口径。
 
+## GW-08 未知费用在账单层面显式声明（2026-12-01）
+
+`Unpriced` 此前只存在于每个令牌行内，文档层没有说过合计是短少的。一条带未标价请求的账单读起来仍是完整金额——这正是 `docs/testing/测试映射盘点.md` 一直记为未覆盖的「未知费用显式呈现」。
+
+**做法**：账单顶层新增 `complete` / `unpriced` / `interrupted`。`complete=false` 表示「下面这个金额是下限，不是应付额」。两种短少**分开**：`unpriced` 是「知道发生了、但没有价格或没有用量记录」，`interrupted` 是只有 intent、上游可能已经消耗却没有结果的尝试——把两者并成一个数会掩盖「不知道花了多少」和「知道但没有价目」的区别。行的 `Unpriced` 保留，中断条目仍不参与定价。
+
+**变异**：`complete` 恒真 → 两条用例分别报出未计价数不符与中断数不符；中断不计数 → 报「the unfinished attempt must be counted」。
+
+**一处登记返工**：先把新用例挂成独立检查项 `gw08.billcomplete`，`test-test-registry.py` 立刻报「duplicate check ids for go-core/cmd/agentisland-core/bill_test.go」——同一测试文件只能归一个检查项。改为让 `gw13.bill` 的 `^TestGatewayBill` 覆盖它，并在 GW-08 的覆盖说明里注明这条证据由 `gw13.bill` 提供。
+
+**仍未做**：未知费用在**界面**上的呈现（CLI 已声明，面板尚未读它）；账号/会话维度；本机与网关不双计的对账口径。
+
 ## GW-08 请求和上游尝试分开计数（2026-12-01）
 
 此前 fallback 时每次尝试各写一条账本记录，id 互不相关，所以日志里分不出「1 个客户端请求试了 3 次」与「3 个客户端请求」。
