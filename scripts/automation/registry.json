@@ -4337,7 +4337,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestBillByAccount|TestCountAccountsByIntent)",
+        "^(TestBillByAccount|TestBillByModel|TestCountAccountsByIntent)",
         "./gateway/",
         "./gateway/ledger/"
       ],
@@ -4350,6 +4350,7 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/accountbill_test.go",
+        "go-core/gateway/modelbill_test.go",
         "go-core/gateway/ledger/account_counts_test.go"
       ],
       "source": [
@@ -4395,7 +4396,8 @@
       "test_files": ["go-core/gateway/billing/billdocument_test.go"],
       "source": [
         "2026-12-01 GW-08 面板费用分组：桌面只读视图在声明 gateway config.yaml 后复用 CLI 同套入账规则（gateway.BillEntriesFromLedger + BuildBillDocument），未声明配置时不显示金额（不把没测量讲成 0 花费）。",
-        "2026-12-01 补按账号与按项目的金额分组：BillDocument 增加 accounts/projects（名字取自账本冻结值，未声明归入 (unassigned)），面板各出一表；分组行过滤掉畸形值而不是显示负数金额。"
+        "2026-12-01 补按账号与按项目的金额分组：BillDocument 增加 accounts/projects（名字取自账本冻结值，未声明归入 (unassigned)），面板各出一表；分组行过滤掉畸形值而不是显示负数金额。",
+        "2026-12-01 再补按模型：gateway.BillByModel 用账本冻结的 route 名分组（不是候选覆盖的上游拼写——那是寻址细节，不是第二个可计费身份）；BillDocument.models 与面板「按模型计费」表。"
       ]
     },
     "gw08.intentfields": {

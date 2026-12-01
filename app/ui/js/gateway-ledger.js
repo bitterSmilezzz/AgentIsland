@@ -40,7 +40,8 @@ function billSection(view) {
       + body + '</tbody></table><p class="usage-context-limit">' + esc(basis) + '</p></div>';
   };
   const extra = groupTable('按账号计费', '账号', bill.accounts, '按请求时冻结进账本的 account 分组')
-    + groupTable('按项目计费', '项目', bill.projects, '按请求时冻结进账本的 project 分组');
+    + groupTable('按项目计费', '项目', bill.projects, '按请求时冻结进账本的 project 分组')
+    + groupTable('按模型计费', '模型', bill.models, '按请求时冻结进账本的 route model 分组（价目表按它定价）');
   if (!rows.length && !extra) return head + '<p role="status">没有可计价的记录。</p>';
   return head + (rows.length
     ? '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="费用分组"><table><thead><tr><th scope="col">令牌</th><th scope="col">请求</th><th scope="col">微单位</th></tr></thead><tbody>'

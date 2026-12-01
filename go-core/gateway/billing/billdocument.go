@@ -8,9 +8,9 @@ import (
 	"agentisland.local/core/gateway/ledger"
 )
 
-// BillGroupRow is one named subtotal (account or project). The name is the
-// value frozen in the ledger, never the current config: relabelling must not
-// move an old request.
+// BillGroupRow is one named subtotal (account, project or model). The name is
+// the value frozen in the ledger, never the current config: relabelling must
+// not move an old request.
 type BillGroupRow struct {
 	Name     string `json:"name"`
 	Requests int    `json:"requests"`
@@ -28,7 +28,10 @@ type BillTokenRow struct {
 	Usage    map[string]int64 `json:"usage,omitempty"`
 }
 
-// BillDocument matches gateway bill CLI output shape.
+// BillDocument is the read-only bill shape the desktop panel consumes.
+//
+// Every grouping prices each entry with the table in force at that entry's own
+// timestamp, so a later price edit cannot rewrite an earlier charge.
 type BillDocument struct {
 	SchemaVersion int            `json:"schema_version"`
 	Currency      string         `json:"currency,omitempty"`
@@ -39,6 +42,7 @@ type BillDocument struct {
 	Tokens        []BillTokenRow `json:"tokens"`
 	Accounts      []BillGroupRow `json:"accounts"`
 	Projects      []BillGroupRow `json:"projects"`
+	Models        []BillGroupRow `json:"models"`
 }
 
 func currencyLabel(currency string) string {
@@ -91,8 +95,7 @@ func BuildBillDocument(cfg *config.Config, entries []ledger.Entry) (BillDocument
 	}
 	billEntries, interrupted := BillEntriesFromLedger(cfg, entries)
 	bills := gateway.BillByTokenWithHistory(table, history, billEntries)
-	accountBills := gateway.BillByAccount(table, history, billEntries)
-	projectBills := gateway.BillByProject(table, history, billEntries)
+
 	rows := make([]BillTokenRow, 0, len(bills))
 	unpriced := 0
 	for _, b := range bills {
@@ -103,21 +106,25 @@ func BuildBillDocument(cfg *config.Config, entries []ledger.Entry) (BillDocument
 		})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Token < rows[j].Token })
-	groupRows := func(names []string, requests []int, unpriced []int, micro []int64) []BillGroupRow {
-		out := make([]BillGroupRow, len(names))
-		for i := range names {
-			out[i] = BillGroupRow{Name: names[i], Requests: requests[i], Unpriced: unpriced[i], Micro: micro[i]}
-		}
-		return out
+
+	// Three groupings share one shape; only the grouping key differs. Each list
+	// is built the same way so no field can go missing in one of them.
+	accounts := gateway.BillByAccount(table, history, billEntries)
+	accountRows := make([]BillGroupRow, 0, len(accounts))
+	for _, b := range accounts {
+		accountRows = append(accountRows, BillGroupRow{Name: b.Account, Requests: b.Requests, Unpriced: b.Unpriced, Micro: b.Micro})
 	}
-	accountNames, accountReq, accountUnpriced, accountMicro := make([]string, len(accountBills)), make([]int, len(accountBills)), make([]int, len(accountBills)), make([]int64, len(accountBills))
-	for i, b := range accountBills {
-		accountNames[i], accountReq[i], accountUnpriced[i], accountMicro[i] = b.Account, b.Requests, b.Unpriced, b.Micro
+	projects := gateway.BillByProject(table, history, billEntries)
+	projectRows := make([]BillGroupRow, 0, len(projects))
+	for _, b := range projects {
+		projectRows = append(projectRows, BillGroupRow{Name: b.Project, Requests: b.Requests, Unpriced: b.Unpriced, Micro: b.Micro})
 	}
-	projectNames, projectReq, projectUnpriced, projectMicro := make([]string, len(projectBills)), make([]int, len(projectBills)), make([]int, len(projectBills)), make([]int64, len(projectBills))
-	for i, b := range projectBills {
-		projectNames[i], projectReq[i], projectUnpriced[i], projectMicro[i] = b.Project, b.Requests, b.Unpriced, b.Micro
+	models := gateway.BillByModel(table, history, billEntries)
+	modelRows := make([]BillGroupRow, 0, len(models))
+	for _, b := range models {
+		modelRows = append(modelRows, BillGroupRow{Name: b.Model, Requests: b.Requests, Unpriced: b.Unpriced, Micro: b.Micro})
 	}
+
 	doc := BillDocument{
 		SchemaVersion: 1,
 		Currency:      cfg.Currency,
@@ -125,8 +132,9 @@ func BuildBillDocument(cfg *config.Config, entries []ledger.Entry) (BillDocument
 		Unpriced:      unpriced,
 		Interrupted:   interrupted,
 		Tokens:        rows,
-		Accounts:      groupRows(accountNames, accountReq, accountUnpriced, accountMicro),
-		Projects:      groupRows(projectNames, projectReq, projectUnpriced, projectMicro),
+		Accounts:      accountRows,
+		Projects:      projectRows,
+		Models:        modelRows,
 	}
 	doc.MicroUnit = "1e-6 " + currencyLabel(cfg.Currency)
 	return doc, nil

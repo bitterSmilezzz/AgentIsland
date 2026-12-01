@@ -80,3 +80,25 @@ func TestBuildBillDocumentGroupsByFrozenAccountAndProject(t *testing.T) {
 		t.Fatalf("unlabelled project must stay visible: %+v", got)
 	}
 }
+
+func TestBuildBillDocumentGroupsByRouteModel(t *testing.T) {
+	cfg := pricedConfig(t)
+	cfg.Currency = "USD"
+	cfg.Prices = []gateway.Price{{Model: "m", InputPerM: 1000000}}
+	entries := []ledger.Entry{
+		{ID: "a", Status: ledger.StatusOK, Token: "local", Model: "m", Usage: map[string]int64{"input": 1000000}},
+		{ID: "b", Status: ledger.StatusOK, Token: "local", Model: "other", Usage: map[string]int64{"input": 500000}},
+	}
+	doc, err := BuildBillDocument(&cfg, entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Models) != 2 {
+		t.Fatalf("two route models, got %+v", doc.Models)
+	}
+	for _, row := range doc.Models {
+		if row.Name != "m" && row.Name != "other" {
+			t.Fatalf("grouped on the route name: %+v", row)
+		}
+	}
+}
