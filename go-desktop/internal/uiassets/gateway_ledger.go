@@ -1,7 +1,8 @@
 package uiassets
 
 import (
-	"fmt"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -22,18 +23,18 @@ import (
 // would tell the user they spent nothing when nobody measured it.
 type GatewayLedger struct {
 	// Configured reports whether a state directory was declared.
-	Configured bool
+	Configured bool `json:"configured"`
 	// Dir is the declared directory, empty when not configured.
-	Dir string
+	Dir string `json:"dir"`
 	// Entries is how many reconciled records the journal holds.
-	Entries int
+	Entries int `json:"entries"`
 	// Requests and Attempts are the ledger's own denominators.
-	Requests int
-	Attempts int
+	Requests int `json:"requests"`
+	Attempts int `json:"attempts"`
 	// Unlinked counts records written before request ids existed.
-	Unlinked int
+	Unlinked int `json:"unlinked"`
 	// Reason explains a configured journal that could not be read.
-	Reason string
+	Reason string `json:"reason"`
 }
 
 // ReadGatewayLedger reads the journal under dir without creating anything.
@@ -48,14 +49,18 @@ func ReadGatewayLedger(dir string) GatewayLedger {
 		return view
 	}
 	view.Configured = true
-	info, err := os.Stat(filepath.Join(dir, "ledger"))
-	if err != nil || !info.IsDir() {
-		view.Reason = "no journal under the configured directory"
+	if !filepath.IsAbs(dir) {
+		view.Reason = "请设置网关状态目录的绝对路径。"
 		return view
 	}
-	entries, err := ledger.ReadEntries(filepath.Join(dir, "ledger"))
+	journal := filepath.Join(dir, "ledger")
+	if _, err := os.Stat(journal); errors.Is(err, fs.ErrNotExist) {
+		view.Reason = "状态目录下没有账本。"
+		return view
+	}
+	entries, err := ledger.ReadEntries(journal)
 	if err != nil {
-		view.Reason = fmt.Sprintf("journal unreadable: %v", err)
+		view.Reason = "账本读取失败，请检查目录权限与账本格式。"
 		return view
 	}
 	counts := ledger.CountRequests(entries)

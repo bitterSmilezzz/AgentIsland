@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -62,6 +63,29 @@ func validateListen(l Listen, add func(string, string)) {
 	}
 }
 
+// MaxAccountBytes bounds the billing account label by its JSON-encoded size.
+//
+// Counting characters is not enough: a four-byte rune, a quote or a backslash
+// doubles, a control character becomes six bytes, and U+2028/U+2029 are escaped
+// too. The bound is therefore measured on the encoded value, which is exactly
+// what the journal stores.
+//
+// This bounds the label alone. Other Intent fields (model, upstream, project,
+// tags) are operator configuration too and are not bounded here — the record
+// size claim below holds for the account field only.
+const MaxAccountBytes = 300
+
+// encodedLen reports the byte length a string occupies inside a JSON record,
+// including the quotes json.Marshal writes around it. Escaping is what makes
+// character counting wrong: one character can cost six bytes.
+func encodedLen(value string) int {
+	line, err := json.Marshal(value)
+	if err != nil {
+		return len(value) + 2
+	}
+	return len(line) - 2
+}
+
 func validateUpstreams(cfg Config, keys KeyResolver, add func(string, string)) {
 	seen := map[string]bool{}
 	for i, u := range cfg.Upstreams {
@@ -83,8 +107,16 @@ func validateUpstreams(cfg Config, keys KeyResolver, add func(string, string)) {
 		} else if keys != nil && !keys.Has(u.AuthRef) {
 			add(path+".auth_ref", "references a credential that does not exist")
 		}
-		if strings.TrimSpace(u.Account) != "" && strings.ContainsAny(u.Account, "\n\r\t") {
-			add(path+".account", "must be a single-line label")
+		if strings.TrimSpace(u.Account) != "" {
+			if strings.ContainsAny(u.Account, "\n\r\t") {
+				add(path+".account", "must be a single-line label")
+			}
+			// The label is frozen into every ledger record. MaxAccountRunes
+			// keeps a fully populated record inside MaxRecordBytes even when
+			// every label character costs three bytes.
+			if size := encodedLen(u.Account); size > MaxAccountBytes {
+				add(path+".account", fmt.Sprintf("must encode to at most %d bytes, got %d", MaxAccountBytes, size))
+			}
 		}
 		if len(u.Models) == 0 && u.ModelsAt == "" {
 			add(path+".models", "declare models or models_from")

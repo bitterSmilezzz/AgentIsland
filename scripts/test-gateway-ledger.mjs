@@ -4,14 +4,14 @@ import { gatewayLedgerHtml } from '../app/ui/js/gateway-ledger.js';
 // 未配置：没有测量过，措辞不能出现任何数字。
 const off = gatewayLedgerHtml({ configured: false });
 assert.match(off, /未接入/);
-assert.match(off, /没有测量过网关花费/);
+assert.match(off, /填写状态目录/);
 assert.doesNotMatch(off, /0 条|0 tokens|<table/, 'a disconnected gateway has no readings to show');
 assert.doesNotMatch(off, /<details[^>]* open/, 'starts collapsed');
 
 // 已配置但读不到：必须给出原因，且不冒充零。
 const broken = gatewayLedgerHtml({ configured: true, dir: '/tmp/x', reason: 'no journal under the configured directory' });
 assert.match(broken, /待核对/);
-assert.match(broken, /未能读取账本/);
+assert.match(broken, /未能读取网关账本/);
 assert.match(broken, /no journal under the configured directory/);
 assert.doesNotMatch(broken, /暂无记录|<table/, 'an unreadable journal is not an empty one');
 
@@ -23,7 +23,7 @@ assert.match(html, /已记录请求<\/td><td>1<\/td><td>按 RequestID 去重/);
 assert.match(html, /上游尝试<\/td><td>2<\/td>/);
 assert.match(html, /无法归组的历史记录<\/td><td>1<\/td>/);
 assert.match(html, /账本条目总数<\/td><td>3<\/td>/);
-assert.match(html, /写账本的不是本机采集/);
+assert.match(html, /网关账本中保留的记录/);
 
 // 已配置、可读、但账本为空：这是「接入成功且暂无记录」，不是「未接入」。
 const empty = gatewayLedgerHtml({ configured: true, dir: '/var/state', entries: 0, requests: 0, attempts: 0, unlinked: 0 });
@@ -36,6 +36,9 @@ for (const bad of [
   { configured: true, dir: '/v', entries: 1, requests: 2, attempts: 2, unlinked: 0 },
   { configured: true, dir: '/v', entries: -1, requests: 0, attempts: 0, unlinked: 0 },
   { configured: true, dir: '/v', entries: 1 },
+  { configured: true, entries: 3, requests: 1, attempts: 3, unlinked: 1 },
+  null,
+  {},
   { configured: true, dir: '/v', entries: 1.5, requests: 1, attempts: 1, unlinked: 0 },
 ]) {
   assert.match(gatewayLedgerHtml(bad), /待核对/, JSON.stringify(bad));

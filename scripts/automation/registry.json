@@ -230,10 +230,12 @@
         "gw08.accountbill",
         "gw08.intentfields",
         "gw08.gatewayledger",
-        "gw08.gatewaypanel"
+        "gw08.gatewaypanel",
+        "task08.go_desktop",
+        "gw08.accountcap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd）、花费口径（gw08.spend）、请求与尝试分组（gw08.attempts、gw08.requestcounts）、未知费用声明（gw13.bill）、本机与网关不双计（gw08.notdouble）、账号维度（gw08.accountbill）、字段回读守卫（gw08.intentfields）已落地。面板接入网关账单已完成两层：只读视图与目录契约（gw08.gatewayledger：gateway_state_dir 设置、三态分开、读取不建目录）、渲染层（gw08.gatewaypanel：三态各自措辞、数字带口径、异常载荷按待核对、读取失败不写成未配置）。待做：额度维度（需求只写「配额」二字，未定按时间窗/用量/花费哪种语义）；真实浏览器回归（本机未跑，只到 JS 层）。会话维度不做：HTTP 面无可信会话身份。",
+      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。待做：工作台显示账号、模型与费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
       "status": "partial"
     },
     "GW-10": {
@@ -2022,7 +2024,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "TASK-08 Wails 桌面迁移。暂存 app/ui 后嵌入，由同一 Go HTTP 处理器在 Chromium 中真点排期、待办与设置页并核对落盘文件；外壳与窗口命令经注入的窗口接口验证显示/隐藏真的发生。Go 单测覆盖桥接边界、注入、错误与坏文件留档；门禁末尾构建 Wails 二进制。",
+      "source": "TASK-08 Wails 桌面迁移。暂存 app/ui 后嵌入，由同一 Go HTTP 处理器在 Chromium 中真点排期、待办与设置页并核对落盘文件；外壳与窗口命令经注入的窗口接口验证显示/隐藏真的发生。Go 单测覆盖桥接边界、注入、错误与坏文件留档；网关账本回归经 Go 桥接保存并清空目录，验证四种展示状态及本机会话报告故障时仍能独立读账本。门禁末尾构建 Wails 二进制。",
       "test_files": [
         "go-desktop/cmd/agentisland/antigravity_darwin_test.go",
         "go-desktop/cmd/agentisland/audit_test.go",
@@ -2082,6 +2084,7 @@
         "scripts/stage-go-ui.sh",
         "scripts/test-go-desktop-browser.mjs",
         "scripts/test-go-desktop-chief-resources.mjs",
+        "scripts/test-go-desktop-gateway-ledger.mjs",
         "scripts/test-go-desktop-sessions.mjs",
         "scripts/test-go-desktop-settings.mjs",
         "scripts/test-go-desktop-task-navigation.mjs",
@@ -4400,7 +4403,7 @@
         "读取走 ledger.ReadEntries 而不是 ledger.New：后者会创建目录，诊断视图不得留下这种现场（与告警曾被 -review 抓到的「只读命令有写副作用」同型）。未知 schema 版本只报错，不搬隔离区。",
         "设置字段以 omitempty 写入线格式：Rust 线格式夹具是字节契约，Rust 从没写过的字段不能出现在默认文档里（改了会红 TestDefaultMatchesTheRustWireContract）。",
         "命令 get_gateway_ledger 读该设置并回 View；用例三态各一条，变异 2/2 变红（把未配置当成已配置、把缺失账本当作零值不写 Reason）。",
-        "未做：UI 渲染这一层（面板尚未调用该命令、也未展示三态）；额度维度。"
+        "Go 桥接固定小写 JSON 字段名，直接断言字段键。读取设置或账本失败时保留原文件，面板通过独立请求显示读取状态。"
       ]
     },
     "gw08.gatewaypanel": {
@@ -4424,8 +4427,38 @@
         "折成一种就是把「没测量」讲成「没花费」；用例断言未配置态不出现任何数字与表格，读不到态不出现「暂无记录」。",
         "数字各自带口径：已记录请求按 RequestID 去重、上游尝试每次一条、无法归组的历史记录单列、条目总数含缓存命中。",
         "形状不对的载荷一律按「待核对」处理：计数缺失、负数、非整数、entries < requests、以及带残留 reason 的载荷——残留 reason 说明后端自己认为这次没读干净。",
-        "views.js 只在分析页取该数据，且读取失败写成「read failed」而不是「未配置」：两者意思不同。",
+        "工作台用量分析页独立读取网关计数。命令失败或载荷无效显示待核对，显式 configured=false 显示未接入。",
         "变异：① 去掉未配置分支 → 「未接入」断言红；② 把可读判定恒真 → 「待核对」断言红。"
+      ]
+    },
+    "gw08.accountcap": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestValidateRefusesAccountLabelThatCouldNotBeWritten$|^TestAccountLabelKeepsTheRecordWritable$",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/config/account_label_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 账号标签长度上限：标签冻结进每条账本记录，记录上限 2048 字节。按字符数估算是错的——四字节字符占 4 字节、引号与反斜杠翻倍、控制字符成 6 字节、U+2028/U+2029 也被转义。",
+        "做法：按 JSON 编码后的实际字节数限制（encodedLen 用 json.Marshal 量，再减两侧引号），上限 300 字节。150 个 emoji 是 150 字符但 600 字节，字符计数会误放行。",
+        "超限在配置加载期拒绝，运维此时可改；不拦则写账本被拒，请求以「账本不可用」失败。",
+        "判据只说它证明的那件事：账号字段在上限处不把记录顶过 MaxRecordBytes；其它 Intent 字段（model/upstream/project/tags）同样来自配置但未加界，记录整体不设限这一点不在本项范围。",
+        "变异 3/3 变红：上限放大、检查恒假、把编码字节误算成字符数（后者报「150 encoded bytes must be refused」，正好显示误算）。",
+        "未做：其它 Intent 字段的界；HTTP 端到端走一遍写账本拒绝路径。"
       ]
     }
   },
@@ -4589,7 +4622,8 @@
       "gw08.accountbill",
       "gw08.intentfields",
       "gw08.gatewayledger",
-      "gw08.gatewaypanel"
+      "gw08.gatewaypanel",
+      "gw08.accountcap"
     ],
     "browser": [
       "not01.latencyui",
@@ -4760,7 +4794,8 @@
       "gw08.accountbill",
       "gw08.intentfields",
       "gw08.gatewayledger",
-      "gw08.gatewaypanel"
+      "gw08.gatewaypanel",
+      "gw08.accountcap"
     ],
     "client": [
       "task04.claudeplanclient"

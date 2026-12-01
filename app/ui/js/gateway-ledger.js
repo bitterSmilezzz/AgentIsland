@@ -15,24 +15,26 @@ const count = value => Number.isSafeInteger(value) && value >= 0;
 // A zero in the first two states would read as "no spend", which nobody
 // measured. Only the third state may show numbers.
 export function gatewayLedgerHtml(view) {
-  const configured = view && view.configured === true;
+
   const heading = '<details class="usage-context" data-gateway-ledger><summary>网关账本<span>';
-  if (!configured) {
+  if (view?.configured === false) {
     return heading + '未接入</span></summary>'
-      + '<div class="usage-context-body"><p role="status">未配置网关状态目录，本机没有测量过网关花费。</p>'
-      + '<p class="usage-context-limit">网关是独立进程，状态目录由使用者在 <code>gateway serve</code> 时指定；这里不猜路径。</p></div></details>';
+      + '<div class="usage-context-body"><p role="status">在「设置 → 更多设置 → 网关账本」填写状态目录。</p>'
+      + '</div></details>';
   }
   // A readable view is one the backend could count AND left no reason behind.
   // Checking only the counts would accept a stale reason; checking only the
   // reason would accept a payload that never counted anything.
-  const reason = String(view.reason ?? '').trim();
-  const counted = count(view.entries) && count(view.requests) && count(view.attempts) && count(view.unlinked);
-  const readable = counted && reason === '' && view.entries >= view.requests;
+  const reason = typeof view?.reason === 'string' ? view.reason.trim() : '';
+  const readable = view?.configured === true && !reason
+    && [view.entries, view.requests, view.attempts, view.unlinked].every(count)
+    && Math.max(view.requests, view.attempts) <= view.entries - view.unlinked;
   if (!readable) {
     return heading + '待核对</span></summary>'
-      + '<div class="usage-context-body"><p role="status">已配置状态目录，但未能读取账本。</p>'
+      + '<div class="usage-context-body"><p role="status">未能读取网关账本。</p>'
       + (reason ? '<p class="usage-context-limit">' + esc(reason) + '</p>' : '')
-      + '<p class="usage-context-limit">' + esc(view.dir) + '</p></div></details>';
+      + (view?.dir ? '<p class="usage-context-limit">' + esc(view.dir) + '</p>' : '')
+      + '</div></details>';
   }
   const rows = [
     ['已记录请求', view.requests, '按 RequestID 去重'],
@@ -43,7 +45,7 @@ export function gatewayLedgerHtml(view) {
   const empty = view.entries === 0;
   return heading + (empty ? '已接入 · 暂无记录</span></summary>' : '已接入 · ' + esc(view.entries) + ' 条记录</span></summary>')
     + '<div class="usage-context-body">'
-    + '<p>账本来自独立运行的网关进程，只读；写账本的不是本机采集。</p>'
+    + '<p>下表统计网关账本中保留的记录。</p>'
     + (empty
       ? '<p role="status">网关已接入，账本里还没有任何记录。</p>'
       : '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="网关账本计数"><table><thead><tr><th scope="col">计数</th><th scope="col">值</th><th scope="col">口径</th></tr></thead><tbody>'

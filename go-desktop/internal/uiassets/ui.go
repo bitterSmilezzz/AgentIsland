@@ -851,10 +851,12 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case "get_gateway_ledger":
-		// Read-only view of a separately-run gateway. The directory is a declared
-		// setting because the desktop cannot discover a command-line flag from
-		// another process.
-		writeJSON(w, ReadGatewayLedger(settings.NewStore(a.SettingsDir).Load().GatewayStateDir))
+		current, err := settings.NewStore(a.SettingsDir).ReadOnly()
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "无法读取网关账本设置")
+			return
+		}
+		writeJSON(w, ReadGatewayLedger(current.GatewayStateDir))
 		return
 	case "provider_scan_tools":
 		writeJSON(w, provider.ScanTools(a.CodexHome))

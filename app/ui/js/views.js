@@ -540,7 +540,7 @@ function listCard(eng, st, visible, dark, edge) {
 
 // MARK: Token 分析页（TokenAnalyticsView）
 
-export function pageAnalytics(eng) {
+export function pageAnalytics(eng, showGateway = false) {
   return `
     <div class="page" data-page="tokenAnalytics">
       <div class="page-header">
@@ -554,10 +554,11 @@ export function pageAnalytics(eng) {
       <div class="page-body" data-report-root>
         <div class="c-faint" style="font-size:11px;text-align:center;padding:20px 0">加载中…</div>
       </div>
+      ${showGateway ? '<div data-gateway-ledger-root></div>' : ''}
     </div>`;
 }
 
-function renderReportBody(report, showContext = false, gateway = null) {
+function renderReportBody(report, showContext = false) {
   const u = report.usage;
   const now = new Date();
   const remaining = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate());
@@ -598,7 +599,7 @@ function renderReportBody(report, showContext = false, gateway = null) {
             <span class="r"><span class="tk">${compact(m.tokens)}</span><span class="cost">${costText(m.cost, m.cost_estimated)}</span></span></div>
           <div class="hbar"><i style="width:${Math.max(2, 100 * m.tokens / maxTool)}%"></i></div>
         </div>`).join('') || '<div class="c-faint" style="font-size:10px;margin-top:6px">暂无模型明细</div>'}
-    </div>${showContext ? usageContextHtml(report.context24h, u.tokens24h, compact) : ''}${gateway ? gatewayLedgerHtml(gateway) : ''}`;
+    </div>${showContext ? usageContextHtml(report.context24h, u.tokens24h, compact) : ''}`;
 }
 
 // MARK: Agent 详情页（AgentDetailView）
@@ -847,24 +848,30 @@ export async function hydrateReport() {
     const contextFocused=body.contains(focus)&&focus.matches('[data-usage-context]>summary');
     const contextDetail=body.querySelector('[data-usage-context]');
     if(contextDetail)body.dataset.usageContextOpen=String(contextDetail.open);
-        // The gateway journal belongs to a separate process. It is fetched only for
-    // the analytics page, and a read failure is reported as "could not read"
-    // rather than as "nothing configured" - the two mean different things.
-    let gateway = null;
-    if (analytics && isWorkbench() && st.workbenchPage === 'tokenAnalytics') {
-      try {
-        gateway = await invoke('get_gateway_ledger', {});
-      } catch {
-        gateway = { configured: true, dir: '', reason: 'read failed' };
-      }
-    }
-    if (!current()) return;
-    body.innerHTML = analytics ? renderReportBody(report, isWorkbench()&&st.workbenchPage==='tokenAnalytics', gateway) : renderDetailBody(report, snap);
+    body.innerHTML = analytics ? renderReportBody(report, isWorkbench()&&st.workbenchPage==='tokenAnalytics') : renderDetailBody(report, snap);
     bindUsageContext(body);
     if(contextFocused)body.querySelector('[data-usage-context]>summary')?.focus({preventScroll:true});
     if(analytics){bindTrend(body.querySelector('[data-usage-trend]'),report.hourly30d,body.dataset.trendRange??'24',range=>{body.dataset.trendRange=range;});if(rangeFocused)body.querySelector(`[data-usage-range="${body.dataset.trendRange}"]`)?.focus({preventScroll:true});}
   }));
   if (isIsland()) await resizeToContent();
+}
+
+async function hydrateGatewayLedger(root) {
+  const host = root.querySelector('.wb-content [data-gateway-ledger-root]');
+  if (!host) return;
+  const current = pageRequest(host);
+  host.setAttribute('aria-busy', 'true');
+  let view;
+  try { view = await invoke('get_gateway_ledger', {}); }
+  catch { view = null; }
+  if (!current()) return;
+  const oldDetails = host.querySelector('[data-gateway-ledger]');
+  const focused = oldDetails?.querySelector('summary') === document.activeElement;
+  host.innerHTML = gatewayLedgerHtml(view);
+  const details = host.querySelector('[data-gateway-ledger]');
+  details.open = oldDetails?.open ?? false;
+  if (focused) details.querySelector('summary')?.focus({ preventScroll: true });
+  host.setAttribute('aria-busy', 'false');
 }
 
 // MARK: - 侧边栏形态
@@ -1052,7 +1059,7 @@ export function renderWorkbench() {
       </div>`;
   } else {
     const pages = {
-      tokenAnalytics: () => `${toolBudgetsHtml()}<details class="usage-report" data-usage-report><summary>用量报告<span>Markdown · CSV</span></summary>${pageReport()}</details>${pageAnalytics(eng)}`, provider: pageProvider, todo: pageTodo, tasks: pageTasks, sessions: pageSessions, windows: pageWindowLayout,workspaces:pageWorkspaces, schedules: pageSchedules,
+      tokenAnalytics: () => `${toolBudgetsHtml()}<details class="usage-report" data-usage-report><summary>用量报告<span>Markdown · CSV</span></summary>${pageReport()}</details>${pageAnalytics(eng, true)}`, provider: pageProvider, todo: pageTodo, tasks: pageTasks, sessions: pageSessions, windows: pageWindowLayout,workspaces:pageWorkspaces, schedules: pageSchedules,
       report: () => pageReport(), settings: pageSettings, remote: pageRemote, agents: pageAgents,
     };
     const icon = workbenchPages.find(([key]) => key === navigationPage)?.[2];
@@ -1108,7 +1115,7 @@ export function renderWorkbench() {
   revealNavigationItem(root.querySelector('.wb-nav-links'));
   pageMotion(root, selected, motionSurface);
   if (!restored || restored.querySelector('[data-provider-root], [data-todo-root], [data-remote-root], [data-tasks-root], [data-sessions-root]')?.dataset.pageReady !== 'true') {
-  if (selected === 'tokenAnalytics') { hydrateReport(); bindToolBudgets(root); }
+  if (selected === 'tokenAnalytics') { hydrateReport(); hydrateGatewayLedger(root); bindToolBudgets(root); }
   if (selected === 'provider') hydrateProvider();
   if (selected === 'sessions') hydrateSessions(id => { selectTask(id); st.workbenchPage='tasks'; st.route='list'; renderWorkbench(); }, () => getState().windowVisible !== false);
   if (selected === 'tasks') hydrateTasks(() => getState().windowVisible !== false);
@@ -1893,6 +1900,10 @@ const SETTING_FIELDS = [
     { key: 'otlp_endpoint', label: 'OTLP 端点', type: 'text',
       hint: 'HTTPS，或仅回环 HTTP（http://127.0.0.1:4318/v1/metrics）' },
     { key: 'otlp_interval', label: '导出间隔', type: 'number', unit: '秒', min: 30, max: 3600, step: 30 },
+  ]},
+  { group: '网关账本', items: [
+    { key: 'gateway_state_dir', label: '网关状态目录', type: 'text',
+      hint: '填写 gateway serve --state-dir 的绝对路径，留空解除关联' },
   ]},
   { group: 'Token 与预算', items: [
     { key: 'token_alert_enabled', label: 'Token 暴涨告警', type: 'bool' },

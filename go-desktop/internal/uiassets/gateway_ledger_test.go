@@ -1,15 +1,17 @@
 package uiassets
 
 import (
-	"encoding/json"
-	"net/http"
-	"os"
-	"path/filepath"
-	"testing"
-
-	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/ledger"
 	"agentisland.local/core/settings"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
 )
 
 // TestGatewayLedgerKeepsUnconfiguredApartFromEmpty is the rule the whole view
@@ -91,15 +93,81 @@ func TestGatewayLedgerCommandReadsTheSetting(t *testing.T) {
 	if view.Configured {
 		t.Fatalf("nothing declared yet: %+v", view)
 	}
-	if err := settings.NewStore(api.SettingsDir).Save(settings.Settings{GatewayStateDir: "/tmp/not-a-gateway"}); err != nil {
+	dir := filepath.Join(t.TempDir(), "missing")
+	if err := settings.NewStore(api.SettingsDir).Save(settings.Settings{GatewayStateDir: dir}); err != nil {
 		t.Fatal(err)
 	}
 	body = layoutCall(api, "get_gateway_ledger", "{}")
 	if err := json.Unmarshal(body.Body.Bytes(), &view); err != nil {
 		t.Fatalf("not JSON: %v %s", err, body.Body.String())
 	}
-	if !view.Configured || view.Dir != "/tmp/not-a-gateway" || view.Reason == "" {
+	if !view.Configured || view.Dir != dir || view.Reason == "" {
 		t.Fatalf("the declared directory must travel with the answer: %+v", view)
 	}
-	_ = gateway.CacheUpstreamSentinel
+	var wire map[string]json.RawMessage
+	if err := json.Unmarshal(body.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"configured", "dir", "entries", "requests", "attempts", "unlinked", "reason"} {
+		if _, ok := wire[key]; !ok {
+			t.Fatalf("the browser's exact JSON key %q is missing: %s", key, body.Body)
+		}
+	}
+}
+
+func TestGatewayLedgerCommandPreservesBrokenSettings(t *testing.T) {
+	api := fixtureAPI(t, 0)
+	path := filepath.Join(api.SettingsDir, "settings.json")
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := layoutCall(api, "get_gateway_ledger", "{}"); got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unreadable settings must be reported: %d %s", got.Code, got.Body)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "{" {
+		t.Fatalf("a ledger read moved or rewrote settings: %q, %v", data, err)
+	}
+}
+
+func TestGatewayLedgerWorkbenchBrowser(t *testing.T) {
+	browserCheck := os.Getenv("AGENTISLAND_GO_BROWSER_CHECK")
+	if browserCheck == "" {
+		t.Skip("run scripts/test-go-desktop.py to include the browser regression")
+	}
+	root := t.TempDir()
+	if _, err := ledger.New(filepath.Join(root, "empty", "ledger")); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := ledger.New(filepath.Join(root, "used", "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, intent := range []ledger.Intent{
+		{ID: "a1", RequestID: "request-a", Attempt: 1, Upstream: "alpha"},
+		{ID: "a2", RequestID: "request-a", Attempt: 2, Upstream: "beta"},
+		{ID: "legacy", Upstream: "alpha"},
+	} {
+		if err := journal.WriteIntent(intent); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteResult(ledger.Result{ID: intent.ID, Status: ledger.StatusOK}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	api := fixtureAPI(t, 0)
+	api.Demo = true
+	api.BootRoute = "tokenAnalytics"
+	server := httptest.NewServer(Handler(api))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", browserCheck, "test-go-desktop-gateway-ledger.mjs")
+	cmd.Env = append(os.Environ(), "AGENTISLAND_GO_DESKTOP_URL="+server.URL,
+		"AGENTISLAND_GO_DESKTOP_SETTINGS="+filepath.Join(api.SettingsDir, "settings.json"),
+		"AGENTISLAND_GATEWAY_FIXTURE="+root)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("gateway ledger browser check: %v\n%s", err, out)
+	} else {
+		t.Logf("%s", out)
+	}
 }

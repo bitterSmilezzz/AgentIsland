@@ -24,6 +24,7 @@ const scripts = new Set([
   'test-go-desktop-browser.mjs',
   'test-go-desktop-todos.mjs',
   'test-go-desktop-settings.mjs',
+  'test-go-desktop-gateway-ledger.mjs',
   'test-go-desktop-workspaces.mjs',
   'test-go-desktop-chief-resources.mjs',
   'test-go-desktop-task-navigation.mjs',

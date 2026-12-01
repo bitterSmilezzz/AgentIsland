@@ -184,6 +184,22 @@ func NewStore(dir string) Store { return Store{dir: dir} }
 
 func (s Store) path() string { return filepath.Join(s.dir, "settings.json") }
 
+// ReadOnly reads settings without archiving a damaged file.
+func (s Store) ReadOnly() (Settings, error) {
+	if s.dir == "" {
+		return Default(), nil
+	}
+	data, err := os.ReadFile(s.path())
+	if errors.Is(err, fs.ErrNotExist) {
+		return Default(), nil
+	}
+	if err != nil {
+		return Settings{}, err
+	}
+	parsed, err := decode(data)
+	return parsed.Normalized(), err
+}
+
 // Load archives an unparseable file before falling back to defaults, matching
 // the Rust store: the broken file is the user's data, not garbage.
 func (s Store) Load() Settings {
@@ -278,7 +294,13 @@ func (s Settings) Patch(patch map[string]json.RawMessage) (Settings, error) {
 		if key == "tool_token_budgets" || key == "skipped_update_version" {
 			return s, errors.New("this field is edited from its own page")
 		}
-		if _, ok := merged[key]; !ok {
+		if key == "gateway_state_dir" {
+			var directory *string
+			if err := json.Unmarshal(field, &directory); err != nil || directory == nil ||
+				(*directory != "" && !filepath.IsAbs(*directory)) {
+				return s, errors.New("网关状态目录需要绝对路径，留空可解除关联")
+			}
+		} else if _, ok := merged[key]; !ok {
 			return s, errors.New("unknown setting: " + key)
 		}
 		merged[key] = field
