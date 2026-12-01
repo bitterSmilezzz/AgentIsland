@@ -54,3 +54,8 @@ const hostileReason = { configured: true, dir: '/v', reason: '<script>alert(1)</
 assert.doesNotMatch(gatewayLedgerHtml(hostileReason), /<script/);
 
 console.log('PASS: gateway ledger keeps not-configured, unreadable and empty apart, counts carry their basis, hostile paths escape');
+
+const withAccounts = gatewayLedgerHtml({ configured: true, dir: '/var/state', entries: 2, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'team-a', intents: 2 }] });
+assert.match(withAccounts, /账号分组/);
+assert.match(withAccounts, /team-a<\/td><td>2/);
+console.log('gateway-ledger accounts ok');

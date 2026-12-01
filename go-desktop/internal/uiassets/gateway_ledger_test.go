@@ -42,7 +42,7 @@ func TestGatewayLedgerReadsTheJournalWithoutCreatingIt(t *testing.T) {
 	const requestID = "req-1"
 	for attempt, status := range []ledger.Status{ledger.StatusFailed, ledger.StatusOK} {
 		id := ledger.NewID(requestID, string(rune('1'+attempt)))
-		if err := journal.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempt + 1, AtMS: 1, Token: "local", Model: "m", Upstream: "up"}); err != nil {
+		if err := journal.WriteIntent(ledger.Intent{ID: id, RequestID: requestID, Attempt: attempt + 1, AtMS: 1, Token: "local", Model: "m", Upstream: "up", Account: "team-a"}); err != nil {
 			t.Fatal(err)
 		}
 		if err := journal.WriteResult(ledger.Result{ID: id, Status: status, DurationMS: 10}); err != nil {
@@ -63,6 +63,12 @@ func TestGatewayLedgerReadsTheJournalWithoutCreatingIt(t *testing.T) {
 	}
 	if view.Entries != 3 || view.Requests != 1 || view.Attempts != 2 || view.Unlinked != 1 {
 		t.Fatalf("the counters must come from the ledger: %+v", view)
+	}
+	if len(view.Accounts) != 2 {
+		t.Fatalf("labelled and unlabelled stay visible: %+v", view.Accounts)
+	}
+	if view.Accounts[0].Name != ledger.UnassignedAccount || view.Accounts[0].Intents != 1 || view.Accounts[1].Name != "team-a" || view.Accounts[1].Intents != 2 {
+		t.Fatalf("accounts must group frozen labels: %+v", view.Accounts)
 	}
 
 	// A directory with no journal: reading it must leave it untouched.
@@ -108,7 +114,7 @@ func TestGatewayLedgerCommandReadsTheSetting(t *testing.T) {
 	if err := json.Unmarshal(body.Body.Bytes(), &wire); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"configured", "dir", "entries", "requests", "attempts", "unlinked", "reason"} {
+	for _, key := range []string{"configured", "dir", "entries", "requests", "attempts", "unlinked", "reason", "accounts"} {
 		if _, ok := wire[key]; !ok {
 			t.Fatalf("the browser's exact JSON key %q is missing: %s", key, body.Body)
 		}

@@ -237,7 +237,7 @@
         "gw08.namecap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。待做：工作台显示账号、模型与费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
+      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。待做：工作台模型与费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
       "status": "partial"
     },
     "GW-10": {
@@ -4148,7 +4148,8 @@
         "CandidateAttributes.Model 为空即沿用原行为（发 route 的模型名）；声明后只改写给上游的那一份字节，缓存键也跟着用上游名——两个成员把同一 route 写成不同名字时不能共享答案，因为它们背后是不同的服务。",
         "账本仍记 route 的模型名：价格表按 route 定价，按上游拼写记账的账单会和价目表对不上。上游名是寻址细节，不是第二个可计费身份。",
         "加载期拒绝「覆盖名等于 route 名」的声明：它什么都没改，却看起来像做了区分，还会掩盖「当前没有覆盖在生效」这个事实。",
-        "变异三条均变红：忽略成员 Model → 上游收到 route 名；账本记上游名 → 账本与价目表对不上；去掉校验 → 同名覆盖被接受。"
+        "变异三条均变红：忽略成员 Model → 上游收到 route 名；账本记上游名 → 账本与价目表对不上；去掉校验 → 同名覆盖被接受。",
+        "2026-12-01 补 TestCandidateModelOverrideSplitsTheCache：两成员不同 upstream 拼写各打一遍，缓存打开，各上游必须各收 1 次（键跟 upstream 名不按 route 共享）。"
       ]
     },
     "gw04.subgroups": {
@@ -4334,8 +4335,9 @@
         "test",
         "-count=1",
         "-run",
-        "^TestBillByAccount",
-        "./gateway/"
+        "^(TestBillByAccount|TestCountAccountsByIntent)",
+        "./gateway/",
+        "./gateway/ledger/"
       ],
       "host_os": [
         "darwin",
@@ -4345,14 +4347,16 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/accountbill_test.go"
+        "go-core/gateway/accountbill_test.go",
+        "go-core/gateway/ledger/account_counts_test.go"
       ],
       "source": [
         "2026-12-01 GW-08 账号维度：账本此前只知道上游名字，不知道这笔钱是哪个账号付的。账单能按 token 与项目分，但「team-a 花了多少」答不出来。",
         "做法与项目维度同型：配置的 upstream 新增 account 标签（只是标签，凭据仍在 auth_ref），服务端在写 intent 时冻结进账本（会话面与端点面两处；缓存命中没有上游调用，账号留空）。",
         "账单新增 accounts 数组，按冻结值分组定价——改上游的账号标签不能把旧请求挪到另一个账号，和改价不能重写旧账、改项目不能挪动旧请求是同一条规则。未声明账号的条目归入 (unassigned) 单列，不丢也不并入某个恰好叫空名的账号。",
         "配置校验：账号标签必须是单行，拒绝换行与制表符（标签会进账本，多行会破坏记录形状）。",
-        "用例 TestBillByAccountGroupsFrozenAccount / TestBillByAccountKeepsUnlabelledSpendVisible / TestGatewayBillGroupsByAccount；变异 2/2 变红。"
+        "用例 TestBillByAccountGroupsFrozenAccount / TestBillByAccountKeepsUnlabelledSpendVisible / TestGatewayBillGroupsByAccount；变异 2/2 变红。",
+        "2026-12-01 补：ledger.CountAccountsByIntent 给桌面只读视图用（不计价，只按冻结 account 分组条数；未声明归入 (unassigned)）。"
       ]
     },
     "gw08.intentfields": {
@@ -4407,7 +4411,8 @@
         "读取走 ledger.ReadEntries 而不是 ledger.New：后者会创建目录，诊断视图不得留下这种现场（与告警曾被 -review 抓到的「只读命令有写副作用」同型）。未知 schema 版本只报错，不搬隔离区。",
         "设置字段以 omitempty 写入线格式：Rust 线格式夹具是字节契约，Rust 从没写过的字段不能出现在默认文档里（改了会红 TestDefaultMatchesTheRustWireContract）。",
         "命令 get_gateway_ledger 读该设置并回 View；用例三态各一条，变异 2/2 变红（把未配置当成已配置、把缺失账本当作零值不写 Reason）。",
-        "Go 桥接固定小写 JSON 字段名，直接断言字段键。读取设置或账本失败时保留原文件，面板通过独立请求显示读取状态。"
+        "Go 桥接固定小写 JSON 字段名，直接断言字段键。读取设置或账本失败时保留原文件，面板通过独立请求显示读取状态。",
+        "2026-12-01 补 accounts 数组：按冻结 account 分组 intent 条数，未声明显示为 (unassigned)；只读不计价。"
       ]
     },
     "gw08.gatewaypanel": {

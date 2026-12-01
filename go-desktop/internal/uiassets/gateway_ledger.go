@@ -35,6 +35,9 @@ type GatewayLedger struct {
 	Unlinked int `json:"unlinked"`
 	// Reason explains a configured journal that could not be read.
 	Reason string `json:"reason"`
+	// Accounts groups intents by the account frozen in the journal. Empty when
+	// readable but no records exist yet; omitted only when not configured.
+	Accounts []ledger.AccountIntentCount `json:"accounts"`
 }
 
 // ReadGatewayLedger reads the journal under dir without creating anything.
@@ -68,5 +71,6 @@ func ReadGatewayLedger(dir string) GatewayLedger {
 	view.Requests = int(counts.RecordedRequests)
 	view.Attempts = int(counts.RecordedAttempts)
 	view.Unlinked = int(counts.UnlinkedEntries)
+	view.Accounts = ledger.CountAccountsByIntent(entries)
 	return view
 }

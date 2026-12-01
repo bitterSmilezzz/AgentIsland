@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/config"
 )
 
@@ -51,5 +52,23 @@ func TestCandidateModelOverrideKeepsTheDefaultWhenAbsent(t *testing.T) {
 	}
 	if !strings.Contains((*seen)[0], `"model":"m"`) {
 		t.Fatalf("without an override the route model is sent: %s", (*seen)[0])
+	}
+}
+
+// TestCandidateModelOverrideSplitsTheCache keeps members that spell the same route
+// differently from sharing one answer: the cache key follows the upstream model.
+func TestCandidateModelOverrideSplitsTheCache(t *testing.T) {
+	a := newProbe(t, "a", 4, 2)
+	b := newProbe(t, "b", 4, 2)
+	cfg := selectionConfig([]*upstreamProbe{a, b}, gateway.StrategyRotate)
+	cfg.Cache = config.Cache{Enabled: true, MaxEntries: 8}
+	cfg.Routes[0].Candidates = []config.CandidateAttributes{
+		{Name: "a", Model: "vendor-a"},
+		{Name: "b", Model: "vendor-b"},
+	}
+	s := newTestServer(t, cfg)
+	askOK(t, s, 2)
+	if a.served != 1 || b.served != 1 {
+		t.Fatalf("each spelling must reach its own upstream: a=%d b=%d", a.served, b.served)
 	}
 }

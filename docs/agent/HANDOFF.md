@@ -2242,7 +2242,9 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **这轮真实踩到的坑**：给 `Intent` 加了 `Account`，却忘了在 `Reconcile` 里复制，结果账单整列变成 `(unassigned)`，而所有用例只看到「没有账号」这个合法状态。补了 `TestReconcileCarriesEveryIntentField`：按**有读者的字段**逐个断言，并把「Strategy 只写不读、因此 Entry 不带它」写进注释——否则下一个人会以为是漏读。变异「去掉 Reconcile 的 Account 复制」→ 两条用例同时报红。
 
-**仍未做**：五维账目的界面呈现（CLI 已有 accounts，面板尚未读它）；会话维度（HTTP 面无可信会话身份）。
+**面板账号（2026-12-01）**：`get_gateway_ledger` 回传 `accounts`（`ledger.CountAccountsByIntent`，只计数不计价）；`gatewayLedgerHtml` 在可读态展示账号表；未声明归入 `(unassigned)`。
+
+**仍未做**：五维账目的**模型与费用**界面；会话维度（HTTP 面无可信会话身份）。
 
 ## GW-08 配置名体的统一上限（2026-12-01）
 
@@ -2256,7 +2258,7 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **变异 3/3 变红**：上限放大到 400（报 `7585 > 2048`）、检查恒假、删掉 `project` 那一行（只有对应用例红）。第三条尤其有用——它证明每个字段确实各自被覆盖，而不是被别的字段兜住。
 
-**仍未做**：候选级 `model` 覆盖未单列用例。
+**已完成**：候选级 `model` 覆盖在 `gw04.candmodel`（HTTP + 配置加载期 + 缓存键隔离用例 `TestCandidateModelOverrideSplitsTheCache`）。
 
 ## GW-11 写账本失败拒绝（2026-12-02）
 

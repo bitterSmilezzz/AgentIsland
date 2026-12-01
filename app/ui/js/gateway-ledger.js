@@ -36,6 +36,7 @@ export function gatewayLedgerHtml(view) {
       + (view?.dir ? '<p class="usage-context-limit">' + esc(view.dir) + '</p>' : '')
       + '</div></details>';
   }
+  const accounts = Array.isArray(view?.accounts) ? view.accounts.filter(r => r && typeof r.name === 'string' && count(r.intents)) : [];
   const rows = [
     ['已记录请求', view.requests, '按 RequestID 去重'],
     ['上游尝试', view.attempts, '每次尝试一条记录'],
@@ -50,6 +51,10 @@ export function gatewayLedgerHtml(view) {
       ? '<p role="status">网关已接入，账本里还没有任何记录。</p>'
       : '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="网关账本计数"><table><thead><tr><th scope="col">计数</th><th scope="col">值</th><th scope="col">口径</th></tr></thead><tbody>'
         + rows.map(([label, value, basis]) => '<tr><td>' + esc(label) + '</td><td>' + esc(value) + '</td><td>' + esc(basis) + '</td></tr>').join('')
-        + '</tbody></table></div>')
+        + (accounts.length
+          ? '</tbody></table></div><div class="usage-context-scroll" tabindex="0" role="region" aria-label="账号分组"><table><thead><tr><th scope="col">账号</th><th scope="col">记录条数</th><th scope="col">口径</th></tr></thead><tbody>'
+            + accounts.map(r => '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.intents) + '</td><td>冻结进账本的 account 字段</td></tr>').join('')
+            + '</tbody></table></div>'
+          : '</tbody></table></div>'))
     + '<p class="usage-context-limit">' + esc(view.dir) + '</p></div></details>';
 }
