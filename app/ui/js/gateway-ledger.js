@@ -3,7 +3,7 @@ const count = value => Number.isSafeInteger(value) && value >= 0;
 
 function validBreakdown(arr) {
   if (arr == null) return true;
-  return Array.isArray(arr) && arr.every(r => r && typeof r.name === 'string' && count(r.intents));
+  return Array.isArray(arr) && arr.every(r => r && typeof r.name === 'string' && count(r.records));
 }
 
 function breakdownTable(aria, headers, rows, basis) {
@@ -11,7 +11,7 @@ function breakdownTable(aria, headers, rows, basis) {
   return '<div class="usage-context-scroll" tabindex="0" role="region" aria-label="' + esc(aria) + '"><table><thead><tr>'
     + headers.map(h => '<th scope="col">' + esc(h) + '</th>').join('')
     + '</tr></thead><tbody>'
-    + rows.map(r => '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.intents) + '</td><td>' + esc(basis) + '</td></tr>').join('')
+    + rows.map(r => '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.records) + '</td><td>' + esc(basis) + '</td></tr>').join('')
     + '</tbody></table></div>';
 }
 
@@ -71,8 +71,8 @@ export function gatewayLedgerHtml(view) {
       + (view?.dir ? '<p class="usage-context-limit">' + esc(view.dir) + '</p>' : '')
       + '</div></details>';
   }
-  const accounts = (view.accounts || []).filter(r => count(r.intents));
-  const models = (view.models || []).filter(r => count(r.intents));
+  const accounts = (view.accounts || []).filter(r => count(r.records));
+  const models = (view.models || []).filter(r => count(r.records));
   const rows = [
     ['已记录请求', view.requests, '按 RequestID 去重'],
     ['上游尝试', view.attempts, '每次尝试一条记录'],

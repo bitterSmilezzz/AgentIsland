@@ -12,18 +12,18 @@ import (
 )
 
 type GatewayLedger struct {
-	Configured         bool                         `json:"configured"`
-	Dir                string                       `json:"dir"`
-	Entries            int                          `json:"entries"`
-	Requests           int                          `json:"requests"`
-	Attempts           int                          `json:"attempts"`
-	Unlinked           int                          `json:"unlinked"`
-	Reason             string                       `json:"reason"`
-	Accounts           []ledger.AccountIntentCount  `json:"accounts"`
-	Models             []ledger.ModelIntentCount    `json:"models"`
-	BillingConfigured  bool                         `json:"billing_configured"`
-	BillingReason      string                       `json:"billing_reason,omitempty"`
-	Bill               *billing.BillDocument        `json:"bill,omitempty"`
+	Configured        bool                        `json:"configured"`
+	Dir               string                      `json:"dir"`
+	Entries           int                         `json:"entries"`
+	Requests          int                         `json:"requests"`
+	Attempts          int                         `json:"attempts"`
+	Unlinked          int                         `json:"unlinked"`
+	Reason            string                      `json:"reason"`
+	Accounts          []ledger.AccountRecordCount `json:"accounts"`
+	Models            []ledger.ModelRecordCount   `json:"models"`
+	BillingConfigured bool                        `json:"billing_configured"`
+	BillingReason     string                      `json:"billing_reason,omitempty"`
+	Bill              *billing.BillDocument       `json:"bill,omitempty"`
 }
 
 func ReadGatewayLedger(dir, configPath string) GatewayLedger {
@@ -51,8 +51,8 @@ func ReadGatewayLedger(dir, configPath string) GatewayLedger {
 	view.Requests = int(counts.RecordedRequests)
 	view.Attempts = int(counts.RecordedAttempts)
 	view.Unlinked = int(counts.UnlinkedEntries)
-	view.Accounts = ledger.CountAccountsByIntent(entries)
-	view.Models = ledger.CountModelsByIntent(entries)
+	view.Accounts = ledger.CountAccountRecords(entries)
+	view.Models = ledger.CountModelRecords(entries)
 	if configPath == "" {
 		return view
 	}

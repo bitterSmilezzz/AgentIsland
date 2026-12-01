@@ -2270,6 +2270,14 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **已完成**：候选级 `model` 覆盖在 `gw04.candmodel`（HTTP + 配置加载期 + 缓存键隔离用例 `TestCandidateModelOverrideSplitsTheCache`）。
 
+## 计数字段改名：intents → records（2026-12-01）
+
+面板的账号/模型分组原先把计数叫做 `intents`，但它数的是**账本行数**：一次请求可能留下多条记录（一次尝试加它的故障转移）。叫 intents 会承诺一个账本并不持有的数字——读的人会以为这是请求数。
+
+改名：`AccountIntentCount` → `AccountRecordCount`、`ModelIntentCount` → `ModelRecordCount`，字段 `Intents` → `Records`，JSON 键 `intents` → `records`，函数同步为 `CountAccountRecords` / `CountModelRecords`。浏览器读同一个键，所以名字是契约。
+
+`TestGatewayLedgerCountsAreNamedRecords` 钉住旧键不得复活：线格式里 `intents` 必须不存在，`records` 必须是行数。
+
 ## BUG-029 冻结夹具的可篡改防护（2026-12-01）
 
 Rust 归档后夹具是唯一外部 oracle，改夹具等于改判据。此前只有「必须按语义变更评审」的约定，没有机器可检的护栏。

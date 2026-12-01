@@ -67,10 +67,10 @@ func TestGatewayLedgerReadsTheJournalWithoutCreatingIt(t *testing.T) {
 	if len(view.Accounts) != 2 {
 		t.Fatalf("labelled and unlabelled stay visible: %+v", view.Accounts)
 	}
-	if view.Accounts[0].Name != ledger.UnassignedAccount || view.Accounts[0].Intents != 1 || view.Accounts[1].Name != "team-a" || view.Accounts[1].Intents != 2 {
+	if view.Accounts[0].Name != ledger.UnassignedAccount || view.Accounts[0].Records != 1 || view.Accounts[1].Name != "team-a" || view.Accounts[1].Records != 2 {
 		t.Fatalf("accounts must group frozen labels: %+v", view.Accounts)
 	}
-	if len(view.Models) != 1 || view.Models[0].Name != "m" || view.Models[0].Intents != 3 {
+	if len(view.Models) != 1 || view.Models[0].Name != "m" || view.Models[0].Records != 3 {
 		t.Fatalf("models must group route names: %+v", view.Models)
 	}
 
@@ -121,6 +121,54 @@ func TestGatewayLedgerCommandReadsTheSetting(t *testing.T) {
 		if _, ok := wire[key]; !ok {
 			t.Fatalf("the browser's exact JSON key %q is missing: %s", key, body.Body)
 		}
+	}
+}
+
+// TestGatewayLedgerCountsAreNamedRecords pins the naming of the breakdown
+// counts. They count ledger records, not intents: one request can leave
+// several records, and a field called "intents" promised a number the ledger
+// does not keep. The browser reads the same key, so the name is a contract.
+func TestGatewayLedgerCountsAreNamedRecords(t *testing.T) {
+	api := fixtureAPI(t, 0)
+	dir := filepath.Join(t.TempDir(), "state")
+	journal, err := ledger.New(filepath.Join(dir, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ledger.NewID("named", "1")
+	if err := journal.WriteIntent(ledger.Intent{ID: id, RequestID: "named", Attempt: 1, AtMS: 1, Token: "local", Model: "m", Upstream: "up", Account: "team-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.WriteResult(ledger.Result{ID: id, Status: ledger.StatusOK, DurationMS: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.NewStore(api.SettingsDir).Save(settings.Settings{GatewayStateDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	body := layoutCall(api, "get_gateway_ledger", "{}")
+	var wire struct {
+		Accounts []struct {
+			Name    string `json:"name"`
+			Records int    `json:"records"`
+			Intents int    `json:"intents"`
+		} `json:"accounts"`
+		Models []struct {
+			Name    string `json:"name"`
+			Records int    `json:"records"`
+			Intents int    `json:"intents"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	if len(wire.Accounts) != 1 || wire.Accounts[0].Records != 1 {
+		t.Fatalf("the account breakdown must carry the record count: %+v", wire.Accounts)
+	}
+	if wire.Accounts[0].Intents != 0 {
+		t.Fatalf("the misleading intents key must be gone: %+v", wire.Accounts[0])
+	}
+	if len(wire.Models) != 1 || wire.Models[0].Records != 1 || wire.Models[0].Intents != 0 {
+		t.Fatalf("the model breakdown must carry the record count only: %+v", wire.Models[0])
 	}
 }
 

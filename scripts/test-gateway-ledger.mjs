@@ -55,16 +55,16 @@ assert.doesNotMatch(gatewayLedgerHtml(hostileReason), /<script/);
 
 console.log('PASS: gateway ledger keeps not-configured, unreadable and empty apart, counts carry their basis, hostile paths escape');
 
-const withAccounts = gatewayLedgerHtml({ configured: true, dir: '/var/state', entries: 2, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'team-a', intents: 2 }] });
+const withAccounts = gatewayLedgerHtml({ configured: true, dir: '/var/state', entries: 2, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'team-a', records: 2 }] });
 assert.match(withAccounts, /账号分组/);
 assert.match(withAccounts, /team-a<\/td><td>2/);
 console.log('gateway-ledger accounts ok');
 
-const models = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 2, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [{ name: 'm', intents: 2 }] });
+const models = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 2, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [{ name: 'm', records: 2 }] });
 assert.match(models, /模型分组/);
 assert.match(models, />m<\/td><td>2/);
 
-const hostileBreakdown = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'bad', intents: -1 }], models: [] });
+const hostileBreakdown = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'bad', records: -1 }], models: [] });
 assert.match(hostileBreakdown, /待核对/, 'malformed breakdown must not show numbers');
 
 const billingOff = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [], billing_configured: false });
@@ -106,3 +106,7 @@ const negRequests = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1,
   billing_configured: true, bill: { complete: true, unpriced: 0, interrupted: 0, micro_unit: '1e-6 USD', tokens: [],
     accounts: [], projects: [], models: [{ name: 'm', requests: -3, unpriced: 0, micro: 100 }] } });
 assert.doesNotMatch(negRequests, /按模型计费/, 'a negative request count is malformed, not a table row');
+
+const keyNames = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'a', records: 1 }], models: [] });
+assert.match(keyNames, /账号分组/, 'the breakdown row must render');
+assert.doesNotMatch(keyNames, /undefined/, 'a missing count field must not be rendered as a number');

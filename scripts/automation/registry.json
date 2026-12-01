@@ -4368,7 +4368,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestBillByAccount|TestBillByModel|TestCountAccountsByIntent)",
+        "^(TestBillByAccount|TestBillByModel|TestCountAccountRecords)",
         "./gateway/",
         "./gateway/ledger/"
       ],
@@ -4390,7 +4390,7 @@
         "账单新增 accounts 数组，按冻结值分组定价——改上游的账号标签不能把旧请求挪到另一个账号，和改价不能重写旧账、改项目不能挪动旧请求是同一条规则。未声明账号的条目归入 (unassigned) 单列，不丢也不并入某个恰好叫空名的账号。",
         "配置校验：账号标签必须是单行，拒绝换行与制表符（标签会进账本，多行会破坏记录形状）。",
         "用例 TestBillByAccountGroupsFrozenAccount / TestBillByAccountKeepsUnlabelledSpendVisible / TestGatewayBillGroupsByAccount；变异 2/2 变红。",
-        "2026-12-01 补：ledger.CountAccountsByIntent 给桌面只读视图用（不计价，只按冻结 account 分组条数；未声明归入 (unassigned)）。"
+        "2026-12-01 补：ledger.CountAccountRecords 给桌面只读视图用（不计价，只按冻结 account 分组条数；未声明归入 (unassigned)）。2026-12-01 更正命名：字段原叫 intents，实际数的是账本行数——一次请求可能留多条记录（尝试+故障转移），叫 intents 会承诺账本并不持有的数字。改为 records（类型 AccountRecordCount/ModelRecordCount，函数 CountAccountRecords/CountModelRecords），JSON 键同步为 records，并由 TestGatewayLedgerCountsAreNamedRecords 钉住旧键不得复活。"
       ]
     },
     "gw08.panelmodels": {
@@ -4401,7 +4401,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestCountModelsByIntent",
+        "^TestCountModelRecords",
         "./gateway/ledger/"
       ],
       "host_os": ["darwin", "linux", "windows"],
