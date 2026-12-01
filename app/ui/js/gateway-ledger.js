@@ -30,7 +30,7 @@ function billSection(view) {
   const head = '<p>计价单位：' + esc(bill.micro_unit || '') + '；完整：' + (bill.complete ? '是' : '否')
     + '；未计价 ' + esc(bill.unpriced) + ' 条；中断 ' + esc(bill.interrupted) + ' 条。</p>';
   const groups = (list) => (Array.isArray(list) ? list : [])
-    .filter(r => r && typeof r.name === 'string' && count(r.micro))
+    .filter(r => r && typeof r.name === 'string' && count(r.micro) && count(r.requests) && count(r.unpriced))
     .map(r => '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.requests) + '</td><td>' + esc(r.micro) + '</td></tr>')
     .join('');
   const groupTable = (aria, label, list, basis) => {

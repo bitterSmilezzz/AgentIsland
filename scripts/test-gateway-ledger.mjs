@@ -101,3 +101,8 @@ const modelBill = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, r
 assert.match(modelBill, /按模型计费/, 'model totals must be visible');
 assert.match(modelBill, />m<\/td><td>1<\/td><td>1000000/);
 assert.doesNotMatch(modelBill, /没有可计价的记录/, 'a model-only bill still has figures');
+
+const negRequests = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [],
+  billing_configured: true, bill: { complete: true, unpriced: 0, interrupted: 0, micro_unit: '1e-6 USD', tokens: [],
+    accounts: [], projects: [], models: [{ name: 'm', requests: -3, unpriced: 0, micro: 100 }] } });
+assert.doesNotMatch(negRequests, /按模型计费/, 'a negative request count is malformed, not a table row');

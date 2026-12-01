@@ -2252,6 +2252,8 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **按模型金额（2026-12-01）**：`gateway.BillByModel` 以账本冻结的 route 名分组，面板出「按模型计费」表。刻意不用候选覆盖的上游拼写——那是寻址细节，不是第二个可计费身份。
 
+**变异 2/2 变红（隔离副本）**：把分组键换成 `entry.Token` → 两条 `TestBillByModel*` 报 `Model:t`；从 `BillDocument` 拿掉 `modelRows` → `TestBuildBillDocumentGroupsByRouteModel` 报 `two route models, got []`。JS 侧把「负数 requests/unpriced」判为非畸形行外的整行丢弃，并有用例钉住。
+
 **仍未做**：会话维度（HTTP 面无可信会话身份）。
 
 ## GW-08 配置名体的统一上限（2026-12-01）
