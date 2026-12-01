@@ -515,7 +515,7 @@
         "gw15.charbill"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints：images/generations、embeddings、audio/speech 三类 JSON 请求端点 + images/edits、audio/transcriptions、audio/translations 三族 multipart 端点，含二进制与纯文本回复、端点用量口径、按族请求与回复上限）已落地。端点用量折算金额已部分落地（gw15.imagebill：图像按张计价，张数取自回复 data[]；音频按秒仍待做，时长不在请求里不可测）；语音按字符已落地（gw15.charbill：字符数取自请求 input 并按 rune 计）。待做：rerank 与 tasks 端点（无契约）、语义缓存、外部缓存后端。",
+      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints）、图像按张计价（gw15.imagebill）、语音按字符计价（gw15.charbill）已落地。三项待做逐项定性：rerank 与 tasks 端点无契约（上游无稳定文档口径，不猜）；语义缓存明确不做（go-core/gateway/cache.go 注释写明近义命中会返回错答案，是不同的失败模式，不在精确缓存里模拟）；外部缓存后端未定义契约（计划只有一句列举，没有「后端是什么、失败怎么办、一致性如何保证」的判定标准）。音频按秒仍不可测（multipart 音频无 duration 字段，文件大小不能冒充时长）。",
       "status": "partial"
     },
     "GW-16": {
