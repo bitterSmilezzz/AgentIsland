@@ -499,7 +499,8 @@
         "gw14.metrics",
         "gw14.stats",
         "gw14.export",
-        "gw14.alert"
+        "gw14.alert",
+        "gw14.interrupted"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
@@ -4121,6 +4122,35 @@
       "command_env": {
         "NOT02_LATENCY_CONSISTENCY": "1"
       }
+    },
+    "gw14.interrupted": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestInterrupted",
+        "./gateway/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/interrupted_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-14 告警指标补一项：Observation 早就有 Interrupted 计数，但三个阈值指标（error_rate/completion_rate/p95_ms）没有一个能用上它——中断率在告警面上不可见。",
+        "中断率不是错误率：中断是「日志从没看到它结束」，失败是「上游给了错误」；两者对运维是不同的事（一个是卡住或进程丢了，一个是上游故障）。",
+        "无请求时不判定（Reason=no requests），沿用「未知不等于零」：一个空闲网关没有中断率，按它告警会为「什么都没发生」叫人。",
+        "AlertEventKind 必须给映射（EventFailure），否则策略层会丢掉这条告警——用例专门断言这一点。",
+        "变异两条均变红：用 Failed 代替 Interrupted 算比率；去掉事件映射。构造用例时踩了一次：初版数据里 failed 与 interrupted 都是 1，读错计数器也能通过——改成 1 failed + 2 interrupted 才抓住。"
+      ]
     }
   },
   "agents": {
@@ -4273,7 +4303,8 @@
       "gw04.candmodel",
       "gw04.subgroups",
       "not02.delivery",
-      "not02.latencyconsistency"
+      "not02.latencyconsistency",
+      "gw14.interrupted"
     ],
     "browser": [
       "not01.latencyui",
@@ -4434,7 +4465,8 @@
       "gw04.candmodel",
       "gw04.subgroups",
       "not02.delivery",
-      "not02.latencyconsistency"
+      "not02.latencyconsistency",
+      "gw14.interrupted"
     ],
     "client": [
       "task04.claudeplanclient"

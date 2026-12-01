@@ -11,6 +11,8 @@ func AlertEventKind(metric string) render.EventKind {
 	switch metric {
 	case MetricErrorRate, MetricCompletionRate:
 		return render.EventFailure
+	case MetricInterruptedRate:
+		return render.EventFailure
 	case MetricP95MS:
 		return render.EventCostSpike
 	default:

@@ -136,6 +136,11 @@ const (
 	MetricErrorRate      = "error_rate"
 	MetricCompletionRate = "completion_rate"
 	MetricP95MS          = "p95_ms"
+	// MetricInterruptedRate is the share of requests the journal never saw end.
+	// It is not the error rate: an interrupted request did not fail, it simply
+	// never produced a result, and an operator fixes the two differently (one is
+	// the upstream, the other is a hang or a lost process).
+	MetricInterruptedRate = "interrupted_rate"
 )
 
 // Evaluation is one threshold's verdict.
@@ -179,6 +184,14 @@ func (t Threshold) Evaluate(o Observation) Evaluation {
 			return evaluation
 		}
 		evaluation.Value = float64(value)
+	case MetricInterruptedRate:
+		if o.Requests == 0 {
+			// No requests is not a zero rate: it is no reading at all, and a rule
+			// that fired on it would page someone about an idle gateway.
+			evaluation.Reason = "no requests"
+			return evaluation
+		}
+		evaluation.Value = float64(o.Interrupted) / float64(o.Requests)
 	default:
 		evaluation.Reason = "unknown metric " + t.Metric
 		return evaluation
