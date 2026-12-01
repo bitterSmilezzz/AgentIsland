@@ -2256,7 +2256,17 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **变异 3/3 变红**：上限放大到 400（报 `7585 > 2048`）、检查恒假、删掉 `project` 那一行（只有对应用例红）。第三条尤其有用——它证明每个字段确实各自被覆盖，而不是被别的字段兜住。
 
-**仍未做**：候选级 `model` 覆盖未单列用例；HTTP 端到端走一遍写账本拒绝路径。
+**仍未做**：候选级 `model` 覆盖未单列用例。
+
+## GW-11 写账本失败拒绝（2026-12-02）
+
+**缺口**：intent 写不进 journal 时，若仍转发上游，会花掉一次真实调用却永远记不下来，调用方也分不清是网关故障还是上游故障。
+
+**做法**：`TestLedgerWriteFailureRefusesTheRequest` 先打一条健康请求让 `ledger-*.jsonl` 落地，再把 journal 文件 chmod 0400、目录 chmod 0500（`t.Cleanup` 还原），经真实 HTTP `chatAsk` 断言 503、正文含 `ledger`、上游计数不变。失败手段是生产同型的权限错误而非 stub，保证测到 `server.go` 里真正的 `WriteIntent` 分支。
+
+**变异**：把 `WriteIntent` 错误改成 `_ =` 忽略 → 用例报 `an unwritable journal must refuse the request: 200`。登记进 `gw11.serve`。
+
+**未做**：Windows 上 chmod 语义与 Unix 不同，若 CI 在该平台跑此包需单独核实或加构建标签。
 
 ## GW-08 治理标签的体积界（2026-12-01）
 

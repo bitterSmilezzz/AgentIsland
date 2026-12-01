@@ -2549,7 +2549,8 @@
         "go-core/gateway/server/protocol_test.go",
         "go-core/gateway/server/bench_test.go",
         "go-core/gateway/server/gemini_test.go",
-        "go-core/gateway/server/identity_test.go"
+        "go-core/gateway/server/identity_test.go",
+        "go-core/gateway/server/ledger_failure_test.go"
       ],
       "source": [
         "2026-11-29 B1 第二批：回环 serve——Bearer 令牌鉴权（sha256 哈希比对）、/v1/models、/v1/chat/completions、SSE 透传（[DONE] 收尾）、上游错误码透传、JSON 协议感知脱敏（只脱字符串值，数字/key 不动）、两段式账本、healthz。",
@@ -2559,7 +2560,8 @@
         "bench_test.go 同属本检查项，只跑 package 基准，不进 ci profile。",
         "2026-11-29 B2 第三片：新增 Gemini 入口 /v1beta/models/{model}:generateContent 与 :streamGenerateContent（路径模型与流式模式进 Facts）；上游新增 gemini 目标，URL 按 models/{model}:{method} 构造，流式追加 alt=sse；客户端 key 支持 x-goog-api-key 头，?key= 查询形式拒收（会进日志）；body 与路径模型不一致直接 400，未知方法/路径 404。",
         "2026-11-29 B2 第五片：流式放行四协议全部方向；同协议按各协议终止帧判定完成并逐字节透传，跨协议走事件转换；上游非 text/event-stream 视为 502。",
-        "请求 ID 由随机进程实例标识加进程内序列构成：账本比进程活得久，只用序列会在重启或双实例共用账本时重号并互配。回归用两个实例并发打同一账本，必须 8 条且全为 ok；去掉实例标识该用例变红。"
+        "请求 ID 由随机进程实例标识加进程内序列构成：账本比进程活得久，只用序列会在重启或双实例共用账本时重号并互配。回归用两个实例并发打同一账本，必须 8 条且全为 ok；去掉实例标识该用例变红。",
+        "2026-12-02：HTTP 端到端钉住写 intent 失败路径——用 chmod 让真实 journal 不可写（非 stub），断言 503、正文含 ledger、上游计数不变。变异：忽略 WriteIntent 错误则 200 变红。"
       ]
     },
     "gw08.spend": {
