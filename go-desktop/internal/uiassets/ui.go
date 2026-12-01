@@ -850,6 +850,12 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "引擎采样尚未接入本构建")
 		return
 
+	case "get_gateway_ledger":
+		// Read-only view of a separately-run gateway. The directory is a declared
+		// setting because the desktop cannot discover a command-line flag from
+		// another process.
+		writeJSON(w, ReadGatewayLedger(settings.NewStore(a.SettingsDir).Load().GatewayStateDir))
+		return
 	case "provider_scan_tools":
 		writeJSON(w, provider.ScanTools(a.CodexHome))
 		return

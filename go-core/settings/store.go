@@ -41,6 +41,7 @@ func decode(data []byte) (Settings, error) {
 	assignInt(raw, "token_alert_threshold", &s.TokenAlertThreshold)
 	assignInt(raw, "daily_token_budget", &s.DailyTokenBudget)
 	assignBool(raw, "otlp_enabled", &s.OTLPEnabled)
+	assignString(raw, "gateway_state_dir", &s.GatewayStateDir)
 	assignString(raw, "otlp_endpoint", &s.OTLPEndpoint)
 	assignFloat(raw, "otlp_interval", &s.OTLPInterval)
 	assignBool(raw, "budget_alert_enabled", &s.BudgetAlertEnabled)

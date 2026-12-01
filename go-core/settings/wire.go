@@ -52,19 +52,23 @@ type wireSettings struct {
 	DailyTokenBudget         int64                  "json:\"daily_token_budget\""
 	OTLPEnabled              bool                   "json:\"otlp_enabled\""
 	OTLPEndpoint             string                 "json:\"otlp_endpoint\""
-	OTLPInterval             rustFloat              "json:\"otlp_interval\""
-	ToolTokenBudgets         map[string]int64       "json:\"tool_token_budgets\""
-	BudgetAlertEnabled       bool                   "json:\"budget_alert_enabled\""
-	NotificationPolicy       string                 "json:\"notification_policy\""
-	PlayCompletionSound      bool                   "json:\"play_completion_sound\""
-	DisabledAgents           []string               "json:\"disabled_agents\""
-	LaunchAtLogin            bool                   "json:\"launch_at_login\""
-	HideDockedSliver         bool                   "json:\"hide_docked_sliver\""
-	CompactView              bool                   "json:\"compact_view\""
-	GlobalHotKeyEnabled      bool                   "json:\"global_hot_key_enabled\""
-	MenuBarBadgeMode         string                 "json:\"menu_bar_badge_mode\""
-	ScreenFollowMode         string                 "json:\"screen_follow_mode\""
-	SkippedUpdateVersion     *string                "json:\"skipped_update_version\""
+	// Omitted when empty: the Rust wire fixture is a byte contract, and a field
+	// Rust never wrote must not appear in the default document. It travels only
+	// once the operator actually connects a gateway.
+	GatewayStateDir      string           "json:\"gateway_state_dir,omitempty\""
+	OTLPInterval         rustFloat        "json:\"otlp_interval\""
+	ToolTokenBudgets     map[string]int64 "json:\"tool_token_budgets\""
+	BudgetAlertEnabled   bool             "json:\"budget_alert_enabled\""
+	NotificationPolicy   string           "json:\"notification_policy\""
+	PlayCompletionSound  bool             "json:\"play_completion_sound\""
+	DisabledAgents       []string         "json:\"disabled_agents\""
+	LaunchAtLogin        bool             "json:\"launch_at_login\""
+	HideDockedSliver     bool             "json:\"hide_docked_sliver\""
+	CompactView          bool             "json:\"compact_view\""
+	GlobalHotKeyEnabled  bool             "json:\"global_hot_key_enabled\""
+	MenuBarBadgeMode     string           "json:\"menu_bar_badge_mode\""
+	ScreenFollowMode     string           "json:\"screen_follow_mode\""
+	SkippedUpdateVersion *string          "json:\"skipped_update_version\""
 }
 
 type wirePolicy struct {
@@ -139,6 +143,7 @@ func (s Settings) wire() wireSettings {
 		RemoteChannels: channels, TokenAlertThreshold: s.TokenAlertThreshold,
 		DailyTokenBudget: s.DailyTokenBudget, OTLPEnabled: s.OTLPEnabled,
 		OTLPEndpoint: s.OTLPEndpoint, OTLPInterval: rustFloat(s.OTLPInterval),
+		GatewayStateDir:  s.GatewayStateDir,
 		ToolTokenBudgets: budgets, BudgetAlertEnabled: s.BudgetAlertEnabled,
 		NotificationPolicy: s.NotificationPolicy, PlayCompletionSound: s.PlayCompletionSound,
 		DisabledAgents: disabled, LaunchAtLogin: s.LaunchAtLogin, HideDockedSliver: s.HideDockedSliver,

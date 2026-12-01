@@ -228,10 +228,11 @@
         "gw08.requestcounts",
         "gw08.notdouble",
         "gw08.accountbill",
-        "gw08.intentfields"
+        "gw08.intentfields",
+        "gw08.gatewayledger"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd：同一请求重复结果覆盖而非累加，变异成累加即红）已落地。花费口径（gw08.spend：缓存命中记的是它节省的用量，账单、令牌预算、OTLP 导出三处必须问同一条规则，否则同一次上游调用被计两遍——实测一次 1M input token 的调用被开成 2M 账单，预算侧还会把省下的钱变成 429）。请求与尝试已归组（gw08.attempts：每个 HTTP 请求一个 RequestID，每次尝试一个 Attempt 序号；缓存记录的两个身份分开——ID 稳定以保证重复命中不重复累加，RequestID 写真实请求，Attempt=0 表示无上游调用）。两个分母同时输出（gw08.requestcounts：RecordedRequests、RecordedAttempts、UnlinkedEntries，CLI stats 与 OTLP 导出读同一个 ledger.CountRequests，无法归组的历史条目单列）。未知费用已显式呈现（gw08 关联的 gw13.bill：账单顶层声明 complete / unpriced / interrupted，未标价与中断尝试分列，合计不再被当成完整金额）。本机与网关不双计已钉住（gw08.notdouble：本机采集只读会话根与数据库，账本记录放在采集根下也贡献 0 token——按「不认识的格式贡献为零」断言，而不是数字对拍）。账号维度已落地（gw08.accountbill：upstream 新增 account 标签并冻结进账本，账单按账号分组，未声明归入 (unassigned)）。字段回读有守卫（gw08.intentfields：给 Intent 加字段却不复制进 Reconcile 会让读者静默看到零）。待做：请求/尝试/账号/模型/会话五维账目的界面呈现；会话维度（HTTP 面无可信会话身份）。",
+      "coverage_note": "partial — 权限预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础（gw08.ledger）、不重复相加（gw08.noadd）、花费口径（gw08.spend：缓存命中的用量不计入账单/预算/导出）、请求与尝试分组（gw08.attempts、gw08.requestcounts）、未知费用声明（gw13.bill 的 complete/unpriced/interrupted）、本机与网关不双计（gw08.notdouble）、账号维度（gw08.accountbill）、字段回读守卫（gw08.intentfields）已落地。面板接入网关账单的第一块已落地（gw08.gatewayledger：桌面端只读视图 + 目录契约 gateway_state_dir，三态「未配置/无账本/可读」分开，读取不建目录）。待做：面板的渲染层（尚未调用 get_gateway_ledger、也未展示三态）；额度维度（需求只写「配额」二字，未定按时间窗/用量/花费哪种语义）。会话维度不做：HTTP 面无可信会话身份。",
       "status": "partial"
     },
     "GW-10": {
@@ -4370,6 +4371,36 @@
       "source": [
         "顺带补 TestReconcileCarriesEveryIntentField：这轮真实踩到「给 Intent 加了 Account 但 Reconcile 没复制」，账单整列变成 (unassigned)。守卫按「有读者的字段」逐个断言，并说明 Strategy 只写不读、因此 Entry 不带它。"
       ]
+    },
+    "gw08.gatewayledger": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestGatewayLedger",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/gateway_ledger_test.go"
+      ],
+      "source": [
+        "2026-12-01 GW-08 面板接入网关账单的第一块：只读视图 + 目录契约。桌面端无法发现另一个进程的命令行参数（--state-dir 是 gateway serve 的显式参数），所以把目录做成设置项 gateway_state_dir，而不是猜路径——猜错会把别人的账本读成本机的。",
+        "三态分开：未配置（Configured=false，无 Reason）、已配置但无账本（Configured=true 且有 Reason）、已配置且可读（有计数、无 Reason）。把任一态折成 0 都是把「没测量」讲成「没花费」。",
+        "读取走 ledger.ReadEntries 而不是 ledger.New：后者会创建目录，诊断视图不得留下这种现场（与告警曾被 -review 抓到的「只读命令有写副作用」同型）。未知 schema 版本只报错，不搬隔离区。",
+        "设置字段以 omitempty 写入线格式：Rust 线格式夹具是字节契约，Rust 从没写过的字段不能出现在默认文档里（改了会红 TestDefaultMatchesTheRustWireContract）。",
+        "命令 get_gateway_ledger 读该设置并回 View；用例三态各一条，变异 2/2 变红（把未配置当成已配置、把缺失账本当作零值不写 Reason）。",
+        "未做：UI 渲染这一层（面板尚未调用该命令、也未展示三态）；额度维度。"
+      ]
     }
   },
   "agents": {
@@ -4530,7 +4561,8 @@
       "gw14.denominator",
       "gw08.notdouble",
       "gw08.accountbill",
-      "gw08.intentfields"
+      "gw08.intentfields",
+      "gw08.gatewayledger"
     ],
     "browser": [
       "not01.latencyui",
@@ -4699,7 +4731,8 @@
       "gw14.denominator",
       "gw08.notdouble",
       "gw08.accountbill",
-      "gw08.intentfields"
+      "gw08.intentfields",
+      "gw08.gatewayledger"
     ],
     "client": [
       "task04.claudeplanclient"

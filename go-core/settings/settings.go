@@ -72,20 +72,25 @@ type Settings struct {
 	TokenAlertThreshold      int64
 	DailyTokenBudget         int64
 	OTLPEnabled              bool
-	OTLPEndpoint             string
-	OTLPInterval             float64
-	ToolTokenBudgets         map[string]int64
-	BudgetAlertEnabled       bool
-	NotificationPolicy       string
-	PlayCompletionSound      bool
-	DisabledAgents           []string
-	LaunchAtLogin            bool
-	HideDockedSliver         bool
-	CompactView              bool
-	GlobalHotKeyEnabled      bool
-	MenuBarBadgeMode         string
-	ScreenFollowMode         string
-	SkippedUpdateVersion     *string
+	// GatewayStateDir is the directory the operator passed to "gateway serve
+	// --state-dir". The desktop cannot discover it: the flag lives on a command
+	// line in another process. Empty means no gateway is connected, which the
+	// UI must show as "not connected" rather than as zero spend.
+	GatewayStateDir      string
+	OTLPEndpoint         string
+	OTLPInterval         float64
+	ToolTokenBudgets     map[string]int64
+	BudgetAlertEnabled   bool
+	NotificationPolicy   string
+	PlayCompletionSound  bool
+	DisabledAgents       []string
+	LaunchAtLogin        bool
+	HideDockedSliver     bool
+	CompactView          bool
+	GlobalHotKeyEnabled  bool
+	MenuBarBadgeMode     string
+	ScreenFollowMode     string
+	SkippedUpdateVersion *string
 }
 
 func Default() Settings {

@@ -1,0 +1,67 @@
+package uiassets
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"agentisland.local/core/gateway/ledger"
+)
+
+// GatewayLedger is the desktop's read-only window onto a gateway journal.
+//
+// The gateway is a separate process with its own --state-dir, chosen by the
+// operator on every command line; the desktop has no way to discover it. So the
+// directory is a declared setting, not a guess: reading the wrong directory
+// would report another install's spend as this machine's, which is worse than
+// reporting nothing.
+//
+// Three states are kept apart on purpose. "Not configured" is not "configured
+// but empty": one means the operator has not connected a gateway, the other
+// means a connected gateway has served nothing. Folding either into zero
+// would tell the user they spent nothing when nobody measured it.
+type GatewayLedger struct {
+	// Configured reports whether a state directory was declared.
+	Configured bool
+	// Dir is the declared directory, empty when not configured.
+	Dir string
+	// Entries is how many reconciled records the journal holds.
+	Entries int
+	// Requests and Attempts are the ledger's own denominators.
+	Requests int
+	Attempts int
+	// Unlinked counts records written before request ids existed.
+	Unlinked int
+	// Reason explains a configured journal that could not be read.
+	Reason string
+}
+
+// ReadGatewayLedger reads the journal under dir without creating anything.
+//
+// It never calls ledger.New: opening a journal is a write (it creates the
+// directory), and a diagnostic view must not leave that behind. ReadEntries is
+// the read-only entry, and an unknown schema version is an error rather than
+// a quarantine move.
+func ReadGatewayLedger(dir string) GatewayLedger {
+	view := GatewayLedger{Dir: dir}
+	if dir == "" {
+		return view
+	}
+	view.Configured = true
+	info, err := os.Stat(filepath.Join(dir, "ledger"))
+	if err != nil || !info.IsDir() {
+		view.Reason = "no journal under the configured directory"
+		return view
+	}
+	entries, err := ledger.ReadEntries(filepath.Join(dir, "ledger"))
+	if err != nil {
+		view.Reason = fmt.Sprintf("journal unreadable: %v", err)
+		return view
+	}
+	counts := ledger.CountRequests(entries)
+	view.Entries = len(entries)
+	view.Requests = int(counts.RecordedRequests)
+	view.Attempts = int(counts.RecordedAttempts)
+	view.Unlinked = int(counts.UnlinkedEntries)
+	return view
+}
