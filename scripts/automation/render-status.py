@@ -217,7 +217,8 @@ def main() -> int:
     print(
         f"requirement status matches registry: done={counts['done']}, "
         f"partial={counts['partial']}, planned={counts['planned']}, "
-        f"open_bugs={len(registry.get('open_bugs', []))}"
+        f"bugs_unresolved={sum(1 for bug in registry.get('open_bugs', []) if bug.get('status') == 'open')}"
+        f" bugs_total={len(registry.get('open_bugs', []))}"
     )
     return 0
 

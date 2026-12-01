@@ -577,6 +577,26 @@ class RegistryTests(unittest.TestCase):
         self.assertIn('opt-in check must stay out of ci: task04.claudeplanclient',
                       audit(registry, self.discovered))
 
+    def test_unresolved_bug_count_is_not_the_bug_array_length(self):
+        # The status generator used to print len(open_bugs) as "open_bugs", which
+        # read as "31 unresolved bugs" while only two were open. A number that
+        # names the wrong quantity misleads every reader who trusts the summary
+        # line instead of the table.
+        registry = json.loads(json.dumps(self.registry))
+        bugs = registry.get('open_bugs', [])
+        self.assertTrue(bugs, 'no bugs recorded; this guard has nothing to protect')
+        unresolved = [bug for bug in bugs if bug.get('status') == 'open']
+        self.assertTrue(unresolved, 'no open bug left; keep the guard and the fixture apart')
+        self.assertLess(len(unresolved), len(bugs),
+                        'the fixture must contain a closed bug too, or the two counts would agree by accident')
+        generator = (ROOT / 'scripts/automation/render-status.py').read_text(encoding='utf-8')
+        self.assertIn('bugs_unresolved=', generator,
+                      'the summary must name the unresolved count explicitly')
+        self.assertNotIn('open_bugs={len(', generator,
+                         'the array length must not be printed as the unresolved count')
+        self.assertIn("bug.get('status') == 'open'", generator,
+                      'the unresolved count must be derived from status, not from presence')
+
     def test_the_dead_requirement_mapping_cannot_come_back(self):
         # `maps_to_requirement` duplicated `requirements[].checks` and nothing read it.
         # A check can serve several requirements, so the copy kept only the first and
