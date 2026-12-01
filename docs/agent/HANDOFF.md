@@ -2270,6 +2270,16 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **已完成**：候选级 `model` 覆盖在 `gw04.candmodel`（HTTP + 配置加载期 + 缓存键隔离用例 `TestCandidateModelOverrideSplitsTheCache`）。
 
+## BUG-029 冻结夹具的可篡改防护（2026-12-01）
+
+Rust 归档后夹具是唯一外部 oracle，改夹具等于改判据。此前只有「必须按语义变更评审」的约定，没有机器可检的护栏。
+
+**做法**：`fixture_hashes.json` 固定 10 个夹具的 sha256；`TestFrozenFixturesAreUnchanged` 逐个校验，并拒绝目录里未登记的 JSON。改夹具必须**同一提交**改哈希，评审时一眼可见。
+
+**边界**：这是让篡改**可检测**，不是根治——哈希也在本仓，仍不是第二份真值。根治需要装 Rust 工具链重建 oracle（见 BUG-029）。`AGENTISLAND_GATEWAY_FIXTURE_DIR` 指定的再生成目录跳过校验。
+
+**变异**：改 protocol.json 一个字节 → 报出新/旧哈希；恢复转绿。
+
 ## GW-13 令牌组共享额度（2026-12-01）
 
 顶层 `groups` 声明共享额度。令牌自己的 `budget` 和令牌组额度可同时生效。仅作为计费标签的 `group` 保持兼容。

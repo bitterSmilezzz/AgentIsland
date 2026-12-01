@@ -2210,11 +2210,13 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "GW-03/04/05/06 网关判据对拍。夹具（go-core/gateway/testdata/*.json，561 条用例）是 Rust 实现产出的**冻结外部 oracle**：Rust 实现随 ADR 0046 归档后，夹具成为 Go 侧唯一的对照物——Go 判据与夹具逐字节不一致即门禁变红。改动夹具等于改动判据，必须按语义变更评审。",
+      "source": "GW-03/04/05/06 网关判据对拍。夹具（go-core/gateway/testdata/*.json，561 条用例）是 Rust 实现产出的**冻结外部 oracle**：Rust 实现随 ADR 0046 归档后，夹具成为 Go 侧唯一的对照物——Go 判据与夹具逐字节不一致即门禁变红。改动夹具等于改动判据，必须按语义变更评审。2026-12-01 补防篡改：fixture_hashes.json 固定 10 个夹具的 sha256，TestFrozenFixturesAreUnchanged 逐个校验并拒绝未登记的 JSON。变异验证：改 protocol.json 一个字节 → 报出新/旧哈希；恢复后转绿。AGENTISLAND_GATEWAY_FIXTURE_DIR 指定的再生成目录跳过校验（那是重建 oracle 的路径，不是冻结的 committed 夹具）。",
       "test_files": [
         "go-core/gateway/gateway_test.go",
         "go-core/gateway/intent_cache_parity_test.go",
         "go-core/gateway/parity_test.go",
+        "go-core/gateway/fixture_integrity_test.go",
+        "go-core/gateway/testdata/fixture_hashes.json",
         "go-core/gateway/testdata/conditions.json",
         "go-core/gateway/testdata/fallback.json",
         "go-core/gateway/testdata/group_flatten.json",
@@ -5195,7 +5197,7 @@
       "title": "网关对拍夹具已冻结：Rust 真值归档后无法再生，改夹具等于改判据",
       "status": "open",
       "requirement": "GW-03",
-      "evidence": "ADR 0046 §4 要求 Go 与 Rust 对同一批 fixture 逐字节对拍，Rust 是真值。2026-11-29 Rust 实现归档到 archive/rust-final-2026-11-29 后，go-core/gateway/testdata/ 的 561 条夹具冻结入库，成为 Go 侧唯一的外部 oracle。后果：门禁现在只能证明「Go 与夹具一致」，不能证明「夹具仍然正确」——夹具被改错时两侧会一起变绿。仓内没有第二份真值可比对。缓解：改夹具必须按语义变更评审（已在 registry 的 gateway.goparity source 与 docs/workbench/go-desktop-shell.md 第 200 轮写明）。根治：ADR 0046 P4 重建发版链时，用 Go 自身产出的第二份夹具做双向对拍。 **2026-11-30 复验环境前置**：根治需要重新生成 Rust 真值，而生成器 app/src-tauri/src/gateway_fixture.rs 是归档分支 archive/rust-final-2026-11-29 的 #[test]；本机 rustup toolchain list 返回 no installed toolchains（Rust 已按文档清理），cargo 无法运行。故在当前环境无法根治，只能保持「改夹具按语义变更评审」的缓解。重启根治需要先装 Rust 工具链并在归档分支跑 AGENTISLAND_GATEWAY_FIXTURE_DIR=<dir> cargo test go_gateway_fixture。不得为关掉此条而伪造第二真值。"
+      "evidence": "ADR 0046 §4 要求 Go 与 Rust 对同一批 fixture 逐字节对拍，Rust 是真值。2026-11-29 Rust 实现归档到 archive/rust-final-2026-11-29 后，go-core/gateway/testdata/ 的 561 条夹具冻结入库，成为 Go 侧唯一的外部 oracle。后果：门禁现在只能证明「Go 与夹具一致」，不能证明「夹具仍然正确」——夹具被改错时两侧会一起变绿。仓内没有第二份真值可比对。缓解：改夹具必须按语义变更评审（已在 registry 的 gateway.goparity source 与 docs/workbench/go-desktop-shell.md 第 200 轮写明）。根治：ADR 0046 P4 重建发版链时，用 Go 自身产出的第二份夹具做双向对拍。 **2026-11-30 复验环境前置**：根治需要重新生成 Rust 真值，而生成器 app/src-tauri/src/gateway_fixture.rs 是归档分支 archive/rust-final-2026-11-29 的 #[test]；本机 rustup toolchain list 返回 no installed toolchains（Rust 已按文档清理），cargo 无法运行。故在当前环境无法根治，只能保持「改夹具按语义变更评审」的缓解。重启根治需要先装 Rust 工具链并在归档分支跑 AGENTISLAND_GATEWAY_FIXTURE_DIR=<dir> cargo test go_gateway_fixture。不得为关掉此条而伪造第二真值。2026-12-01 补一层可检测性：fixture_hashes.json 固定 10 个夹具的 sha256，TestFrozenFixturesAreUnchanged 逐个校验并拒绝未登记夹具；改夹具必须同步改哈希（同一提交内显式可见），不再可能静默改判据。这是缓解而非根治——哈希也在本仓，仍不是第二份真值；根治依旧需要装 Rust 工具链重建 oracle。"
     },
     {
       "id": "BUG-031",
