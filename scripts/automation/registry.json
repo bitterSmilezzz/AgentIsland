@@ -355,7 +355,7 @@
         "gw12.fallback",
         "gw11.stream"
       ],
-      "coverage_note": "partial — 错误分类与首字节前 fallback（gw12.fallback：已接 HTTP 入口，含 429 冷却与连续失败摘除）；流中失败由 gw11.stream 覆盖，实际断言是「截断流不得声称完成（message_stop 不出现）且账本记 interrupted」与「不可转换帧给客户端错误事件而非静默留空」（此前 note 写作「不拼接、不重复工具/计费」，比断言宽松，按实际断言改写）。待做：重试预算与退避曲线在真实上游下的表现（需真实 key）。",
+      "coverage_note": "partial — 错误分类与首字节前 fallback（gw12.fallback：已接 HTTP 入口，含 429 冷却与连续失败摘除）；流中失败由 gw11.stream 覆盖，实际断言是「截断流不得声称完成且账本记 interrupted」与「不可转换帧给客户端错误事件而非静默留空」。本轮核实并定案：**同成员内重试刻意不做**。gateway.Budget() 与 MaxRetriesPerCandidate 判据存在且被 parity 对拍覆盖，但 server 不接线——路由组里的两个候选是两个独立服务，换到另一个比重复同一个更可能成功，且既有用例（TestSelectionRotateStopsAfterEveryMemberFails 等）明确钉住「每个候选只试一次」。曾尝试接线同成员退避重试，两条既有用例立刻变红，按「先判断既有契约是否真的错」撤回，只在 go-core/gateway/server/server.go 留一段注释说明为何不重试。待做：重试预算与退避曲线若将来真要用，需先改那条契约（会改变选路语义）。",
       "status": "partial"
     },
     "TASK-02": {

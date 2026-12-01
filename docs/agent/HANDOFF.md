@@ -2121,3 +2121,18 @@ GW-04 的待做里有一项「更细的候选属性（候选级模型名覆盖�
 **构造用例时踩了一次**：初版数据里 `failed` 与 `interrupted` 都是 1，所以「读错计数器」的变异**不红**——数值恰好吻合。改成 1 failed + 2 interrupted 后，该变异立刻红并报出 `Value:0.2`。**夹具里两个可能被混淆的量不能取相同值**，这是构造变异用例时容易忽略的一点。
 
 变异两条均变红：用 `Failed` 代替 `Interrupted`、去掉事件映射。
+
+## GW-06 同成员重试：核实后定案「不做」（2026-12-01）
+
+`gateway.Budget()` 与 `MaxRetriesPerCandidate = 2` 存在于判据层，且被 `parity_test.go` 对拍覆盖，但 **server 从不调用它们**。卡面看像「判据齐全、接线缺失」。
+
+**我这轮试图接线**：在成员失败后、标记 `tried` 之前，若 `sameMemberRetryable(code)` 且预算未耗尽，则退避后重试同一成员。编译通过，但两条既有用例立刻变红：
+
+- `TestSelectionRotateStopsAfterEveryMemberFails`：`each member is tried once, then the request ends: alpha=3 beta=3`
+- 另一条：`each candidate is tried once: broken=3 healthy=1`
+
+**按纪律先判断既有契约是否真的错**。结论是**既有契约是对的**：路由组里的两个候选是两个独立服务，换到另一个比重复同一个更可能成功；`Budget()` 是给「同一候选本来就要重试」的场景准备的判据，而网关选择了「换成员」，两者不冲突，只是后者不需要它。
+
+**处置**：撤掉接线，删掉无调用者的 `BackoffFor` 与 `sameMemberRetryable`（不留死代码），只在 `go-core/gateway/server/server.go` 留一段注释说明**为什么不重试**——那是这轮唯一值得留下的东西，否则下一个人会重新接一遍线、然后再撤一遍。
+
+**登记**：`GW-06` 的 `coverage_note` 写明「同成员内重试刻意不做」，并注明若将来真要用，需先改那条契约（会改变选路语义）。

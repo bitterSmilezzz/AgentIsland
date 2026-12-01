@@ -623,6 +623,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 				http.Error(w, "upstream error", failure.status)
 				return
 			}
+			// This member is not retried: the route walks to the next candidate
+			// instead. Two candidates are two independent services, so trying the
+			// other one is more likely to help than repeating this one — and the
+			// existing contract ("each candidate is tried once") is what the
+			// selection tests pin.
 			lastClass, lastStatus = failure.code, failure.status
 			tried[member.Name] = true
 			continue
