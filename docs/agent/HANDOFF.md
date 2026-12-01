@@ -2244,7 +2244,9 @@ CLI `gateway export` 填入 `int64(len(entries))`。
 
 **面板账号（2026-12-01）**：`get_gateway_ledger` 回传 `accounts`（`ledger.CountAccountsByIntent`，只计数不计价）；`gatewayLedgerHtml` 在可读态展示账号表；未声明归入 `(unassigned)`。
 
-**仍未做**：五维账目的**模型与费用**界面；会话维度（HTTP 面无可信会话身份）。
+**面板模型（2026-12-01）**：`models` 数组与账号表同型（`CountModelsByIntent`，route model 计价名）。
+
+**仍未做**：五维账目的**费用**界面；会话维度（HTTP 面无可信会话身份）。
 
 ## GW-08 配置名体的统一上限（2026-12-01）
 

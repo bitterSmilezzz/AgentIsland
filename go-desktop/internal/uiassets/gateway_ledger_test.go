@@ -70,6 +70,9 @@ func TestGatewayLedgerReadsTheJournalWithoutCreatingIt(t *testing.T) {
 	if view.Accounts[0].Name != ledger.UnassignedAccount || view.Accounts[0].Intents != 1 || view.Accounts[1].Name != "team-a" || view.Accounts[1].Intents != 2 {
 		t.Fatalf("accounts must group frozen labels: %+v", view.Accounts)
 	}
+	if len(view.Models) != 1 || view.Models[0].Name != "m" || view.Models[0].Intents != 3 {
+		t.Fatalf("models must group route names: %+v", view.Models)
+	}
 
 	// A directory with no journal: reading it must leave it untouched.
 	empty := t.TempDir()
@@ -114,7 +117,7 @@ func TestGatewayLedgerCommandReadsTheSetting(t *testing.T) {
 	if err := json.Unmarshal(body.Body.Bytes(), &wire); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"configured", "dir", "entries", "requests", "attempts", "unlinked", "reason", "accounts"} {
+	for _, key := range []string{"configured", "dir", "entries", "requests", "attempts", "unlinked", "reason", "accounts", "models"} {
 		if _, ok := wire[key]; !ok {
 			t.Fatalf("the browser's exact JSON key %q is missing: %s", key, body.Body)
 		}

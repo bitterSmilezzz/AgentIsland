@@ -228,6 +228,7 @@
         "gw08.requestcounts",
         "gw08.notdouble",
         "gw08.accountbill",
+        "gw08.panelmodels",
         "gw08.intentfields",
         "gw08.gatewayledger",
         "gw08.gatewaypanel",
@@ -237,7 +238,7 @@
         "gw08.namecap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。待做：工作台模型与费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
+      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。待做：工作台费用分组；额度维度待明确计量口径。HTTP 网关目前没有可信会话身份。",
       "status": "partial"
     },
     "GW-10": {
@@ -4359,6 +4360,23 @@
         "2026-12-01 补：ledger.CountAccountsByIntent 给桌面只读视图用（不计价，只按冻结 account 分组条数；未声明归入 (unassigned)）。"
       ]
     },
+    "gw08.panelmodels": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestCountModelsByIntent",
+        "./gateway/ledger/"
+      ],
+      "host_os": ["darwin", "linux", "windows"],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": ["go-core/gateway/ledger/model_counts_test.go"],
+      "source": ["2026-12-01 GW-08 面板模型分组：按冻结 route model 计账本行数，未声明归入 (unassigned)；不计价。与 accounts 同型。"]
+    },
     "gw08.intentfields": {
       "command": [
         "go",
@@ -4412,7 +4430,7 @@
         "设置字段以 omitempty 写入线格式：Rust 线格式夹具是字节契约，Rust 从没写过的字段不能出现在默认文档里（改了会红 TestDefaultMatchesTheRustWireContract）。",
         "命令 get_gateway_ledger 读该设置并回 View；用例三态各一条，变异 2/2 变红（把未配置当成已配置、把缺失账本当作零值不写 Reason）。",
         "Go 桥接固定小写 JSON 字段名，直接断言字段键。读取设置或账本失败时保留原文件，面板通过独立请求显示读取状态。",
-        "2026-12-01 补 accounts 数组：按冻结 account 分组 intent 条数，未声明显示为 (unassigned)；只读不计价。"
+        "2026-12-01 补 accounts/models 数组：按冻结 account 与 route model 分组记录条数；畸形 breakdown 载荷须经 validBreakdown 否则待核对；只读不计价。"
       ]
     },
     "gw08.gatewaypanel": {
@@ -4689,6 +4707,7 @@
       "gw14.denominator",
       "gw08.notdouble",
       "gw08.accountbill",
+      "gw08.panelmodels",
       "gw08.intentfields",
       "gw08.gatewayledger",
       "gw08.gatewaypanel",
@@ -4863,6 +4882,7 @@
       "gw14.denominator",
       "gw08.notdouble",
       "gw08.accountbill",
+      "gw08.panelmodels",
       "gw08.intentfields",
       "gw08.gatewayledger",
       "gw08.gatewaypanel",

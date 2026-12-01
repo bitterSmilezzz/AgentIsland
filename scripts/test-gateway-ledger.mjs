@@ -59,3 +59,10 @@ const withAccounts = gatewayLedgerHtml({ configured: true, dir: '/var/state', en
 assert.match(withAccounts, /账号分组/);
 assert.match(withAccounts, /team-a<\/td><td>2/);
 console.log('gateway-ledger accounts ok');
+
+const models = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 2, requests: 1, attempts: 1, unlinked: 0, accounts: [], models: [{ name: 'm', intents: 2 }] });
+assert.match(models, /模型分组/);
+assert.match(models, />m<\/td><td>2/);
+
+const hostileBreakdown = gatewayLedgerHtml({ configured: true, dir: '/x', entries: 1, requests: 1, attempts: 1, unlinked: 0, accounts: [{ name: 'bad', intents: -1 }], models: [] });
+assert.match(hostileBreakdown, /待核对/, 'malformed breakdown must not show numbers');

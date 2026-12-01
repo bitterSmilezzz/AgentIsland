@@ -38,6 +38,8 @@ type GatewayLedger struct {
 	// Accounts groups intents by the account frozen in the journal. Empty when
 	// readable but no records exist yet; omitted only when not configured.
 	Accounts []ledger.AccountIntentCount `json:"accounts"`
+	// Models groups ledger rows by the route model frozen on the intent.
+	Models []ledger.ModelIntentCount `json:"models"`
 }
 
 // ReadGatewayLedger reads the journal under dir without creating anything.
@@ -72,5 +74,6 @@ func ReadGatewayLedger(dir string) GatewayLedger {
 	view.Attempts = int(counts.RecordedAttempts)
 	view.Unlinked = int(counts.UnlinkedEntries)
 	view.Accounts = ledger.CountAccountsByIntent(entries)
+	view.Models = ledger.CountModelsByIntent(entries)
 	return view
 }
