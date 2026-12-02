@@ -23,7 +23,7 @@ import { pageMcp, hydrateMcp } from './mcp-page.js';
 import {pageClaudePlan,hydrateClaudePlan} from './claude-plan-page.js';
 import { PageCache, pageRequest, revealNavigationItem, previewFocusTarget } from './page-host.js';
 import { beginProviderFeedback, showProviderFeedback } from './provider-feedback.js';
-import { healthReason, agentNextStep } from './agent-actions.js';
+import { healthReason, agentNextStep, canTerminateAgent } from './agent-actions.js';
 // 灵动岛视图渲染（IslandView / AgentRowView / TokenSummaryBar / SubViews 的 Web 对应物）
 import { invoke } from './tauri.js';
 import { agentIcon } from './agent-icons.js';
@@ -388,6 +388,42 @@ export function agentRowModel(snap) {
   };
 }
 
+/// 终止逃生舱按钮。健康度文案会叫用户点它（health.go 的 suggestion），
+/// 所以它必须真的存在——按钮不在行内嵌套，因为外层就是一颗 <button>。
+function terminateButton(snap) {
+  if (!canTerminateAgent(snap)) return '';
+  return `<button type="button" class="terminate-escape" data-terminate-agent="${esc(snap.id)}" data-terminate-pid="${esc(snap.pid)}" title="${esc('终止这个疑似卡死的进程；未保存的运行会丢失')}">终止逃生舱</button>`;
+}
+
+/// 执行终止并**如实报到界面上**：回执说终止了才说终止，其余一律转发原因。
+async function runTerminate(button) {
+  const st = getState();
+  const id = button.dataset.terminateAgent;
+  const pid = Number(button.dataset.terminatePid);
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  const name = st.engine?.agents?.find(entry => entry.id === id)?.name ?? id;
+  if (!window.confirm(`终止 ${name} 的进程？未保存的运行会丢失。`)) return;
+  button.disabled = true;
+  button.textContent = '正在终止…';
+  try {
+    const receipt = await invoke('terminate_agent', { agent_id: id, pid });
+    // Only a confirmed termination may claim one.
+    button.dataset.terminateOutcome = receipt?.terminated ? 'terminated' : 'refused';
+    button.textContent = receipt?.terminated ? '已终止' : (receipt?.reason || '未终止');
+  } catch (error) {
+    button.dataset.terminateOutcome = 'failed';
+    button.textContent = `终止失败：${error.message ?? error}`;
+  }
+  // A refusal may be retried; a confirmed termination may not be re-fired.
+  if (button.dataset.terminateOutcome !== 'terminated' && button.isConnected) button.disabled = false;
+}
+
+function bindTerminateButtons(scope = document) {
+  scope.querySelectorAll('[data-terminate-agent]').forEach(button => {
+    button.onclick = event => { event.stopPropagation(); runTerminate(button); };
+  });
+}
+
 function rowHtml(snap) {
   const model = agentRowModel(snap);
   const target = getState().engine?.session_navigation?.[snap.id];
@@ -405,7 +441,7 @@ function rowHtml(snap) {
         ${healthChip(snap)}
       </div>
       ${model.hasAction && snap.level !== 'attention' ? `<div class="action-bar" title="${esc(model.actionText)}">${esc(model.actionText)}</div>` : ''}
-    </button>${followup}</div>`;
+    </button>${followup}${terminateButton(snap)}</div>`;
 }
 
 // MARK: 主卡（IslandView.expandedCard）
@@ -806,6 +842,7 @@ async function openAgentSession(button, agent, event, expectedUrl) {
 }
 
 function bindRowClicks(st) {
+  bindTerminateButtons();
   document.querySelectorAll('[data-open-agent]').forEach(el => {
     el.onclick = event => { event.stopPropagation(); openAgentSession(el, el.dataset.openAgent, null, el.dataset.expectedUrl); };
   });
@@ -966,7 +1003,7 @@ function workbenchMonitor(eng) {
         <span class="name">${escapeHtml(model.name)}</span>
         <span class="tokens">${escapeHtml(model.tokensText)}</span>
         <span class="meta"><i class="wb-state-dot" style="background:${model.statusColor}"></i>${escapeHtml(detail)}</span>
-      </button>${next ? `<div class="agent-next-step"><span title="${esc(next.kind)}：${esc(next.detail)}">${esc(next.detail)}</span>${next.action ? `<button type="button" data-open-agent="${esc(snap.id)}" data-expected-url="${esc(target?.url ?? '')}" aria-label="${esc(snap.name)}：${esc(next.action)}" title="${esc(next.hint)}">${esc(next.action)}${navigationIcon('forward')}</button>` : ''}</div>` : ''}</div>`;
+      </button>${next ? `<div class="agent-next-step"><span title="${esc(next.kind)}：${esc(next.detail)}">${esc(next.detail)}</span>${next.action ? `<button type="button" data-open-agent="${esc(snap.id)}" data-expected-url="${esc(target?.url ?? '')}" aria-label="${esc(snap.name)}：${esc(next.action)}" title="${esc(next.hint)}">${esc(next.action)}${navigationIcon('forward')}</button>` : ''}</div>` : ''}${terminateButton(snap)}</div>`;
     })
     .join('');
 }
@@ -1247,6 +1284,7 @@ export function renderWorkbenchMonitorOnly() {
 /** 点 Agent 进详情。监控列表在整页与局部重画两条路上都要绑，只写一处。 */
 function bindWorkbenchAgentClicks() {
   const root = document.getElementById('root');
+  bindTerminateButtons(root);
   root.querySelectorAll('[data-open-agent]').forEach(button => {
     button.onclick = () => openAgentSession(button, button.dataset.openAgent, null, button.dataset.expectedUrl || null);
   });

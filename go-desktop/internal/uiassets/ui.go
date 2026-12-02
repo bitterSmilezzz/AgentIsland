@@ -127,7 +127,7 @@ type API struct {
 	AuditMarkdown         func() audit.Export
 	TokenReportCSV        func(rangeValue string) report.Export
 	TokenReportMarkdown   func(rangeValue string) report.Export
-	TerminateAgent        func(agent string, pid *int)
+	TerminateAgent        func(agent string, pid *int) TerminateReceipt
 	ExportOTLP            func(endpoint string) (otlp.Receipt, error)
 	Demo                  bool
 	Expand                bool
@@ -979,10 +979,13 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid terminate arguments")
 			return
 		}
-		if a.TerminateAgent != nil {
-			a.TerminateAgent(arguments.Agent, arguments.PID)
+		if a.TerminateAgent == nil {
+			// No hook means this build cannot terminate anything. Saying so is
+			// the difference between "nothing happened" and "nothing to do".
+			writeJSON(w, TerminateReceipt{Reason: "本构建没有接入终止通道"})
+			return
 		}
-		writeJSON(w, nil)
+		writeJSON(w, a.TerminateAgent(arguments.Agent, arguments.PID))
 		return
 
 	case "reposition_now":

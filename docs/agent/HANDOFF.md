@@ -2489,3 +2489,20 @@ SEC-02 的「预览 UI」待做此前只有引擎与网关的入/出站改写，
 
 **仍未做**：单次入口（status/report）刻意不产证据，符合 CONTEXT「单次入口没有持续观测证据」；失败可定位的界面入口仍是 SUP-04 的缺口。
 
+
+## SUP-04 失败可定位的界面入口：终止逃生舱真的能点了（2026-12-02）
+
+健康度建议文案长期写着「检测到死锁，建议点击「终止逃生舱」重置智能体进程」，但**界面上没有这个按钮**。`terminate_agent` 桥接命令存在、`api.TerminateAgent` 也在 main.go 里赋了值，可是 `app/ui/js` 从不调用它——文案承诺了一个无法执行的入口。这是 SUP-04 最后一项待做的实证。
+
+**为什么之前没法接**：桥接命令答 `nil`。调用方无法分辨「终止了」「进程早就没了」「这个 pid 被别的程序复用了」「本构建根本没接通道」——四种结果长得一模一样。给一个只能沉默的按钮，等于把不确定性推给用户。
+
+**改法**：`TerminateReceipt{terminated, reason}`。实现如实分八档：没有进程号 / 进程号无效 / 采样器不可用 / 未知档案 / 未找到该进程 / 进程与档案不匹配 / 已发送终止信号但进程仍在 / 已终止。其中「已终止」不是假设——`cleaner.Terminate` 本身不返回结果（SIGTERM → 等 300ms → SIGKILL），所以终止后要再复检一次 `alive(pid)` 才敢这么说。
+
+**前端**：`canTerminateAgent` 只在 `is_hung === true` 且 `pid` 为正整数时给按钮，挂在智能体行与展开卡上（按钮是行按钮的**兄弟**，不能嵌套——嵌套 button 是非法 HTML）。点击前 `window.confirm`，回执说终止了才显示「已终止」，其余一律转发 reason；只有确认终止才不再允许重复点击，被拒绝的可以重试。
+
+**变异 2/2 变红**：桥接改回 `writeJSON(w, nil)` → `TestTerminateAgentCommand` 报「the receipt must reach the caller: null」；谓词忽略 `is_hung` → `test-agent-actions.mjs` 报「a healthy agent is not offered a kill button」。
+
+**检查项归属踩了一次坑**：新用例最初写在 `commands_test.go` 里，而那个文件已被 `task08.go_desktop` 认领——一个测试文件只能归一个检查项。按既有先例拆到独占的 `terminate_test.go`。JS 谓词的用例留在 `test-agent-actions.mjs`（由 `sup02.actions` 认领），`sup04.escapehatch` 的 source 里写明了这一点，不重复登记同一文件。
+
+**仍未做**：「终止逃生舱」只在 `is_hung` 时出现；单个智能体的孤儿进程清理仍只有清理逻辑（go-core/cleaner），没有独立的界面入口。
+

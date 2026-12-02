@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { agentNextStep, healthReason } from '../app/ui/js/agent-actions.js';
+import { agentNextStep, healthReason, canTerminateAgent } from '../app/ui/js/agent-actions.js';
 const exact={exactSession:true,hint:'对应会话'};
 assert.deepEqual(agentNextStep({level:'attention',current_action:'批准执行测试'},exact),{kind:'待确认',detail:'批准执行测试',action:'去确认',hint:'对应会话'});
 assert.equal(agentNextStep({level:'completed'},exact).action,'查看结果');
@@ -25,4 +25,13 @@ assert.equal(healthReason({ health: { issues: ['CPU 负荷较高 (65.0%)'] } }).
 assert.equal(agentNextStep({ level: 'idle', memory_growth: growthEvidence }, exact).kind, '内存增长');
 assert.equal(agentNextStep({level:'idle',health:{issues:['CPU 负荷较高 (65.0%)']}},exact).detail,'CPU 负荷较高 (65.0%)');
 assert.equal(agentNextStep({level:'completed'},null).action,null,'no fake jump affordance without a destination');
-console.log('PASS: confirmation, completion, resource reasons and exact/tool-only destinations stay distinct');
+// The health text tells the user to click「终止逃生舱」, so the button has to
+// exist exactly when it can work: hung AND a usable pid. Anything else would be
+// a button that can only refuse.
+assert.equal(canTerminateAgent({ is_hung: true, pid: 4242 }), true, 'a hung agent with a pid offers the escape hatch');
+assert.equal(canTerminateAgent({ is_hung: true }), false, 'a hung agent without a pid must not offer it');
+assert.equal(canTerminateAgent({ is_hung: true, pid: 0 }), false, 'pid 0 is not a process');
+assert.equal(canTerminateAgent({ is_hung: false, pid: 4242 }), false, 'a healthy agent is not offered a kill button');
+assert.equal(canTerminateAgent({ pid: 4242 }), false, 'unknown hung state is not a reason to kill');
+assert.equal(canTerminateAgent(null), false, 'no snapshot, no button');
+console.log('PASS: confirmation, completion, resource reasons, escape hatch and exact/tool-only destinations stay distinct');

@@ -340,9 +340,17 @@ func main() {
 		}
 		return auditMarkdown(liveState(), api.TaskEvents, time.Now())
 	}
-	api.TerminateAgent = func(agent string, pid *int) {
-		if pid == nil || *pid < cleaner.MinTargetPID || sampler == nil {
-			return
+	api.TerminateAgent = func(agent string, pid *int) uiassets.TerminateReceipt {
+		// Every refusal names itself. The interface tells the user to reset a
+		// hung agent, so a silent no-op would read as "done" when nothing was.
+		if pid == nil {
+			return uiassets.TerminateReceipt{Reason: "没有进程号"}
+		}
+		if *pid < cleaner.MinTargetPID {
+			return uiassets.TerminateReceipt{Reason: "进程号无效"}
+		}
+		if sampler == nil {
+			return uiassets.TerminateReceipt{Reason: "采样器不可用"}
 		}
 		var profile *agents.AgentProfile
 		for _, candidate := range agents.BuiltinProfiles() {
@@ -352,13 +360,23 @@ func main() {
 			}
 		}
 		if profile == nil {
-			return
+			return uiassets.TerminateReceipt{Reason: "未知档案"}
 		}
 		hit, ok := sampler.locate(*pid)
-		if !ok || !cleaner.ProfileMatchesArgv(*profile, hit.Name, hit.Path, readProcessArgs(*pid)) {
-			return
+		if !ok {
+			return uiassets.TerminateReceipt{Reason: "未找到该进程"}
 		}
-		cleaner.Terminate(*pid, func(target, signal int) error { return syscall.Kill(target, syscall.Signal(signal)) }, func(target int) bool { return syscall.Kill(target, 0) == nil }, 300*time.Millisecond)
+		// The argv match is what keeps this from killing an unrelated process
+		// that happened to reuse the pid.
+		if !cleaner.ProfileMatchesArgv(*profile, hit.Name, hit.Path, readProcessArgs(*pid)) {
+			return uiassets.TerminateReceipt{Reason: "进程与档案不匹配"}
+		}
+		alive := func(target int) bool { return syscall.Kill(target, 0) == nil }
+		cleaner.Terminate(*pid, func(target, signal int) error { return syscall.Kill(target, syscall.Signal(signal)) }, alive, 300*time.Millisecond)
+		if alive(*pid) {
+			return uiassets.TerminateReceipt{Reason: "已发送终止信号，进程仍在运行"}
+		}
+		return uiassets.TerminateReceipt{Terminated: true, Reason: "已终止"}
 	}
 	api.ExportOTLP = func(endpoint string) (otlp.Receipt, error) {
 		if liveState == nil {

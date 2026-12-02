@@ -13,6 +13,16 @@ export function healthReason(snapshot) {
   if (cpu) return { label: 'CPU 偏高', detail: cpu };
   return issues.length ? { label: '资源提醒', detail: issues.join('；') } : null;
 }
+// The escape hatch is offered only when the snapshot says the process is hung
+// AND carries a usable pid. Offering it otherwise would hand the user a button
+// that can only ever refuse — and the health text already tells them to click
+// it, so a dead button is a false promise rather than a missing feature.
+export function canTerminateAgent(snapshot) {
+  return snapshot?.is_hung === true
+    && Number.isInteger(snapshot?.pid)
+    && snapshot.pid > 0;
+}
+
 export function agentNextStep(snapshot, target) {
   const health = healthReason(snapshot);
   let kind, detail, action;

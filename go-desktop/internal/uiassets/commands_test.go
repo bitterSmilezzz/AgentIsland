@@ -152,17 +152,35 @@ func TestTerminateAgentCommand(t *testing.T) {
 	api := fixtureAPI(t, 0)
 	var gotAgent string
 	var gotPID *int
-	api.TerminateAgent = func(agent string, pid *int) {
+	api.TerminateAgent = func(agent string, pid *int) TerminateReceipt {
 		gotAgent = agent
 		gotPID = pid
+		if pid == nil {
+			return TerminateReceipt{Reason: "没有进程号"}
+		}
+		return TerminateReceipt{Terminated: true, Reason: "已终止"}
 	}
 	response := layoutCall(api, "terminate_agent", `{"pid":4242,"agent_id":"codex"}`)
 	if response.Code != http.StatusOK || gotAgent != "codex" || gotPID == nil || *gotPID != 4242 {
 		t.Fatalf("terminate: %d %s %q %v", response.Code, response.Body.String(), gotAgent, gotPID)
 	}
+	// The receipt has to reach the caller: a bare nil answer is what made the
+	// interface unable to say whether anything happened.
+	if !strings.Contains(response.Body.String(), `"terminated":true`) {
+		t.Fatalf("the receipt must reach the caller: %s", response.Body.String())
+	}
 	missing := layoutCall(api, "terminate_agent", `{"agent_id":"codex"}`)
 	if missing.Code != http.StatusOK || gotPID != nil {
 		t.Fatalf("missing pid: %d %s %v", missing.Code, missing.Body.String(), gotPID)
+	}
+	if !strings.Contains(missing.Body.String(), "没有进程号") {
+		t.Fatalf("a refusal must say why: %s", missing.Body.String())
+	}
+	// A build without the hook must not look like a successful run.
+	absent := fixtureAPI(t, 0)
+	noHook := layoutCall(absent, "terminate_agent", `{"pid":4242,"agent_id":"codex"}`)
+	if noHook.Code != http.StatusOK || !strings.Contains(noHook.Body.String(), "没有接入终止通道") {
+		t.Fatalf("absent hook: %d %s", noHook.Code, noHook.Body.String())
 	}
 }
 

@@ -120,10 +120,11 @@
       "checks": [
         "ops01.measuremem",
         "sup04.sustained",
-        "sup04.growth"
+        "sup04.growth",
+        "sup04.escapehatch"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 内存测量（ops01.measuremem）与持续观测状态层（sup04.sustained）已落地；内存连续增长判据已落地（sup04.growth，修复 BUG-032）：go-desktop/internal/engine/memory_growth.go 保存有界 RSS 序列，按 CONTEXT.md:150-153 判据（≥2GiB、相隔五分钟至少 +512MiB 且 +25%、按运行峰值最大回撤≤5%）产出结构化证据，PID 变化/时钟倒退/间隔>30s/超 1280 条即丢弃基线；稳定高占用不扣分，增长只扣 10 分且明写不证明泄漏。前端 app/ui/js/agent-actions.js 已改读结构化 memory_growth 字段，按中文措辞匹配的不可达分支已移除。待做：失败可定位的界面入口。",
+      "coverage_note": "partial — 内存测量（ops01.measuremem）与持续观测状态层（sup04.sustained）已落地；内存连续增长判据已落地（sup04.growth，修复 BUG-032）：go-desktop/internal/engine/memory_growth.go 保存有界 RSS 序列，按 CONTEXT.md:150-153 判据（≥2GiB、相隔五分钟至少 +512MiB 且 +25%、按运行峰值最大回撤≤5%）产出结构化证据，PID 变化/时钟倒退/间隔>30s/超 1280 条即丢弃基线；稳定高占用不扣分，增长只扣 10 分且明写不证明泄漏。前端 app/ui/js/agent-actions.js 已改读结构化 memory_growth 字段，按中文措辞匹配的不可达分支已移除。失败可定位的界面入口已落地（sup04.escapehatch）：健康度建议文案指向的「终止逃生舱」现在真有按钮，terminate_agent 返回结构化回执并如实分档，前端只在 is_hung 且有 pid 时提供，且只有回执确认终止才显示已终止。",
       "status": "partial"
     },
     "SUP-05": {
@@ -4016,6 +4017,35 @@
         "隔离变异 4/4 变红：去掉采样间隔丢弃→TestMemoryGrowthDiscardsBaselineOnSamplingGap；去掉 PID 丢弃→…PidChange；去掉 2GiB 门槛→…BelowFloorDeclines；去掉 25% 比例臂→TestMemoryGrowthRequiresTheProportionToo。"
       ]
     },
+    "sup04.escapehatch": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestTerminate",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/terminate_test.go"
+      ],
+      "source": [
+        "SUP-04 失败可定位的界面入口：健康度建议文案（go-desktop/internal/engine/health.go）长期写着「建议点击「终止逃生舱」重置智能体进程」，但界面里没有这个按钮——terminate_agent 桥接命令存在且 api.TerminateAgent 已赋值，app/ui/js 却从不调用它。文案承诺了一个无法执行的入口。",
+        "terminate_agent 现在返回结构化回执 TerminateReceipt{terminated, reason}（go-desktop/internal/uiassets/terminate.go）。此前它答 nil，调用方无法分辨「终止了」「进程没了」「pid 属于别的程序」「本构建没接通道」。",
+        "实现如实分档：没有进程号 / 进程号无效 / 采样器不可用 / 未知档案 / 未找到该进程 / 进程与档案不匹配 / 已发送终止信号但进程仍在 / 已终止。cleaner.Terminate 本身不返回结果（SIGTERM→等 300ms→SIGKILL），所以「已终止」是终止后复检 alive(pid) 得来的，不是假设。",
+        "前端 canTerminateAgent（app/ui/js/agent-actions.js）只在 is_hung === true 且 pid 为正整数时给出按钮；按钮挂在智能体行与展开卡上，点击前 window.confirm，回执说终止了才显示「已终止」，其余一律转发 reason，且只有确认终止才不再允许重复点击。该谓词的用例在 scripts/test-agent-actions.mjs 里，那个文件已由 sup02.actions 认领——本项只认领独占的 terminate_test.go，不重复登记同一文件。",
+        "隔离变异 2/2 变红：把桥接改回 writeJSON(w, nil) → TestTerminateAgentCommand 报「the receipt must reach the caller: null」；让谓词忽略 is_hung → test-agent-actions.mjs 报「a healthy agent is not offered a kill button」。"
+      ]
+    },
     "gw11.tooling": {
       "command": [
         "go",
@@ -4797,6 +4827,7 @@
       "ops01.measuremem",
       "sup04.sustained",
       "sup04.growth",
+      "sup04.escapehatch",
       "ops01.resourcesoak",
       "sec01.scansecrets",
       "auto01.version",
@@ -4963,6 +4994,7 @@
       "ops01.measuremem",
       "sup04.sustained",
       "sup04.growth",
+      "sup04.escapehatch",
       "ops01.resourcesoak",
       "sec01.scansecrets",
       "auto01.version",
