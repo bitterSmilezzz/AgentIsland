@@ -62,7 +62,7 @@
         "auto01.publish"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：auto01.version、auto01.buildlock、automation.runner、automation.registry、automation.evidence、automation.adapters、automation.trigger、automation.driver、automation.development、automation.verifier、automation.snapshot、automation.candidate、automation.pause、automation.break、automation.break-snapshot、automation.status、auto01.publish。",
+      "coverage_note": "partial — Go 主线现有门禁：auto01.version、auto01.buildlock、auto01.publish，以及 automation.* 十五项（runner/registry/evidence/adapters/trigger/driver/development/verifier/snapshot/candidate/pause/break/break-snapshot/status）。Rust 侧独有七项属于**Rust 发版工具链与 Rust 源码级夹具**：auto01.staging 与 auto01.restartapp 测的是 release.sh 的暂存函数与 restart-app.sh 的优雅退出，automation.update-manifest 是 Tauri 的 latest.json 清单，auto01.headlesslog 与 auto01.headlesslogbin 用 rustc 夹具跑 runtime_log.rs。Go 主线没有 release.sh（ADR 0046：tag 与 Release 用 gh CLI 手动执行），这些随归档失去对应物，不作为待做。automation.artifact 与 automation.break-artifact 是构建回执元测试与消融，Go 侧同族是 automation.evidence/snapshot/candidate，未逐条核对等价性，故不声称覆盖。",
       "status": "partial"
     },
     "AUTO-02": {
@@ -88,7 +88,7 @@
         "gw11.credential"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sec01.scansecrets。 网关凭据只使用配置指定的 ENV 或 macOS 钥匙串引用，解析失败时拒绝转发。",
+      "coverage_note": "partial — Go 主线现有门禁：sec01.scansecrets（工作区扫描 + 棘轮基线）与 gw11.credential（凭据只按配置指定的后端解析；ENV、KEYCHAIN 账户映射、引用格式、空值、控制字符与后端错误均拒绝）。Rust 侧唯一独有项是 rust.default（Rust 全量套件门禁），对应 Go 的 go.core/go.desktop 整包测试，不是缺口。",
       "status": "partial"
     },
     "SUP-01": {
@@ -97,7 +97,7 @@
         "sup01.identities"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup01.identities。",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**的分派，验的是真实 argv 选择；Go 侧对应的是 entrycap 与 gw09.tuicolumn 的**静态双向核对**（声称的命令必须被分派、分派必须被声称），不启动二进制。所以「真实二进制分派」这一层未验。待做：真实二进制分派",
       "status": "partial"
     },
     "SUP-02": {
@@ -158,7 +158,7 @@
         "sup05.overflow"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup05.islandclick、sup05.islandreturn、sup05.islandmotion、sup05.contentmotion、sup05.deeplink、sup05.quicknav、sup05.pagemotion、sup05.winlifecycle、sup05.winlayout、sup05.taskfocus、sup05.nativemotionjs、sup05.nativemotionres、shell.functionalui、shell.workbench、sup05.deeplink.workbench、sup05.deeplink.cold、sup05.reducedmotion、sup05.keyboard、sup05.hitarea、sup05.contrast、sup05.focusring、sup05.overflow。",
+      "coverage_note": "partial — Go 主线二十二项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。",
       "status": "partial"
     },
     "TASK-01": {
@@ -172,7 +172,7 @@
         "task01.dragstatus"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task01.tasks、task01.detailnav、task01.tasksearch、task01.projectdeps、task01.dragui、task01.dragstatus。",
+      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。",
       "status": "partial"
     },
     "TASK-04": {
@@ -184,7 +184,7 @@
         "task01.detailnav"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav。",
+      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav。Rust 侧两项未移植：task04.ordering（消息序号重排、重复丢弃、断线间隙检测、有界缓冲）与 task04.limits（预览与下载分离限额：预览 64KiB 软上限截断并说明、256KiB 硬上限拒绝，下载 10MiB）。Go 侧现状是正文在界面层限 64KiB（textarea maxlength 与占位文案），读取时超限直接拒绝而不截断说明，且没有下载路径，所以限额分离无落点。待做：消息顺序判据、预览下载限额",
       "status": "partial"
     },
     "NOT-01": {
@@ -194,7 +194,7 @@
         "not01.latencyui"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not01.attention、not01.latencyui。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的 TestNotifyLedgerRestoresWithoutPrivateBodies、TestNotifyLedgerPreservesMalformedFile、TestNotifyLedgerRejectsSymlinkAndUnknownAgent、TestNotifyLedgerHandlesConcurrentEnqueues 四条覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
       "status": "partial"
     },
     "GW-02": {
@@ -206,7 +206,7 @@
         "gw02.profilepage"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw02.modeldir、gw02.ifacemodels、gw02.profileui、gw02.profilepage。",
+      "coverage_note": "partial — Go 四项门禁覆盖 Rust 侧全部判据：gw02.modeldir（模型目录自定义 ID 与映射）、gw02.ifacemodels（档位与目录标识白名单）、gw02.profileui（形状断言）、gw02.profilepage（真浏览器回填与提交体）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。",
       "status": "partial"
     },
     "GW-07": {
@@ -257,7 +257,7 @@
         "gw10.extmatrix"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw10.prompts、gw10.skillspkg。",
+      "coverage_note": "partial — Go 三项门禁覆盖：gw10.prompts（Instructions 与提示词）、gw10.skillspkg（技能包）、gw10.extmatrix（扩展适配矩阵与实现双向核对）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。",
       "status": "partial"
     },
     "OPS-01": {
@@ -272,7 +272,7 @@
         "pkg01.dist"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、pkg01.bundle、pkg01.regressions、pkg01.dist（macOS .app 与 zip/DMG 分发包，profile package）。",
+      "coverage_note": "partial — Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak，以及 pkg01.bundle/regressions/dist。Rust 侧三项的真实状态：ops01.nativegates 是原生 VM 门禁，受 BUG-020 阻塞（宿主与来宾 macOS build 不一致，不得放宽）；ops01.diskfull 用 RLIMIT_FSIZE 注入 EFBIG 验证原子写失败时保留原件并清理暂存，Go 侧只有 ledger_failure_test 一类写入失败用例，没有等价的注入式原子写失败验收；ops01.soakphases 是冷/热/稳态分段判据（按连续稳定采样进入稳态，冷启动峰值不作基线），Go 侧的增长判据按有界 RSS 序列与峰值回撤计算（ADR 0019），不按阶段划分。待做：磁盘满注入、分段判据",
       "status": "partial"
     },
     "NOT-02": {
@@ -301,7 +301,7 @@
         "not06.update-state",
         "not06.update-panel"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：not06.update-state、not06.update-panel。",
+      "coverage_note": "partial — Go 两项门禁：not06.update-state 与 not06.update-panel（只有显式点击才检查/安装/重启、安装完成不自动重启、进度未知不编数字、签名拒绝须显式关闭、跳过版本持久化与恢复、旧挂载回包不覆盖新状态）。Rust 侧 not06.skipversion 与 not06.update-signature 的**判据**在 Go 侧有等价实现：go-core/update 的 CanSkipVersion/IsSkippedVersion 与 UpdaterReason 的签名拒绝映射，state_test 覆盖「跳过一个版本不能顺带静音下一个」。真正缺的是**网络更新器**：go-core/update/update.go 的包注释写明网络更新器未移植，NoUpdaterReason 报「更新服务未接入本构建」，因此需求里的「清单资产名与端点一致」没有主体可验。Rust 侧靠 Tauri 的 latest.json 加同名资产，且有过把清单改名成 AgentIsland-<版本>.latest.json 导致端点永久 404、自动更新在首次发版就静默失效的事故记录。待做：网络更新器与清单核对",
       "audit_ref": "docs/testing/测试自动化交付.md",
       "status": "partial"
     },
@@ -323,7 +323,7 @@
         "gw01.refreshui",
         "gw01.connectionsui"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw01.refreshui、gw01.connectionsui。",
+      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。待做：认证探测",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -349,7 +349,7 @@
         "gw11.gemini",
         "gw11.stream"
       ],
-      "coverage_note": "partial — ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：gw03.protocolmatrix（兼容矩阵）、gateway.goparity（Rust 夹具对拍）、gw11.convert / gw11.reject / gw11.gemini / gw11.stream（四协议非流式互转 + Gemini 适配器 + 四协议流式互转 + 不可逆组合显式拒绝）。",
+      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。无未移植项。",
       "status": "partial"
     },
     "GW-04": {
@@ -411,7 +411,7 @@
       "checks": [
         "task06.reviewloop"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task06.reviewloop。",
+      "coverage_note": "partial — Go 现有 task06.reviewloop 覆盖**闭环机制**：一次性只读工作区、前后指纹对拍（宣称只读不算只读）、作者≠审查者、修改后重审、结果不越权批准。Rust 侧的 task06.quality 是**内容质量度量**：覆盖度（漏审任一关键文件即不能 pass）、发现分级（存在阻断项时结论不得 pass）、结论与证据自洽（pass 却列阻断项即拒绝）、重审必须重新覆盖被改文件。Go 侧没有这层判据，所以「漏审却给 pass」与认真审过的结论仍然长得一样。待做：审查质量度量",
       "status": "partial"
     },
     "TASK-07": {
