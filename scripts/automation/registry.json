@@ -306,9 +306,10 @@
       "checks": [
         "gw09.encryptedbackup",
         "gw09.configcli",
-        "gw09.gwmatrix"
+        "gw09.gwmatrix",
+        "gw09.tuicolumn"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。待做：TUI 列与 Web 列（本仓这两列仍无可机检锚点）、共享与同步。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。待做：Web 列（本仓没有 webhook 服务端，仍无可机检锚点）、共享与同步。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -4768,6 +4769,33 @@
         "变异 3/3 变红：上限放大到 400（报 7585 > 2048）、检查恒假、删掉 project 那一行（只有对应用例红）。",
         "仍未做：候选级 model 覆盖与 HTTP 端到端写账本拒绝路径。"
       ]
+    },
+    "gw09.tuicolumn": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestDesktopTop|TestDesktopEntryCapabilities|TestDesktopCommands)",
+        "./cmd/agentisland/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/cmd/agentisland/top_test.go",
+        "go-desktop/cmd/agentisland/entrycap_test.go"
+      ],
+      "source": [
+        "2026-12-02 GW-09 TUI 列补上真实入口：agentisland top 是桌面二进制里持续观测看板的实现，采的就是工作台同一个 engine.State（go-desktop/cmd/agentisland/top.go 与 top_darwin.go），只读、不写任何状态。",
+        "入口能力矩阵的 TUI 列此前无可机检锚点。现在分派改成表驱动（go-desktop/cmd/agentisland/cli.go 的 desktopCommands），矩阵声明（entrycap.go 的 DesktopEntryCapabilities）与分派双向核对：声称但未分派 → capability_not_dispatched；分派但未声称 → capability_undocumented；内部钩子不要求登记。",
+        "看板不把未知印成零：CPU 只在采样器本轮真的算出来时才显示（processSampler.cpuValidity），否则印「—」——快照里的 float 分不清「未测得的 0」与「真的 0」；空表明写「不代表它们都健康」；离线进程不给健康评分（引擎对未运行给 100/健康，那是「休眠是健康态」，在一列式看板上会被读成「这个智能体没问题」）。",
+        "隔离变异 6/6 变红：未知 CPU 印 0.0% → TestDesktopTopRendersUnknownCPUAsDash；空表删掉说明 → TestDesktopTopEmptyBoardSaysWhatEmptyMeans；topRows 忽略 cpuValid → TestDesktopTopRowsRequireAValidCPUReading；离线也印健康 → TestDesktopTopDoesNotScoreAnOfflineAgent；去掉「声称未分派」检查 → TestDesktopEntryCapabilitiesRejectAPhantomClaim；去掉「分派未声称」检查 → TestDesktopEntryCapabilitiesRejectUndocumentedCommand。"
+      ]
     }
   },
   "agents": {
@@ -5097,6 +5125,7 @@
       "gw03.multimodal",
       "gw09.configcli",
       "gw09.gwmatrix",
+      "gw09.tuicolumn",
       "gw14.export",
       "gw14.alert",
       "gw11.tooling",

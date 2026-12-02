@@ -25,7 +25,6 @@ import (
 	"agentisland.local/core/trees"
 	"agentisland.local/desktop/internal/engine"
 	"agentisland.local/desktop/internal/layoutnative"
-	"agentisland.local/desktop/internal/selftest"
 	"agentisland.local/desktop/internal/uiassets"
 	appversion "agentisland.local/desktop/internal/version"
 
@@ -89,24 +88,13 @@ func resolveHomes(codexHome, agentHome, home string) (string, string) {
 }
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "--selftest" || os.Args[1] == "selftest") {
-		report := selftest.Run()
-		fmt.Print(report.Text())
-		if report.Failed > 0 {
-			os.Exit(1)
+	// Subcommands come from one table (cli.go) so the entry capability matrix can
+	// be checked against the dispatch instead of against prose. Anything that is
+	// not a subcommand falls through to the window's own flag parsing.
+	if len(os.Args) > 1 {
+		if command, ok := lookupDesktopCommand(os.Args[1]); ok && (!command.NoExtraArgs || len(os.Args) == 2) {
+			os.Exit(command.Run(os.Args[2:]))
 		}
-		return
-	}
-	if len(os.Args) == 2 && os.Args[1] == "--claude-plan-hook" {
-		os.Exit(runClaudePlanHook())
-	}
-	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "version") {
-		build := "source"
-		if packageVersion != "" {
-			build = "packaged"
-		}
-		fmt.Printf("agentisland %s (%s)\n", currentVersion(), build)
-		return
 	}
 	store := flag.String("schedule-store", "", "explicit v1 schedule store for this preview")
 	receipt := flag.Bool("ui-receipt", false, "print a JSON receipt after the page reaches the backend")

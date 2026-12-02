@@ -126,7 +126,11 @@ type processSampler struct {
 	high      map[string]time.Time
 	// memoryGrowth keeps one bounded RSS series per profile so the sustained
 	// growth rule can be evaluated. Steady high RSS must never score here.
-	memoryGrowth   map[string]*engine.MemoryGrowthWindow
+	memoryGrowth map[string]*engine.MemoryGrowthWindow
+	// lastCPUValid says which pids had a usable CPU reading in the last sample.
+	// The snapshot's float cannot distinguish an unmeasured 0 from a real one, so
+	// a reader that prints "0.0%" for both would claim knowledge it lacks.
+	lastCPUValid   map[int]bool
 	tokenRoots     map[string][]string
 	usageDB        map[string]tokens.Database
 	disabledAgents []string
@@ -415,6 +419,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 	}
 	n := float64(runtime.NumCPU())
 	next := map[int]sampleMark{}
+	nextValid := map[int]bool{}
 	values := map[int]float64{}
 	hits := make([]trees.Hit, 0, len(samples))
 	for _, sample := range samples {
@@ -422,6 +427,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 		if previous, ok := s.last[sample.pid]; ok {
 			if value, valid := sampleCPU(previous, sample, delta, n); valid {
 				values[sample.pid] = value
+				nextValid[sample.pid] = true
 				percent = &value
 			}
 		}
@@ -651,6 +657,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 		snapshots = append(snapshots, snapshot)
 	}
 	s.last = next
+	s.lastCPUValid = nextValid
 	s.lastTime = now
 	for _, profile := range s.profiles {
 		if !seen[profile.ID] {
@@ -748,3 +755,14 @@ func (s *processSampler) tree(pid uint32) trees.Report {
 }
 
 var _ = fmt.Sprintf
+
+// cpuValidity copies the set of pids that had a usable CPU reading last sample.
+func (s *processSampler) cpuValidity() map[int]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[int]bool, len(s.lastCPUValid))
+	for pid, valid := range s.lastCPUValid {
+		out[pid] = valid
+	}
+	return out
+}
