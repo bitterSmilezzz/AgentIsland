@@ -369,7 +369,7 @@
       "checks": [
         "gw12.context"
       ],
-      "coverage_note": "partial — 条件规则（has_image/上下文提及/回合数/本地时间/项目/路径，均按事实是否可读）与模型别名已接 HTTP 入口，解析顺序、拒绝与账本留痕有门禁。未做：意图路由（需额外模型调用）、黏性与轮内一致性（go-core/gateway/conditions.go 的 Sticky 已有库层实现，但 server 未接线，前置是可信会话身份——HTTP 面当前没有）。",
+      "coverage_note": "partial — 条件规则（has_image/上下文提及/回合数/本地时间/项目/路径，均按事实是否可读）与模型别名已接 HTTP 入口，解析顺序、拒绝与账本留痕有门禁。未做：意图路由与黏性/轮内一致性——两者同一形态：判据在 go-core/gateway/conditions.go（Route/Intent/RoutingMode/Sticky），但 server 从未调用 Route，也没有意图来源（需额外模型调用）与可信会话身份，所以 HTTP 面两者都未接线；已接线的是条件规则与别名，走 s.router.Resolve 那条链。",
       "status": "partial"
     },
     "GW-06": {
@@ -501,7 +501,7 @@
         "gw12.context"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由已实现且非缺口：go-core/gateway/conditions.go 提供 Intent/IntentKind（resolved/unavailable/no_match）、RoutingMode（normal 降级到条件规则 / strict 必须跟随意图否则报 unrouted）、以及 Sticky 结构（轮内一致），go-core/gateway/gateway_test.go 有降级与严格模式用例，go-core/gateway/parity_test.go 亦覆盖。**但 Sticky 只是库层实现：server 未接线**（go-core/gateway/server/*.go 里 Sticky 仅出现在注释中），要接线需要可信的会话身份——HTTP 面当前没有（客户端自报的 header 不能当账单或路由依据）。本轮核清一处口径矛盾：GW-05 写「未做：黏性与轮内一致性」，而本条目此前写成「已提供 Sticky（轮内一致）」，两处读起来互相矛盾；事实是库层有、server 未接，两处现按同一事实表述。待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。",
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由与黏性是同一形态——**判据在库层、生产路径未接线**：go-core/gateway/conditions.go 提供 Route/Intent/IntentKind（resolved/unavailable/no_match）/RoutingMode（normal 降级到条件规则、strict 必须跟随意图否则报 unrouted）/Sticky，go-core/gateway/gateway_test.go 的 TestStrictModeRefusesInsteadOfFallingBack 与 go-core/gateway/parity_test.go 直调 Route 覆盖降级与严格模式；但全仓非测试代码对 `gateway.Route(` 零命中，IntentCache 也只在测试里构造。HTTP 入口走的是另一条**已接线**的链：s.router.Resolve 按请求事实解析请求名（规则→别名→原名），再由 findRoute 按解析结果查路由——所以条件规则与别名确实接进了入口，缺的是意图本身（没有意图来源，也没有可信会话身份）。本轮把两处口径并成同一事实：GW-05 此前写「未做：黏性与轮内一致性」、本条目此前写「已提供 Sticky（轮内一致）」，读起来互相矛盾；实际是库层有判据、server 未接线，两处现已逐字一致（含意图路由）。待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。",
       "status": "partial"
     },
     "GW-13": {
