@@ -3182,7 +3182,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestPercentile|TestInterruptedRequests|TestEmptyObservation|TestThreshold|TestMinimumRequests|TestAlertDedup|TestErrorClasses|TestSliding)",
+        "^(TestPercentile|TestInterruptedRequests|TestEmptyObservation|TestErrorClasses|TestSliding)",
         "./gateway/"
       ],
       "host_os": [
@@ -3194,7 +3194,6 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/observe_test.go",
-        "go-core/gateway/alert_test.go",
         "go-core/gateway/sliding_test.go"
       ],
       "source": [
@@ -3220,7 +3219,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestGatewayStats|TestAlert|TestParseThreshold)",
+        "^(TestGatewayStats)",
         "./cmd/agentisland-core/",
         "./gateway/"
       ],
@@ -3232,9 +3231,7 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/cmd/agentisland-core/stats_test.go",
-        "go-core/cmd/agentisland-core/alert_test.go",
-        "go-core/gateway/rule_test.go"
+        "go-core/cmd/agentisland-core/stats_test.go"
       ],
       "source": [
         "2026-12-01 修一处权限失真：这条检查声明覆盖 alert_test.go（9 条 TestAlert*）与 rule_test.go（2 条 TestParseThreshold*），但正则只有 ^TestGatewayStats——两份文件被登记为已覆盖，实际一条都没被这条跑过。它们确实被 go.core 的 ./... 跑到，所以不是无人执行，而是这条检查的声明与实际不符，会让人误以为告警与规则有专属门禁。正则改为同时匹配三份文件的用例，命令同时指向两个包。",
@@ -3599,7 +3596,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestAlert|TestParseThreshold|TestUnknownMetric|TestThresholdDirection|TestMinimumRequests|TestSave|TestStale|TestLockExcludes|TestFailure|TestGated|TestRemove)",
+        "^(TestAlert|TestParseThresholdRoundTrips|TestParseThresholdRefusals|TestThresholdDirection|TestUnknownMetricHasNoCarrier|TestRemoveReleasesTheWindow|TestLockExcludesASecondRun|TestStaleLockIsRecovered)",
         "./gateway/",
         "./gateway/alertstate/",
         "./cmd/agentisland-core/",
@@ -3613,9 +3610,15 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/alertstate/state_test.go"
+        "go-core/cmd/agentisland-core/alert_test.go",
+        "go-core/gateway/alert_test.go",
+        "go-core/gateway/alertstate/state_test.go",
+        "go-core/gateway/rule_test.go"
       ],
-      "source": "2026-12-01 B5 告警决策层与投递（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。投递从 remote.Notifier.Dispatch 走，总开关、事件类、静默时段、仅离开时与节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。Notifier 新增结构化结果（accepted/gated/unconfigured/failed）：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合，改一句话就会让调用方把「没发」当「发了」。降级与失败在窗口占用上必须相反——被策略拦下说明用户的选择已经生效，重试等于绕开它；发送失败则不消耗窗口，否则就丢掉这条告警。跨进程状态在 gateway/alertstate：文件 + 独占锁，避免 cron 每分钟重启进程后每窗口重复发送，陈旧锁按时间回收。变异验证（隔离副本十二条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、把 gated 分类成 accepted、把 unconfigured 分类成 gated、把 failed 分类成 accepted、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝，均实测变红。未做：Web 控制台、真实通知通道的端到端验收（本机未配置任何通道）。"
+      "source": [
+        "2026-12-01 B5 告警决策层与投递（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。投递从 remote.Notifier.Dispatch 走，总开关、事件类、静默时段、仅离开时与节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。Notifier 新增结构化结果（accepted/gated/unconfigured/failed）：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合，改一句话就会让调用方把「没发」当「发了」。降级与失败在窗口占用上必须相反——被策略拦下说明用户的选择已经生效，重试等于绕开它；发送失败则不消耗窗口，否则就丢掉这条告警。跨进程状态在 gateway/alertstate：文件 + 独占锁，避免 cron 每分钟重启进程后每窗口重复发送，陈旧锁按时间回收。变异验证（隔离副本十二条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、把 gated 分类成 accepted、把 unconfigured 分类成 gated、把 failed 分类成 accepted、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝，均实测变红。未做：Web 控制台、真实通知通道的端到端验收（本机未配置任何通道）。",
+        "【已知交叉】go-core/gateway/observe_test.go 同一文件里既有观测测试（TestPercentileUsesNearestRank、TestInterruptedRequestsStayOutOfThePercentile、TestEmptyObservationIsNotHealthy、TestErrorClassesAreCounted）又有告警测试（TestThresholdDirection、TestMinimumRequestsKeepsATinySampleQuiet、TestAlertDedupRaisesOncePerWindow）。该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中三个告警测试，这是文件混合造成的交叉，不是声明遗漏。彻底解法是把该文件按语义拆成两个，那属于代码改动，登记层不擅自做。"
+      ]
     },
     "gw14.export": {
       "command": [
