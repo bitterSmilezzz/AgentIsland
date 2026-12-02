@@ -28,6 +28,16 @@ type PreviewLine struct {
 	Replacement string `json:"replacement"`
 	// Count is how many spans of this kind were rewritten together.
 	Count int `json:"count"`
+	// Start and End are where Replacement sits in Text, counted in runes.
+	//
+	// They exist so a reader can see which occurrence of a value was rewritten
+	// instead of guessing: one identifier written twice produces two lines with
+	// the same kind and the same replacement, and only these offsets tell them
+	// apart. Runes, not bytes — a byte offset would land mid-character as soon
+	// as the sample carries one Chinese character, and a highlighter that
+	// trusts it would mark the wrong bytes.
+	Start int `json:"start"`
+	End   int `json:"end"`
 }
 
 // PreviewCategory is one declared category and what the policy does with it.
@@ -70,6 +80,7 @@ func (r *Redactor) PreviewText(text string) Preview {
 		}
 		preview.Lines = append(preview.Lines, PreviewLine{
 			Kind: span.Kind, Policy: r.policy(span.Kind), Replacement: replacement, Count: 1,
+			Start: span.Start, End: span.End,
 		})
 	}
 	for _, kind := range sortedKinds(DefaultPolicies()) {

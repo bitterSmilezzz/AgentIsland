@@ -6,6 +6,41 @@ const kindLabels = new Map([
   ['phone', '手机号'], ['email', '邮箱'], ['ipv4', 'IPv4 地址'], ['person_name', '姓名'],
 ]);
 
+const escHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// highlightHtml renders the previewed text with every rewritten span marked.
+//
+// It slices preview.text — the same string that is shown and the same text that
+// would go out — so a mark cannot point at anything the gateway would not send;
+// there is no second copy of the text to drift. Offsets are counted in code
+// points, matching the engine's runes and what [...text] yields: a byte offset
+// would cut a Chinese character or an emoji in half and mark the wrong span.
+// Every piece is escaped on its own, so a sample that contains markup stays
+// text instead of becoming structure.
+function highlightHtml(preview) {
+  const text = String(preview?.text ?? '');
+  const points = [...text];
+  const hits = (Array.isArray(preview?.lines) ? preview.lines : [])
+    .filter(line => line && Number.isSafeInteger(line.start) && Number.isSafeInteger(line.end)
+      && line.start >= 0 && line.end > line.start && line.end <= points.length)
+    .sort((left, right) => left.start - right.start);
+  if (!hits.length) return escHtml(text);
+  let html = '';
+  let cursor = 0;
+  for (const hit of hits) {
+    // A span that starts before the previous one ended is not renderable as
+    // nested marks; skip it rather than reordering the text under the reader.
+    if (hit.start < cursor) continue;
+    const label = kindLabels.get(hit.kind) ?? hit.kind;
+    html += escHtml(points.slice(cursor, hit.start).join(''))
+      + '<mark class="redact-hit" data-redact-hit="' + escHtml(hit.kind) + '" title="'
+      + escHtml(label + ' → ' + String(hit.replacement ?? '')) + '">'
+      + escHtml(points.slice(hit.start, hit.end).join('')) + '</mark>';
+    cursor = hit.end;
+  }
+  return html + escHtml(points.slice(cursor).join(''));
+}
+
 export function redactPreviewHtml() {
   return `<section class="settings-section redact-preview" data-redact-preview>
     <h2>出站脱敏预览</h2>
@@ -68,7 +103,7 @@ export function bindRedactPreview(root = document) {
         const count = `改写 ${preview.total} 处。`;
         announce(clear.length ? `${count}未启用保护的类别：${clear.join('、')}。` : count);
       }
-      result.textContent = preview.text;
+      result.innerHTML = highlightHtml(preview);
       result.hidden = false;
     } catch (error) {
       if (current() && (more === null || more.open)) announce(`预览失败：${error.message ?? error}`);

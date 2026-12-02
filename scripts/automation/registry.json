@@ -242,7 +242,7 @@
         "gw08.namecap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。待做：工作台费用分组（面板已有按账号/项目/模型的金额分组，费用分组本身已完成）。HTTP 网关目前没有可信会话身份。",
+      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。尚未做的是会话维度分组，它需要可信会话身份。HTTP 网关目前没有可信会话身份。",
       "status": "partial"
     },
     "GW-10": {
@@ -467,7 +467,7 @@
         "task08.go_desktop"
       ],
       "audit_ref": "docs/workbench/redaction-subsystem.md",
-      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。样例预览已接入本地 CLI 和桌面设置（sec02.preview、task08.go_desktop）。桌面使用已保存的网关配置，显示改写文本和停用状态，离页清除样例与结果。Chromium 通过 Go 桥接检查未配置、启用、停用和离页清理。占位符编号只用于样例。待做：逐请求预览确认（含命中位置）、按会话白名单与跨轮引用（需真实会话身份）、真实钥匙串生命周期验收。",
+      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。样例预览已接入本地 CLI 和桌面设置（sec02.preview、task08.go_desktop）。桌面使用已保存的网关配置，显示改写文本和停用状态，离页清除样例与结果。Chromium 通过 Go 桥接检查未配置、启用、停用和离页清理。占位符编号只用于样例。命中位置已落地（sec02.preview）：引擎在改写后的文本上给出每处命中的起止（PreviewLine.start/end，按码点计而非字节，中文与 emoji 才不会切错），桌面用同一份出站文本切片把每处命中包成 mark——不复制第二份文本，所以显示的东西不可能与实际出站漂移；停用态一处都不标，因为那时没有发生改写。待做：逐请求预览确认（发送前拦截并确认；网关是无界面服务端，没有交互通道，要做需另立审批队列子系统）、按会话白名单与跨轮引用（需真实会话身份）、真实钥匙串生命周期验收。",
       "status": "partial"
     },
     "GW-11": {
@@ -2541,7 +2541,8 @@
         "2026-12-01 SEC-02 预览 UI 的引擎与 CLI 面：redact.Preview/Redactor.PreviewText 返回「将要出站的文本」、按类别的改写计数，以及按名字列出的 in_clear 类；绝不携带任何被检测到的原始值——预览存在的意义就是给人看，看一眼不该成为泄漏时刻。",
         "PolicyOff 的检测器直接跳过，所以 in_clear 类的 Matched 恒为 0（没测过，不是测了没找到）；PreviewCategory 的注释写明这一点，LeavesInClear 才是区别两者的旗标。",
         "CLI gateway redact-preview --config <file> (--text <s> | --stdin)：启用与停用两种配置都返回同一份文档结构，停用时不谎报「0 改写」，而是把样例原文与全部类别列为 in_clear——原文出站这件事必须被说出来。",
-        "隔离变异 3/3 变红：mask 分支回显原值 → TestPreviewNeverEchoesARawValue 报「echoed raw value」；不列名 in_clear 类 → TestPreviewNamesTheCategoriesThatStayInClear 报空列表；停用分支把原文换成 (redacted) → TestRedactPreviewReportsDisabledPlaneAsDisabled 报未出站。"
+        "隔离变异 3/3 变红：mask 分支回显原值 → TestPreviewNeverEchoesARawValue 报「echoed raw value」；不列名 in_clear 类 → TestPreviewNamesTheCategoriesThatStayInClear 报空列表；停用分支把原文换成 (redacted) → TestRedactPreviewReportsDisabledPlaneAsDisabled 报未出站。",
+        "2026-12-02 补命中位置：Match/PreviewLine 增加 start/end，单位是改写后文本的码点。同一值写两次时两行类别与替换文本完全相同，只有位置能区分。隔离变异 3/3 变红：位置恒置 0 → TestPreviewLinesPointAtTheirReplacement 报「span=[0,17) holds 一个 emoji 前缀」；间隙改按字节计数 → TestPreviewPositionsAreRunesNotBytes 报「got start=13 want 5」；json tag 去掉（Go 默认大写键）→ TestRedactPreviewCarriesHitPositions 报缺少小写 start。前端变异（把 mark 渲染退回 textContent）由 TestWorkbenchBrowserPersistsSettings 报 mark 数量 0≠1。"
       ]
     },
     "gw11.config": {

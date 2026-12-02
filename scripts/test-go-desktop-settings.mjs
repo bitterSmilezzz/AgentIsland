@@ -72,6 +72,15 @@ try {
   await output.waitFor();
   assert.equal(await output.textContent(), '<b>[[EMAIL_1]]</b>');
   assert.equal(await output.locator('b').count(), 0);
+  // The rewritten span is marked in place, so the operator sees which occurrence
+  // changed instead of hunting through the sample.
+  const marks = output.locator('mark.redact-hit');
+  assert.equal(await marks.count(), 1);
+  assert.equal(await marks.textContent(), '[[EMAIL_1]]');
+  assert.equal(await marks.getAttribute('data-redact-hit'), 'email');
+  // The mark sits exactly where the placeholder sits: everything before it is
+  // the escaped prefix, so the sample's markup never became structure.
+  assert.match(await output.innerHTML(), /^&lt;b&gt;<mark /);
   const previewStatus = await panel.getByRole('status').textContent();
   assert.match(previewStatus, /改写 1 处/);
   assert.match(previewStatus, /手机号/);
@@ -82,6 +91,9 @@ try {
   await run.click();
   await panel.getByRole('status').filter({ hasText: '脱敏已停用' }).waitFor();
   assert.equal(await output.textContent(), sample);
+  // Nothing was rewritten, so nothing may be marked: a mark here would claim a
+  // rewrite that did not happen.
+  assert.equal(await output.locator('mark.redact-hit').count(), 0);
   const rawSettings = await readFile(file, 'utf8');
   assert.equal(rawSettings.includes(address), false);
 

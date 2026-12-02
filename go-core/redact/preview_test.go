@@ -142,3 +142,61 @@ func TestPreviewIsStableAcrossRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestPreviewLinesPointAtTheirReplacement pins the one thing offsets are good
+// for: telling two rewritten occurrences of the same value apart. Without them
+// the reader gets two identical lines and cannot say which one is where.
+func TestPreviewLinesPointAtTheirReplacement(t *testing.T) {
+	email := fixtureEmail()
+	// The emoji is load-bearing: it is one rune and four bytes, so a preview
+	// that reported byte offsets would slice mid-character below and fail.
+	sample := "😀 第一个 " + email + "，第二个又写了一遍 " + email + "。"
+	preview := New(Config{}).PreviewText(sample)
+	if !strings.Contains(preview.Text, "😀") {
+		t.Fatalf("the sample must keep its multi-byte rune for this test to mean anything: %q", preview.Text)
+	}
+	if preview.Total != 2 || len(preview.Lines) != 2 {
+		t.Fatalf("the sample writes the address twice: %+v", preview)
+	}
+	runes := []rune(preview.Text)
+	previousEnd := 0
+	for i, line := range preview.Lines {
+		if line.Start < previousEnd {
+			t.Fatalf("line %d must come after the one before it: %+v", i, line)
+		}
+		if line.End <= line.Start || line.End > len(runes) {
+			t.Fatalf("line %d has no usable span in the rewritten text: %+v len=%d", i, line, len(runes))
+		}
+		if got := string(runes[line.Start:line.End]); got != line.Replacement {
+			t.Fatalf("line %d must point at its own replacement: span=[%d,%d) holds %q, replacement is %q", i, line.Start, line.End, got, line.Replacement)
+		}
+		previousEnd = line.End
+	}
+	// Same value, same placeholder, two places: the offsets are what survives.
+	if preview.Lines[0].Replacement != preview.Lines[1].Replacement {
+		t.Fatalf("one value rewritten twice keeps one placeholder: %+v", preview.Lines)
+	}
+	if preview.Lines[0].Start == preview.Lines[1].Start {
+		t.Fatalf("two occurrences must not collapse onto one position: %+v", preview.Lines)
+	}
+}
+
+// TestPreviewPositionsAreRunesNotBytes names the unit outright, because the
+// caller that gets this wrong renders a plausible-looking but shifted sample.
+func TestPreviewPositionsAreRunesNotBytes(t *testing.T) {
+	email := fixtureEmail()
+	preview := New(Config{}).PreviewText("中文前缀 " + email)
+	if preview.Total != 1 || len(preview.Lines) != 1 {
+		t.Fatalf("one address, one line: %+v", preview)
+	}
+	line := preview.Lines[0]
+	// Where the replacement starts, measured both ways.
+	byteIndex := strings.Index(preview.Text, line.Replacement)
+	runeIndex := len([]rune(preview.Text[:byteIndex]))
+	if runeIndex == byteIndex {
+		t.Fatalf("the sample must separate byte and rune offsets to test the unit: %q", preview.Text)
+	}
+	if line.Start != runeIndex {
+		t.Fatalf("offsets are counted in runes: got start=%d want %d (byte index is %d)", line.Start, runeIndex, byteIndex)
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Kind is one detected category.
@@ -74,6 +75,15 @@ type Match struct {
 	Kind        Kind
 	Value       string
 	Placeholder string
+	// Start and End locate the replacement inside Result.Text, counted in
+	// runes (characters), not bytes.
+	//
+	// Runes because the reader of a preview slices the text it was shown by
+	// character: a byte offset lands in the middle of a multi-byte rune the
+	// moment the sample contains one Chinese character. The value itself is
+	// never implied by these numbers — a replacement's length is what they
+	// span, and that is the width of the placeholder, not of the secret.
+	Start, End int
 }
 
 // Result is the rewritten text plus what was rewritten (never logged raw).
@@ -126,16 +136,26 @@ func (r *Redactor) Redact(text string) Result {
 	}
 	var b strings.Builder
 	last := 0
+	// written counts the runes already put into b, so each match can say where
+	// its replacement landed without re-scanning the output.
+	written := 0
 	for _, sp := range found {
-		b.WriteString(text[last:sp.start])
+		gap := text[last:sp.start]
+		b.WriteString(gap)
+		written += utf8.RuneCountInString(gap)
+		match := Match{Kind: sp.kind, Value: sp.value, Start: written}
 		if r.policy(sp.kind) == PolicyMask {
-			b.WriteString(maskValue(sp.value, r.cfg.MaskKeep))
-			res.Spans = append(res.Spans, Match{Kind: sp.kind, Value: sp.value})
+			masked := maskValue(sp.value, r.cfg.MaskKeep)
+			b.WriteString(masked)
+			written += utf8.RuneCountInString(masked)
 		} else {
 			token := r.token(sp.kind, sp.value)
 			b.WriteString(token)
-			res.Spans = append(res.Spans, Match{Kind: sp.kind, Value: sp.value, Placeholder: token})
+			written += utf8.RuneCountInString(token)
+			match.Placeholder = token
 		}
+		match.End = written
+		res.Spans = append(res.Spans, match)
 		res.Counts[sp.kind]++
 		last = sp.end
 	}

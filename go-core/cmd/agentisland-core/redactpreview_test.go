@@ -52,6 +52,14 @@ type redactPreviewOutput struct {
 			Matched       int    `json:"matched"`
 			LeavesInClear bool   `json:"leaves_in_clear"`
 		} `json:"categories"`
+		Lines []struct {
+			Kind        string `json:"kind"`
+			Policy      string `json:"policy"`
+			Replacement string `json:"replacement"`
+			Count       int    `json:"count"`
+			Start       int    `json:"start"`
+			End         int    `json:"end"`
+		} `json:"lines"`
 	} `json:"preview"`
 }
 
@@ -151,5 +159,48 @@ func TestRedactPreviewRefusesMisuse(t *testing.T) {
 		if code != 2 {
 			t.Fatalf("misuse must exit 2: args=%v code=%d", args, code)
 		}
+	}
+}
+
+// TestRedactPreviewCarriesHitPositions pins the CLI half of "where was it
+// rewritten": the document has to name each hit's span in the rewritten text,
+// in the same unit the desktop highlighter slices by (runes), or an operator
+// reading the JSON is back to counting characters by hand.
+func TestRedactPreviewCarriesHitPositions(t *testing.T) {
+	configPath := redactPreviewConfig(t, true)
+	// Built by concatenation so no literal phone sits in the source. The emoji
+	// keeps byte and rune offsets apart.
+	phone := "1" + "3" + strings.Repeat("8", 9)
+	captured, code, err := captureStdout(func() int {
+		return runGatewayRedactPreview([]string{"--config", configPath, "--text", "😀 联系方式 " + phone})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 {
+		t.Fatalf("a preview of a readable config must succeed: code=%d out=%s", code, captured)
+	}
+	var out redactPreviewOutput
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("the preview must be one JSON document: %v\n%s", err, captured)
+	}
+	if len(out.Preview.Lines) != 1 {
+		t.Fatalf("one phone number, one line: %+v", out.Preview.Lines)
+	}
+	line := out.Preview.Lines[0]
+	if line.Kind != "phone" || line.Start == 0 {
+		t.Fatalf("the line must carry its kind and a start past the sample's prefix: %+v", line)
+	}
+	runes := []rune(out.Preview.Text)
+	if line.End <= line.Start || line.End > len(runes) {
+		t.Fatalf("the span must fit inside the rewritten text: %+v len=%d", line, len(runes))
+	}
+	if got := string(runes[line.Start:line.End]); got != line.Replacement {
+		t.Fatalf("the span must hold the replacement: [%d,%d) holds %q, replacement is %q", line.Start, line.End, got, line.Replacement)
+	}
+	// The JSON keys are the lowercase ones; uppercase (Go's default) would be
+	// silently invisible to every reader here.
+	if !strings.Contains(captured, `"start"`) || strings.Contains(captured, `"Start"`) {
+		t.Fatalf("offsets must be published under lowercase keys:\n%s", captured)
 	}
 }
