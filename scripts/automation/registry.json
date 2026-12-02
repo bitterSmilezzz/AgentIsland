@@ -215,7 +215,7 @@
         "gw07.adopt"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。Codex 之外的客户端适配暂不做，并写清取证条件：接管改的是「客户端指向哪个 provider」这一层——Codex 落在 config.toml 的 model_providers，而本机 .claude/settings.json 只有 env/permissions/hooks，其中没有任何 base URL 字段（实测键名：DISABLE_ERROR_REPORTING、DISABLE_TELEMETRY），本机 .cursor/mcp.json 同理不是 provider 配置。在没有真实文件可取证、也没有稳定上游契约的情况下写 Render，等于凭空发明字段名再拿它当验收标准。取证条件：该客户端在本机产生真实配置文件且含 provider/base URL 字段，或上游公布稳定 schema；满足后才照 Codex 同一套闭环（备份→复核→原子替换→还原逐字节相同）接下一个适配器。会话重定位同样缺取证，本轮已列出目录核实：本机 ~/.claude/sessions 目录存在但为空（0 条目），~/.claude 下没有 projects 目录，~/.claude.json 里也没有 projects 记录——也就是说本机装有 Claude Code 但从未产生过会话。而重定位要验的正是「项目文件夹改名后旧会话仍可用」，没有真实会话文件就既无法实现也无法验收（会话目录按项目路径编码这一层必须对着真实文件才能确认）。解封条件：本机产生至少一个真实的 Claude Code 会话文件，且能观察它在项目目录改名后的表现。待做：订阅登录共享、会话重定位（缺取证，条件见上）、Windows MSIX 双写。",
+      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。Codex 之外的客户端适配暂不做，并写清取证条件：接管改的是「客户端指向哪个 provider」这一层——Codex 落在 config.toml 的 model_providers，而本机 .claude/settings.json 只有 env/permissions/hooks，其中没有任何 base URL 字段（实测键名：DISABLE_ERROR_REPORTING、DISABLE_TELEMETRY），本机 .cursor/mcp.json 同理不是 provider 配置。在没有真实文件可取证、也没有稳定上游契约的情况下写 Render，等于凭空发明字段名再拿它当验收标准。取证条件：该客户端在本机产生真实配置文件且含 provider/base URL 字段，或上游公布稳定 schema；满足后才照 Codex 同一套闭环（备份→复核→原子替换→还原逐字节相同）接下一个适配器。会话重定位同样缺取证，本轮已列出目录核实：本机 ~/.claude/sessions 目录存在但为空（0 条目），~/.claude 下没有 projects 目录，~/.claude.json 里也没有 projects 记录——也就是说本机装有 Claude Code 但从未产生过会话。而重定位要验的正是「项目文件夹改名后旧会话仍可用」，没有真实会话文件就既无法实现也无法验收（会话目录按项目路径编码这一层必须对着真实文件才能确认）。解封条件：本机产生至少一个真实的 Claude Code 会话文件，且能观察它在项目目录改名后的表现。待做：会话重定位（缺取证，条件见上）、Windows MSIX 双写。订阅登录共享也在本条目范围外单独登记于 GW-16（附带「显式授权与影响预览」细则），不在此重复列——同一件事写两处会让两处各自漂移。",
       "status": "partial"
     },
     "GW-08": {
@@ -552,7 +552,7 @@
         "gw07.adopt"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 接管框架与 Codex 闭环已落地（gw07.adopt）。待做：Top-10 其余客户端深度适配、长尾通用路径、订阅登录共享（需显式授权与影响预览）。",
+      "coverage_note": "partial — 接管框架与 Codex 闭环已落地（gw07.adopt）。Top-10 其余客户端深度适配与长尾通用路径未做：需求矩阵第 52 行要求「Top-10 连接→改→断开→恢复；长尾通用路径」，缺的是这些客户端在本机产生含 provider/base URL 的真实配置文件（取证条件见 GW-07）。订阅登录共享未做：需求原文要求「订阅共享显式授权与影响预览」，ADR 0009 列为强约束——登录后该订阅直接成为 provider，等于把用户订阅凭据复用到第三方服务，而本仓既有口径是「凭据只用于用户自己配的那条通道」；所以要先有授权界面与影响预览的设计，且需用户在自己机器上登录该订阅才能验收。待做：Top-10 深度适配、长尾通用路径、订阅登录共享。",
       "status": "partial"
     },
     "GW-17": {
