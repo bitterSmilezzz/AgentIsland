@@ -204,3 +204,91 @@ func TestRedactPreviewCarriesHitPositions(t *testing.T) {
 		t.Fatalf("offsets must be published under lowercase keys:\n%s", captured)
 	}
 }
+
+type redactBodyOutput struct {
+	SchemaVersion int    `json:"schema_version"`
+	Enabled       bool   `json:"enabled"`
+	BodyRewrite   bool   `json:"body_rewrite"`
+	Reason        string `json:"reason"`
+	Body          string `json:"body"`
+	Total         int    `json:"total"`
+	Hits          []struct {
+		Kind        string `json:"kind"`
+		Placeholder string `json:"placeholder"`
+		Start       int    `json:"start"`
+		End         int    `json:"end"`
+	} `json:"hits"`
+	Limits []string `json:"limits"`
+}
+
+// TestRedactPreviewBodyRunsTheGatewayPath pins the difference between this mode
+// and the text preview: the gateway only rewrites JSON string values. A body
+// whose number or key looks like a phone number must come back untouched, and
+// the preview has to say so rather than look reassuringly clean.
+func TestRedactPreviewBodyRunsTheGatewayPath(t *testing.T) {
+	configPath := redactPreviewConfig(t, true)
+	// Built by concatenation so no literal phone sits in the source. One copy is
+	// a string value (rewritten) and one is a number (must not be touched).
+	phone := "1" + "3" + strings.Repeat("8", 9)
+	body := `{"messages":[{"role":"user","content":"call ` + phone + `"}],"max_tokens":` + phone + `}`
+	captured, code, err := captureStdout(func() int {
+		return runGatewayRedactPreview([]string{"--config", configPath, "--text", body, "--body"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 {
+		t.Fatalf("a preview of a readable config must succeed: code=%d out=%s", code, captured)
+	}
+	var out redactBodyOutput
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("must be one JSON document: %v\n%s", err, captured)
+	}
+	if !out.BodyRewrite || out.SchemaVersion != 1 {
+		t.Fatalf("body mode must report itself: %+v", out)
+	}
+	if out.Total != 1 || len(out.Hits) != 1 {
+		t.Fatalf("exactly one string value carries the number: %+v", out)
+	}
+	// The string value was rewritten: the raw number is gone from that field.
+	if strings.Contains(out.Body, `"content":"call `+phone+`"`) {
+		t.Fatalf("the string value must be rewritten: %s", out.Body)
+	}
+	// The numeric field is untouched -- the gateway never rewrites numbers.
+	if !strings.Contains(out.Body, `"max_tokens":`+phone) {
+		t.Fatalf("a number that looks like a phone must stay a number: %s", out.Body)
+	}
+	// The preview must never echo the value in the hit list.
+	if strings.Contains(captured, `"placeholder":"`+phone+`"`) {
+		t.Fatalf("the hit list echoed a raw value: %s", captured)
+	}
+	if len(out.Limits) == 0 {
+		t.Fatalf("the preview must state its own limits: %+v", out)
+	}
+}
+
+// TestRedactPreviewBodyRefusesNonJSON keeps "not a request body" apart from
+// "a body with nothing to rewrite": the gateway refuses a payload it cannot
+// parse, so the preview must report that instead of printing a clean result.
+func TestRedactPreviewBodyRefusesNonJSON(t *testing.T) {
+	configPath := redactPreviewConfig(t, true)
+	captured, code, err := captureStdout(func() int {
+		return runGatewayRedactPreview([]string{"--config", configPath, "--text", "not json", "--body"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 {
+		t.Fatalf("a readable config still succeeds: code=%d out=%s", code, captured)
+	}
+	var out redactBodyOutput
+	if err := json.Unmarshal([]byte(captured), &out); err != nil {
+		t.Fatalf("must be one JSON document: %v\n%s", err, captured)
+	}
+	if out.Reason == "" {
+		t.Fatalf("an unparseable body must be refused with a reason: %+v", out)
+	}
+	if out.Body != "" || out.Total != 0 {
+		t.Fatalf("a refused body must not carry a rewritten result: %+v", out)
+	}
+}
