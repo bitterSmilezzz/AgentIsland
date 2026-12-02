@@ -2501,7 +2501,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestRedact|TestDetect|TestSeal|TestOpen|TestStream|TestReply|TestNested|TestCache|TestRestores|TestSealed|TestEarlierMapping|TestMapping|TestPolicyOff|TestCustomFormat|TestArchivedPlaceholders)",
+        "^(TestRedact|TestDetect|TestSeal|TestOpen|TestStreamNeverEmitsPartialEntity|TestReply|TestNested|TestCacheHitRestoresTheRedactedAnswer|TestCacheStoresTheRedactedAnswer|TestRestores|TestSealed|TestEarlierMapping|TestMapping|TestPolicyOff|TestCustomFormat|TestArchivedPlaceholders)",
         "./redact/",
         "./gateway/redactstore/",
         "./gateway/server/"
@@ -2938,7 +2938,7 @@
         "go-core",
         "test",
         "-run",
-        "^(TestSelection|TestThrottled|TestConsecutive|TestSuccessClears|TestClientCancel)",
+        "^(TestThrottledMemberServesItsCooldown|TestConsecutiveFailuresEvictForOneWindow|TestSuccessClearsConsecutiveFailures|TestClientCancelDoesNotCool|TestSelectionFailsOverBeforeAnyByte|TestSelectionRequestErrorDoesNotFailOver)",
         "-count=1",
         "./gateway/server/"
       ],
@@ -2959,7 +2959,8 @@
         "冷却：429 优先用上游 Retry-After（上限 10 分钟），缺失用策略窗口；其他可重试失败需连续达到阈值才摘除。客户端取消与本地拒绝不计入，成功清零。时钟可注入，测试不 sleep。",
         "账本每次尝试一条 intent/result 且 ID 各不相同；失败尝试不写成功，客户端只看到最后成功那跳。",
         "变异验证（隔离副本）：任何失败都换候选、冷却不生效、连续失败不摘除、成功不清零，分别使 TestSelectionRequestErrorDoesNotFailOver / TestThrottledMemberServesItsCooldown / TestConsecutiveFailuresEvictForOneWindow / TestSuccessClearsConsecutiveFailures 变红。",
-        "未做：条件/意图/黏性、别名链、客户端接管；冷却状态不跨重启。"
+        "未做：条件/意图/黏性、别名链、客户端接管；冷却状态不跨重启。",
+        "【跨检查项重叠】本检查项的 -run 里有两个测试定义在 go-core/gateway/server/selection_test.go（TestSelectionFailsOverBeforeAnyByte、TestSelectionRequestErrorDoesNotFailOver）。该文件整体归 gw04.select（它覆盖同一个文件里的全部选路测试），所以这里不再重复声明，只声明 fallback_test.go。两个检查项从不同角度看同一批测试：gw04.select 判选路是否正确，本检查项判失败时是否切换——这不是重复登记，是同一证据支撑两条契约。"
       ]
     },
     "gw12.context": {
