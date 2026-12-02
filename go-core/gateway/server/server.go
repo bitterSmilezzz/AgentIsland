@@ -531,8 +531,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 	lastClass, lastStatus := "no_candidate", http.StatusServiceUnavailable
 	requestID := s.newRequestID()
 	attempts := 0
+	// A single-candidate route has nowhere to fail over to, so GW-06's "retry
+	// before the first byte" can only be honoured by retrying that member. The
+	// budget from gateway.Budget() decides how many times; -1 means "select
+	// normally" for every other route.
+	retryIndex := -1
+	retriesUsed := uint32(0)
 	for {
-		index, member, err := s.selection.pick(route.Model, tried)
+		index, member, err := s.selection.pickOrRetry(route.Model, tried, retryIndex)
 		if err != nil {
 			code, status := "no_candidate", http.StatusServiceUnavailable
 			if attempts > 0 {
@@ -643,12 +649,27 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 				http.Error(w, "upstream error", failure.status)
 				return
 			}
-			// This member is not retried: the route walks to the next candidate
-			// instead. Two candidates are two independent services, so trying the
+			lastClass, lastStatus = failure.code, failure.status
+			// With one member there is no next candidate, so retry this one while
+			// the budget allows. Eligibility comes from gateway.Classify through
+			// the failure's own classification: throttling is excluded because the
+			// peer states when to come back, and credential/request failures cannot
+			// be bought by resending.
+			// failure.retryable is the eligibility the attempt itself computed
+			// (gateway.Classify behind the scenes); the budget is the second
+			// question — whether another attempt is still allowed. Asking both
+			// here keeps one classifier rather than a second opinion.
+			if len(route.Members) == 1 && failure.retryable && retriesUsed < gateway.MaxRetriesPerCandidate {
+				retriesUsed++
+				retryIndex = index
+				continue
+			}
+			// Otherwise this member is not retried: the route walks to the next
+			// candidate. Two candidates are two independent services, so trying the
 			// other one is more likely to help than repeating this one — and the
 			// existing contract ("each candidate is tried once") is what the
 			// selection tests pin.
-			lastClass, lastStatus = failure.code, failure.status
+			retryIndex = -1
 			tried[member.Name] = true
 			continue
 		}

@@ -119,12 +119,25 @@ func newSelector(cfg config.Config) (*selector, error) {
 // skip names a member that was already tried for this request; the caller walks
 // the route while nothing has been written to the client yet.
 func (sel *selector) pick(model string, tried map[string]bool) (int, gateway.Candidate, error) {
+	return sel.pickOrRetry(model, tried, -1)
+}
+
+// pickOrRetry is pick with one addition: retryIndex >= 0 reuses that candidate
+// instead of selecting a new one. It exists so a single-candidate route can
+// retry the only member it has — GW-06 requires "retry before the first byte",
+// and with one member the fail-over path has nowhere to fail over to. The
+// budget still decides whether the retry happens; this function only makes the
+// attempt possible.
+func (sel *selector) pickOrRetry(model string, tried map[string]bool, retryIndex int) (int, gateway.Candidate, error) {
 	state, ok := sel.routes[model]
 	if !ok {
 		return 0, gateway.Candidate{}, ErrNoCandidate
 	}
 	sel.mu.Lock()
 	defer sel.mu.Unlock()
+	if retryIndex >= 0 && retryIndex < len(state.members) {
+		return retryIndex, state.members[retryIndex], nil
+	}
 	choice := state.strategy.Select(state.candidates(sel.now(), tried), state.rounds)
 	if choice.Exhausted {
 		return 0, gateway.Candidate{}, ErrNoCandidate
