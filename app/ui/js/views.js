@@ -6,6 +6,7 @@ import { updatePanelHtml, bindUpdatePanel } from './update-panel.js';
 import { usageContextHtml, bindUsageContext } from './usage-context.js';
 import { gatewayLedgerHtml } from './gateway-ledger.js';
 import { redactPreviewHtml, bindRedactPreview } from './redact-preview.js';
+import { gatewayObservationHtml, bindGatewayObservation } from './gateway-observation.js';
 import { reportPanelHtml, bindReport, visibleReportPanel, openUsageReport } from './report-panel.js';
 import { pageSessions, hydrateSessions, refreshSessions } from './sessions-page.js';
 import { bindQuickNavigation } from './quick-navigation.js';
@@ -1941,6 +1942,7 @@ const SETTING_FIELDS = [
       hint: 'HTTPS，或仅回环 HTTP（http://127.0.0.1:4318/v1/metrics）' },
     { key: 'otlp_interval', label: '导出间隔', type: 'number', unit: '秒', min: 30, max: 3600, step: 30 },
   ]},
+  { group: '网关观测', extra: gatewayObservationHtml, items: [] },
   { group: '网关账本', extra: redactPreviewHtml, items: [
     { key: 'gateway_state_dir', label: '网关状态目录', type: 'text',
       hint: '填写 gateway serve --state-dir 的绝对路径，留空解除关联' },
@@ -2033,6 +2035,7 @@ export function bindSettings() {
   if (!root) return;
   bindUpdatePanel(root);
   bindRedactPreview(root);
+  bindGatewayObservation(root);
   root.querySelectorAll('[data-set]').forEach((el) => {
     const handler = async () => {
       const key = el.dataset.set;

@@ -523,10 +523,11 @@
         "gw14.export",
         "gw14.alert",
         "gw14.interrupted",
-        "gw14.denominator"
+        "gw14.denominator",
+        "gw14.console"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。Web 控制台已落地为本仓的真实载体（gw14.console）：设置页新增只读观测面板，读数复用 CLI 的 gateway stats（同一套 Observation/Sliding，不是第二套算术），呈现请求数、错误率、延迟分位、错误分类与四个滑动窗口；未测量时比率保持缺省并渲染成「—」，空账本不填 0。它不是对外 Web 入口——那一条已按 GW-09 的定案明确不做。待做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）。",
       "status": "partial"
     },
     "GW-15": {
@@ -4796,6 +4797,32 @@
         "看板不把未知印成零：CPU 只在采样器本轮真的算出来时才显示（processSampler.cpuValidity），否则印「—」——快照里的 float 分不清「未测得的 0」与「真的 0」；空表明写「不代表它们都健康」；离线进程不给健康评分（引擎对未运行给 100/健康，那是「休眠是健康态」，在一列式看板上会被读成「这个智能体没问题」）。",
         "隔离变异 6/6 变红：未知 CPU 印 0.0% → TestDesktopTopRendersUnknownCPUAsDash；空表删掉说明 → TestDesktopTopEmptyBoardSaysWhatEmptyMeans；topRows 忽略 cpuValid → TestDesktopTopRowsRequireAValidCPUReading；离线也印健康 → TestDesktopTopDoesNotScoreAnOfflineAgent；去掉「声称未分派」检查 → TestDesktopEntryCapabilitiesRejectAPhantomClaim；去掉「分派未声称」检查 → TestDesktopEntryCapabilitiesRejectUndocumentedCommand。"
       ]
+    },
+    "gw14.console": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestGatewayObservation",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/gateway_observation_test.go"
+      ],
+      "source": [
+        "2026-12-02 GW-14 的「Web 控制台」落到本仓真实载体上：不是新开对外端口（那是 GW-09 已定案不做的 Web 入口），而是设置页里的只读观测面板（app/ui/js/gateway-observation.js + go-desktop/internal/uiassets/gateway_observation.go + ui.go 的 get_gateway_observation）。",
+        "算术复用 CLI 的 gateway stats（gateway.Observation / gateway.Sliding），不是第二套实现：页面与命令若各自求平均，两个人会对着同一本账本得出不同结论。",
+        "诚实规则：Measured=false 表示「没有样本可算比率」而非「服务健康」，比率字段保持缺省，页面渲染成「—」；空账本不填 0；缓存命中计为已服务但绝不进分位样本（其记录的 0 表示没有上游调用）。",
+        "隔离变异 2/2 变红：空账本也填 0 比率 → TestGatewayObservationEmptyJournalHasNoRate 报「an empty journal must not report a rate」；缓存命中计入分位 → TestGatewayObservationCountsCacheHitsAsServedWithoutLatency 变红。"
+      ]
     }
   },
   "agents": {
@@ -5108,6 +5135,7 @@
       "gw13.bill",
       "gw14.metrics",
       "gw14.stats",
+      "gw14.console",
       "gw17.guard",
       "gw15.cache",
       "gw15.imagebill",

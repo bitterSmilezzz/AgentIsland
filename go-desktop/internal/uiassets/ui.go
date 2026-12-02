@@ -861,6 +861,26 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, ReadGatewayLedger(current.GatewayStateDir, current.GatewayConfigPath))
 		return
+	case "get_gateway_observation":
+		// Same settings source as the ledger view: one state directory, read-only.
+		// The window width is a request argument because it is a way of looking at
+		// the data, not a property of the data.
+		current, err := settings.NewStore(a.SettingsDir).ReadOnly()
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "无法读取网关观测设置")
+			return
+		}
+		var args struct {
+			WindowMS int64 `json:"window_ms"`
+		}
+		if len(request.Args) > 0 {
+			if err := json.Unmarshal(request.Args, &args); err != nil {
+				writeError(w, http.StatusBadRequest, "invalid observation arguments")
+				return
+			}
+		}
+		writeJSON(w, ReadGatewayObservation(current.GatewayStateDir, args.WindowMS))
+		return
 	case "provider_scan_tools":
 		writeJSON(w, provider.ScanTools(a.CodexHome))
 		return
