@@ -51,6 +51,28 @@ func lookupDesktopCommand(name string) (desktopCommand, bool) {
 	return desktopCommand{}, false
 }
 
+// selectDesktopCommand decides which table entry, if any, owns this argv.
+//
+// It is the same rule main uses, extracted so it can be pinned by a test:
+// alias resolution and the NoExtraArgs arity rule are behaviour, not
+// documentation. A command that declares NoExtraArgs answers only when it is
+// the entire command line — anything else must fall through to the window's
+// own flag parsing, or `agentisland version --json` would silently swallow a
+// flag the window never sees.
+func selectDesktopCommand(args []string) (desktopCommand, []string, bool) {
+	if len(args) == 0 {
+		return desktopCommand{}, nil, false
+	}
+	command, ok := lookupDesktopCommand(args[0])
+	if !ok {
+		return desktopCommand{}, nil, false
+	}
+	if command.NoExtraArgs && len(args) != 1 {
+		return desktopCommand{}, nil, false
+	}
+	return command, args[1:], true
+}
+
 func runSelftestCommand([]string) int {
 	report := selftest.Run()
 	fmt.Print(report.Text())

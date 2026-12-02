@@ -94,10 +94,11 @@
     "SUP-01": {
       "title": "GUI/CLI/宿主/子 Agent 发现与身份",
       "checks": [
-        "sup01.identities"
+        "sup01.identities",
+        "sup01.clidispatch"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**的分派，验的是真实 argv 选择；Go 侧对应的是 entrycap 与 gw09.tuicolumn 的**静态双向核对**（声称的命令必须被分派、分派必须被声称），不启动二进制。所以「真实二进制分派」这一层未验。待做：真实二进制分派",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，仍未验的是编译后二进制与 LaunchServices 交付。待做：真实二进制分派",
       "status": "partial"
     },
     "SUP-02": {
@@ -4967,6 +4968,32 @@
         "当前实测：无重复声明（合法变体 4 组已排除）；20 个检查项存在范围过宽，最突出的是 gw14.alert（26 选中/21 未声明）、gw12.fallback（24/20）、sec02.redact（32/18）。详见 docs/spec/检查项范围审计.md。",
         "负例：若两个无 command_env 的检查项声明同一文件，脚本返回 1 并点名两条检查项。"
       ]
+    },
+    "sup01.clidispatch": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestSelectDesktopCommandPinsArgvRules)$",
+        "./cmd/agentisland/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/cmd/agentisland/cli_dispatch_test.go"
+      ],
+      "source": [
+        "SUP-01：argv 分派规则首次被断言。此前 entrycap 只核对「入口能力矩阵 ↔ 分派表」是否一致——那证明两份声明一致，不证明任何 argv 会走到它该去的命令。",
+        "断言四类真实行为：名字与每个 flag 形别名都命中；声明 NoExtraArgs 的命令只在它是整条命令行时才作答（否则整体落到窗口自己的 flag 解析，`agentisland version --json` 不得被吞）；允许带参数的子命令（top/selftest）把剩余参数原样传下去；未知词与空 argv 不分派。",
+        "隔离变异 2/2 变红：去掉 arity 规则 → arity_rule_blocks_a_flag_after_version 与 arity_rule_blocks_extra_args_after_the_hook 失败；别名循环改成空切片 → alias 用例失败。",
+        "仍未验：编译后二进制与 LaunchServices 交付——Rust 的 sup01.clidispatch 跑的是 dist/agentisland，Go 门禁里不构建桌面二进制（构建成本与 pkg01.bundle 重复）。"
+      ]
     }
   },
   "agents": {
@@ -5145,7 +5172,8 @@
       "automation.docsindex",
       "gw06.retry",
       "automation.checkselection",
-      "automation.checkscope"
+      "automation.checkscope",
+      "sup01.clidispatch"
     ],
     "browser": [
       "not01.latencyui",
@@ -5334,7 +5362,8 @@
       "gw08.gatewaypanel",
       "gw08.accountcap",
       "gw08.tagcap",
-      "gw08.namecap"
+      "gw08.namecap",
+      "sup01.clidispatch"
     ],
     "client": [
       "task04.claudeplanclient"

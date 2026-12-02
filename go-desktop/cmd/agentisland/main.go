@@ -91,10 +91,8 @@ func main() {
 	// Subcommands come from one table (cli.go) so the entry capability matrix can
 	// be checked against the dispatch instead of against prose. Anything that is
 	// not a subcommand falls through to the window's own flag parsing.
-	if len(os.Args) > 1 {
-		if command, ok := lookupDesktopCommand(os.Args[1]); ok && (!command.NoExtraArgs || len(os.Args) == 2) {
-			os.Exit(command.Run(os.Args[2:]))
-		}
+	if command, rest, ok := selectDesktopCommand(os.Args[1:]); ok {
+		os.Exit(command.Run(rest))
 	}
 	store := flag.String("schedule-store", "", "explicit v1 schedule store for this preview")
 	receipt := flag.Bool("ui-receipt", false, "print a JSON receipt after the page reaches the backend")
