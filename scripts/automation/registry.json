@@ -213,7 +213,7 @@
         "gw07.adopt"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。待做：Codex 之外的客户端适配、订阅登录共享、会话重定位、Windows 双写。",
+      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。Codex 之外的客户端适配暂不做，并写清取证条件：接管改的是「客户端指向哪个 provider」这一层——Codex 落在 config.toml 的 model_providers，而本机 .claude/settings.json 只有 env/permissions/hooks，其中没有任何 base URL 字段（实测键名：DISABLE_ERROR_REPORTING、DISABLE_TELEMETRY），本机 .cursor/mcp.json 同理不是 provider 配置。在没有真实文件可取证、也没有稳定上游契约的情况下写 Render，等于凭空发明字段名再拿它当验收标准。取证条件：该客户端在本机产生真实配置文件且含 provider/base URL 字段，或上游公布稳定 schema；满足后才照 Codex 同一套闭环（备份→复核→原子替换→还原逐字节相同）接下一个适配器。待做：订阅登录共享、会话重定位、Windows 双写。",
       "status": "partial"
     },
     "GW-08": {
