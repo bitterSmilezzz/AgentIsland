@@ -416,7 +416,7 @@
         "task07.gitworktree",
         "task07.quota"
       ],
-      "coverage_note": "partial — 工作区模型与 journal（task07.workspace）；真实 Git 隔离（task07.gitworktree：独立 worktree 创建与验真删除、分支绑定与碰撞拒绝、基线漂移检测、路径重叠预警、冲突预演与 abort 复核、按显式 commit 回退）。多 worktree 配额已落地（task07.quota：存活 claim 上限、带数字的拒绝、释放即释放名额、刷新自身 claim 不受限）。待做：多 worktree 的跨进程调度（当前 Manager 是进程内决策层）、PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）、桌面 UI 接线。",
+      "coverage_note": "partial — 工作区模型与 journal（task07.workspace）；真实 Git 隔离（task07.gitworktree：独立 worktree 创建与验真删除、分支绑定与碰撞拒绝、基线漂移检测、路径重叠预警、冲突预演与 abort 复核、按显式 commit 回退）。多 worktree 配额已落地（task07.quota：存活 claim 上限、带数字的拒绝、释放即释放名额、刷新自身 claim 不受限）。桌面 UI 接线暂不做，并说明为什么它没有落点：go-core/gitworktree 在本仓**零 import**（除自身测试外没有任何调用方），工作台也还没有任务派发或并行执行体——也就是说没有任何东西会在真实仓库上调用 Allocate/Create。在缺这个调用方时给库接一块界面，只会做出一块永远空着的表（进程内 claims 在没有创建者时恒为空），那不是接线而是摆设。等执行子系统定案、真正有东西需要工件树时再接，届时按库已有的拒绝码逐条展示。待做：多 worktree 的跨进程调度（当前 Manager 是进程内决策层）、PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）。",
       "status": "partial"
     },
     "TASK-08": {
