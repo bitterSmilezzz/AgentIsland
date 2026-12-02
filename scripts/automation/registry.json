@@ -387,7 +387,7 @@
       "checks": [
         "task02.resourcesui"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task02.resourcesui。",
+      "coverage_note": "partial — Go 主线只落地了团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问）。目标拆解、分派、watch/check-in 与槽位租约未移植：Rust 侧的 task02.orchestration / task02.resourcestore / task02.slotlease 三组判据在 Go 侧没有对应实现。阻塞点是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它），没有执行体就没有「一个任务占一个槽位」的场景，先写租约等于凭空选一种方案。取舍表见 docs/spec/待决项对照.md 第四节。待做：编排去重与槽位租约",
       "status": "partial"
     },
     "TASK-03": {
@@ -395,7 +395,7 @@
       "checks": [
         "task03.authorizationui"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task03.authorizationui。",
+      "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。缺的是运行本身：阶段机、runner 口令握手、启动、监督、汇报、重启回收、租约、运行记录八组判据（Rust 侧 task03.lifecycle 到 task03.runrecord）在 Go 侧零实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec，即没有任何 agent 进程启动路径。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。待做：运行阶段机与 runner 监督",
       "status": "partial"
     },
     "TASK-05": {
@@ -403,7 +403,7 @@
       "checks": [
         "task05.localcontentui"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task05.localcontentui。",
+      "coverage_note": "partial — Go 主线只有受管理历史的授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此 TASK-05 的产物版本留存、比较与恢复无数据可写。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。待做：受管理历史密文段",
       "status": "partial"
     },
     "TASK-06": {
@@ -431,7 +431,7 @@
         "task08.pagerender",
         "task08.page"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），缺的是执行体——daemon 注入的是 schedule.NoExecutor，到期任务只会被记成 NotConfigured 并按 Abandon 收尾，所以「定时任务真的跑起来」今天不成立。这是产品决策而非缺环境，见 docs/spec/待决项对照.md 第四节。待做：真实执行体",
       "status": "partial"
     },
     "TASK-09": {
