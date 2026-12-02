@@ -115,6 +115,11 @@ def requirement_rows(document: str) -> dict[str, list[str]]:
 
 
 def main() -> int:
+    # Same rule as the index check: a missing input is a finding, not a crash.
+    for needed in (REGISTRY, DOC):
+        if not needed.exists():
+            print(f"未做项论证 覆盖检查无法执行：缺少 {needed.relative_to(ROOT)}")
+            return 1
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
     raw = DOC.read_text(encoding="utf-8")
     document = GLOSS.sub("", raw)

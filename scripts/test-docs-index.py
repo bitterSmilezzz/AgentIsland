@@ -26,6 +26,12 @@ MUST_INDEX = "spec"
 
 
 def main() -> int:
+    # A checker must fail with a sentence, not a traceback: a missing input is a
+    # finding ("the file this gate guards is gone"), not an accident.
+    for needed in (INDEX, ROOT / "docs" / MUST_INDEX):
+        if not needed.exists():
+            print(f"文档索引检查无法执行：缺少 {needed.relative_to(ROOT)}")
+            return 1
     text = INDEX.read_text(encoding="utf-8")
     links = re.findall(r"\]\(([^)]+\.md)\)", text)
     problems: list[str] = []
