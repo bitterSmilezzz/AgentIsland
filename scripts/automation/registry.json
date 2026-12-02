@@ -5498,6 +5498,13 @@
       "status": "closed",
       "requirement": "SUP-04",
       "evidence": "2026-12-02 核实：go-desktop/internal/engine/health.go 的 EvaluateHealth 收到 memoryText 后第 100 行是 `_ = memoryText`，从不据此产出 issue；Issues 只可能出现卡死、CPU 高达、CPU 负荷较高三种措辞。而 app/ui/js/agent-actions.js:5 用 issues.find 匹配「内存连续增长」分流，该分支在任何真实输入下都不会命中，界面因此永远显示不出 ADR 0019 要求的内存连续增长提醒（该 ADR 规定 RSS≥2GiB、连续两个约 5 分钟窗口各增长≥512MiB 且≥25%、回落<5% 才标记）。更值得修的是判据本身：scripts/test-agent-actions.mjs:9 用手工编造的 issues 夹具断言 label 为内存增长，只证明字符串包含能用，没走真实链路，属夹具与真实路径不同的假证明。它与 SUP-04 覆盖说明里「待做：CPU/增长/卡死三类证据在界面上的分开呈现」是同一件事，但覆盖说明写成待做、测试又给出已覆盖的错觉。修法方向：让 EvaluateHealth 真正接入持续观测内存序列并产出结构化证据字段（不靠中文措辞匹配），或先把前端分流改成结构化 kind 且测试用真实 EvaluateHealth 输出；两者都不该靠改夹具字符串了事。\n2026-12-02 修复：新增 go-desktop/internal/engine/memory_growth.go 保存有界 RSS 序列并产出结构化 MemoryGrowthEvidence；采样器每拍喂入 RSS 并把证据写进 Snapshot.MemoryGrowth；EvaluateHealthWithGrowth 据此扣 10 分且明写不证明泄漏。前端 agent-actions.js 改读结构化字段，移除按中文措辞匹配的不可达分支；scripts/test-agent-actions.mjs 改为结构化驱动并断言仅靠措辞不再识别为增长。隔离变异 4/4 变红（采样间隔丢弃、PID 丢弃、2GiB 门槛、25% 比例臂）。仍未接入：单次入口（status/report）刻意不产证据，符合 CONTEXT「单次入口没有持续观测证据」；通知联动仍走既有 remote 通道。"
+    },
+    {
+      "id": "BUG-033",
+      "title": "docs/adr/ 编号从 0046 跳到 0061，缺 0047–0060 共 14 个号",
+      "status": "open",
+      "evidence": "ls docs/adr/ 实测：47 篇 ADR，最大编号 0061，缺号 0047–0060。0061-billing-group-key-trust.md 声明日期 2026-12-01（晚于 0046 的 2026-11-19），时间上应紧接 0046，因此更可能是编号写错而非中间决策丢失。检查器 scripts/test-adr-integrity.py 已写好并实测报出该缺号，但按「每个检查项都必须被某 profile 触达」的登记规则，未修复的检查项不能登记（否则门禁长期红）；修复后（重命名 0061→0047 并改文件内标题）再把脚本登记为 automation.adrintegrity 并入 fast 与 ci。未修复的原因是 docs/README.md 写明「编号 ADR，只增不改」——重编号会改写历史记录，须人工判断。",
+      "requirement": "GW-17"
     }
   ]
 }
