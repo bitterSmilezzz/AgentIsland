@@ -75,7 +75,8 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | `73c94f8` | 把「受管理运行执行什么」立成决策（第四节）；同时给过期的 GW-06 条目标注「已定案并实现」 |
 | `a62c095` | 14 条占位覆盖说明换成逐项核对过的现状（Rust 归档 registry 的 checks 元数据 ↔ Go 侧 source）；新增第五节更新器决策 |
 | `5d9471b` | 纠正意图路由口径：判据在库层、生产路径未接线（此前写成「已实现且非缺口」） |
-| `b82758a` | **唯一一处代码改动**：抽出 `selectDesktopCommand`，补 11 条 argv 分派用例，变异 2/2 变红；登记 `sup01.clidispatch` |
+| `b82758a` | 抽出 `selectDesktopCommand`，补 11 条 argv 分派用例，变异 2/2 变红；登记 `sup01.clidispatch` |
+| 本轮末 | **修掉一个真缺陷（BUG-034）**：通知账本在并发入队时可能丢一条事件而 flush 仍报成功。根因是 `saveLedger` 的快照与发布分属两个临界区，两次并发保存可按与快照相反的顺序发布，旧快照最后落地。修复给快照编号、按序发布；新增确定性回归用例与 `not01.ledgerorder` 门禁 |
 | `c077e17` | 修正 `task07.gitworktree` 的 `host_os`（纯 Go 包不该只限 darwin） |
 | `753c31b` / `ed08c2f` / `106025f` | 检查项范围审计从 20 项降到 0，收窄过宽正则边界 |
 
@@ -142,6 +143,10 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 9. **插入锚点要唯一**：`| TASK-07 |` 在两张表里都出现，按它插入会插错表；改用小节标题定位表尾。
 10. **不要用关键词扫描代替逐条核实**：Rust 与 Go 的检查项 id 差集会严重高估缺口（TASK-08 的 15 个「Rust 独有」id
     实际全部已实现，只是门禁粒度不同）。
+11. **门禁偶发红先查根因，不要重跑当通过**：本轮完整门禁首轮红在 `TestNotifyLedgerHandlesConcurrentEnqueues`，
+    单独重跑 5 次全绿——那不是噪声，是并发丢事件的真缺陷（BUG-034）。重跑通过只说明这次没撞上。
+12. **测试里自己别造死锁**：用 `sync.Once` 做「只阻塞第一次」会把第二个调用者也卡住（`Once.Do` 等前一个完成），
+    要用原子计数。
 
 完整踩坑史见 [`pitfalls-history.md`](pitfalls-history.md)；本会话新增的部分已并入上一节。
 

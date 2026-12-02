@@ -50,18 +50,21 @@ type PersistenceStatus struct {
 }
 
 type persistence struct {
-	mu                  sync.Mutex
-	cond                *sync.Cond
-	path                string
-	enabled             bool
-	healthy             bool
-	pending             bool
-	saved               bool
-	blocked             bool
-	restored            int
-	stopping            bool
-	latest              *ledgerPayload
-	generation          uint64
+	mu         sync.Mutex
+	cond       *sync.Cond
+	path       string
+	enabled    bool
+	healthy    bool
+	pending    bool
+	saved      bool
+	blocked    bool
+	restored   int
+	stopping   bool
+	latest     *ledgerPayload
+	generation uint64
+	// publishedSeq is the sequence of the newest snapshot already handed to the
+	// writer. A publish carrying an older sequence is dropped.
+	publishedSeq        uint64
 	attemptedGeneration uint64
 	savedGeneration     uint64
 	failures            uint64
@@ -311,19 +314,43 @@ func (q *Queue) ClosePersistence(timeout time.Duration) bool {
 	}
 }
 
+// saveSnapshotHook runs after a ledger payload is snapshotted and before it is
+// published. It exists so a test can force the interleaving that used to drop
+// an event; production leaves it nil.
+var saveSnapshotHook func()
+
+// saveLedger publishes the current queue state to the ledger file.
+//
+// The snapshot and the publish are two separate critical sections, so two
+// concurrent saves can reach the publish step in the opposite order of their
+// snapshots — the older queue state then lands last, dropping an event from
+// the file while the flush still reports success. Each snapshot therefore
+// carries a sequence number taken under the queue lock, and a publish whose
+// sequence is not newer than the one already published is dropped: a newer
+// snapshot of the same queue is already on its way to disk.
 func (q *Queue) saveLedger() {
 	q.mu.Lock()
 	state := q.persist
-	q.mu.Unlock()
 	if state == nil {
+		q.mu.Unlock()
 		return
 	}
-	payload := q.ledgerPayload()
+	payload := q.ledgerPayloadLocked()
+	q.saveSeq++
+	sequence := q.saveSeq
+	q.mu.Unlock()
+	if saveSnapshotHook != nil {
+		saveSnapshotHook()
+	}
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	if !state.enabled || state.blocked || state.stopping {
 		return
 	}
+	if sequence <= state.publishedSeq {
+		return
+	}
+	state.publishedSeq = sequence
 	state.generation++
 	state.latest = &payload
 	state.pending = true
@@ -399,9 +426,8 @@ func writeLedger(path string, payload ledgerPayload) error {
 	return nil
 }
 
-func (q *Queue) ledgerPayload() ledgerPayload {
-	q.mu.Lock()
-	defer q.mu.Unlock()
+// ledgerPayloadLocked snapshots the queue state. The caller holds q.mu.
+func (q *Queue) ledgerPayloadLocked() ledgerPayload {
 	payload := ledgerPayload{SchemaVersion: ledgerSchema}
 	payload.Identities = append(payload.Identities, q.order...)
 	if q.latest != nil {

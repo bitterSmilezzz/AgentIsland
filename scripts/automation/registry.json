@@ -192,10 +192,11 @@
       "title": "即时事件与通知中心",
       "checks": [
         "not01.attention",
-        "not01.latencyui"
+        "not01.latencyui",
+        "not01.ledgerorder"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的 TestNotifyLedgerRestoresWithoutPrivateBodies、TestNotifyLedgerPreservesMalformedFile、TestNotifyLedgerRejectsSymlinkAndUnknownAgent、TestNotifyLedgerHandlesConcurrentEnqueues 四条覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序：并发保存不得让旧快照覆盖新快照，事件不得在账本里消失（变异 1/1 变红，20 轮与 -race 通过；修复 BUG-034）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的 TestNotifyLedgerRestoresWithoutPrivateBodies、TestNotifyLedgerPreservesMalformedFile、TestNotifyLedgerRejectsSymlinkAndUnknownAgent、TestNotifyLedgerHandlesConcurrentEnqueues 四条覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
       "status": "partial"
     },
     "GW-02": {
@@ -4994,6 +4995,36 @@
         "隔离变异 2/2 变红：去掉 arity 规则 → arity_rule_blocks_a_flag_after_version 与 arity_rule_blocks_extra_args_after_the_hook 失败；别名循环改成空切片 → alias 用例失败。",
         "仍未验：编译后二进制与 LaunchServices 交付——Rust 的 sup01.clidispatch 跑的是 dist/agentisland，Go 门禁里不构建桌面二进制（构建成本与 pkg01.bundle 重复）。"
       ]
+    },
+    "not01.ledgerorder": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-timeout",
+        "120s",
+        "-run",
+        "^(TestSaveLedgerRejectsAStaleSnapshot)$",
+        "./events/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/events/persist_order_test.go"
+      ],
+      "source": [
+        "NOT-01 通知账本的发布顺序：快照与发布是两个临界区，两个并发保存可能按与快照相反的顺序发布，旧队列状态最后落地——文件里少一条事件，而 flush 仍报成功（generation 已推进）。实测症状：并发入队 32 条只剩 31 条恢复出来。",
+        "修复：每次快照在队列锁下取序号，发布时若序号不比已发布的更新就丢弃——更新的快照已在送往磁盘的路上。",
+        "用例用钩子确定性地排出这个交错：第一份快照取到后被挂起，队列新增一条事件后它自己的保存取更新的快照并发布，挂起的那份随后才被放行；文件必须留下新快照。",
+        "隔离变异 1/1 变红：去掉序号守卫 → ledger holds 1 events, want 2: a stale snapshot overwrote the newer one。20 轮与 -race 均通过。",
+        "平台限制：该包用 golang.org/x/sys/unix（O_NOFOLLOW 打开账本文件），不支持 Windows。"
+      ]
     }
   },
   "agents": {
@@ -5173,7 +5204,8 @@
       "gw06.retry",
       "automation.checkselection",
       "automation.checkscope",
-      "sup01.clidispatch"
+      "sup01.clidispatch",
+      "not01.ledgerorder"
     ],
     "browser": [
       "not01.latencyui",
@@ -5363,7 +5395,8 @@
       "gw08.accountcap",
       "gw08.tagcap",
       "gw08.namecap",
-      "sup01.clidispatch"
+      "sup01.clidispatch",
+      "not01.ledgerorder"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -5637,6 +5670,13 @@
       "status": "resolved",
       "evidence": "git 历史取证：0047–0060 在全部历史中从未存在（git log --all 搜该区间为空），不是「14 条决策丢了」；0046 于 2026-11-29 加入、0061 于 2026-11-30 加入，时间紧邻，0061 应为 0047 —— 确认是编号笔误。外部引用：仓库内没有任何文档引用 0061，改名零断链风险、决策内容一字不改。【处置：按明文约定保留编号】docs/README.md 写着「编号 ADR，只增不改」，有明文约定时按约定执行，而不是把它重新解释成「只改决策内容」。读者侧的问题由 docs/adr/README.md 承接：三种读法说明、缺口性质、以及两种处理的后果对照表都已写入，读者不会把 0046 → 0061 误认为中间有决策丢失。检查器 scripts/test-adr-integrity.py 保留在 .scratch/wip/：编号缺口按约定不改，若将来重新定案修编号，再把它登记为 automation.adrintegrity 并接入 fast 与 ci。【若日后要改】两种处理的后果对照在 docs/adr/README.md，属人工判断而非技术障碍。",
       "requirement": "GW-17"
+    },
+    {
+      "id": "BUG-034",
+      "title": "通知账本在并发入队时可能丢一条事件，而 flush 仍报成功",
+      "status": "closed",
+      "requirement": "NOT-01",
+      "evidence": "完整门禁首轮（2026-12-02 23:0x）出现 `--- FAIL: TestNotifyLedgerHandlesConcurrentEnqueues`：32 条并发入队，恢复出来只有 31 条（pending=30 restored=31）；单独重跑 5 次全绿，判定为并发时序偶发。根因：go-core/events/persist.go 的 saveLedger 先在队列锁下取快照、再在持久化锁下发布，两步之间没有锁，两次并发保存可按与快照相反的顺序发布，旧快照最后落地覆盖新快照，事件丢失而 generation 已推进所以 flush 仍返回成功。修复：快照在队列锁下取序号（Queue.saveSeq），发布时若序号不比已发布的更新就丢弃（persistence.publishedSeq）。新增确定性回归用例 go-core/events/persist_order_test.go（用 saveSnapshotHook 排出该交错），变异去掉序号守卫即失败并报 `ledger holds 1 events, want 2`。20 轮与 -race 通过。"
     }
   ]
 }

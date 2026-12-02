@@ -38,6 +38,8 @@ type Queue struct {
 	conflicts    uint64
 	evicted      uint64
 	persist      *persistence
+	// saveSeq numbers ledger snapshots in the order they were taken.
+	saveSeq uint64
 }
 
 func NewQueue() *Queue {
