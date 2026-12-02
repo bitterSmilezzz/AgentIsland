@@ -3720,7 +3720,9 @@
         "./gitworktree/"
       ],
       "host_os": [
-        "darwin"
+        "darwin",
+        "linux",
+        "windows"
       ],
       "requires_live_service": false,
       "requires_spending": false,
