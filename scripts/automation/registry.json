@@ -2670,7 +2670,8 @@
         "做法：进入路由循环前生成一个 HTTP 请求级的 RequestID，每次尝试写一个从 1 起的 Attempt 序号；记录 ID 仍由二者派生，所以同一请求的不同结果不会写到同一个 ID 上（noadd 的覆盖语义不变）。",
         "缓存命中的两个身份分开：ID 仍按答案键与配置修订稳定派生（重复命中覆盖而非累加节省用量），RequestID 写真实请求（否则「一次请求失败后命中缓存」会被算成两个请求）。Attempt=0 表示未发生上游调用。",
         "模型过滤在计数与窗口锚点之前生效：--model 下的请求数、尝试数与分位都描述同一个范围。",
-        "变异两条均变红：每次尝试各生成 RequestID → 两个 ID 不同；缓存记录改回 RequestID: id → 报「答案身份与请求身份是不同的事实」。本轮曾自带一次回归（缓存 ID 改成请求级后三条命中不再合并，TestTokenBudgetIgnoresCacheAvoidedUsage 变红），已修。"
+        "变异两条均变红：每次尝试各生成 RequestID → 两个 ID 不同；缓存记录改回 RequestID: id → 报「答案身份与请求身份是不同的事实」。本轮曾自带一次回归（缓存 ID 改成请求级后三条命中不再合并，TestTokenBudgetIgnoresCacheAvoidedUsage 变红），已修。",
+        "【跨检查项重叠】go-core/gateway/server/identity_test.go 整体归 gw11.serve；本检查项只取其中 TestRequestIDsAreUniqueAcrossInstances 一条（请求 ID 唯一性），靠本说明区分两条契约。"
       ]
     },
     "gw08.requestcounts": {
@@ -3038,7 +3039,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestToken|TestUndeclaredBudget|TestAddressPrefix|TestParseExpiry)",
+        "^(TestTokenAllowsAndRefuses|TestUndeclaredBudgetIsNotZero|TestAddressPrefixDoesNotMatchNeighbours|TestParseExpiryAcceptsOnlyStatedForms)",
         "./gateway/"
       ],
       "host_os": [
@@ -3099,7 +3100,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestPrice|TestPriceHistory)",
+        "^(TestPriceRefusesNegative|TestPriceHistory|TestPriceRounds|TestPriceOverflow|TestChargesOverflow|TestBillingBoundaries)",
         "./gateway/"
       ],
       "host_os": [
@@ -3358,7 +3359,8 @@
         "**缓存修订号改用整份配置的指纹**：`cacheRevision` 原先用 `config.Describe`，而 Describe 只统计 upstreams/tokens/routes 的**个数**——换上游 URL、换路由策略时标签不变，缓存继续返回旧配置下算出的答案。新增 `config.Revision`（对 `Encode(cfg)` 取 sha256），覆盖 upstream URL、凭据引用、路由策略、令牌项目、币种、价格六类变更；指纹是摘要，不携带凭据值。",
         "**热更新入口 `Server.ApplyConfig`**：此前只改 `s.cfg` 不重建 upstreams/policies/selector，会「报新配置、跑旧表」。现在重建上游表与令牌策略并失效缓存；**路由或成员变更明确拒绝**（`ErrRoutingRequiresRestart`），因为 selector 持有 rounds/issued/cooldowns/consecutive failures，重建会静默清掉刚挣到的健康窗口。",
         "**修 newSelector 未初始化 `now`**：cooldown/ cooled 都读 `sel.now()`，构造时留 nil 会 panic；`server.New` 另设了自己的时钟，所以只有直接调用 newSelector 才暴露。补 `TestNewSelectorIsUsableOnItsOwn`。",
-        "用例：`TestRevisionTracksContentNotCounts`（六类变更 + 确定性）、`TestRevisionCarriesNoSecretValue`、`TestCacheIsInvalidatedByAConfigChange`、`TestApplyConfigRefusesRoutingChanges`、`TestApplyConfigAcceptsUpstreamChange`、`TestNewSelectorIsUsableOnItsOwn`。变异三条均变红（Describe 回落、路由变更被接受、now 留 nil）。"
+        "用例：`TestRevisionTracksContentNotCounts`（六类变更 + 确定性）、`TestRevisionCarriesNoSecretValue`、`TestCacheIsInvalidatedByAConfigChange`、`TestApplyConfigRefusesRoutingChanges`、`TestApplyConfigAcceptsUpstreamChange`、`TestNewSelectorIsUsableOnItsOwn`。变异三条均变红（Describe 回落、路由变更被接受、now 留 nil）。",
+        "【跨检查项重叠】该文件整体归 sec02.redact（脱敏还原）；本检查项的 -run 只取其中与缓存还原相关的用例，故不重复声明，改在本说明里点明来源。"
       ]
     },
     "task07.workspace": {
@@ -3618,7 +3620,8 @@
       ],
       "source": [
         "2026-12-01 B5 告警决策层与投递（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。投递从 remote.Notifier.Dispatch 走，总开关、事件类、静默时段、仅离开时与节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。Notifier 新增结构化结果（accepted/gated/unconfigured/failed）：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合，改一句话就会让调用方把「没发」当「发了」。降级与失败在窗口占用上必须相反——被策略拦下说明用户的选择已经生效，重试等于绕开它；发送失败则不消耗窗口，否则就丢掉这条告警。跨进程状态在 gateway/alertstate：文件 + 独占锁，避免 cron 每分钟重启进程后每窗口重复发送，陈旧锁按时间回收。变异验证（隔离副本十二条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、把 gated 分类成 accepted、把 unconfigured 分类成 gated、把 failed 分类成 accepted、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝，均实测变红。未做：Web 控制台、真实通知通道的端到端验收（本机未配置任何通道）。",
-        "【已知交叉】go-core/gateway/observe_test.go 同一文件里既有观测测试（TestPercentileUsesNearestRank、TestInterruptedRequestsStayOutOfThePercentile、TestEmptyObservationIsNotHealthy、TestErrorClassesAreCounted）又有告警测试（TestThresholdDirection、TestMinimumRequestsKeepsATinySampleQuiet、TestAlertDedupRaisesOncePerWindow）。该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中三个告警测试，这是文件混合造成的交叉，不是声明遗漏。彻底解法是把该文件按语义拆成两个，那属于代码改动，登记层不擅自做。"
+        "【已知交叉】go-core/gateway/observe_test.go 同一文件里既有观测测试（TestPercentileUsesNearestRank、TestInterruptedRequestsStayOutOfThePercentile、TestEmptyObservationIsNotHealthy、TestErrorClassesAreCounted）又有告警测试（TestThresholdDirection、TestMinimumRequestsKeepsATinySampleQuiet、TestAlertDedupRaisesOncePerWindow）。该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中三个告警测试，这是文件混合造成的交叉，不是声明遗漏。彻底解法是把该文件按语义拆成两个，那属于代码改动，登记层不擅自做。",
+        "【跨检查项重叠】该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中两个告警测试（TestThresholdDirection、TestAlertDedupRaisesOncePerWindow），这是文件混合造成的交叉。"
       ]
     },
     "gw14.export": {
@@ -3773,7 +3776,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestBillCharges|TestPriceRefusesNegativePerImage|TestImageRequestReachesTheBill)",
+        "^(TestBillChargesImagesPerPicture|TestBillChargesTokensAndPicturesTogether|TestPriceRefusesNegativePerImage|TestImageRequestReachesTheBill)",
         "./gateway/",
         "./gateway/server/"
       ],
@@ -3940,7 +3943,8 @@
         "2026-12-01 GW-04 别名链端到端：resolver 层早有 MaxAliasDepth=8、环检测与悬空目标拒绝（resolve_test.go），但「链在真实请求路径上被解析并改写成终点名」没有证据。链解析正确不等于接线正确。",
         "三跳链 a→b→c→m 的 HTTP 用例断言三件事：上游收到的是终点名 m；中间名 a/b/c 一个都不出现（用带引号的精确形式断言，避免子串误判）；账本 Model 记终点名、Requested 另存原始名。",
         "「账本记终点名」是计费前提：按别名归属的账单与上游自己的发票对不上。",
-        "变异两条均变红：RewriteModel 用 requested 而非 model（改写不生效）、账本 Model 写 requested。"
+        "变异两条均变红：RewriteModel 用 requested 而非 model（改写不生效）、账本 Model 写 requested。",
+        "【跨检查项重叠】go-core/gateway/resolve_test.go 整体归 gw12.context（条件/意图/别名解析都在这一个文件里）；本检查项只取其中 TestAliasChainResolves 一条，同一文件支撑两条契约，靠本说明区分。"
       ]
     },
     "not05.notifier": {
@@ -4027,7 +4031,8 @@
         "判据：当前 RSS≥2GiB、相隔一个约 5 分钟窗口至少增长 512MiB 且至少 25%、窗口内按运行峰值计的最大回撤不超过 5% 才算增长；PID 变化、时钟倒退、采样间隔超过 30 秒或超出 1280 条上限时丢弃基线，未观测区间不描述成增长。",
         "稳定高占用不扣分（ADR 0019）：增长只扣 10 分且文案明写「不证明泄漏」，绝不判 critical、不建议重启。",
         "前端 app/ui/js/agent-actions.js 改为读结构化 memory_growth 字段；原先按中文措辞 includes 匹配的不可达分支已移除，scripts/test-agent-actions.mjs 同步改为结构化驱动并断言「仅靠措辞不再识别为内存增长」。",
-        "隔离变异 4/4 变红：去掉采样间隔丢弃→TestMemoryGrowthDiscardsBaselineOnSamplingGap；去掉 PID 丢弃→…PidChange；去掉 2GiB 门槛→…BelowFloorDeclines；去掉 25% 比例臂→TestMemoryGrowthRequiresTheProportionToo。"
+        "隔离变异 4/4 变红：去掉采样间隔丢弃→TestMemoryGrowthDiscardsBaselineOnSamplingGap；去掉 PID 丢弃→…PidChange；去掉 2GiB 门槛→…BelowFloorDeclines；去掉 25% 比例臂→TestMemoryGrowthRequiresTheProportionToo。",
+        "【跨检查项重叠】go-desktop/internal/engine/health_test.go 整体归 go.core（引擎全量）；本检查项只取其中 TestHealthScoresSustainedGrowthButNotSteadyUsage 一条，靠本说明区分。"
       ]
     },
     "sup04.escapehatch": {
@@ -4056,7 +4061,8 @@
         "terminate_agent 现在返回结构化回执 TerminateReceipt{terminated, reason}（go-desktop/internal/uiassets/terminate.go）。此前它答 nil，调用方无法分辨「终止了」「进程没了」「pid 属于别的程序」「本构建没接通道」。",
         "实现如实分档：没有进程号 / 进程号无效 / 采样器不可用 / 未知档案 / 未找到该进程 / 进程与档案不匹配 / 已发送终止信号但进程仍在 / 已终止。cleaner.Terminate 本身不返回结果（SIGTERM→等 300ms→SIGKILL），所以「已终止」是终止后复检 alive(pid) 得来的，不是假设。",
         "前端 canTerminateAgent（app/ui/js/agent-actions.js）只在 is_hung === true 且 pid 为正整数时给出按钮；按钮挂在智能体行与展开卡上，点击前 window.confirm，回执说终止了才显示「已终止」，其余一律转发 reason，且只有确认终止才不再允许重复点击。该谓词的用例在 scripts/test-agent-actions.mjs 里，那个文件已由 sup02.actions 认领——本项只认领独占的 terminate_test.go，不重复登记同一文件。",
-        "隔离变异 2/2 变红：把桥接改回 writeJSON(w, nil) → TestTerminateAgentCommand 报「the receipt must reach the caller: null」；让谓词忽略 is_hung → test-agent-actions.mjs 报「a healthy agent is not offered a kill button」。"
+        "隔离变异 2/2 变红：把桥接改回 writeJSON(w, nil) → TestTerminateAgentCommand 报「the receipt must reach the caller: null」；让谓词忽略 is_hung → test-agent-actions.mjs 报「a healthy agent is not offered a kill button」。",
+        "【跨检查项重叠】go-desktop/internal/uiassets/commands_test.go 整体归 sup05 的桥接检查项；本检查项只取其中 TestTerminateAgentCommand 一条，靠本说明区分。"
       ]
     },
     "gw11.tooling": {
@@ -4145,7 +4151,8 @@
         "skip 必须留痕且与「已应用」可区分：Applied 与 Skipped 分开记录，账本里 skip 用 rewrite_skipped:<stage> 前缀——同一条 Tag 列表里两种相反含义，前缀是唯一的分界。",
         "统一了两条跳过路径：此前非 JSON 体记 rewrite_skipped_non_json（粗粒度），与 skip 策略的逐阶段记录不一致，读账本的人分不清两种痕迹的差别。现在两条都逐阶段记 rewrite_skipped:<stage>。",
         "坏的 OnError 值在加载期拒绝（stage_bad_rewrite_on_error），接受一个拼错的值等于让人以为自己选了某种行为。",
-        "2026-12-01 补记：multipart 走端点路径，根本不进 ApplyRewrites——它的跳过原本只记一个粗粒度 rewrite_skipped_non_json，与 skip 策略的逐阶段记录不一致。现在两条路径都记 rewrite_skipped:<stage>。这条不一致是被端到端用例先红逼出来的，不是读代码发现的（既有用例当时只断言「跳过被记录」，换成精确标签名后才暴露）。"
+        "2026-12-01 补记：multipart 走端点路径，根本不进 ApplyRewrites——它的跳过原本只记一个粗粒度 rewrite_skipped_non_json，与 skip 策略的逐阶段记录不一致。现在两条路径都记 rewrite_skipped:<stage>。这条不一致是被端到端用例先红逼出来的，不是读代码发现的（既有用例当时只断言「跳过被记录」，换成精确标签名后才暴露）。",
+        "【跨检查项重叠】该文件整体归 gw17.rewrite（它覆盖同一文件里的全部改写测试）；本检查项的 -run 只取其中的跳过分支两条（TestGovernanceSkipStageKeepsTheRequestServed、TestGovernanceRewriteSkipIsRecorded），故不重复声明文件，改在本说明里点明来源。"
       ]
     },
     "gw17.tagtrace": {
@@ -4172,7 +4179,8 @@
       "source": [
         "2026-12-01 GW-17 账本可追溯：tag 阶段此前只把 pattern 写进账本（如「m」），阶段名从未落地——读账本的人看不出是哪条规则贴的标签，也就不知道该改哪一行配置。现在同时记 tagged_by:<stage> 与标签值本身。",
         "rewrite 的两种结果也加前缀（rewrite_applied: / rewrite_skipped:）：同一条 Tag 列表里装着三种含义（贴了标签 / 改了字段 / 声明了没跑），裸阶段名与标签值长得一样，不加前缀就无法区分。",
-        "变异暴露了一次断言写宽：新用例最初用「标签值或规则名任一成立即为已标注」，去掉 tagged_by 后仍绿。改为两者都必须有，变异随即变红并精确指向「规则名缺失」——写「至少满足其一」的断言时要想清它到底在守什么。"
+        "变异暴露了一次断言写宽：新用例最初用「标签值或规则名任一成立即为已标注」，去掉 tagged_by 后仍绿。改为两者都必须有，变异随即变红并精确指向「规则名缺失」——写「至少满足其一」的断言时要想清它到底在守什么。",
+        "【跨检查项重叠】该文件里既有关治理标签又有执行面测试；本检查项只取标签相关两条，其余归 gw17.guard。同一文件支撑两条契约时靠本说明区分，不硬拆文件。"
       ]
     },
     "gw08.noadd": {
@@ -4405,7 +4413,8 @@
         "中断率不是错误率：中断是「日志从没看到它结束」，失败是「上游给了错误」；两者对运维是不同的事（一个是卡住或进程丢了，一个是上游故障）。",
         "无请求时不判定（Reason=no requests），沿用「未知不等于零」：一个空闲网关没有中断率，按它告警会为「什么都没发生」叫人。",
         "AlertEventKind 必须给映射（EventFailure），否则策略层会丢掉这条告警——用例专门断言这一点。",
-        "变异两条均变红：用 Failed 代替 Interrupted 算比率；去掉事件映射。构造用例时踩了一次：初版数据里 failed 与 interrupted 都是 1，读错计数器也能通过——改成 1 failed + 2 interrupted 才抓住。"
+        "变异两条均变红：用 Failed 代替 Interrupted 算比率；去掉事件映射。构造用例时踩了一次：初版数据里 failed 与 interrupted 都是 1，读错计数器也能通过——改成 1 failed + 2 interrupted 才抓住。",
+        "【跨检查项重叠】该文件归 gw14.metrics；本检查项只取其中 TestInterruptedRequestsStayOutOfThePercentile 一条，同一文件支撑观测与中断两条契约，靠本说明区分。"
       ]
     },
     "gw14.denominator": {

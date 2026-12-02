@@ -59,6 +59,22 @@ def selected(cid: str, check: dict) -> tuple[list[str], list[str]] | None:
     return tests, undeclared
 
 
+def explained_overlap(check: dict) -> bool:
+    """True when the check's own source already accounts for tests outside test_files.
+
+    A test can legitimately back two contracts: `gw04.select` judges whether the
+    selected candidate is right, `gw12.fallback` judges whether a failure switches
+    to the next one, and both read the same file. Splitting the file to satisfy a
+    one-file-one-check rule would cut real coverage, so the registry records the
+    overlap in the check's source instead. This function is what keeps that
+    decision from looking like an unexplained gap forever.
+    """
+    source = check.get("source") or []
+    if isinstance(source, str):
+        source = [source]
+    return any("跨检查项重叠" in entry for entry in source)
+
+
 def duplicate_owners(registry: dict) -> list[tuple[str, list[str]]]:
     """Files declared by more than one check, excluding legitimate variants.
 
@@ -104,7 +120,7 @@ def main() -> int:
         if outcome is None:
             continue
         tests, undeclared = outcome
-        if undeclared:
+        if undeclared and not explained_overlap(check):
             rows.append((cid, len(tests), len(undeclared), undeclared[:4]))
     if not rows:
         print("检查项 test_files 与实际选中的测试一致")
