@@ -135,7 +135,11 @@ func (s BlobStore) Preview(ref LocalArtifactContentRef, nowMS int64) (Content, e
 // Read verifies the digest and byte count recorded in tasks.v1.json before
 // handing any bytes back. A mismatch is corruption, not an empty document.
 func (s BlobStore) Read(digest string, expectedBytes int64) ([]byte, error) {
-	if len(digest) != 64 || !lowercaseHexDigest(digest) || expectedBytes < 0 || expectedBytes > maxContentBytes {
+	return s.read(digest, expectedBytes, maxContentBytes)
+}
+
+func (s BlobStore) read(digest string, expectedBytes, limit int64) ([]byte, error) {
+	if len(digest) != 64 || !lowercaseHexDigest(digest) || expectedBytes < 0 || expectedBytes > limit {
 		return nil, errors.New("本地产出正文完整性校验失败")
 	}
 	if !s.validRoot() {
@@ -146,7 +150,7 @@ func (s BlobStore) Read(digest string, expectedBytes int64) ([]byte, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, errors.New("本地产出正文不存在")
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() > maxContentBytes {
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() > limit {
 		return nil, errors.New("本地产出正文存储不可用")
 	}
 	file, err := os.Open(path)

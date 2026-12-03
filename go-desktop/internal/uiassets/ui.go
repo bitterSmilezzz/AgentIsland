@@ -1822,19 +1822,32 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, result)
 		return
-	case "task_artifact_content":
+	case "task_artifact_content", "task_artifact_export":
 		if a.TasksPath == "" {
 			writeError(w, http.StatusServiceUnavailable, "task store is not configured")
 			return
 		}
 		var arguments struct {
-			ID               string `json:"id"`
-			RunID            string `json:"runId"`
-			ArtifactID       string `json:"artifactId"`
-			ExpectedRevision uint64 `json:"expectedRevision"`
+			ID               string  `json:"id"`
+			RunID            string  `json:"runId"`
+			ArtifactID       string  `json:"artifactId"`
+			ExpectedRevision *uint64 `json:"expectedRevision"`
 		}
-		if err := json.Unmarshal(request.Args, &arguments); err != nil {
+		if err := json.Unmarshal(request.Args, &arguments); err != nil || arguments.ExpectedRevision == nil {
 			writeError(w, http.StatusBadRequest, "invalid artifact arguments")
+			return
+		}
+		if request.Cmd == "task_artifact_export" {
+			if a.ExportDir == "" {
+				writeError(w, http.StatusServiceUnavailable, "产出导出目录未配置")
+				return
+			}
+			path, err := (tasks.WriteStore{Path: a.TasksPath}).ExportArtifact(arguments.ID, arguments.RunID, arguments.ArtifactID, *arguments.ExpectedRevision, a.ExportDir)
+			if err != nil {
+				writeTaskError(w, err)
+				return
+			}
+			writeJSON(w, path)
 			return
 		}
 		data, err := tasks.Store{Path: a.TasksPath}.Load()
@@ -1842,7 +1855,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeTaskError(w, err)
 			return
 		}
-		contentRef, err := data.LocalArtifactContentRef(arguments.ID, arguments.RunID, arguments.ArtifactID, arguments.ExpectedRevision)
+		contentRef, err := data.LocalArtifactContentRef(arguments.ID, arguments.RunID, arguments.ArtifactID, *arguments.ExpectedRevision)
 		if err != nil {
 			writeTaskError(w, err)
 			return

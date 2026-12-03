@@ -87,6 +87,10 @@ function fixture() {
     if (command === 'task_artifact_content') {
       return { available: true, text: artifactBodies.get(args.artifactId) ?? localBody, notice: '本地保存 · 只读查看。' };
     }
+    if (command === 'task_artifact_export') {
+      if (window.rejectDownload) throw { message: '产出正文涉及私密输入或凭据，无法下载' };
+      return '/fixture/exports/agentisland-artifact.txt';
+    }
     if (command === 'task_artifact_compare') {
       const from = fixtureData.artifacts.find(item => item.id === args.fromArtifactId);
       const to = fixtureData.artifacts.find(item => item.id === args.toArtifactId);
@@ -163,6 +167,16 @@ try {
     { id: 'task', runId: 'run', artifactId: 'local-artifact', expectedRevision: 2 },
   ]);
   await page.locator('.task-version-chain').evaluate(node => { node.open = true; });
+  const download = page.getByRole('button', { name: '下载正文' });
+  await download.click();
+  await page.waitForFunction(() => document.querySelector('[data-task-feedback]')?.textContent === '已保存到 /fixture/exports/agentisland-artifact.txt');
+  assert.deepEqual(await page.evaluate(() => commands.filter(x => x.command === 'task_artifact_export').map(x => x.args)), [
+    { id: 'task', runId: 'run', artifactId: 'local-artifact', expectedRevision: 2 },
+  ]);
+  await page.evaluate(() => { window.rejectDownload = true; });
+  await download.click();
+  await page.waitForFunction(() => document.querySelector('[data-task-feedback]')?.textContent.includes('无法下载'));
+  assert.equal(await download.isEnabled(), true, '拒绝后下载入口可再次操作');
   const versionForm = page.locator('[data-task-version-form]');
   await versionForm.locator('[name="artifactTitle"]').fill('本地交付修订');
   const secondBody = '修订后的本地内容\n<img src=x onerror="window.injected=true">';
@@ -272,7 +286,7 @@ try {
   await page.locator('[data-task-checklist-add][data-artifact-id="local-artifact-v3"] [data-task-discard]').click();
   await page.waitForFunction(() => document.querySelector('[data-task-checklist-add][data-artifact-id="local-artifact-v3"] [name="title"]')?.value === '');
   assert.deepEqual(errors, []);
-  console.log('PASS: local task outputs append, compare, restore, and keep version-scoped validation checklists');
+  console.log('PASS: local task outputs download, append, compare, restore, and keep version-scoped validation checklists');
   await page.close();
 } finally {
   await browser?.close(); await new Promise(resolve => server.close(resolve));

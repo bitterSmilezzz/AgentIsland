@@ -14,6 +14,7 @@ import (
 
 	"agentisland.local/core/agents"
 	"agentisland.local/core/settings"
+	"agentisland.local/core/tasks"
 	"agentisland.local/core/toolbudget"
 	"agentisland.local/core/update"
 	"agentisland.local/core/workspaces"
@@ -1165,6 +1166,104 @@ func TestTaskArtifactContentReadsVerifiedLocalBody(t *testing.T) {
 				}
 			} else if !result.Available || result.Text == nil || *result.Text != test.want {
 				t.Fatal("preview did not return the expected UTF-8 prefix")
+			}
+		})
+	}
+}
+
+func TestTaskArtifactExportSavesOnlyVerifiedLocalBodies(t *testing.T) {
+	const limit = 10 * 1024 * 1024
+	for _, test := range []struct {
+		name, body, problem                               string
+		stale, foreignRun, sourceEvent, corrupt, omitBlob bool
+	}{
+		{name: "exact limit", body: strings.Repeat("x", limit-3) + "字"},
+		{name: "above limit before blob access", body: strings.Repeat("x", limit+1), problem: "超过 10 MiB", omitBlob: true},
+		{name: "private suffix", body: strings.Repeat("x", 64*1024) + "\n" + "api_" + "key=synthetic-fixture", problem: "涉及私密输入"},
+		{name: "invalid UTF-8", body: string([]byte{0xff}), problem: "格式无效"},
+		{name: "digest mismatch", body: "abc", problem: "完整性校验失败", corrupt: true},
+		{name: "stale revision", body: "正文", problem: "任务已更新", stale: true},
+		{name: "foreign run", body: "正文", problem: "不属于所选任务", foreignRun: true},
+		{name: "source event", problem: "来源事件产出", sourceEvent: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := fixtureAPI(t, 0)
+			dir := t.TempDir()
+			api.TasksPath, api.ExportDir = filepath.Join(dir, "tasks.v1.json"), filepath.Join(dir, "exports")
+			data := tasks.Default()
+			data.Revision = 2
+			runID := "r1"
+			data.Tasks = []tasks.Task{{ID: "t1", Title: "任务", CurrentRunID: &runID, CreatedMS: 1, UpdatedMS: 1, Revision: 1}}
+			data.Runs = []tasks.Run{{ID: runID, TaskID: "t1", Status: "ready", StartedMS: 1, Revision: 1}}
+			artifact := tasks.Artifact{ID: "a1", RunID: runID, Title: "产出", Revision: 1, Kind: "result_review"}
+			if test.sourceEvent {
+				ref := strings.Repeat("c", 64)
+				artifact.EventRef = &ref
+			} else {
+				sum := sha256.Sum256([]byte(test.body))
+				digest := hex.EncodeToString(sum[:])
+				artifact.LocalContent = &tasks.LocalArtifactContentRef{SHA256: digest, Bytes: int64(len(test.body))}
+				if !test.omitBlob {
+					blobDir := filepath.Join(dir, "task-artifact-content")
+					if err := os.Mkdir(blobDir, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					body := test.body
+					if test.corrupt {
+						body = "xyz"
+					}
+					if err := os.WriteFile(filepath.Join(blobDir, digest+".blob"), []byte(body), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			data.Artifacts = []tasks.Artifact{artifact}
+			document, err := json.Marshal(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(api.TasksPath, document, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			revision := data.Revision
+			requestedRun := runID
+			if test.stale {
+				revision--
+			}
+			if test.foreignRun {
+				requestedRun = "r2"
+			}
+			response := layoutCall(api, "task_artifact_export", fmt.Sprintf("{\"id\":\"t1\",\"runId\":%q,\"artifactId\":\"a1\",\"expectedRevision\":%d}", requestedRun, revision))
+			if test.problem != "" {
+				if response.Code == http.StatusOK || !strings.Contains(response.Body.String(), test.problem) {
+					t.Fatalf("export rejection: %d %s, want %q", response.Code, response.Body.String(), test.problem)
+				}
+				if _, err := os.Stat(api.ExportDir); !os.IsNotExist(err) {
+					t.Fatalf("refused request created an export directory: %v", err)
+				}
+				return
+			}
+			if response.Code != http.StatusOK {
+				t.Fatalf("export: %d %s", response.Code, response.Body.String())
+			}
+			var exported string
+			if err := json.Unmarshal(response.Body.Bytes(), &exported); err != nil {
+				t.Fatal(err)
+			}
+			if filepath.Dir(exported) != api.ExportDir || filepath.Ext(exported) != ".txt" {
+				t.Fatalf("unexpected receipt path: %q", exported)
+			}
+			got, err := os.ReadFile(exported)
+			if err != nil || string(got) != test.body {
+				t.Fatalf("export did not preserve exact bytes: read %d bytes, err %v", len(got), err)
+			}
+			entries, err := os.ReadDir(api.ExportDir)
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("export left staged files: %v, %v", entries, err)
+			}
+			after, err := os.ReadFile(api.TasksPath)
+			if err != nil || string(after) != string(document) {
+				t.Fatalf("export changed the task document: %v", err)
 			}
 		})
 	}

@@ -84,7 +84,7 @@ function renderArtifactVersions(data, task) {
     const fromOptions = chain.versions.map(version => `<option value="${esc(version.id)}">版本 ${version.revision} · ${esc(version.title)}</option>`).join('');
     const toOptions = chain.versions.map((version, index) => `<option value="${esc(version.id)}"${index === chain.versions.length - 1 ? ' selected' : ''}>版本 ${version.revision} · ${esc(version.title)}</option>`).join('');
     return `<details class="task-version-chain"><summary>${esc(latest.title)} · ${chain.versions.length} 个版本</summary>
-      <ol>${chain.versions.map(version => `<li class="task-version-row"><div><span>版本 ${version.revision} · ${esc(version.title)}</span><span class="task-version-actions">${artifactReadButton(version, version.run_id)}${chain.versions.length > 1 ? `<button class="mini-btn" type="button" data-task-artifact-restore="${esc(version.id)}">恢复到此版（会新增版本）</button>` : ''}</span></div>${renderArtifactChecklist(version, task.archived_ms == null)}</li>`).join('')}</ol>
+      <ol>${chain.versions.map(version => `<li class="task-version-row"><div><span>版本 ${version.revision} · ${esc(version.title)}</span><span class="task-version-actions">${artifactReadButton(version, version.run_id)}<button class="mini-btn" type="button" data-task-artifact-export="${esc(version.id)}" data-artifact-run="${esc(version.run_id)}">下载正文</button>${chain.versions.length > 1 ? `<button class="mini-btn" type="button" data-task-artifact-restore="${esc(version.id)}">恢复到此版（会新增版本）</button>` : ''}</span></div>${renderArtifactChecklist(version, task.archived_ms == null)}</li>`).join('')}</ol>
       ${chain.versions.length > 1 ? `<form class="task-version-compare" data-task-version-compare><label>从<select name="fromArtifactId">${fromOptions}</select></label><label>比较到<select name="toArtifactId">${toOptions}</select></label><button class="mini-btn" type="submit">比较版本</button><p class="task-form-feedback" data-version-feedback role="status" aria-live="polite" hidden></p></form>` : ''}
       ${task.archived_ms == null ? `<form class="task-version-form" data-task-version-form data-artifact-id="${esc(latest.id)}"><label>新版本名称<input name="artifactTitle" value="${esc(latest.title)}" maxlength="500" required></label><label>新版本正文<textarea name="artifactContent" rows="4" maxlength="65536" required placeholder="最多 64 KiB；可识别的凭据内容不会保存"></textarea></label>${draftActions('记录新版本')}</form>` : ''}
     </details>`;
@@ -638,6 +638,26 @@ export async function hydrateTasks(isVisible = () => true) {
       }catch(error){if(current()&&token===readerToken&&viewer.isConnected){notice.textContent=error?.message??String(error);viewer.querySelector('[data-artifact-close]').focus({preventScroll:true});}}
       finally{busy=false;readButtons.forEach(control=>{if(control.isConnected)control.disabled=false;});viewer.removeAttribute('aria-busy');if(refreshQueued){refreshQueued=false;refresh();}}
     };});
+    box.querySelectorAll('[data-task-artifact-export]').forEach(button => {
+      button.onclick = async () => {
+        if (busy) return;
+        busy = true;
+        button.disabled = true;
+        feedback('正在保存产出正文…');
+        try {
+          const path = await invoke('task_artifact_export', {
+            id: task.id, runId: button.dataset.artifactRun, artifactId: button.dataset.taskArtifactExport, expectedRevision: revision,
+          });
+          if (current() && selected === task.id && button.isConnected) feedback('已保存到 ' + path);
+        } catch (error) {
+          if (current() && selected === task.id && button.isConnected) feedback(error?.message ?? String(error));
+        } finally {
+          busy = false;
+          if (button.isConnected) button.disabled = false;
+          if (refreshQueued) { refreshQueued = false; refresh(); }
+        }
+      };
+    });
     box.querySelectorAll('[data-task-version-compare]').forEach(form=>{form.onsubmit=async event=>{
       event.preventDefault();
       if(busy)return;
