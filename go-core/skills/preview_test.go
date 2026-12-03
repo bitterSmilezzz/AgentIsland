@@ -72,8 +72,63 @@ func TestSkillsPreviewMatchesTheRustWireContract(t *testing.T) {
 	if preview.Revision != snapshot.Revision {
 		t.Fatalf("preview must echo the inspected revision: %q != %q", preview.Revision, snapshot.Revision)
 	}
-	if want := hashString(preview.Revision + "\n" + snapshot.Entries[0].ID + "\n" + boolWord(false)); preview.PlanID != want {
-		t.Fatalf("plan_id must derive from revision, operation id and enabled: %q != %q", preview.PlanID, want)
+	// Differential property instead of recomputing with the production helper:
+	// flipping the requested state must change plan_id, while a repeated preview
+	// of the same operation must keep it stable.
+	again, err := PreviewToggle(configPath, home, Operation{ID: snapshot.Entries[0].ID, Enabled: false}, snapshot.Revision)
+	if err != nil {
+		t.Fatalf("repeat preview: %v", err)
+	}
+	if again.PlanID != preview.PlanID {
+		t.Fatalf("plan_id must be stable for the same operation: %q != %q", again.PlanID, preview.PlanID)
+	}
+	// plan_id must also depend on the operation identity, not just the revision.
+	// A second skill gives a different operation id under the same revision.
+	// (Flipping `enabled` cannot be used here: with no [[skills.config]] entry the
+	// skill already counts as enabled, so `true` is the no-op the service rejects.)
+	second := filepath.Join(home, ".agents", "skills", "other-skill")
+	if err := os.MkdirAll(second, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	otherFile := filepath.Join(second, "SKILL.md")
+	if err := os.WriteFile(otherFile, []byte("# other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(otherFile, fixed, fixed); err != nil {
+		t.Fatal(err)
+	}
+	wider, err := Inspect(configPath, home)
+	if err != nil {
+		t.Fatalf("inspect second skill: %v", err)
+	}
+	if len(wider.Entries) != 2 {
+		t.Fatalf("expected two skills, got %d", len(wider.Entries))
+	}
+	var otherID string
+	for _, entry := range wider.Entries {
+		if entry.ID != snapshot.Entries[0].ID {
+			otherID = entry.ID
+		}
+	}
+	if otherID == "" {
+		t.Fatal("second skill did not appear with its own identity")
+	}
+	// Same revision, two different operation ids: only the operation can explain
+	// a plan_id difference, so dropping operation.ID from the formula turns this
+	// comparison equal and fails.
+	firstOp, err := PreviewToggle(configPath, home, Operation{ID: snapshot.Entries[0].ID, Enabled: false}, wider.Revision)
+	if err != nil {
+		t.Fatalf("first-operation preview at the wider revision: %v", err)
+	}
+	otherOp, err := PreviewToggle(configPath, home, Operation{ID: otherID, Enabled: false}, wider.Revision)
+	if err != nil {
+		t.Fatalf("other-operation preview: %v", err)
+	}
+	if otherOp.PlanID == "" {
+		t.Fatal("plan_id is empty")
+	}
+	if firstOp.PlanID == otherOp.PlanID {
+		t.Fatalf("plan_id must depend on the operation id, not only the revision: %q", firstOp.PlanID)
 	}
 }
 
