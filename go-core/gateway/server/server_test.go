@@ -29,8 +29,15 @@ func testConfig(upstreamURL string) config.Config {
 }
 
 func newTestServer(t *testing.T, cfg config.Config) *Server {
+	return newTestServerIn(t, cfg, t.TempDir())
+}
+
+// newTestServerIn keeps the ledger directory: a test that has to say something
+// about what was recorded after the server stopped cannot recover the path from
+// a Server, and guessing it would defeat the point.
+func newTestServerIn(t *testing.T, cfg config.Config, ledgerDir string) *Server {
 	t.Helper()
-	l, err := ledger.New(t.TempDir())
+	l, err := ledger.New(ledgerDir)
 	if err != nil {
 		t.Fatal(err)
 	}

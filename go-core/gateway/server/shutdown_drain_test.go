@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"agentisland.local/core/gateway/ledger"
 )
 
 // TestShutdownDrainsAnInFlightRequest pins what a terminating signal does to a
@@ -28,7 +30,8 @@ func TestShutdownDrainsAnInFlightRequest(t *testing.T) {
 	cfg := testConfig(slowUpstream)
 	cfg.Listen.Host = "127.0.0.1"
 	cfg.Listen.Port = 18371
-	srv := newTestServer(t, cfg)
+	ledgerDir := t.TempDir()
+	srv := newTestServerIn(t, cfg, ledgerDir)
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve() }()
@@ -69,6 +72,22 @@ func TestShutdownDrainsAnInFlightRequest(t *testing.T) {
 	<-done
 	if served.Load() != 1 {
 		t.Fatal("the drained request never completed")
+	}
+	// The ledger half of the same guarantee: a drained request is recorded as what
+	// it was. Shutting down before the result is written leaves the intent alone,
+	// which reads as interrupted — a different fact from "it succeeded".
+	entries, err := ledger.ReadEntries(ledgerDir)
+	if err != nil {
+		t.Fatalf("read ledger: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("ledger holds %d entries, want 1: the drained request was not settled", len(entries))
+	}
+	if entries[0].Status != ledger.StatusOK {
+		t.Fatalf("drained request recorded as %q, want ok", entries[0].Status)
+	}
+	if entries[0].DurationMS < 1000 {
+		t.Fatalf("duration %dms: the request was cut short, not drained", entries[0].DurationMS)
 	}
 	select {
 	case err := <-serveErr:
