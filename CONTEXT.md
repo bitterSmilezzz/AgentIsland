@@ -259,7 +259,7 @@ Agent 转为 working 时面板自动短暂展开示警，随后收回；有冷�
 
 **AgentIsland 是 Agent 的监工台**，目标包含跨工具监控、即时通知、模型接入与路由、完整任务执行管理。完整需求见 [需求基线](docs/需求.md)，上游功能边界见 [能力对齐](docs/功能对齐清单.md)。
 
-当前可交付实现仍是 Rust 版本机管理工作台（已归档到分支 `archive/rust-final-2026-11-29`），Go 主线是开发中的实现、尚未发布安装包；两者都未交付新的完整网关或 Chief 执行平台。已实现的通知凭据与手动模型读取继续遵循 [ADR 0009](docs/adr/0009-credential-boundary-borrow-dont-hold.md) / [0038](docs/adr/0038-manual-interface-model-read.md)；新增订阅接入、代理和受管理执行需专属设计，不能把目标范围当作当前权限豁免。
+当前可交付实现是 **Go 主线**：v0.1.0 已于 2026-11-29 作为 GitHub Release 发布（macOS zip 与 DMG，ad-hoc 签名、未公证），Go 是唯一开发主线；Rust 版实现连同只服务它的工具链已归档到分支 `archive/rust-final-2026-11-29`，不在 main 上继续开发（[ADR 0046](docs/adr/0046-go-rewrite-migration.md)）。两者都未交付完整的网关或 Chief 执行平台——网关侧的执行体、更新器与会话身份仍是待决项，见 [待决项对照](docs/spec/待决项对照.md)。已实现的通知凭据与手动模型读取继续遵循 [ADR 0009](docs/adr/0009-credential-boundary-borrow-dont-hold.md) / [0038](docs/adr/0038-manual-interface-model-read.md)；新增订阅接入、代理和受管理执行需专属设计，不能把目标范围当作当前权限豁免。
 
 需求更新以 [ADR 0040](docs/adr/0040-supervisor-full-integration-requirements.md)为准；07/21/25/26/28与ADR0039中的历史范围排除不再约束本次完整能力目标，但其尚适用安全约束与事故证据保留。
 
