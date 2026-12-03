@@ -64,6 +64,7 @@ func runDiskfullChild(scenario string) int {
 		reportDiskfull(diskfullVerdict{Stage: "setup", Err: "missing directory or limit"})
 		return 0
 	}
+	ignoreFileSizeSignal()
 	if err := setFileSizeLimit(limit); err != nil {
 		reportDiskfull(diskfullVerdict{Stage: "rlimit", Err: err.Error()})
 		return 0

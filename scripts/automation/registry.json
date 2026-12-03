@@ -5113,12 +5113,11 @@
       ],
       "host_os": [
         "darwin",
-        "linux",
-        "windows"
+        "linux"
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "2026-12-03 补 OPS-01 的磁盘满注入：既有「写失败」用例全都在暂存文件收到第一个字节之前就失败（只读目录拒绝 open、关闭的 fd 拒绝首次 write），因此真正危险的一半没人验——新配置已经部分落盘时写入死掉。用 RLIMIT_FSIZE 注入，两条用例分别固定「重新发布时保留原件」与「首次发布时不产生配置」，并各自断言不留暂存残留。限额只能在子进程里注入（它不可逆，且超限发 SIGXFSZ 默认结局是进程退出），子进程重跑本测试二进制并只回报测量值，断言全在父进程。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original / a config file appeared despite the write failing。此前 docs/spec/未做项论证.md 把缺口写成「原子写需要 Writer 缝」，那句话是错的：原子写在 Publish 里已经成立，缺的是注入手段。",
+      "source": "2026-12-03 补 OPS-01 的磁盘满注入：既有「写失败」用例全都在暂存文件收到第一个字节之前就失败（只读目录拒绝 open、关闭的 fd 拒绝首次 write），因此真正危险的一半没人验——新配置已经部分落盘时写入死掉。用 RLIMIT_FSIZE 注入，两条用例分别固定「重新发布时保留原件」与「首次发布时不产生配置」，并各自断言不留暂存残留。限额只能在子进程里注入（它不可逆，且超限默认动作是 SIGXFSZ 终止进程，child 因此先 signal.Ignore），子进程重跑本测试二进制并只回报测量值，断言全在父进程。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original / a config file appeared despite the write failing。此前 docs/spec/未做项论证.md 把缺口写成「原子写需要 Writer 缝」，那句话是错的：原子写在 Publish 里已经成立，缺的是注入手段。| 平台边界（诚实登记）：host_os 只有 darwin/linux，不含 windows——该包在 Windows 目标下本就编译不过（go-core/gateway/gatewaylock/lock_windows.go 的 syscall.LockFileEx 等符号未定义，与 BUG-011 同类），声明 windows 会让「声称支持」与「根本跑不起来」混为一谈。Linux 侧已接线（diskfull_setlimit_linux_test.go 用 unix.Setrlimit / unix.EFBIG.Error 派生错误文本，不复用 macOS 的硬编码字面量），但**本机无 Linux 运行环境（这台 Mac 明确不跑容器），只做过 GOOS=linux vet 与 -run 选择检查，从未实跑**——所以本检查项在 Linux 上的状态是「已接线未验证」，不是已通过；要判它绿，需要一台能跑 go test 的 Linux 机器。",
       "test_files": [
         "go-core/gateway/config/diskfull_unix_test.go",
         "go-core/gateway/config/testmain_unix_test.go",
