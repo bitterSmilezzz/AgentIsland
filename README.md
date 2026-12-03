@@ -56,6 +56,8 @@ open "dist/go-$(cat VERSION)/AgentIsland.app"
 
 最简单的方式是从 [Releases](https://github.com/bitterSmilezzz/AgentIsland/releases/latest) 下载 v0.1.0 的 DMG 或 zip（arm64，ad-hoc 签名，未公证——首次打开需右键 → 打开）。[归档版本](https://github.com/bitterSmilezzz/AgentIsland/releases) 的安装包是 Rust 版产物。
 
+> **`dist/` 里的产物是发布快照，不是源码的最新状态。** `dist/go-0.1.0/` 就是 v0.1.0 那次发布（2026-11-29）的构建；之后 main 上继续合的提交（例如 `agentisland top` 看板）**不在其中**。要验证当前源码的行为，请用 `scripts/package-app.sh` 重新打包，或直接 `go -C go-desktop build ./...`。判断某个子命令是否存在时，`agentisland version` 自报的 `(packaged)` 与 `(source)` 是区分依据。
+
 ## 构建与验证
 
 macOS 需要 Go 1.26+、Command Line Tools 与 Python 3.11+；浏览器回归需要 Node.js（`npm i playwright`）。
