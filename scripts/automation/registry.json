@@ -617,7 +617,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "覆盖内建 agent 身份注册表的完整性：Object.keys(agentIdentities) 必须与注册表 ids 全等（每个内建 agent 都有身份条目），且每个内建 agent 必须有图形资产（mark 形如小写字母、资产文件名形如 a.svg/png），不允许用首字母占位。脚本 scripts/test-agent-identities.mjs 共 21 条断言，另含进程身份解析的负例（不把项目路径或提示词认成进程）。",
       "test_files": [
         "scripts/test-agent-identities.mjs"
       ]
@@ -634,7 +634,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-agent-actions.mjs 共 22 条断言；被测模块 agent-actions.js；覆盖的导出 agentNextStep、canTerminateAgent、healthReason。",
       "test_files": [
         "scripts/test-agent-actions.mjs"
       ]
@@ -651,7 +651,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-sessions.mjs 共 60 条断言；被测模块 sessions-page.js；覆盖的导出 filterSessionRows、sessionListHtml、sessionOpenAction、sessionRows。",
       "test_files": [
         "scripts/test-sessions.mjs"
       ]
@@ -668,7 +668,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-first-snapshot.mjs 共 15 条断言。",
       "test_files": [
         "scripts/test-first-snapshot.mjs"
       ]
@@ -719,7 +719,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-island-motion.mjs 共 10 条断言；被测模块 island-navigation.js；覆盖的导出 navigationActive、resizeNavigation、stageNavigation。",
       "test_files": [
         "scripts/test-island-motion.mjs"
       ]
@@ -753,7 +753,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-island-deeplink.mjs 共 34 条断言。",
       "test_files": [
         "scripts/test-island-deeplink.mjs"
       ]
@@ -770,7 +770,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-quick-navigation.mjs 共 21 条断言；被测模块 quick-navigation.js；覆盖的导出 bindQuickNavigation、navigationMatches、navigationOptions。",
       "test_files": [
         "scripts/test-quick-navigation.mjs"
       ]
@@ -787,7 +787,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-page-motion.mjs 共 25 条断言。",
       "test_files": [
         "scripts/test-page-motion.mjs"
       ]
@@ -804,7 +804,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-window-lifecycle.mjs 共 48 条断言；被测模块 navigation.js、window-lifecycle.js；覆盖的导出 DraftGuard、initialWorkbenchPage、workbenchPages。",
       "test_files": [
         "scripts/test-window-lifecycle.mjs"
       ]
@@ -821,7 +821,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-window-layout.mjs 共 27 条断言；覆盖的导出 readFile。",
       "test_files": [
         "scripts/test-window-layout.mjs"
       ]
@@ -838,7 +838,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-task-focus.mjs 共 13 条断言；被测模块 task-focus.js；覆盖的导出 retainTaskFocus。",
       "test_files": [
         "scripts/test-task-focus.mjs"
       ]
@@ -855,7 +855,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-tasks.mjs 共 27 条断言；被测模块 tasks-page.js；覆盖的导出 artifactReadAction、renderTaskHistory、runSourceAction、taskGateNotice、taskGroup。",
       "test_files": [
         "scripts/test-tasks.mjs"
       ]
@@ -891,7 +891,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-task-attention.mjs 共 22 条断言；被测模块 navigation.js、task-attention.js；覆盖的导出 attentionDetail、taskAttentionHtml、taskCoversEvent、taskCoversSnapshot、taskIdFromIntent。",
       "test_files": [
         "scripts/test-task-attention.mjs"
       ]
@@ -946,7 +946,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-model-directory.mjs 共 72 条断言；被测模块 models-page.js；覆盖的导出 bindModelDirectory、bindModelWorkspace、configuredInterfaces、configuredModels、interfaceDirectoryHtml、modelDirectoryHtml。",
       "test_files": [
         "scripts/test-model-directory.mjs"
       ]
@@ -963,7 +963,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-interface-models.mjs 共 24 条断言；被测模块 interface-models.js；覆盖的导出 createModelReader、interfaceModelsHtml。",
       "test_files": [
         "scripts/test-interface-models.mjs"
       ]
@@ -980,7 +980,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-workspaces.mjs 共 56 条断言；被测模块 workspaces-page.js；覆盖的导出 workspaceStepsHtml。",
       "test_files": [
         "scripts/test-workspaces.mjs"
       ]
@@ -997,7 +997,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-provider-feedback.mjs 共 16 条断言；被测模块 provider-feedback.js；覆盖的导出 beginProviderFeedback、showProviderFeedback。",
       "test_files": [
         "scripts/test-provider-feedback.mjs"
       ]
@@ -1014,7 +1014,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-tool-budgets.mjs 共 36 条断言；被测模块 tool-budget-state.js、tool-budgets.js；覆盖的导出 createToolBudgetController、toolBudgetsHtml。",
       "test_files": [
         "scripts/test-tool-budgets.mjs"
       ]
@@ -1031,7 +1031,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-usage-context.mjs 共 16 条断言；被测模块 usage-context.js；覆盖的导出 usageContextHtml。",
       "test_files": [
         "scripts/test-usage-context.mjs"
       ]
@@ -1048,7 +1048,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-usage-trend.mjs 共 21 条断言；被测模块 usage-trend.js；覆盖的导出 hourRecords、trendCardHtml、trendHtml、trendPlot、trendSeries。",
       "test_files": [
         "scripts/test-usage-trend.mjs"
       ]
@@ -1065,7 +1065,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-report-panel.mjs 共 27 条断言；被测模块 report-panel.js；覆盖的导出 createReportController、reportPanelHtml。",
       "test_files": [
         "scripts/test-report-panel.mjs"
       ]
@@ -1082,7 +1082,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-prompts.mjs 共 10 条断言；被测模块 prompts-page.js；覆盖的导出 pagePrompts、promptsListHtml。",
       "test_files": [
         "scripts/test-prompts.mjs"
       ]
@@ -1099,7 +1099,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-skills-package.mjs 共 35 条断言；被测模块 skills-package-page.js；覆盖的导出 packageSize、skillPackagePreviewHtml、skillPackageRecordsHtml、skillPackagesHtml、skillSyncRowsHtml。",
       "test_files": [
         "scripts/test-skills-package.mjs"
       ]
@@ -1116,7 +1116,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "Exercise protocol duration, identity and failure outcomes without native UI.；脚本 scripts/test-memory-soak.py 共 20 条断言。",
       "test_files": [
         "scripts/test-memory-soak.py"
       ]
@@ -1133,7 +1133,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "Reject missing, shortened, reordered or restarted resource evidence.；脚本 scripts/test-memory-soak-result.py 共 18 条断言。",
       "test_files": [
         "scripts/test-memory-soak-result.py"
       ]
@@ -1150,7 +1150,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "在不加载 libproc 的前提下演练真实原生进程列表方法（脚本头注释自述），并用合成数据覆盖内存测量的边界：无法读取、部分字段缺失、采样失败与数值为负时的处理；scripts/test-measure-memory.py 共 56 条断言。该脚本测的是测量方法本身，不测真实进程占用——真实读数由 ops01.memosoak / ops01.resourcesoak 在隔离环境采集。",
       "test_files": [
         "scripts/test-measure-memory.py"
       ]
@@ -1167,7 +1167,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "Fault-inject the real runner transaction without starting a VM or native UI.；脚本 scripts/test-resource-soak.py 共 76 条断言。",
       "test_files": [
         "scripts/test-resource-soak.py"
       ]
@@ -1233,7 +1233,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-native-motion.mjs 共 14 条断言；被测模块 motion-probe.js、tauri.js；覆盖的导出 assessMotionTrace、invoke、setMotionProbeReportDelay。",
       "test_files": [
         "scripts/test-native-motion.mjs"
       ]
@@ -1286,7 +1286,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-functional-ui.mjs 共 30 条断言。",
       "test_files": [
         "scripts/test-functional-ui.mjs"
       ]
@@ -1324,7 +1324,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-functional-ui.mjs 共 30 条断言。",
       "test_files": [
         "scripts/test-functional-ui.mjs"
       ],
@@ -1344,7 +1344,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-island-deeplink.mjs 共 34 条断言。",
       "test_files": [
         "scripts/test-island-deeplink.mjs"
       ],
@@ -1364,7 +1364,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "脚本 scripts/test-island-deeplink.mjs 共 34 条断言。",
       "test_files": [
         "scripts/test-island-deeplink.mjs"
       ],
