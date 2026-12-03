@@ -13,15 +13,20 @@ func TestQueuePromotesAndBounds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if q.Head() == nil || q.PendingCount() != 63 {
-		t.Fatalf("bounded: %+v %d", q.Head(), q.PendingCount())
+	// 70 pushes against a cap of 64 leave 63 pending plus one head. Spelling the
+	// number out would silently stop this from testing the declared cap.
+	if want := pendingCap - 1; q.Head() == nil || q.PendingCount() != want {
+		t.Fatalf("bounded: %+v pending=%d want=%d", q.Head(), q.PendingCount(), want)
 	}
 	if _, ok := q.Find("a"); ok {
 		t.Fatal("evicted identity still found")
 	}
 	q.Ack()
-	if q.Head() == nil || q.Head().ID == "g" || q.PendingCount() != 62 {
-		t.Fatalf("ack: %+v", q.Head())
+	// After acking, the head is the oldest surviving event and one fewer is
+	// pending — derived from the cap so a different cap keeps testing the rule
+	// instead of a specific rune.
+	if head := q.Head(); head == nil || head.ID == string(rune('a'+int(pendingCap))) || q.PendingCount() != pendingCap-2 {
+		t.Fatalf("ack: %+v pending=%d", q.Head(), q.PendingCount())
 	}
 }
 
@@ -112,7 +117,13 @@ func TestQueueCountsDuplicatesConflictsAndEvictions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if stats := fresh.Stats(); stats.Evicted != 6 || stats.Duplicates != 0 || stats.Conflicts != 0 {
-		t.Fatalf("eviction counters: %+v", stats)
+	// 70 pushes against a cap of 64 evict 6. Derived from the cap, not spelled out,
+	// so raising the cap does not quietly stop testing it.
+	const pushed = 70
+	// The first pendingCap pushes fill the queue; every push after that evicts
+	// one identity, so 70 pushes against 64 evict exactly 6.
+	if want := uint64(pushed - pendingCap); fresh.Stats().Evicted != want ||
+		fresh.Stats().Duplicates != 0 || fresh.Stats().Conflicts != 0 {
+		t.Fatalf("eviction counters: %+v want evicted=%d", fresh.Stats(), want)
 	}
 }
