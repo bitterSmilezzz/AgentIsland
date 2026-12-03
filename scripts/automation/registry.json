@@ -95,10 +95,11 @@
       "title": "GUI/CLI/宿主/子 Agent 发现与身份",
       "checks": [
         "sup01.identities",
-        "sup01.clidispatch"
+        "sup01.clidispatch",
+        "sup01.launchservices"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。仍未验的是 LaunchServices 把命令交付到图形壳这一段。待做：LaunchServices 交付",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。仍未验的是真实 GUI 会话里窗口被真正拉起——需要图形环境，未做。待做：真实 GUI 拉起验收",
       "status": "partial"
     },
     "SUP-02": {
@@ -5181,6 +5182,28 @@
         "go-core/plan/store.go",
         "go-core/plan/store_test.go"
       ]
+    },
+    "sup01.launchservices": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "TestLaunchSession",
+        "./cmd/agentisland/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "2026-12-03 补 SUP-01 的 LaunchServices 交付层：launchSession 原先把 /usr/bin/open 硬编码在函数体内，既有用例都替换了 LaunchSession，真实交付路径从未被测过。抽出 openApplication(name, args...) 注入点后，用例断言交给系统的可执行文件恰为 /usr/bin/open（期望值写成字面量，不与 systemOpen 常量自比）、argv 恰为 -b <bundle> [url]、无 URL 时不追加空参数（/usr/bin/open 会把它当文档）、无 bundle 的目标不触达系统，且「非零退出=请确认工具已安装」与「交付本身失败=无法打开智能体应用」两类错误分别映射。隔离变异 4/4 各自命中对应断言：去掉 URL → argv 少了 URL；两类错误合并 → 子用例失败；无 URL 时追加空串 → argv 多出 \"\"；把交付命令换成 /usr/bin/xdg-open → handoff command 不符（GO_EXIT:1）。记录更正：前一轮把变异判定写成 grep 的退出码，三条实际都命中 --- FAIL，但那不是 go test 的退出码；本轮改用 set -o pipefail 与 PIPESTATUS 读原命令状态。边界：本项只证明 argv 与交付命令构造、错误映射，不证明真实 LaunchServices 真的把窗口拉起来（需图形会话，未验）。",
+      "test_files": [
+        "go-desktop/cmd/agentisland/session.go",
+        "go-desktop/cmd/agentisland/session_test.go"
+      ]
     }
   },
   "agents": {
@@ -5363,6 +5386,7 @@
       "automation.checkselection",
       "automation.checkscope",
       "sup01.clidispatch",
+      "sup01.launchservices",
       "not01.ledgerorder",
       "not01.identitycap",
       "not01.ledgerresidue",
@@ -5560,6 +5584,7 @@
       "gw08.tagcap",
       "gw08.namecap",
       "sup01.clidispatch",
+      "sup01.launchservices",
       "not01.ledgerorder",
       "not01.identitycap",
       "not01.ledgerresidue"
