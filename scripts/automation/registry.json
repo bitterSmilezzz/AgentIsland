@@ -2276,13 +2276,11 @@
         "./..."
       ],
       "host_os": [
-        "darwin",
-        "linux",
-        "windows"
+        "darwin"
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。",
+      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。 | 平台边界（2026-12-03 核实）：本检查项只在 darwin 实跑过。go-core/plan 原先只在 darwin 可编译——peerAllowed 仅 peer_darwin.go 提供，GOOS=linux vet 报 undefined。现已补 peer_linux.go（SO_PEERCRED 读对端 uid）与 peer_other.go（Windows 无 Unix socket 对端身份，显式拒绝所有连接），三平台均通过交叉编译。身份可信度：darwin 用 birthtime+device+inode；linux 缺 createdAt 实现，故 fileIdentity.verifiable() 会在 resolveSource 处拒绝，捕获功能在 linux 上是「不可用」而不是「不安全地可用」；windows 因对端身份缺失同理不可用。因此 host_os 收敛为 darwin，linux/windows 标为未验证而不是声称通过；要判绿需在对应机器实跑 go test -race ./plan/，交叉编译不能替代实跑。",
       "test_files": [
         "go-core/agents/navigation_test.go",
         "go-core/agents/profiles_test.go",

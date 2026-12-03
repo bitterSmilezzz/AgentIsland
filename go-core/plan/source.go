@@ -111,7 +111,7 @@ func resolveSource(path string, roots []string, session string) (sourceIdentity,
 	if root == "" {
 		return sourceIdentity{}, ErrorSource
 	}
-	identity, err := identityOf(path)
+	fileID, err := identityOf(path)
 	if err != nil {
 		return sourceIdentity{}, ErrorSource
 	}
@@ -119,7 +119,11 @@ func resolveSource(path string, roots []string, session string) (sourceIdentity,
 	if err != nil {
 		return sourceIdentity{}, ErrorSource
 	}
-	return sourceIdentity{pathHash: digest([]byte(path)), namespace: namespace, file: identity}, nil
+	resolved := sourceIdentity{pathHash: digest([]byte(path)), namespace: namespace, file: fileID}
+	if !resolved.verifiable() {
+		return sourceIdentity{}, ErrorSource
+	}
+	return resolved, nil
 }
 
 func identityOf(path string) (fileIdentity, error) {
@@ -169,4 +173,25 @@ func namespaceOf(root, path string) ([]fileIdentity, error) {
 func identityOfInfo(info os.FileInfo) fileIdentity {
 	sec, nsec := createdAt(info)
 	return fileIdentity{device: deviceOf(info), inode: inodeOf(info), createdSec: sec, createdNsec: nsec}
+}
+
+// verifiable reports whether this identity can actually distinguish two files.
+// A platform that cannot supply device and inode would otherwise compare two
+// zeros as equal, so a same-path replacement would look like the same file —
+// that is the opposite of what this identity exists for. An unverifiable
+// identity is refused rather than trusted.
+func (f fileIdentity) verifiable() bool {
+	return f.device != 0 && f.inode != 0
+}
+
+func (s sourceIdentity) verifiable() bool {
+	if !s.file.verifiable() {
+		return false
+	}
+	for _, directory := range s.namespace {
+		if !directory.verifiable() {
+			return false
+		}
+	}
+	return true
 }
