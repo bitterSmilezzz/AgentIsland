@@ -5917,10 +5917,10 @@
     },
     {
       "id": "BUG-036",
-      "title": "Go 网关的 Windows 文件锁引用未定义的 syscall API",
+      "title": "Go 网关的 Windows 文件锁编译错误已修，原生锁行为归入 Windows 运行时缺口",
       "status": "closed",
       "requirement": "GW-11",
-      "evidence": "Windows amd64 核心库构建曾在 go-core/gateway/gatewaylock/lock_windows.go 报 LockFileEx、UnlockFileEx 与标志未定义。改用已依赖的 x/sys/windows 后，amd64 和 arm64 锁测试二进制均交叉编译通过。macOS 进程争用及释放用例通过，去掉 Unix 非阻塞标志的变异命中子进程等待断言。Windows 原生运行仍待确认。核心库现已通过两架构交叉构建，Windows 通知账本原生验收见 BUG-037。"
+      "evidence": "Windows amd64 核心库构建曾在 go-core/gateway/gatewaylock/lock_windows.go 报 LockFileEx、UnlockFileEx 与标志未定义。改用已依赖的 x/sys/windows 后，amd64 和 arm64 锁测试二进制均交叉编译通过，run 47181631878 的 Windows job 也已越过编译阶段进入测试阶段，证明该编译错误确实修好。原生锁行为本身（跨进程互斥与释放）尚未在 Windows 上验证，不在本条范围内，随 Windows 运行时缺口 BUG-040 一起收敛；macOS 的跨进程争用与释放用例已通过，去掉 Unix 非阻塞标志的变异命中子进程等待断言。"
     },
     {
       "id": "BUG-037",
@@ -5948,7 +5948,7 @@
       "title": "Windows 核心库测试仍有 93 个唯一失败用例并含 10 分钟超时，原生适配未完成",
       "status": "open",
       "requirement": "GW-11",
-      "evidence": "run 47181631878 的 Windows job 已越过编译阶段（BUG-036、BUG-037 的编译阻塞确实解除了），但运行 Windows 核心库测试时出现 93 个唯一失败用例，另有一个 10 分钟超时：TestMemoryRefusesOversizedNote 卡住 9m40s 触发 panic。失败集中在 Rust 线格式金标准与路径/文件系统语义两类：TestSkillsSnapshotMatchesTheRustWireContract、TestSkillsPreviewMatchesTheRustWireContract、TestTaskDocumentMatchesTheRustWireContract、TestMcpSnapshotMatchesTheRustWireContract、TestRestorePreviewMatchesRust、TestTrashPreviewAndMoveMatchRust、TestRoundTripIsLossless、TestResourceWritesMatchRust、TestStageVerificationRejectsATamperedTree、TestRecoveriesStayInactiveUntilTheLiveTreeComesBack，以及 TestScanDatabaseRecordedUsage 与 TestStatusIndexReportsRequestsAndRecentCompletion 的多个子用例。同轮 macOS job 仅 5 个唯一失败用例，说明差异来自平台语义而非共享逻辑。本机只跑过 darwin，无法在本机定性这 93 项的具体成因，仅可确认两点：其一，多个金标准断言与绝对路径或大小写不敏感文件系统相关（skills 的 identity 已证明含 canonical 路径）；其二，超时用例不是断言失败而是阻塞，需要单独定位。收敛条件：逐类定位并按 Windows 语义修正，或在断言中显式区分平台，同时把超时用例改为有界等待；在此之前 Windows 原生支持不能声明为可用。"
+      "evidence": "run 47181631878 的 Windows job 已越过编译阶段（BUG-036、BUG-037 的编译阻塞确实解除了），但运行 Windows 核心库测试时至少出现 93 个唯一失败用例，另有一个 10 分钟超时：TestMemoryRefusesOversizedNote 卡住 9m40s 触发 panic。失败集中在 Rust 线格式金标准与路径/文件系统语义两类：TestSkillsSnapshotMatchesTheRustWireContract、TestSkillsPreviewMatchesTheRustWireContract、TestTaskDocumentMatchesTheRustWireContract、TestMcpSnapshotMatchesTheRustWireContract、TestRestorePreviewMatchesRust、TestTrashPreviewAndMoveMatchRust、TestRoundTripIsLossless、TestResourceWritesMatchRust、TestStageVerificationRejectsATamperedTree、TestRecoveriesStayInactiveUntilTheLiveTreeComesBack，以及 TestScanDatabaseRecordedUsage 与 TestStatusIndexReportsRequestsAndRecentCompletion 的多个子用例。同轮 macOS job 仅 5 个唯一失败用例，说明差异来自平台语义而非共享逻辑；由于该 run 因超时 panic 中断，后续包可能未执行，93 是下限而非总数。本机只跑过 darwin，无法在本机定性这 93 项的具体成因，仅可确认两点：其一，多个金标准断言与绝对路径或大小写不敏感文件系统相关（skills 的 identity 已证明含 canonical 路径）；其二，超时用例不是断言失败而是阻塞，需要单独定位。收敛条件：逐类定位并按 Windows 语义修正，或在断言中显式区分平台，同时把超时用例改为有界等待；在此之前 Windows 原生支持不能声明为可用。"
     }
   ]
 }
