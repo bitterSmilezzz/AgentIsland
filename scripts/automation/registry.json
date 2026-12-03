@@ -99,7 +99,7 @@
         "sup01.launchservices"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。仍未验的是真实 GUI 会话里窗口被真正拉起——需要图形环境，未做。待做：真实 GUI 拉起验收",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。仍未验的是真实 GUI 会话里窗口被真正拉起——需要图形环境，未做。待做：真实 GUI 拉起验收、Windows 进程采样与窗口排列",
       "status": "partial"
     },
     "SUP-02": {
@@ -203,7 +203,7 @@
         "not01.ledgerresidue"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 原生权限、链接和重启恢复待验，见 BUG-037。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 原生权限、链接和重启恢复待验，见 BUG-037。待做：Windows 通知账本原生验收。",
       "status": "partial"
     },
     "GW-02": {
@@ -2320,7 +2320,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。 | 平台边界（2026-12-03 核实，按平台分别记录）：darwin 为唯一实跑平台，本机 go test -race ./plan/ 通过；linux 交叉编译通过（GOOS=linux go vet ./... 与 go test -c 全过），但运行未验证——在 macOS 执行 Linux 测试二进制为 exec format error，且 plan 在该平台走未实现分支——本实现未提供 dev/inode 与 birth time，身份会被拒绝、采集不可用（只补 createdAt 仍会拒，因为 verifiable 只看 dev/inode）；Windows amd64 与 arm64 整库交叉构建已通过，amd64 还通过整库 vet。Windows 通知账本原生运行待验（BUG-037），桌面模块的独立构建阻塞见 BUG-038。网关锁改用 x/sys/windows 后，amd64 与 arm64 锁测试二进制均已交叉编译，Windows 原生锁行为待验（BUG-036）。go-core/plan 的 receiver/runtime/store 三个测试已加 //go:build darwin，非 darwin 由构建排除而非放宽断言。 | go-core/plan/identity_test.go 无构建标签，归本聚合项（三平台）：它断言身份不可核实时必须 fail-closed，而走 not-yet-implemented 分支的平台正是需要这条证据的地方；receiver/runtime/store 三个仍归 plan.capture（仅 darwin）。",
+      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。 | 平台边界（2026-12-03 核实，按平台分别记录）：darwin 为唯一实跑平台，本机 go test -race ./plan/ 通过；linux 交叉编译通过（GOOS=linux go vet ./... 与 go test -c 全过），但运行未验证——在 macOS 执行 Linux 测试二进制为 exec format error，且 plan 在该平台走未实现分支——本实现未提供 dev/inode 与 birth time，身份会被拒绝、采集不可用（只补 createdAt 仍会拒，因为 verifiable 只看 dev/inode）；Windows amd64 与 arm64 整库交叉构建已通过，amd64 还通过整库 vet。Windows 通知账本原生运行待验（BUG-037）。桌面模块编译阻塞已解除（643241c 后 Windows amd64 的 build、vet 与测试包交叉编译均通过），仍缺 Windows 进程采样、完成历史、终止与窗口排列及原生运行（BUG-038）。网关锁改用 x/sys/windows 后，amd64 与 arm64 锁测试二进制均已交叉编译，Windows 原生锁行为待验（BUG-036）。go-core/plan 的 receiver/runtime/store 三个测试已加 //go:build darwin，非 darwin 由构建排除而非放宽断言。 | go-core/plan/identity_test.go 无构建标签，归本聚合项（三平台）：它断言身份不可核实时必须 fail-closed，而走 not-yet-implemented 分支的平台正是需要这条证据的地方；receiver/runtime/store 三个仍归 plan.capture（仅 darwin）。",
       "test_files": [
         "go-core/agents/navigation_test.go",
         "go-core/agents/profiles_test.go",
