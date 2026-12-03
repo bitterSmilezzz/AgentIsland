@@ -98,7 +98,7 @@
         "sup01.clidispatch"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，仍未验的是编译后二进制与 LaunchServices 交付。待做：真实二进制分派",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。仍未验的是 LaunchServices 把命令交付到图形壳这一段。待做：LaunchServices 交付",
       "status": "partial"
     },
     "SUP-02": {
@@ -5000,13 +5000,15 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-desktop/cmd/agentisland/cli_dispatch_test.go"
+        "go-desktop/cmd/agentisland/cli_dispatch_test.go",
+        "go-desktop/cmd/agentisland/cli_binary_test.go"
       ],
       "source": [
         "SUP-01：argv 分派规则首次被断言。此前 entrycap 只核对「入口能力矩阵 ↔ 分派表」是否一致——那证明两份声明一致，不证明任何 argv 会走到它该去的命令。",
         "断言四类真实行为：名字与每个 flag 形别名都命中；声明 NoExtraArgs 的命令只在它是整条命令行时才作答（否则整体落到窗口自己的 flag 解析，`agentisland version --json` 不得被吞）；允许带参数的子命令（top/selftest）把剩余参数原样传下去；未知词与空 argv 不分派。",
         "隔离变异 2/2 变红：去掉 arity 规则 → arity_rule_blocks_a_flag_after_version 与 arity_rule_blocks_extra_args_after_the_hook 失败；别名循环改成空切片 → alias 用例失败。",
-        "仍未验：编译后二进制与 LaunchServices 交付——Rust 的 sup01.clidispatch 跑的是 dist/agentisland，Go 门禁里不构建桌面二进制（构建成本与 pkg01.bundle 重复）。"
+        "仍未验：编译后二进制与 LaunchServices 交付——Rust 的 sup01.clidispatch 跑的是 dist/agentisland，Go 门禁里不构建桌面二进制（构建成本与 pkg01.bundle 重复）。",
+        "2026-12-03 补编译后二进制的真实分派验收（go-desktop/cmd/agentisland/cli_binary_test.go）：用例先 go build 当前包，再运行该二进制，断言 version/--version 同址、version --json 与未知词落回窗口解析并报 unexpected positional arguments、selftest 真跑出「全部通过」、内部 claude-plan-hook 拒绝多余参数与空载荷、空串参数被当作位置参数而零参数才落窗口。变异 2/2 被拒：去掉 NoExtraArgs 判据 → version took an extra argument（code=0）；查表恒不命中 → version: code=2。陷阱记录：go test -overlay 只影响测试编译，用例内部的 go build 子进程不继承它，变异会静默不进二进制；用例因此读取 AGENTISLAND_TEST_OVERLAY 并显式传给嵌套构建，变异验证必须带上该变量，否则「ok」是假通过。"
       ]
     },
     "not01.ledgerorder": {
