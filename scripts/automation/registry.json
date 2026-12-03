@@ -589,7 +589,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "notes": "L8 流水线自身自测（30 项）。不调用真实 Agent/CLI。嵌套执行时子流水线用 AUTOMATION_WORKSPACE 独立工作区根，全部用例照常完整跑。",
-      "test_files": []
+      "test_files": [],
+      "source": "流水线自测（对应 registry 的 automation.selfcheck，测试框架 L8）。 这些用例证明的是**流水线本身能拒错**，不是产品功能通过： 1. mock ok → 全链 passed，证据四件套齐全。 2. mock auth → Agent 轮次 failed，下游门禁 blocked，整体 failed（不谎报）。 3. mock timeout → 同上，错误文本体现超时强杀。 4. 未预授权使用真实驱动 → blocked，且不创建隔离工作区（无副作用）。 5. 未登记需求 ID → 明确失败，不去执行来路不明的检查。 ；脚本 scripts/automation/selftest.py。"
     },
     "secrets.workspace": {
       "command": [
@@ -603,7 +604,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "notes": "只扫工作区（git 认得的文件）。全量 git 对象扫描由 scripts/scan-secrets.sh --release 负责，不放进每次流水线自测：那一步在大仓库上要分钟级。ADR 0046 删除 Rust 版发版脚本后，这条命令不再被任何自动流程调用，发布前需手动跑。",
-      "test_files": []
+      "test_files": [],
+      "source": "提交 / 发版前的密钥与个人信息扫描（红线见 docs/agent/desensitization.md）。 为什么不是「零命中才算过」：本仓的测试夹具与调研文档合法地写着假口令与占位收件地址， 硬要清零只会让人把规则调瞎。改成**棘轮**：命中的 (规则, 文件, 行内容) 三元组要在 scripts/secrets-baseline.txt 里逐条备过案，新增即失败——真凭据必然是新命中， 而为凑 baseline 把某条真东西备进案里，diff 看得见。 「凭据前缀 / 私钥块」两类是例外：它们绝对零命中，不许进 baseline。 用法： scr；脚本 scripts/scan-secrets.sh。"
     },
     "sup01.identities": {
       "command": [
@@ -617,7 +619,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "覆盖内建 agent 身份注册表的完整性：Object.keys(agentIdentities) 必须与注册表 ids 全等（每个内建 agent 都有身份条目），且每个内建 agent 必须有图形资产（mark 形如小写字母、资产文件名形如 a.svg/png），不允许用首字母占位。脚本 scripts/test-agent-identities.mjs 共 21 条断言，另含进程身份解析的负例（不把项目路径或提示词认成进程）。",
+      "source": "覆盖内建 agent 身份注册表的完整性：Object.keys(agentIdentities) 必须与注册表 ids 全等（每个内建 agent 都有身份条目），且每个内建 agent 必须有图形资产（mark 形如小写字母、资产文件名形如 a.svg/png），不允许用首字母占位；脚本 scripts/test-agent-identities.mjs 共 21 条断言，另含进程身份解析的负例（不把项目路径或提示词认成进程）。",
       "test_files": [
         "scripts/test-agent-identities.mjs"
       ]
@@ -685,7 +687,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "点击不当作拖动：点岛上的按钮或标题栏必须触发零次 snap_nearest_edge；真实拖动仍然吸附一次，且吸附尺寸与内容尺寸一致（width:330,height:240）；返回动画期间由几何变化引起的 mouseleave 属于反馈而非关闭意图，不得武装自动收起（expanded 必须保持 true）。脚本 scripts/test-island-click.mjs（7 条断言）。",
       "test_files": [
         "scripts/test-island-click.mjs"
       ]
@@ -702,7 +704,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "返回动画：native 几何命令先于 WebKit resize 回执时就确认提交，由 scripts/test-island-return.mjs 断言 stageNavigation 与 resizeNavigation 的调用顺序与尺寸，避免回执迟到导致状态与几何脱节（9 条断言）。",
       "test_files": [
         "scripts/test-island-return.mjs"
       ]
@@ -736,7 +738,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14；2026-12-01 补一条前置断言：原断言「非卡片帧只做淡变」用 every 表达，空列表时恒为真——若内容动画停止产生帧，门禁会静默通过（实测当前 4 个内容帧 + 1 个卡片帧，此前是真在测）。现先断言 contentFrames.length>0。变异（animate 不记录任何帧）红于 must animate the content。",
+      "source": "内容动效单一来源：settings 返回时必须真的对内容产生动画帧，且每个内容帧不得同时带 transform（一处动效来源原则）。脚本 scripts/test-island-content-motion.mjs 先断言 contentFrames.length>0——没有这条前置，「每个内容帧只做淡变」在空列表上恒真，停止动画也会通过（4 条断言，该前置是 2026-12-01 补的）。",
       "test_files": [
         "scripts/test-island-content-motion.mjs"
       ]
@@ -873,7 +875,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "任务详情导航：真实浏览器里进入任务详情、切换与返回，断言导航目标与当前页一致；用例脚本 scripts/test-task-detail-navigation.mjs（47 条断言），由 scripts/automation/browser-check.mjs 驱动已安装的浏览器运行时执行，不安装依赖。",
       "test_files": [
         "scripts/test-task-detail-navigation.mjs"
       ],
@@ -909,7 +911,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "离开阅读器：断言离页后正文被清除、焦点归还，且不残留上一份内容；用例脚本 scripts/test-task-reader-leave.mjs（33 条断言），由 scripts/automation/browser-check.mjs 驱动已安装的浏览器运行时执行，不安装依赖。",
       "test_files": [
         "scripts/test-task-reader-leave.mjs"
       ],
@@ -928,7 +930,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "刷新会话时保留焦点：断言刷新不把焦点丢回页面顶部；用例脚本 scripts/test-session-refresh-focus.mjs（5 条断言），由 scripts/automation/browser-check.mjs 驱动已安装的浏览器运行时执行，不安装依赖。",
       "test_files": [
         "scripts/test-session-refresh-focus.mjs"
       ],
@@ -1183,7 +1185,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "Exercise the shipped scanner in disposable Git repositories. A failing case must identify its intended fault and must never print the final pass marker. Keep even an old/vulnerable scanner inside this test's disposable namespace.；脚本 scripts/test-scan-secrets.sh。",
       "test_files": [
         "scripts/test-scan-secrets.sh"
       ]
@@ -1200,7 +1202,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "Exercise the real version gate against independently changed release inputs.；脚本 scripts/test-version.py（3 条断言）。",
       "test_files": [
         "scripts/test-version.py"
       ]
@@ -1250,7 +1252,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "existing asset, assertions audited 2026-10-14",
+      "source": "Validate native result receipts without starting any native UI.；脚本 scripts/test-native-motion-result.py（4 条断言）。",
       "test_files": [
         "scripts/test-native-motion-result.py",
         "scripts/test-native-motion.py"
@@ -1302,7 +1304,7 @@
       "requires_live_service": false,
       "requires_spending": false,
       "external_requirement": "real pinned Claude Code CLI 2.1.291 (Claude Code)",
-      "source": "existing asset, audited 2026-10-14",
+      "source": "Claude 计划客户端：起一个本地 HTTP 端点接收 plan，只接受由该隔离客户端自身 system prompt 明确指名的 plan；脚本 scripts/test-claude-plan-client.py（4 条断言）。这是 client 档的门禁，需真实 Claude 订阅才能跑通，因此该档长期为 blocked 而非通过。",
       "requires_env": {
         "CLAUDE_PLAN_CLIENT": "1"
       },
@@ -1402,7 +1404,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-test-registry.py"
-      ]
+      ],
+      "source": "Ensure test discovery, variants and profiles remain connected to the runner.；脚本 scripts/test-test-registry.py（54 条断言）。"
     },
     "automation.evidence": {
       "command": [
@@ -1417,7 +1420,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-automation-evidence.py"
-      ]
+      ],
+      "source": "Evidence cannot turn a selected fragment into complete requirement coverage.；脚本 scripts/test-automation-evidence.py（18 条断言）。"
     },
     "automation.adapters": {
       "command": [
@@ -1432,7 +1436,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-automation-adapters.py"
-      ]
+      ],
+      "source": "Offline adapter regressions: fake packages and a mock browser runner.；脚本 scripts/test-automation-adapters.py（18 条断言）。"
     },
     "automation.trigger": {
       "command": [
@@ -1447,7 +1452,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-automation-trigger.py"
-      ]
+      ],
+      "source": "Offline subprocess contract tests; gh/pipeline are replaced only in temp copies.；脚本 scripts/test-automation-trigger.py（45 条断言）。"
     },
     "automation.driver": {
       "command": [
@@ -1462,7 +1468,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-automation-driver.py"
-      ]
+      ],
+      "source": "Driver regression tests: real subprocesses on a temporary PATH, never real agents.；脚本 scripts/test-automation-driver.py（74 条断言）。"
     },
     "automation.development": {
       "command": [
@@ -1477,7 +1484,8 @@
       "requires_spending": false,
       "test_files": [
         "scripts/test-automation-development.py"
-      ]
+      ],
+      "source": "Development-loop meta-tests: real temporary git fixtures, synthetic checks, mock agent only.；脚本 scripts/test-automation-development.py（176 条断言）。"
     },
     "automation.lessons": {
       "command": [
@@ -1493,7 +1501,8 @@
       "test_files": [
         "scripts/test-automation-lessons.py"
       ],
-      "requires_python": "3.11"
+      "requires_python": "3.11",
+      "source": "AUTO-02 复盘账本元测试（合成夹具，不读真实账本）；脚本 scripts/test-automation-lessons.py（146 条断言）。"
     },
     "automation.verifier": {
       "command": [
@@ -1509,7 +1518,8 @@
       "requires_python": "3.11",
       "test_files": [
         "scripts/test-framework-verifier.py"
-      ]
+      ],
+      "source": "Fast verifier regressions: real shell/common, isolated fake suite entry points.；脚本 scripts/test-framework-verifier.py（41 条断言）。"
     },
     "automation.snapshot": {
       "command": [
@@ -1533,7 +1543,8 @@
           "--break-experiments"
         ],
         "reason": "The suite injects credential-shaped bytes into a temporary repository and proves the real snapshot_commit refuses before any Git object write, so the guard is shown to be able to fail."
-      }
+      },
+      "source": "Snapshot safety tests: synthetic temporary repos; no real model or shared index.；脚本 scripts/test-automation-snapshot.py（32 条断言）。"
     },
     "automation.matrix": {
       "command": [
@@ -1550,7 +1561,8 @@
       "test_files": [
         "scripts/automation/render-matrix.py",
         "docs/需求测试矩阵.md"
-      ]
+      ],
+      "source": "Regenerate the machine-readable mapping section of the requirement test matrix. The scenario table stays human-authored; this section is generated from registry.json so the two can never drift: a check added to the registry appears here, and a check removed from it disappears. Ha；脚本 scripts/automation/render-matrix.py。"
     },
     "automation.candidate": {
       "command": [
@@ -1567,7 +1579,8 @@
         "scripts/test-automation-candidate.py",
         "scripts/automation/candidate.py"
       ],
-      "note": "Candidate manifests are only produced locally and never consumed automatically: verify candidate.py proves digest/review/baseline binding and patch identity read-only, and never treats a deterministic-mock review as an independent review."
+      "note": "Candidate manifests are only produced locally and never consumed automatically: verify candidate.py proves digest/review/baseline binding and patch identity read-only, and never treats a deterministic-mock review as an independent review.",
+      "source": "Consumer-side candidate verification meta-tests: read-only, synthetic fixtures only.；脚本 scripts/test-automation-candidate.py（54 条断言）。"
     },
     "automation.pause": {
       "command": [
@@ -1585,7 +1598,8 @@
         "scripts/test-automation-pause.py",
         "scripts/automation/pause.py"
       ],
-      "note": "Failed and duplicate-input runs leave a durable pause record; notification is opt-in and every delivery failure degrades to a log line plus delivered=false. No system notification is sent by the gate itself."
+      "note": "Failed and duplicate-input runs leave a durable pause record; notification is opt-in and every delivery failure degrades to a log line plus delivered=false. No system notification is sent by the gate itself.",
+      "source": "Pause records and duplicate-input detection.；脚本 scripts/test-automation-pause.py（57 条断言）。"
     },
     "automation.break": {
       "command": [
@@ -1603,7 +1617,8 @@
         "scripts/test-automation-break.py",
         "scripts/automation/break_check.py"
       ],
-      "note": "Break protocol unit tests: strict structured-evidence validation, containment, and the isolated CLI. The break-snapshot gate below is covered by the same suite; an empty test_files there is deliberate — listing one file under two check ids without command_env would trip the duplicate-owner guard, and it is that guard, not a per-gate file, that keeps the gates from drifting apart. 2026-11-19 第43轮修正 flake：所有隔离用例原本共用 automation-break- 前缀，ci profile 里 break / break-snapshot 同时跑、共用一个临时目录根，于是「我这套件的前后快照」会看到别人刚建的目录，红成「本测试泄漏」（.scratch/automation-break-failures.jsonl 里那条既有 flake 就是这个机制）。现给每轮用例一个专属前缀（经 AGENTISLAND_BREAK_TMP_PREFIX 传给 break_check），temp_entries 只看本前缀。证据：旧实现 8 份并发 8/8 失败；新实现 6 份并发 6/6 通过；变异「快照退回全局 glob」被新回归用例拒绝。 2026-11-29 Go-only 改造：automation.break-artifact 随 Rust 版构建收据与 artifact.py 一并退役——它的目标检查项 automation.artifact 已不存在；隔离执行的真实反例现在只有 automation.snapshot（凭据形状字节在写入任何 Git 对象前被拒）。"
+      "note": "Break protocol unit tests: strict structured-evidence validation, containment, and the isolated CLI. The break-snapshot gate below is covered by the same suite; an empty test_files there is deliberate — listing one file under two check ids without command_env would trip the duplicate-owner guard, and it is that guard, not a per-gate file, that keeps the gates from drifting apart. 2026-11-19 第43轮修正 flake：所有隔离用例原本共用 automation-break- 前缀，ci profile 里 break / break-snapshot 同时跑、共用一个临时目录根，于是「我这套件的前后快照」会看到别人刚建的目录，红成「本测试泄漏」（.scratch/automation-break-failures.jsonl 里那条既有 flake 就是这个机制）。现给每轮用例一个专属前缀（经 AGENTISLAND_BREAK_TMP_PREFIX 传给 break_check），temp_entries 只看本前缀。证据：旧实现 8 份并发 8/8 失败；新实现 6 份并发 6/6 通过；变异「快照退回全局 glob」被新回归用例拒绝。 2026-11-29 Go-only 改造：automation.break-artifact 随 Rust 版构建收据与 artifact.py 一并退役——它的目标检查项 automation.artifact 已不存在；隔离执行的真实反例现在只有 automation.snapshot（凭据形状字节在写入任何 Git 对象前被拒）。",
+      "source": "Break protocol tests: synthetic registries and real disposable subprocesses only.；脚本 scripts/test-automation-break.py（129 条断言）。"
     },
     "automation.break-snapshot": {
       "command": [
@@ -1623,7 +1638,8 @@
       "requires_spending": false,
       "requires_python": "3.11",
       "test_files": [],
-      "note": "Execute the declared snapshot counterexample in a disposable current-source copy: credential-shaped bytes must be refused before any Git object write. 验收同时要求消融后确实完成快照，变异分支 commit-tree 失败会判失败。"
+      "note": "Execute the declared snapshot counterexample in a disposable current-source copy: credential-shaped bytes must be refused before any Git object write. 验收同时要求消融后确实完成快照，变异分支 commit-tree 失败会判失败。",
+      "source": "Explicit, content-bound Break execution in a caller-owned disposable cwd. Public API: run_break_check(check_id, registry, cwd, *, source_fingerprint, fingerprint, timeout=30, max_output_bytes=65536). `fingerprint(cwd)` must use the same scope as source_fingerprint and is checked ；脚本 scripts/automation/break_check.py。"
     },
     "not06.update-state": {
       "command": [
