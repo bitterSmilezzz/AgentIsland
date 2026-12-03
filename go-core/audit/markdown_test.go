@@ -21,8 +21,8 @@ func TestMarkdownMatchesRust(t *testing.T) {
 	snapshots[1].MemoryText = "512 MB"
 	snapshots[0].Health.Suggestion = "一切正常"
 	snapshots[1].Health.Suggestion = "一切正常"
-	history := []Event{{ID: "e1", AgentID: "claude", AgentName: "Claude", EventType: "attention", Timestamp: 1_700_000_000_000, Duration: 75}}
-	got := Markdown(snapshots, history, nil, time.UnixMilli(1781488800000))
+	history := []Event{{ID: "e1", AgentID: "claude", AgentName: "Claude", EventType: "attention", Timestamp: time.Date(2023, 11, 15, 6, 13, 20, 0, time.Local).UnixMilli(), Duration: 75}}
+	got := Markdown(snapshots, history, nil, fixtureMoment())
 	if got.Content != string(want) {
 		t.Fatalf("markdown drift:\ngot:\n%s\nwant:\n%s", got.Content, want)
 	}

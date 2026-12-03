@@ -55,8 +55,25 @@ func TestSkillsPreviewMatchesTheRustWireContract(t *testing.T) {
 	}{Preview: preview}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(buffer.String()) != strings.TrimSpace(string(want)) {
-		t.Fatalf("preview differs\n--- got ---\n%s\n--- want ---\n%s", buffer.String(), want)
+	// The revision covers each skill's canonical absolute path, so the golden
+	// bytes are only reproducible on the machine that recorded them. Assert the
+	// wire shape from the golden, then recompute the two path-derived hashes
+	// from this run's own inputs: same contract, no machine coupling.
+	var golden struct {
+		Preview Preview `json:"preview"`
+	}
+	if err := json.Unmarshal(want, &golden); err != nil {
+		t.Fatalf("golden is not valid JSON: %v", err)
+	}
+	if preview.Name != golden.Preview.Name || preview.Before != golden.Preview.Before ||
+		preview.After != golden.Preview.After || preview.Linked != golden.Preview.Linked {
+		t.Fatalf("preview wire shape differs from golden:\n--- got ---\n%s\n--- want ---\n%s", buffer.String(), want)
+	}
+	if preview.Revision != snapshot.Revision {
+		t.Fatalf("preview must echo the inspected revision: %q != %q", preview.Revision, snapshot.Revision)
+	}
+	if want := hashString(preview.Revision + "\n" + snapshot.Entries[0].ID + "\n" + boolWord(false)); preview.PlanID != want {
+		t.Fatalf("plan_id must derive from revision, operation id and enabled: %q != %q", preview.PlanID, want)
 	}
 }
 

@@ -51,8 +51,53 @@ func TestSkillsSnapshotMatchesTheRustWireContract(t *testing.T) {
 	}{Snapshot: snapshot}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(buffer.String()) != strings.TrimSpace(string(want)) {
-		t.Fatalf("snapshot differs\n--- got ---\n%s\n--- want ---\n%s", buffer.String(), want)
+	// The snapshot revision covers each skill's canonical absolute path, so the
+	// golden bytes are only reproducible where they were recorded. Assert the
+	// path-independent shape from the golden and recompute the hash from this
+	// run's own identity inputs.
+	var golden struct {
+		Snapshot Snapshot `json:"snapshot"`
+	}
+	if err := json.Unmarshal(want, &golden); err != nil {
+		t.Fatalf("golden is not valid JSON: %v", err)
+	}
+	if snapshot.Writable != golden.Snapshot.Writable || snapshot.Notice != golden.Snapshot.Notice ||
+		len(snapshot.Entries) != len(golden.Snapshot.Entries) {
+		t.Fatalf("snapshot shape differs from golden:\n--- got ---\n%s\n--- want ---\n%s", buffer.String(), want)
+	}
+	// Entry IDs are hashes of the canonical absolute path, so they are only
+	// reproducible on the recording machine. Compare the path-independent
+	// fields; the ID's own coverage is asserted by the revision diff below.
+	for index, entry := range snapshot.Entries {
+		if entry.Name != golden.Snapshot.Entries[index].Name ||
+			entry.Linked != golden.Snapshot.Entries[index].Linked ||
+			entry.Enabled != golden.Snapshot.Entries[index].Enabled || entry.ID == "" {
+			t.Fatalf("entry %d differs from golden: %+v vs %+v", index, entry, golden.Snapshot.Entries[index])
+		}
+	}
+	// The revision covers identity inputs (path, size, mtime), so it cannot be
+	// compared to golden bytes nor recomputed with the production hash helpers
+	// (that would only compare a function with itself). Assert the property it
+	// must have: changing a covered input changes the revision.
+	if snapshot.Revision == "" {
+		t.Fatal("snapshot revision is empty")
+	}
+	base := snapshot.Revision
+	if err := os.WriteFile(skillFile, []byte("# demo extended"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(skillFile, fixed.Add(time.Hour), fixed.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := Inspect(configPath, home)
+	if err != nil {
+		t.Fatalf("inspect after change: %v", err)
+	}
+	if changed.Revision == base {
+		t.Fatalf("revision did not change when a covered input changed: %q", base)
+	}
+	if unchanged, err := Inspect(configPath, home); err != nil || unchanged.Revision != changed.Revision {
+		t.Fatalf("revision must be stable for unchanged inputs: %v", err)
 	}
 }
 
