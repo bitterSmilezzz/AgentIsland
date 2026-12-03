@@ -94,6 +94,7 @@ type API struct {
 	ChiefResourcesPath    string
 	ProviderDir           string
 	CodexHome             string
+	SourceCodexHome       string
 	ExportDir             string
 	InstructionBackupsDir string
 	AgentHome             string
@@ -534,7 +535,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch request.Cmd {
-	case "redact_preview", "provider_read_models", "update_check", "session_catalog_read", "session_catalog_open", "task_sources", "session_open_observed",
+	case "redact_preview", "provider_read_models", "update_check", "session_catalog_read", "session_catalog_open", "task_sources", "session_open_observed", "task_artifact_content",
 		"drain_navigation", "show_workbench", "hide_workbench", "window_is_visible", "task_show_workbench",
 		"place_island", "place_sidebar", "set_dock_edge", "set_sidebar_width", "snap_nearest_edge",
 		"set_workbench_draft", "skills_package_inventory", "skills_package_recoveries", "skills_package_restore_preview", "skills_package_restore", "skills_package_apply", "skills_package_cancel", "skills_package_sync_preview", "skills_package_edit_read", "skills_package_edit_preview", "skills_package_edit_close", "skills_package_choose", "skills_package_trash_preview", "skills_package_trash":
@@ -1850,7 +1851,8 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, path)
 			return
 		}
-		data, err := tasks.Store{Path: a.TasksPath}.Load()
+		store := tasks.Store{Path: a.TasksPath}
+		data, err := store.Load()
 		if err != nil {
 			writeTaskError(w, err)
 			return
@@ -1860,16 +1862,41 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeTaskError(w, err)
 			return
 		}
-		if contentRef == nil {
-			writeError(w, http.StatusServiceUnavailable, "来源事件产出的正文未接入本构建：请在来源工具中查看")
-			return
+		var preview tasks.Content
+		if contentRef != nil {
+			root := filepath.Join(filepath.Dir(a.TasksPath), "task-artifact-content")
+			preview, err = (tasks.BlobStore{Root: root}).Preview(*contentRef, a.now().UnixMilli())
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		} else {
+			if a.SourceCodexHome == "" {
+				writeError(w, http.StatusServiceUnavailable, "来源事件正文未配置，请在来源工具中查看")
+				return
+			}
+			source, err := data.NavigationSource(arguments.ID, arguments.RunID, arguments.ArtifactID, *arguments.ExpectedRevision)
+			if err != nil {
+				writeTaskError(w, err)
+				return
+			}
+			for _, artifact := range data.Artifacts {
+				if artifact.ID == arguments.ArtifactID && artifact.EventRef != nil {
+					preview = sessioncatalog.ReadCodexArtifact(r.Context(), a.SourceCodexHome, *source, *artifact.EventRef, artifact.Kind, a.now().UnixMilli())
+					break
+				}
+			}
 		}
-		root := filepath.Join(filepath.Dir(a.TasksPath), "task-artifact-content")
-		preview, err := (tasks.BlobStore{Root: root}).Preview(*contentRef, tasks.NowMS())
+		latest, err := store.Load()
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeTaskError(w, err)
 			return
 		}
+		if latest.Revision != *arguments.ExpectedRevision {
+			writeTaskError(w, tasks.Error{Code: "conflict", Message: "任务已更新，请刷新后重试"})
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, preview)
 		return
 	case "task_open_source":

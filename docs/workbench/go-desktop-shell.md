@@ -165,7 +165,7 @@ golden 由 Rust 自产（`testdata/attention.json`：输入文档 + 聚合结果
 
 `go-core/tasks` 补上本地产出的读取链路：`LocalArtifactContentRef` 先核 revision、任务归属、run 归属和产物归属，再把摘要与长度交给 `BlobStore.Read`——读取时二次校验文件类型、大小、SHA-256 与记录长度，任何不符都是损坏，不会当成空正文。`LocalContent` 在展示前重新检查凭据形状、64 KiB 上限与空白正文。
 
-桥接 `task_artifact_content` 只实现**本地产出**这条路径：来源事件的正文需要读取运行中的来源工具会话（Claude runtime cache），本构建未接入，明确报「请在来源工具中查看」，不返回空文本冒充「没有内容」。产物目录由 `--tasks-store` 派生，不接受网页传入路径。
+桥接 `task_artifact_content` 可查看本地产出正文，也可按旧任务文档保存的运行来源与事件指纹查看 Codex 的明确问题和成功完成结果。Codex 来源目录沿用桌面采样器的配置，查找最多 10,000 个目录项、文件尾窗 256 KiB、展示正文最多 64 KiB。读取后复核聚合 revision，正文只在读取回执返回，回执不能缓存。无法核实的来源会提示打开来源工具。新的观测事件引用投影与其他工具正文仍待接入。产物目录由 `--tasks-store` 派生，正文调用只接受任务、运行、产出标识与修订。
 
 本轮未迁 `task_artifact_compare`（需同逻辑产物的版本链比较与 LCS 行差异），留待下一轮。
 

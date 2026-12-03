@@ -261,6 +261,7 @@ func main() {
 	if !*demo && !*motionSmoke {
 		home, _ := os.UserHomeDir()
 		codexHomePath, agentHomePath := resolveHomes(*codexHome, *agentHome, home)
+		api.SourceCodexHome = codexHomePath
 		sampler = newProcessSampler(codexHomePath, agentHomePath)
 		sampler.bindEventQueue(api.TaskEvents)
 		api.Notifier = remote.NewNotifier()

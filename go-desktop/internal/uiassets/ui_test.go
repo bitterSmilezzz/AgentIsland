@@ -1171,6 +1171,118 @@ func TestTaskArtifactContentReadsVerifiedLocalBody(t *testing.T) {
 	}
 }
 
+func TestTaskArtifactContentReadsExactCodexEvent(t *testing.T) {
+	const oldThread = "11111111-2222-4333-8444-555555555555"
+	const newThread = "22222222-2222-4333-8444-555555555555"
+	const result = `{"payload":{"type":"task_complete","turn_id":"turn-1","last_agent_message":"旧结果 <b>仅文本</b>"},"type":"event_msg"}`
+	const resultRef = "894cd1c8a4c264fb912207c62237f6fc769036d9959878b6b58ffad34d775982"
+	const question = `{"type":"response_item","payload":{"name":"request_user_input","call_id":"call-1","type":"function_call","arguments":"{\"questions\":[{\"question\":\"要继续吗？\",\"options\":[{\"label\":\"继续\",\"description\":\"保留现有方案\"}]}]}"}}`
+	const questionRef = "03f17b0097341706cce1f0e5a3ad2548e966758ff4ae0bf54c8acba9bfa553cd"
+	const privatePayload = `{"arguments":"{\"questions\":[{\"question\":\"隐藏问题\",\"isSecret\":false,\"is_secret\":true}]}","call_id":"call-2","name":"request_user_input","type":"function_call"}`
+	privateHash := sha256.Sum256([]byte(privatePayload))
+	privateLine := `{"type":"response_item","payload":` + privatePayload + `}`
+	for _, test := range []struct {
+		name, kind, event, ref, want, notice string
+		missing, lateEdit, stale, symlink    bool
+	}{
+		{name: "historical result", kind: "result_review", event: result, ref: resultRef, want: "旧结果 <b>仅文本</b>"},
+		{name: "structured question", kind: "answer", event: question, ref: questionRef, want: "要继续吗？\n• 继续 — 保留现有方案"},
+		{name: "rewritten event", kind: "result_review", event: strings.Replace(result, "旧结果", "替代内容", 1), ref: resultRef, notice: "对应版本未在可读范围"},
+		{name: "moved out of tail", kind: "result_review", event: result + "\n" + strings.Repeat("x", 256*1024), ref: resultRef, notice: "对应版本未在可读范围"},
+		{name: "wrong event kind", kind: "answer", event: result, ref: resultRef, notice: "对应版本未在可读范围"},
+		{name: "private flag", kind: "answer", event: privateLine, ref: hex.EncodeToString(privateHash[:]), notice: "涉及私密输入"},
+		{name: "no other session fallback", kind: "result_review", event: result, ref: resultRef, notice: "来源文件未找到", missing: true},
+		{name: "no symlink reads", kind: "result_review", event: result, ref: resultRef, notice: "来源文件未找到", symlink: true},
+		{name: "stale request", kind: "result_review", event: result, ref: resultRef, notice: "任务已更新", stale: true},
+		{name: "revision changed while reading", kind: "result_review", event: result, ref: resultRef, notice: "任务已更新", lateEdit: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := fixtureAPI(t, 0)
+			dir := t.TempDir()
+			api.TasksPath, api.SourceCodexHome = filepath.Join(dir, "tasks.v1.json"), filepath.Join(dir, "codex")
+			sessions := filepath.Join(api.SourceCodexHome, "sessions", "2026", "12", "03")
+			if err := os.MkdirAll(sessions, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			transcript := func(thread, event string) []byte {
+				return []byte(fmt.Sprintf(`{"type":"session_meta","payload":{"id":%q}}`+"\n%s\n", thread, event))
+			}
+			oldPath := filepath.Join(sessions, "rollout-"+oldThread+".jsonl")
+			newPath := filepath.Join(sessions, "rollout-"+newThread+".jsonl")
+			if err := os.WriteFile(newPath, transcript(newThread, result), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			switch {
+			case test.missing:
+			case test.symlink:
+				outside := filepath.Join(dir, "outside.jsonl")
+				if err := os.WriteFile(outside, transcript(oldThread, test.event), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(outside, oldPath); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := os.WriteFile(oldPath, transcript(oldThread, test.event), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			source := func(path, thread string) *tasks.Source {
+				sum := sha256.Sum256([]byte(path))
+				return &tasks.Source{AgentID: "codex", SessionID: hex.EncodeToString(sum[:]), ThreadID: &thread}
+			}
+			latestRun := "r2"
+			oldSource, newSource := source(oldPath, oldThread), source(newPath, newThread)
+			data := tasks.Default()
+			data.Revision = 2
+			data.Tasks = []tasks.Task{{ID: "t1", Title: "任务", Source: newSource, CurrentRunID: &latestRun, CreatedMS: 1, UpdatedMS: 2, Revision: 2}}
+			data.Runs = []tasks.Run{
+				{ID: "r1", TaskID: "t1", Source: oldSource, Status: "ready", StartedMS: 1, Revision: 1},
+				{ID: latestRun, TaskID: "t1", Source: newSource, Status: "running", StartedMS: 2, Revision: 1},
+			}
+			data.Artifacts = []tasks.Artifact{{ID: "a1", RunID: "r1", Title: "来源产出", Revision: 1, Kind: test.kind, EventRef: &test.ref}}
+			save := func() {
+				document, err := json.Marshal(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(api.TasksPath, document, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			save()
+			if test.lateEdit {
+				api.Now = func() time.Time { data.Revision++; save(); return time.UnixMilli(3) }
+			}
+			revision := uint64(2)
+			if test.stale {
+				revision--
+			}
+			response := layoutCall(api, "task_artifact_content", fmt.Sprintf(`{"id":"t1","runId":"r1","artifactId":"a1","expectedRevision":%d}`, revision))
+			if test.stale || test.lateEdit {
+				if response.Code == http.StatusOK || !strings.Contains(response.Body.String(), test.notice) || strings.Contains(response.Body.String(), "旧结果") {
+					t.Fatalf("obsolete response was not refused: %d", response.Code)
+				}
+				return
+			}
+			if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("source preview status or cache policy is wrong: %d, %q", response.Code, response.Header().Get("Cache-Control"))
+			}
+			var content tasks.Content
+			if err := json.Unmarshal(response.Body.Bytes(), &content); err != nil {
+				t.Fatal(err)
+			}
+			if test.want != "" {
+				if !content.Available || content.Text == nil || *content.Text != test.want {
+					t.Fatalf("wrong source content: %s", content.Notice)
+				}
+			} else if content.Available || content.Text != nil || !strings.Contains(content.Notice, test.notice) {
+				t.Fatalf("unexpected unavailable outcome: %s", content.Notice)
+			}
+		})
+	}
+}
+
 func TestTaskArtifactExportSavesOnlyVerifiedLocalBodies(t *testing.T) {
 	const limit = 10 * 1024 * 1024
 	for _, test := range []struct {
