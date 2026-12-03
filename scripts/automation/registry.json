@@ -179,6 +179,7 @@
     "TASK-04": {
       "title": "对话与输入输出",
       "checks": [
+        "plan.capture",
         "task04.readerleave",
         "task04.ordering",
         "task04.refreshfocus",
@@ -2276,11 +2277,13 @@
         "./..."
       ],
       "host_os": [
-        "darwin"
+        "darwin",
+        "linux",
+        "windows"
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。 | 平台边界（2026-12-03 核实）：本检查项只在 darwin 实跑过。go-core/plan 原先只在 darwin 可编译——peerAllowed 仅 peer_darwin.go 提供，GOOS=linux vet 报 undefined。现已补 peer_linux.go（SO_PEERCRED 读对端 uid）与 peer_other.go（Windows 无 Unix socket 对端身份，显式拒绝所有连接），三平台均通过交叉编译。身份可信度：darwin 用 birthtime+device+inode；linux 缺 createdAt 实现，故 fileIdentity.verifiable() 会在 resolveSource 处拒绝，捕获功能在 linux 上是「不可用」而不是「不安全地可用」；windows 因对端身份缺失同理不可用。因此 host_os 收敛为 darwin，linux/windows 标为未验证而不是声称通过；要判绿需在对应机器实跑 go test -race ./plan/，交叉编译不能替代实跑。",
+      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。 | 平台边界（2026-12-03 核实，按平台分别记录）：darwin 为唯一实跑平台，本机 go test -race ./plan/ 通过；linux 交叉编译通过（GOOS=linux go vet ./... 与 go test -c 全过），但运行未验证——在 macOS 执行 Linux 测试二进制为 exec format error，且 plan 缺 createdAt 实现会让身份被拒、采集在 linux 不可用；windows 整包交叉编译失败于 go-core/gateway/gatewaylock/lock_windows.go 的 syscall.LockFileEx 等未定义，与既有 BUG-011 同源，不能称为通过。go-core/plan 的 receiver/runtime/store 三个测试已加 //go:build darwin，非 darwin 由构建排除而非放宽断言。",
       "test_files": [
         "go-core/agents/navigation_test.go",
         "go-core/agents/profiles_test.go",
@@ -2337,13 +2340,6 @@
         "go-core/mcp/testdata/snapshot.json",
         "go-core/otlp/otlp_test.go",
         "go-core/placement/placement_test.go",
-        "go-core/plan/config_restore_test.go",
-        "go-core/plan/config_store_test.go",
-        "go-core/plan/config_test.go",
-        "go-core/plan/config_trash_test.go",
-        "go-core/plan/receiver_test.go",
-        "go-core/plan/runtime_test.go",
-        "go-core/plan/store_test.go",
         "go-core/projectauth/consent_test.go",
         "go-core/projectauth/root_darwin_test.go",
         "go-core/projectauth/store_test.go",
@@ -5147,6 +5143,41 @@
         "go-core/messageorder/sequencer.go",
         "go-core/messageorder/sequencer_test.go"
       ]
+    },
+    "plan.capture": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-race",
+        "./plan/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "2026-12-03 TASK-04 临时方案采集链路（go-core/plan 的接收器、缓存与正文绑定）。与聚合的 go.core 分开登记，因为该链路有真实平台差异：darwin 用 birthtime+device+inode 做文件身份、LOCAL_PEERCRED 校验对端；linux 用 SO_PEERCRED，但缺创建时间读取实现，identity 会被 fileIdentity.verifiable() 拒绝——采集在 linux 是「不可用」而非「不安全地可用」；windows 无 Unix socket 对端身份，显式拒绝所有连接。三平台均可交叉编译，但只在 darwin 实跑过 -race，故 host_os 只声明 darwin；要判 linux/windows 可用需在对应机器实跑，交叉编译不算。捕获撤销契约：冲突或私密载荷会撤销旧捕获的正文与绑定（有意，与凭据零容忍同口径），经 Store.Ingest 与真实 Receiver 两条入口验证。缓存身份用创建时间而非 mtime，避免钩子先采集、转录随后追加时有效捕获失配。 | receiver/runtime/store 三个测试文件已加 //go:build darwin：linux 缺 createdAt 实现会让身份被拒、采集不可用，故由构建排除而非放宽断言。",
+      "test_files": [
+        "go-core/plan/config_restore_test.go",
+        "go-core/plan/config_store_test.go",
+        "go-core/plan/config_test.go",
+        "go-core/plan/config_trash_test.go",
+        "go-core/plan/identity_darwin.go",
+        "go-core/plan/identity_other.go",
+        "go-core/plan/peer_darwin.go",
+        "go-core/plan/peer_linux.go",
+        "go-core/plan/peer_other.go",
+        "go-core/plan/receiver.go",
+        "go-core/plan/receiver_test.go",
+        "go-core/plan/runtime.go",
+        "go-core/plan/runtime_test.go",
+        "go-core/plan/source.go",
+        "go-core/plan/store.go",
+        "go-core/plan/store_test.go"
+      ]
     }
   },
   "agents": {
@@ -5170,6 +5201,7 @@
   },
   "profiles": {
     "fast": [
+      "plan.capture",
       "secrets.workspace",
       "sup01.identities",
       "sup02.actions",
@@ -5452,6 +5484,7 @@
       "task08.page",
       "gateway.goparity",
       "go.core",
+      "plan.capture",
       "not01.contracts",
       "sec02.redact",
       "sec02.preview",

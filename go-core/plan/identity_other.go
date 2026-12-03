@@ -4,16 +4,21 @@ package plan
 
 import "os"
 
-// deviceOf and inodeOf come from the stat structure of the platform that ships
-// the hook collector. Other hosts cannot supply a usable physical identity, so
-// identityOfInfo reports zeros and resolveSource refuses that identity outright
-// (see fileIdentity.verifiable). Fail closed: an unverifiable file must not be
-// treated as the same file as a later replacement at the same path.
+// This file is the not-yet-implemented branch. Linux does expose device and
+// inode through stat, so the zeros here are a gap in this build, not a
+// platform limitation: identityOfInfo reports them, resolveSource refuses the
+// identity (see fileIdentity.verifiable), and the capture receiver therefore
+// stays unavailable on these hosts. Fail closed: an unverifiable file must not
+// be treated as the same file as a later replacement at the same path.
+//
+// To make the branch real, supply device/inode from the platform stat structure
+// and a birth time (the one field an append does not move), then run
+// go test -race ./plan/ on that machine. Cross-compiling is not enough.
 func deviceOf(info os.FileInfo) uint64 { return 0 }
 
 func inodeOf(info os.FileInfo) uint64 { return 0 }
 
-// createdAt is the file birth time, the one field an append does not move. A
-// platform without it reports zero and the identity is refused, rather than
-// falling back to mtime — which is exactly what an append changes.
+// createdAt reports zero until a platform implementation supplies it. Falling
+// back to mtime would be wrong here: an append is exactly what moves mtime, and
+// the hook is expected to ingest before the transcript grows.
 func createdAt(info os.FileInfo) (int64, uint32) { return 0, 0 }
