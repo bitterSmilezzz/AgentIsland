@@ -3,14 +3,15 @@ package uiassets
 import (
 	"errors"
 	"os"
+	"slices"
 
 	"agentisland.local/core/tasks"
 )
 
-// PublishCodexObservation is called by the desktop sampler after its lock is
-// released. The event is projected through the same write lock as UI edits.
-func (a *API) PublishCodexObservation(choice *tasks.ObservedChoice, nowMS int64) {
-	data, err := a.projectCodexObservation(choice, nowMS)
+// PublishTaskObservations is called after releasing the sampler lock. A
+// snapshot replaces the previous choices and writes at most one task revision.
+func (a *API) PublishTaskObservations(choices []tasks.ObservedChoice, nowMS int64) {
+	data, err := a.projectTaskObservations(choices, nowMS)
 	if err != nil {
 		a.Publish("tasks://error", map[string]string{"message": err.Error()})
 	} else if data != nil {
@@ -18,15 +19,11 @@ func (a *API) PublishCodexObservation(choice *tasks.ObservedChoice, nowMS int64)
 	}
 }
 
-func (a *API) projectCodexObservation(choice *tasks.ObservedChoice, nowMS int64) (*tasks.Data, error) {
+func (a *API) projectTaskObservations(choices []tasks.ObservedChoice, nowMS int64) (*tasks.Data, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
-	if choice == nil {
-		a.ObservedSources.Publish(nil)
-		return nil, nil
-	}
-	a.ObservedSources.Publish([]tasks.ObservedChoice{*choice})
-	if a.TasksPath == "" {
+	a.ObservedSources.Publish(choices)
+	if len(choices) == 0 || a.TasksPath == "" {
 		return nil, nil
 	}
 	file, err := os.Lstat(a.TasksPath)
@@ -36,18 +33,24 @@ func (a *API) projectCodexObservation(choice *tasks.ObservedChoice, nowMS int64)
 	if err != nil {
 		return nil, errors.New("任务文件不可读，原文件已保留")
 	}
-	// A changed document must be rechecked so a task newly linked to the same
-	// observation can receive it. The persisted receipt remains authoritative.
-	fingerprint := choice.Observation.Fingerprint
-	previous := a.codexProjectedFile
-	if fingerprint == a.codexProjectedEvent && previous != nil && os.SameFile(file, previous) &&
+	events := make([]tasks.SourceObservation, 0, len(choices))
+	keys := make([]string, 0, len(choices))
+	for _, choice := range choices {
+		event := choice.Observation
+		events = append(events, event)
+		keys = append(keys, event.Source.AgentID+":"+event.Source.SessionID+":"+event.Fingerprint)
+	}
+	// A changed file can contain a new binding even if the observation did not
+	// change. The in-memory shortcut never replaces the persisted receipts.
+	previous := a.projectedTaskFile
+	if slices.Equal(keys, a.projectedTaskEvents) && previous != nil && os.SameFile(file, previous) &&
 		file.Size() == previous.Size() && file.ModTime() == previous.ModTime() {
 		return nil, nil
 	}
-	updated, err := (tasks.WriteStore{Path: a.TasksPath}).ProjectObservation(choice.Observation, nowMS)
+	updated, err := (tasks.WriteStore{Path: a.TasksPath}).ProjectObservations(events, nowMS)
 	if err == nil {
-		a.codexProjectedFile = file
-		a.codexProjectedEvent = fingerprint
+		a.projectedTaskFile = file
+		a.projectedTaskEvents = keys
 	}
 	return updated, err
 }

@@ -111,20 +111,21 @@ type processSample struct {
 }
 
 type processSampler struct {
-	mu        sync.Mutex
-	last      map[int]sampleMark
-	lastTime  time.Time
-	profiles  []agents.AgentProfile
-	table     []trees.Hit
-	apps      *installed.Apps
-	cliNames  []string
-	codexHome string
-	agentHome string
-	catalog   sessioncatalog.Store
-	catalogAt time.Time
-	lastWrite map[string]int64
-	observed  map[string]time.Time
-	high      map[string]time.Time
+	mu         sync.Mutex
+	last       map[int]sampleMark
+	lastTime   time.Time
+	profiles   []agents.AgentProfile
+	table      []trees.Hit
+	apps       *installed.Apps
+	cliNames   []string
+	codexHome  string
+	claudeHome string
+	agentHome  string
+	catalog    sessioncatalog.Store
+	catalogAt  time.Time
+	lastWrite  map[string]int64
+	observed   map[string]time.Time
+	high       map[string]time.Time
 	// memoryGrowth keeps one bounded RSS series per profile so the sustained
 	// growth rule can be evaluated. Steady high RSS must never score here.
 	memoryGrowth map[string]*engine.MemoryGrowthWindow
@@ -171,8 +172,10 @@ func newProcessSampler(codexHome, agentHome string) *processSampler {
 	if codexHome != "" {
 		roots["codex"] = []string{filepath.Join(codexHome, "sessions")}
 	}
+	claudeHome := ""
 	if agentHome != "" {
-		roots["claude"] = []string{filepath.Join(agentHome, ".claude", "projects"), filepath.Join(agentHome, ".claude", "sessions")}
+		claudeHome = filepath.Join(agentHome, ".claude")
+		roots["claude"] = []string{filepath.Join(claudeHome, "projects"), filepath.Join(claudeHome, "sessions")}
 		roots["dim"] = []string{filepath.Join(agentHome, ".dimcode", "v2", "data", "sessions")}
 		roots["zcode"] = []string{filepath.Join(agentHome, ".zcode", "cli", "rollout")}
 		roots["workbuddy"] = []string{filepath.Join(agentHome, ".workbuddy", "projects")}
@@ -194,7 +197,7 @@ func newProcessSampler(codexHome, agentHome string) *processSampler {
 		memoryGrowth: map[string]*engine.MemoryGrowthWindow{},
 		profiles:     profiles, cliNames: cliNames, apps: installed.New(cliNames),
 		tokenRoots: roots, usageDB: usageDB, tokenUsage: map[string]*engine.TokenUsage{},
-		codexHome: codexHome, agentHome: agentHome, lastWrite: map[string]int64{},
+		codexHome: codexHome, claudeHome: claudeHome, agentHome: agentHome, lastWrite: map[string]int64{},
 		taskActivity: taskActivity{spans: map[string]workSpan{}, durations: duration.NewTracker()},
 	}
 }
@@ -244,11 +247,11 @@ func latestSessionFile(roots []string) (string, int64) {
 	return bestPath, bestMod
 }
 
-func latestClaudeSession(agentHome string) (string, int64) {
-	if agentHome == "" {
+func latestClaudeSession(claudeHome string) (string, int64) {
+	if claudeHome == "" {
 		return "", 0
 	}
-	return latestSessionFile([]string{filepath.Join(agentHome, ".claude", "projects"), filepath.Join(agentHome, ".claude", "sessions")})
+	return latestSessionFile([]string{filepath.Join(claudeHome, "projects"), filepath.Join(claudeHome, "sessions")})
 }
 
 func latestClineMessages(agentHome string) (string, int64) {
@@ -464,7 +467,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 				s.lastWrite[item.Source.AgentID] = *item.ModifiedMS
 			}
 		}
-		if path, mod := latestClaudeSession(s.agentHome); path != s.claudePath || mod != s.claudeMod {
+		if path, mod := latestClaudeSession(s.claudeHome); path != s.claudePath || mod != s.claudeMod {
 			s.claudePath, s.claudeMod = path, mod
 			s.claudeProbe = sessionprobe.Probe{}
 			if path != "" {
@@ -675,18 +678,26 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 	return engine.BuildState(snapshots, current.DockEdge, current.ShellMode, current.SidebarEdge, current.Appearance)
 }
 
-// codexTaskChoice shares only the path selected by the sampler. File reads and
+// taskChoice shares only the path selected by the sampler. File reads and
 // task publication run after releasing the sampler lock.
-func (s *processSampler) codexTaskChoice(state engine.State, current settings.Settings, now time.Time) *tasks.ObservedChoice {
-	if slices.Contains(current.DisabledAgents, "codex") || !slices.ContainsFunc(state.Snapshots, func(snapshot engine.Snapshot) bool {
-		return snapshot.ID == "codex" && snapshot.PID != nil
+func (s *processSampler) taskChoice(agent string, state engine.State, current settings.Settings, now time.Time) *tasks.ObservedChoice {
+	if slices.Contains(current.DisabledAgents, agent) || !slices.ContainsFunc(state.Snapshots, func(snapshot engine.Snapshot) bool {
+		return snapshot.ID == agent && snapshot.PID != nil
 	}) {
 		return nil
 	}
 	s.mu.Lock()
-	path := s.codexPath
+	codexPath, claudePath := s.codexPath, s.claudePath
 	s.mu.Unlock()
-	choice, ok := sessioncatalog.ObserveCodexArtifact(s.codexHome, path, now, time.Duration(current.WorkingWindow*float64(time.Second)))
+	window := time.Duration(current.WorkingWindow * float64(time.Second))
+	var choice tasks.ObservedChoice
+	var ok bool
+	switch agent {
+	case "codex":
+		choice, ok = sessioncatalog.ObserveCodexArtifact(s.codexHome, codexPath, now, window)
+	case "claude":
+		choice, ok = sessioncatalog.ObserveClaudeArtifact(s.claudeHome, claudePath, now, window)
+	}
 	if !ok {
 		return nil
 	}

@@ -210,6 +210,12 @@ func questionText(input map[string]any) string {
 
 // ProbeClaude mirrors the Rust Claude Code JSONL tail probe.
 func ProbeClaude(lines []string, path string) Probe {
+	probe, _, _ := ProbeClaudeSelected(lines, path)
+	return probe
+}
+
+// ProbeClaudeSelected returns the selected line and tool block, or -1 for an absent selection.
+func ProbeClaudeSelected(lines []string, path string) (Probe, int, int) {
 	sidechains := 0
 	lastInterruption := -1
 	decodable := false
@@ -223,7 +229,7 @@ func ProbeClaude(lines []string, path string) Probe {
 		}
 	}
 	if !decodable {
-		return Probe{Undecodable: true}
+		return Probe{Undecodable: true}, -1, -1
 	}
 	for index := len(lines) - 1; index >= 0; index-- {
 		if lastInterruption >= 0 && index <= lastInterruption {
@@ -242,14 +248,14 @@ func ProbeClaude(lines []string, path string) Probe {
 		}
 		message, _ := doc["message"].(map[string]any)
 		content, _ := message["content"].([]any)
-		var tools []map[string]any
+		var tools []int
 		hasText := false
 		text := ""
-		for _, item := range content {
+		for block, item := range content {
 			entry, _ := item.(map[string]any)
 			kind, _ := entry["type"].(string)
 			if kind == "tool_use" {
-				tools = append(tools, entry)
+				tools = append(tools, block)
 			} else if kind == "text" {
 				hasText = true
 				if value, ok := entry["text"].(string); ok {
@@ -258,29 +264,32 @@ func ProbeClaude(lines []string, path string) Probe {
 			}
 		}
 		if len(tools) > 0 {
-			pending := []map[string]any{}
+			var pending []int
 			for toolIndex := len(tools) - 1; toolIndex >= 0; toolIndex-- {
-				tool := tools[toolIndex]
+				block := tools[toolIndex]
+				tool, _ := content[block].(map[string]any)
 				id, _ := tool["id"].(string)
 				if id == "" || len(id) > 256 || strings.ContainsAny(id, "\r\n\t") {
 					continue
 				}
 				if !tailHasToolResult(lines[index+1:], id) {
-					pending = append(pending, tool)
+					pending = append(pending, block)
 				}
 			}
-			var chosen map[string]any
-			for _, tool := range pending {
+			chosenBlock := -1
+			for _, block := range pending {
+				tool, _ := content[block].(map[string]any)
 				name, _ := tool["name"].(string)
 				if name == "AskUserQuestion" || name == "ExitPlanMode" {
-					chosen = tool
+					chosenBlock = block
 					break
 				}
 			}
-			if chosen == nil && len(pending) > 0 {
-				chosen = pending[0]
+			if chosenBlock < 0 && len(pending) > 0 {
+				chosenBlock = pending[0]
 			}
-			if chosen != nil {
+			if chosenBlock >= 0 {
+				chosen, _ := content[chosenBlock].(map[string]any)
 				id, _ := chosen["id"].(string)
 				name, _ := chosen["name"].(string)
 				input, _ := chosen["input"].(map[string]any)
@@ -292,22 +301,22 @@ func ProbeClaude(lines []string, path string) Probe {
 					} else if value := questionText(input); value != "" {
 						question = value
 					}
-					return Probe{Signal: &Signal{Kind: SignalAttention, Fingerprint: fp, Message: question}, SubagentCount: sidechains}
+					return Probe{Signal: &Signal{Kind: SignalAttention, Fingerprint: fp, Message: question}, SubagentCount: sidechains}, index, chosenBlock
 				}
-				return Probe{Signal: &Signal{Kind: SignalActive, Fingerprint: fp, Message: describeTool(name, input)}, SubagentCount: sidechains}
+				return Probe{Signal: &Signal{Kind: SignalActive, Fingerprint: fp, Message: describeTool(name, input)}, SubagentCount: sidechains}, index, chosenBlock
 			}
 			continue
 		}
 		if hasText {
 			if ref, ok := ClaudeResultEventRef(doc); ok {
-				return Probe{Signal: &Signal{Kind: SignalCompleted, Fingerprint: fingerprint(path, ref)}, SubagentCount: sidechains}
+				return Probe{Signal: &Signal{Kind: SignalCompleted, Fingerprint: fingerprint(path, ref)}, SubagentCount: sidechains}, index, -1
 			}
 			key := text
 			if runes := []rune(text); len(runes) > 64 {
 				key = string(runes[:64])
 			}
-			return Probe{Signal: &Signal{Kind: SignalCompleted, Fingerprint: fingerprint(path, key)}, SubagentCount: sidechains}
+			return Probe{Signal: &Signal{Kind: SignalCompleted, Fingerprint: fingerprint(path, key)}, SubagentCount: sidechains}, index, -1
 		}
 	}
-	return Probe{SubagentCount: sidechains}
+	return Probe{SubagentCount: sidechains}, -1, -1
 }

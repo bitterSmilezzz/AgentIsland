@@ -22,6 +22,7 @@ import (
 	"agentisland.local/core/report"
 	"agentisland.local/core/settings"
 	"agentisland.local/core/skillspackage"
+	"agentisland.local/core/tasks"
 	"agentisland.local/core/trees"
 	"agentisland.local/desktop/internal/engine"
 	"agentisland.local/desktop/internal/layoutnative"
@@ -265,6 +266,7 @@ func main() {
 			api.SourceClaudeHome = filepath.Join(agentHomePath, ".claude")
 		}
 		sampler = newProcessSampler(codexHomePath, agentHomePath)
+		sampler.claudeHome = api.SourceClaudeHome
 		sampler.bindEventQueue(api.TaskEvents)
 		api.Notifier = remote.NewNotifier()
 		sampler.notifyOutbound = api.RemoteEvent
@@ -316,8 +318,14 @@ func main() {
 				snapshot := state()
 				if api.TasksPath != "" {
 					now := time.Now()
-					choice := sampler.codexTaskChoice(snapshot, api.SettingsSnapshot(), now)
-					api.PublishCodexObservation(choice, now.UnixMilli())
+					current := api.SettingsSnapshot()
+					var choices []tasks.ObservedChoice
+					for _, agent := range []string{"codex", "claude"} {
+						if choice := sampler.taskChoice(agent, snapshot, current, now); choice != nil {
+							choices = append(choices, *choice)
+						}
+					}
+					api.PublishTaskObservations(choices, now.UnixMilli())
 				}
 				api.Publish("engine://tick", snapshot)
 			}

@@ -106,20 +106,58 @@ func TestSamplerPublishesOnlyFreshLiveCodexArtifactChoice(t *testing.T) {
 	current := settings.Default()
 	process := processSample{pid: 902, start: 3, name: "codex", path: "/fixture/codex", memory: 1}
 	state := sampler.snapshotSamples([]processSample{process}, now, current)
-	choice := sampler.codexTaskChoice(state, current, now)
+	choice := sampler.taskChoice("codex", state, current, now)
 	if choice == nil || choice.Source.ThreadID == nil || *choice.Source.ThreadID != thread || choice.Observation.Artifact == nil || choice.Observation.Status != "ready" {
 		t.Fatal("sampler did not offer the fresh identified Codex result")
 	}
-	if sampler.codexTaskChoice(state, current, now.Add(time.Hour)) != nil {
+	if sampler.taskChoice("codex", state, current, now.Add(time.Hour)) != nil {
 		t.Fatal("expired source remained selectable")
 	}
 	current.DisabledAgents = []string{"codex"}
-	if sampler.codexTaskChoice(state, current, now) != nil {
+	if sampler.taskChoice("codex", state, current, now) != nil {
 		t.Fatal("disabled Codex remained selectable")
 	}
 	current.DisabledAgents = nil
-	if sampler.codexTaskChoice(sampler.snapshotSamples(nil, now, current), current, now) != nil {
+	if sampler.taskChoice("codex", sampler.snapshotSamples(nil, now, current), current, now) != nil {
 		t.Fatal("exited Codex remained selectable")
+	}
+}
+
+func TestSamplerOffersClaudeOnlyFromConfiguredLiveProjects(t *testing.T) {
+	const session = "11111111-2222-4333-8444-555555555555"
+	home := t.TempDir()
+	projects := filepath.Join(home, "projects", "fixture")
+	if err := os.MkdirAll(projects, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(projects, session+".jsonl")
+	transcript := `{"type":"assistant","isSidechain":false,"uuid":"123e4567-e89b-12d3-a456-426614174000","sessionId":"` + session + `","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"合成结束"}]}}`
+	if err := os.WriteFile(path, []byte(transcript+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	if err := os.Chtimes(path, now, now); err != nil {
+		t.Fatal(err)
+	}
+	sampler := newProcessSampler("", t.TempDir())
+	sampler.claudeHome = home
+	current := settings.Default()
+	process := processSample{pid: 903, start: 4, name: "claude", path: "/fixture/claude", memory: 1}
+	state := sampler.snapshotSamples([]processSample{process}, now, current)
+	choice := sampler.taskChoice("claude", state, current, now)
+	if choice == nil || choice.Source.AgentID != "claude" || choice.Observation.Artifact == nil || choice.Observation.Status != "ready" {
+		t.Fatal("configured Claude projects produced no live result")
+	}
+	if sampler.taskChoice("claude", state, current, now.Add(time.Hour)) != nil {
+		t.Fatal("stale Claude transcript remained eligible")
+	}
+	current.DisabledAgents = []string{"claude"}
+	if sampler.taskChoice("claude", state, current, now) != nil {
+		t.Fatal("disabled Claude remained selectable")
+	}
+	current.DisabledAgents = nil
+	if sampler.taskChoice("claude", sampler.snapshotSamples(nil, now, current), current, now) != nil {
+		t.Fatal("exited Claude remained selectable")
 	}
 }
 
@@ -156,7 +194,7 @@ func TestLatestClaudeSessionAndTail(t *testing.T) {
 	if err := os.Chtimes(newPath, newTime, newTime); err != nil {
 		t.Fatal(err)
 	}
-	path, mod := latestClaudeSession(home)
+	path, mod := latestClaudeSession(filepath.Join(home, ".claude"))
 	if path != newPath || mod == 0 {
 		t.Fatalf("latest: %s %d", path, mod)
 	}

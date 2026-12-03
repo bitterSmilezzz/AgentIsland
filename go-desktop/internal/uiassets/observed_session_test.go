@@ -157,7 +157,7 @@ func TestCodexObservationProjectsBoundTaskAndReadsTheSameEvent(t *testing.T) {
 	if !ok {
 		t.Fatal("clear Codex question not selected")
 	}
-	api.PublishCodexObservation(&choice, now.UnixMilli())
+	api.PublishTaskObservations([]tasks.ObservedChoice{choice}, now.UnixMilli())
 	if data := load(); data.Revision != created.Revision || len(data.Runs) != 0 {
 		t.Fatal("unbound observation wrote a task")
 	}
@@ -168,7 +168,7 @@ func TestCodexObservationProjectsBoundTaskAndReadsTheSameEvent(t *testing.T) {
 	if link.Code != http.StatusOK {
 		t.Fatalf("link: %d %s", link.Code, link.Body.String())
 	}
-	api.PublishCodexObservation(&choice, now.UnixMilli())
+	api.PublishTaskObservations([]tasks.ObservedChoice{choice}, now.UnixMilli())
 	waiting := load()
 	if len(waiting.Runs) != 1 || waiting.Runs[0].Status != "waiting" || len(waiting.EventReceipts) != 1 || len(waiting.Attentions) != 1 || !waiting.Attentions[0].Observed || len(waiting.Artifacts) != 1 {
 		t.Fatal("observed question and its receipt were not applied together")
@@ -184,14 +184,14 @@ func TestCodexObservationProjectsBoundTaskAndReadsTheSameEvent(t *testing.T) {
 	if body, err := os.ReadFile(api.TasksPath); err != nil || strings.Contains(string(body), "是否继续") || strings.Contains(string(body), path) || strings.Contains(string(body), "call-1") {
 		t.Fatal("task document stored source data beyond the allowed reference")
 	}
-	api.PublishCodexObservation(&choice, now.UnixMilli())
+	api.PublishTaskObservations([]tasks.ObservedChoice{choice}, now.UnixMilli())
 	rewritten, ok := observation(strings.Replace(question, "是否继续？", "这次改写", 1))
 	if !ok {
 		t.Fatal("modified selected event not observed")
 	}
 	restarted := fixtureAPI(t, 0)
 	restarted.TasksPath = api.TasksPath
-	if updated, err := restarted.projectCodexObservation(&rewritten, now.UnixMilli()); err != nil || updated != nil {
+	if updated, err := restarted.projectTaskObservations([]tasks.ObservedChoice{rewritten}, now.UnixMilli()); err != nil || updated != nil {
 		t.Fatalf("persisted receipt did not deduplicate after restart: %v", err)
 	}
 	if data := load(); data.Revision != waiting.Revision || len(data.EventReceipts) != 1 {
@@ -204,7 +204,7 @@ func TestCodexObservationProjectsBoundTaskAndReadsTheSameEvent(t *testing.T) {
 	if !ok {
 		t.Fatal("successful result not selected")
 	}
-	api.PublishCodexObservation(&reply, now.UnixMilli())
+	api.PublishTaskObservations([]tasks.ObservedChoice{reply}, now.UnixMilli())
 	ready := load()
 	if len(ready.Runs) != 1 || ready.Runs[0].Status != "ready" || ready.Attentions[0].State != "expired" || len(ready.EventReceipts) != 2 || len(ready.Artifacts) != 2 {
 		t.Fatal("completed result did not update that run and expire its question")
@@ -213,13 +213,131 @@ func TestCodexObservationProjectsBoundTaskAndReadsTheSameEvent(t *testing.T) {
 	if !ok {
 		t.Fatal("next result not selected")
 	}
-	api.PublishCodexObservation(&next, now.UnixMilli())
+	api.PublishTaskObservations([]tasks.ObservedChoice{next}, now.UnixMilli())
 	after := load()
 	if len(after.Runs) != 2 || len(after.EventReceipts) != 3 || after.Runs[0].ID != ready.Runs[0].ID || after.Runs[0].Revision != ready.Runs[0].Revision {
 		t.Fatal("a distinct completion overwrote prior run history")
 	}
 	if _, ok := sessioncatalog.ObserveCodexArtifact(api.SourceCodexHome, path, now.Add(2*time.Minute), time.Minute); ok {
 		t.Fatal("stale source remained eligible")
+	}
+}
+
+func TestTaskObservationBatchIncludesExactClaudeGateAndCodexResult(t *testing.T) {
+	const thread = "11111111-2222-4333-8444-555555555555"
+	const uuid = "123e4567-e89b-12d3-a456-426614174000"
+	dir := t.TempDir()
+	api := fixtureAPI(t, 0)
+	api.TasksPath = filepath.Join(dir, "tasks.v1.json")
+	api.SourceClaudeHome = filepath.Join(dir, "claude")
+	projects := filepath.Join(api.SourceClaudeHome, "projects", "fixture")
+	if err := os.MkdirAll(projects, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(projects, thread+".jsonl")
+	now := time.Unix(1_800_000_000, 0)
+	row := func(kind string, side bool, id, session string, blocks ...any) map[string]any {
+		return map[string]any{"type": kind, "isSidechain": side, "uuid": id, "sessionId": session, "message": map[string]any{"role": kind, "content": blocks}}
+	}
+	tool := func(name, id string, input map[string]any) map[string]any {
+		return map[string]any{"type": "tool_use", "name": name, "id": id, "input": input}
+	}
+	header := row("user", false, uuid, thread, map[string]any{"type": "text", "text": "合成任务"})
+	ask := row("assistant", false, uuid, thread, tool("AskUserQuestion", "question-1", map[string]any{
+		"questions": []any{map[string]any{"question": "请选择", "options": []any{map[string]any{"label": "继续"}}}},
+	}), tool("Read", "ordinary-tool", map[string]any{}))
+	foreign := row("user", false, uuid, "22222222-2222-4333-8444-555555555555", map[string]any{"type": "tool_result", "tool_use_id": "question-1"})
+	sidechain := row("user", true, uuid, thread, map[string]any{"type": "tool_result", "tool_use_id": "question-1"})
+	answer := row("user", false, uuid, thread, map[string]any{"type": "tool_result", "tool_use_id": "question-1"})
+	plan := row("assistant", false, uuid, thread, tool("ExitPlanMode", "plan-1", map[string]any{"planFilePath": "outside-plan"}))
+	complete := row("assistant", false, "323e4567-e89b-12d3-a456-426614174000", thread, map[string]any{"type": "text", "text": "原结果"})
+	complete["message"].(map[string]any)["stop_reason"] = "end_turn"
+	selectChoice := func(rows ...map[string]any) tasks.ObservedChoice {
+		t.Helper()
+		var lines []string
+		for _, value := range append([]map[string]any{header}, rows...) {
+			lines = append(lines, observedJSON(t, value))
+		}
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, now, now); err != nil {
+			t.Fatal(err)
+		}
+		choice, ok := sessioncatalog.ObserveClaudeArtifact(api.SourceClaudeHome, path, now, time.Minute)
+		if !ok {
+			t.Fatal("expected a verified Claude event")
+		}
+		return choice
+	}
+	newPrompt := row("user", false, uuid, thread, map[string]any{"type": "text", "text": "下一回合"})
+	if err := os.WriteFile(path, []byte(observedJSON(t, header)+"\n"+observedJSON(t, complete)+"\n"+observedJSON(t, newPrompt)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sessioncatalog.ObserveClaudeArtifact(api.SourceClaudeHome, path, now, time.Minute); ok {
+		t.Fatal("a newer main-session user turn did not retire the previous result")
+	}
+	claude := selectChoice(ask, foreign, sidechain)
+	if claude.Observation.Kind == nil || *claude.Observation.Kind != "answer" || claude.Observation.Artifact == nil {
+		t.Fatal("foreign tool result closed a main-session question")
+	}
+	codex := observedChoice(t, "/fixture/rollout-019c6e27-e55b-73d1-87d8-4e01f1f75043.jsonl", "result-one")
+	codex.Observation.Artifact = &tasks.ArtifactEvidence{Kind: "result_review", EventRef: strings.Repeat("a", 64)}
+	store := tasks.WriteStore{Path: api.TasksPath}
+	codexTask, err := store.Create("Codex 任务", nil, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claudeTask, err := store.Create("Claude 任务", nil, codexTask.Revision, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := store.Link(codexTask.Tasks[0].ID, codex.Source, claudeTask.Revision, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err = store.Link(claudeTask.Tasks[1].ID, claude.Source, bound.Revision, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := api.projectTaskObservations([]tasks.ObservedChoice{codex, claude}, now.UnixMilli())
+	if err != nil || current == nil || current.Revision != bound.Revision+1 || len(current.EventReceipts) != 2 || len(current.Artifacts) != 2 || len(current.Attentions) != 1 || current.Attentions[0].Kind != "answer" {
+		t.Fatalf("snapshot did not atomically project both sources: %v", err)
+	}
+	choices, err := api.ObservedSources.List()
+	if err != nil || len(choices) != 2 {
+		t.Fatal("one source was lost from the live list")
+	}
+	artifact := current.Artifacts[1]
+	response := layoutCall(api, "task_artifact_content", fmt.Sprintf(`{"id":%q,"runId":%q,"artifactId":%q,"expectedRevision":%d}`, current.Tasks[1].ID, artifact.RunID, artifact.ID, current.Revision))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "请选择") {
+		t.Fatal("projected Claude question is not readable")
+	}
+	gate := selectChoice(ask, answer, plan)
+	if gate.Observation.Kind == nil || *gate.Observation.Kind != "plan_approval" || gate.Observation.Artifact != nil {
+		t.Fatal("path-only plan needs a gate without a body reference")
+	}
+	updated, err := api.projectTaskObservations([]tasks.ObservedChoice{gate}, now.UnixMilli())
+	if err != nil || updated == nil || len(updated.Artifacts) != 2 || len(updated.Attentions) != 2 || updated.Attentions[0].State != "expired" || updated.Attentions[1].ArtifactID != nil || updated.Attentions[1].State != "open" {
+		t.Fatalf("missing plan body did not preserve only its gate: %v", err)
+	}
+	completion := selectChoice(ask, answer, plan, complete)
+	ready, err := api.projectTaskObservations([]tasks.ObservedChoice{completion}, now.UnixMilli())
+	if err != nil || ready == nil || ready.Runs[1].Status != "ready" || len(ready.Artifacts) != 3 || ready.Attentions[1].State != "expired" {
+		t.Fatalf("main result did not close the gate and mark ready: %v", err)
+	}
+	complete["message"].(map[string]any)["content"] = []any{map[string]any{"type": "text", "text": "原消息改写"}}
+	rewritten := selectChoice(complete)
+	if rewritten.Observation.Artifact.EventRef == completion.Observation.Artifact.EventRef {
+		t.Fatal("rewritten Claude message kept the same content version")
+	}
+	restarted := fixtureAPI(t, 0)
+	restarted.TasksPath = api.TasksPath
+	if replay, err := restarted.projectTaskObservations([]tasks.ObservedChoice{rewritten}, now.UnixMilli()); err != nil || replay != nil {
+		t.Fatalf("same Claude message reopened after restart: %v", err)
 	}
 }
 

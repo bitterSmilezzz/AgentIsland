@@ -140,8 +140,8 @@ type API struct {
 	After                 func(time.Duration, func()) LeaseTimer
 	LaunchSession         func(agents.Target) error
 	ObservedSources       tasks.ObservedSources
-	codexProjectedFile    os.FileInfo
-	codexProjectedEvent   string
+	projectedTaskFile     os.FileInfo
+	projectedTaskEvents   []string
 	Events                eventHub
 	sessionCatalog        sessioncatalog.Store
 }
