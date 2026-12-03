@@ -96,6 +96,7 @@ type API struct {
 	ProviderDir           string
 	CodexHome             string
 	SourceCodexHome       string
+	SourceClaudeHome      string
 	ExportDir             string
 	InstructionBackupsDir string
 	AgentHome             string
@@ -1874,7 +1875,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else {
-			if a.SourceCodexHome == "" {
+			if a.SourceCodexHome == "" && a.SourceClaudeHome == "" {
 				writeError(w, http.StatusServiceUnavailable, "来源事件正文未配置，请在来源工具中查看")
 				return
 			}
@@ -1885,7 +1886,12 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			}
 			for _, artifact := range data.Artifacts {
 				if artifact.ID == arguments.ArtifactID && artifact.EventRef != nil {
-					preview = sessioncatalog.ReadCodexArtifact(r.Context(), a.SourceCodexHome, *source, *artifact.EventRef, artifact.Kind, a.now().UnixMilli())
+					nowMS := a.now().UnixMilli()
+					if source.AgentID == "claude" {
+						preview = sessioncatalog.ReadClaudeArtifact(r.Context(), a.SourceClaudeHome, *source, *artifact.EventRef, artifact.Kind, nowMS)
+					} else {
+						preview = sessioncatalog.ReadCodexArtifact(r.Context(), a.SourceCodexHome, *source, *artifact.EventRef, artifact.Kind, nowMS)
+					}
 					break
 				}
 			}

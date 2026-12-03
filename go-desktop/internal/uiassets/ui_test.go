@@ -1283,6 +1283,120 @@ func TestTaskArtifactContentReadsExactCodexEvent(t *testing.T) {
 	}
 }
 
+func TestTaskArtifactContentReadsExactClaudeEvent(t *testing.T) {
+	const session = "11111111-2222-4333-8444-555555555555"
+	const uuid = "123e4567-e89b-12d3-a456-426614174000"
+	const resultRef = "7a6a6af4fb40937c0ac6b7b08865ada944960cad230976c81167fd66f7669f3a"
+	fields := func() map[string]any {
+		return map[string]any{"type": "assistant", "isSidechain": false, "uuid": uuid, "sessionId": session}
+	}
+	digest := func(value any) string {
+		t.Helper()
+		payload, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(payload)
+		return hex.EncodeToString(sum[:])
+	}
+	plan := map[string]any{"type": "tool_use", "id": "plan-1", "name": "ExitPlanMode", "input": map[string]any{"plan": "原内联方案"}}
+	later := map[string]any{"type": "tool_use", "id": "plan-2", "name": "ExitPlanMode", "input": map[string]any{"plan": "之后的方案"}}
+	question := map[string]any{"type": "tool_use", "id": "question-1", "name": "AskUserQuestion", "input": map[string]any{
+		"questions": []any{map[string]any{"question": "选择内容", "multiSelect": true, "options": []any{map[string]any{"label": "甲", "description": "说明"}}}},
+	}}
+	result := func(doc map[string]any, block map[string]any, stop string) map[string]any {
+		doc["message"] = map[string]any{"role": "assistant", "stop_reason": stop, "content": []any{block}}
+		return doc
+	}
+	textBlock := func(text string) map[string]any { return map[string]any{"type": "text", "text": text} }
+	toolRecord := func(blocks ...any) map[string]any {
+		doc := fields()
+		doc["message"] = map[string]any{"role": "assistant", "content": blocks}
+		return doc
+	}
+	privateDoc := fields()
+	privateDoc["isSecret"], privateDoc["is_secret"] = false, true
+	sidechain := fields()
+	sidechain["isSidechain"] = true
+	otherSession := fields()
+	otherSession["sessionId"] = "22222222-2222-4333-8444-555555555555"
+	privateBlock := textBlock("阻止展示")
+	privateBlock["is_secret"] = "unknown"
+	privatePart := result(fields(), privateBlock, "end_turn")
+	for _, test := range []struct {
+		name, kind, ref, want, notice string
+		doc                           map[string]any
+		pathOnlyPlan                  bool
+	}{
+		{name: "frozen Rust result reference", kind: "result_review", ref: resultRef, want: "done", doc: result(fields(), textBlock("done"), "end_turn")},
+		{name: "inline historical plan", kind: "plan_approval", ref: digest(plan), want: "原内联方案", doc: toolRecord(later, plan)},
+		{name: "question options", kind: "answer", ref: digest(question), want: "选择内容\n可多选\n• 甲 — 说明", doc: toolRecord(question)},
+		{name: "document private flag", kind: "result_review", ref: resultRef, notice: "涉及私密输入", doc: result(privateDoc, textBlock("done"), "end_turn")},
+		{name: "text block private flag", kind: "result_review", ref: digest([]any{uuid, privatePart["message"]}), notice: "涉及私密输入", doc: privatePart},
+		{name: "sidechain result", kind: "result_review", ref: resultRef, notice: "对应版本未在可读范围", doc: result(sidechain, textBlock("done"), "end_turn")},
+		{name: "other session record", kind: "result_review", ref: resultRef, notice: "对应版本未在可读范围", doc: result(otherSession, textBlock("done"), "end_turn")},
+		{name: "same message rewritten", kind: "result_review", ref: resultRef, notice: "对应版本未在可读范围", doc: result(fields(), textBlock("改写"), "end_turn")},
+		{name: "plan file path only", kind: "plan_approval", notice: "对应版本未在可读范围", pathOnlyPlan: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := fixtureAPI(t, 0)
+			dir := t.TempDir()
+			api.TasksPath, api.SourceClaudeHome = filepath.Join(dir, "tasks.v1.json"), filepath.Join(dir, "claude")
+			projects := filepath.Join(api.SourceClaudeHome, "projects", "fixture")
+			if err := os.MkdirAll(projects, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(projects, session+".jsonl")
+			if test.pathOnlyPlan {
+				outside := filepath.Join(dir, "outside.plan")
+				if err := os.WriteFile(outside, []byte("文件路径不授予方案访问"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				tool := map[string]any{"type": "tool_use", "id": "path-plan", "name": "ExitPlanMode", "input": map[string]any{"planFilePath": outside}}
+				test.doc, test.ref = toolRecord(tool), digest(tool)
+			}
+			line, err := json.Marshal(test.doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			header := `{"type":"user","uuid":"22222222-2222-4333-8444-555555555555","sessionId":"` + session + `","isSidechain":false}`
+			if err := os.WriteFile(path, []byte(header+"\n"+string(line)+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			run := "r1"
+			pathHash := sha256.Sum256([]byte(path))
+			source := &tasks.Source{AgentID: "claude", SessionID: hex.EncodeToString(pathHash[:])}
+			data := tasks.Default()
+			data.Revision = 2
+			data.Tasks = []tasks.Task{{ID: "t1", Title: "任务", CurrentRunID: &run, CreatedMS: 1, UpdatedMS: 1, Revision: 1}}
+			data.Runs = []tasks.Run{{ID: run, TaskID: "t1", Source: source, Status: "ready", StartedMS: 1, Revision: 1}}
+			data.Artifacts = []tasks.Artifact{{ID: "a1", RunID: run, Title: "来源产出", Revision: 1, Kind: test.kind, EventRef: &test.ref}}
+			payload, err := json.Marshal(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(api.TasksPath, payload, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			response := layoutCall(api, "task_artifact_content", `{"id":"t1","runId":"r1","artifactId":"a1","expectedRevision":2}`)
+			if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("Claude preview response: %d %s", response.Code, response.Body.String())
+			}
+			var content tasks.Content
+			if err := json.Unmarshal(response.Body.Bytes(), &content); err != nil {
+				t.Fatal(err)
+			}
+			if test.want != "" {
+				if !content.Available || content.Text == nil || *content.Text != test.want {
+					t.Fatalf("wrong Claude source content: %s", content.Notice)
+				}
+			} else if content.Available || content.Text != nil || !strings.Contains(content.Notice, test.notice) {
+				t.Fatalf("unexpected Claude source outcome: %s", content.Notice)
+			}
+		})
+	}
+}
+
 func TestTaskArtifactExportSavesOnlyVerifiedLocalBodies(t *testing.T) {
 	const limit = 10 * 1024 * 1024
 	for _, test := range []struct {

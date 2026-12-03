@@ -260,6 +260,10 @@ func main() {
 		home, _ := os.UserHomeDir()
 		codexHomePath, agentHomePath := resolveHomes(*codexHome, *agentHome, home)
 		api.SourceCodexHome = codexHomePath
+		api.SourceClaudeHome = *claudeHome
+		if api.SourceClaudeHome == "" && agentHomePath != "" {
+			api.SourceClaudeHome = filepath.Join(agentHomePath, ".claude")
+		}
 		sampler = newProcessSampler(codexHomePath, agentHomePath)
 		sampler.bindEventQueue(api.TaskEvents)
 		api.Notifier = remote.NewNotifier()
