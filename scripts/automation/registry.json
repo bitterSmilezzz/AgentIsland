@@ -292,7 +292,7 @@
         "not02.delivery",
         "not02.latencyconsistency"
       ],
-      "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。**2026-12-03 核清「SMTP 服务端」这件事的两半**：同步的那一半**已有**验收——scripts/test-smtp-delivery.py 里的 MockSmtpServer 是真实本地 TCP 端点，跑完整 EHLO→AUTH→MAIL FROM→RCPT TO→DATA→QUIT 序列，并区分 5xx 永久拒绝与 4xx 可重试。因此「SMTP 服务端」不是缺口。真正的两个缺口是：① **异步 DSN 退信**——真实 MTA 在事后把退信通知发回来，需要另一个常驻接收端，是独立子系统（本构建明确收不到：go-core/remote/notifier.go 的注释写明 which this build cannot receive；go-core/remote/bounce_test.go 钉着「退信是收件人判决、不是传输失败」「投递标签从不声称送达」）。② **模板细则**——需求矩阵有「模板Unicode」场景，但未指明是哪几类邮件、什么触发条件，缺口径。待做：异步 DSN 退信接收、模板细则",
+      "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。**2026-12-03 核清「SMTP 服务端」这件事的两半**：同步的那一半**已有**验收——scripts/test-smtp-delivery.py 里的 MockSmtpServer 是真实本地 TCP 端点，跑完整 EHLO→AUTH→MAIL FROM→RCPT TO→DATA→QUIT 序列，并区分 5xx 永久拒绝与 4xx 可重试。因此「SMTP 服务端」不是缺口。真正的两个缺口是：① **异步 DSN 退信**——真实 MTA 在事后把退信通知发回来，需要另一个常驻接收端，是独立子系统（本构建明确收不到：go-core/remote/notifier.go 的注释写明 which this build cannot receive；go-core/remote/bounce_test.go 钉着「退信是收件人判决、不是传输失败」「投递标签从不声称送达」）。② **模板细则**——邮件**类别已由需求基线给出**（docs/spec/需求.md 第 39 行写明「事件邮件、失败、摘要/报告」三类），缺的是每类的触发条件、模板内容与逐类验收细则；矩阵只有「模板Unicode」一个场景 token，未细化到逐类。待做：异步 DSN 退信接收、模板细则",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
