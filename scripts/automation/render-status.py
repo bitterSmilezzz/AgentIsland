@@ -97,6 +97,16 @@ def validate(registry: dict) -> list[str]:
         for field in ("id", "title", "status", "evidence"):
             if not bug.get(field):
                 errors.append(f"open_bugs 条目缺 {field}: {bug}")
+        # These fields are pasted verbatim into one Markdown table row. A real
+        # newline breaks that row in two and silently corrupts the table -- the
+        # "generated == registry" check cannot see it, because both sides agree
+        # on the broken text. BUG-032 and BUG-038 each shipped that way.
+        for field in ("title", "evidence"):
+            value = bug.get(field)
+            if isinstance(value, str) and ("\n" in value or "\r" in value):
+                errors.append(
+                    f"open_bugs 的 {field} 不能含换行（会被原样拼进表格行）：{bug.get('id')}"
+                )
     return errors
 
 
