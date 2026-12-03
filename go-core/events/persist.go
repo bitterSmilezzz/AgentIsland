@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"agentisland.local/core/agents"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -19,6 +18,8 @@ const (
 	ledgerMaxBytes    = 8 * 1024 * 1024
 	ledgerIdentityCap = 1024
 )
+
+var errUnsafeLedgerFile = errors.New("通知账本不是安全的普通文件")
 
 type storedEvent struct {
 	ID                  string  `json:"id"`
@@ -193,18 +194,17 @@ func (q *Queue) disableLocked(state *persistence, err error) error {
 }
 
 func readLedger(path string) (*ledgerPayload, error) {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if errors.Is(err, unix.ENOENT) {
+	file, err := openLedgerFile(path)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("通知账本无法读取：%w", err)
 	}
-	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return nil, errors.New("通知账本不是安全的普通文件")
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errUnsafeLedgerFile
 	}
 	if info.Size() > ledgerMaxBytes {
 		return nil, errors.New("通知账本超过大小上限")
@@ -395,7 +395,7 @@ func writeLedger(path string, payload ledgerPayload) error {
 		return errors.New("通知账本无法编码")
 	}
 	dir := filepath.Dir(path)
-	staged, err := os.CreateTemp(dir, ".notify-ledger-*")
+	staged, err := createLedgerTemp(dir)
 	if err != nil {
 		return errors.New("通知账本无法暂存")
 	}
@@ -407,9 +407,6 @@ func writeLedger(path string, payload ledgerPayload) error {
 			os.Remove(name)
 		}
 	}()
-	if err := staged.Chmod(0o600); err != nil {
-		return errors.New("通知账本权限无法设置")
-	}
 	if _, err := staged.Write(body); err != nil {
 		return errors.New("通知账本无法写入")
 	}

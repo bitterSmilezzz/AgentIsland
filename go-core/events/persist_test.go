@@ -2,11 +2,14 @@ package events
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -35,7 +38,7 @@ func TestNotifyLedgerRestoresWithoutPrivateBodies(t *testing.T) {
 		t.Fatalf("persistence status: %+v", status)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("ledger permissions: %v %v", info, err)
 	}
 	body, err := os.ReadFile(path)
@@ -82,12 +85,11 @@ func TestNotifyLedgerRestoresWithoutPrivateBodies(t *testing.T) {
 func TestNotifyLedgerPreservesMalformedFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notify-ledger.json")
 	original := []byte("{not-json")
-	if err := os.WriteFile(path, original, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeLedgerFixture(t, path, original)
 	queue := NewQueue()
-	if err := queue.EnablePersistence(path); err == nil {
-		t.Fatal("malformed ledger was accepted")
+	t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+	if err := queue.EnablePersistence(path); err == nil || err.Error() != "通知账本损坏" {
+		t.Fatalf("expected JSON parsing to reject the fixture, got %v", err)
 	}
 	body, err := os.ReadFile(path)
 	if err != nil || string(body) != string(original) {
@@ -98,28 +100,61 @@ func TestNotifyLedgerPreservesMalformedFile(t *testing.T) {
 	}
 }
 
-func TestNotifyLedgerRejectsSymlinkAndUnknownAgent(t *testing.T) {
+func TestNotifyLedgerRejectsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target.json")
-	if err := os.WriteFile(target, []byte("{}"), 0o600); err != nil {
+	if err := writeLedger(target, ledgerPayload{SchemaVersion: ledgerSchema}); err != nil {
 		t.Fatal(err)
+	}
+	if payload, err := readLedger(target); err != nil || payload == nil {
+		t.Fatalf("the symlink target must itself be a valid ledger: %v", err)
 	}
 	link := filepath.Join(dir, "link.json")
 	if err := os.Symlink(target, link); err != nil {
+		const windowsPrivilegeNotHeld = syscall.Errno(1314)
+		if runtime.GOOS == "windows" && errors.Is(err, windowsPrivilegeNotHeld) {
+			t.Skip("Windows account lacks permission to create symbolic links")
+		}
 		t.Fatal(err)
 	}
-	if err := NewQueue().EnablePersistence(link); err == nil {
-		t.Fatal("symlink ledger was accepted")
+	queue := NewQueue()
+	t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+	if err := queue.EnablePersistence(link); !errors.Is(err, errUnsafeLedgerFile) {
+		t.Fatalf("expected the link to be rejected as unsafe, got %v", err)
 	}
+}
 
-	path := filepath.Join(dir, "notify-ledger.json")
+func TestNotifyLedgerRejectsUnknownAgent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify-ledger.json")
 	payload := ledgerPayload{SchemaVersion: ledgerSchema, Pending: []storedEvent{{ID: "one", AgentID: "not-a-profile", EventType: "attention"}}}
-	body, _ := json.Marshal(payload)
-	if err := os.WriteFile(path, body, 0o600); err != nil {
+	body, err := json.Marshal(payload)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := NewQueue().EnablePersistence(path); err == nil {
-		t.Fatal("unknown agent was accepted")
+	writeLedgerFixture(t, path, body)
+	queue := NewQueue()
+	t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+	if err := queue.EnablePersistence(path); err == nil || err.Error() != "通知账本事件字段无效" {
+		t.Fatalf("expected event validation to reject the unknown agent, got %v", err)
+	}
+}
+
+func writeLedgerFixture(t *testing.T, path string, body []byte) {
+	t.Helper()
+	file, err := createLedgerTemp(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	if _, err := file.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(file.Name(), path); err != nil {
+		t.Fatal(err)
 	}
 }
 
