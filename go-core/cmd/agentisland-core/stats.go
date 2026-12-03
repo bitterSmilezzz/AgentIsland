@@ -91,10 +91,16 @@ func runGatewayStats(args []string) int {
 		ledger.RequestCounts
 		SchemaVersion int    `json:"schema_version"`
 		Model         string `json:"model,omitempty"`
-		Requests      int    `json:"requests"`
-		OK            int    `json:"ok"`
-		Failed        int    `json:"failed"`
-		Interrupted   int    `json:"interrupted"`
+		// Requests is the number of served journal entries, not the number of
+		// client requests: one request retried three times records three entries.
+		// The count stays entry-based on purpose so earlier readers keep their
+		// meaning (TestGatewayStatsSeparatesRequestsFromAttempts pins it). Read
+		// RecordedRequests for the de-duplicated per-RequestID figure; a reader
+		// that reports "requests" as client submissions must use that one.
+		Requests    int `json:"requests"`
+		OK          int `json:"ok"`
+		Failed      int `json:"failed"`
+		Interrupted int `json:"interrupted"`
 		// Measured reports whether there was data to compute the rates from.
 		// False means "not measured", never "healthy".
 		Measured     bool           `json:"measured"`
