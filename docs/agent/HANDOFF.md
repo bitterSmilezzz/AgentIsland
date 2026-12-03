@@ -91,7 +91,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | GW-08 / GW-13 登记校准 | 覆盖说明 | 会话维度按 ADR 0061 写成「已定案不做 + 解封条件」，别再写成开放前置 |
 | 第六节：非账单会话身份 | `docs/spec/待决项对照.md` | 见 §2 末 |
 | SUP-01 编译后二进制分派 | 门禁 | 需先能在门禁里复用 `pkg01.bundle` 的构建产物；argv 解析层已由 `sup01.clidispatch` 覆盖 |
-| TASK-06 审查质量度量 | 纯函数 | 需要先定审查报告的数据形状（阻断/建议/提示分级）——**这条本身是决策** |
+| TASK-06 审查内容质量 | 自动化管线 | 闭环机制与形状门禁都已落地（`task06.reviewloop` 跑 `scripts/test-review-loop-contract.py`，口径见 `docs/spec/审查闭环口径.md`）。缺的是**真实审查 driver**：当前固定 `deterministic-mock`，真实 driver 被 `trusted_authorization_policy_unconfigured` 拦住，属 ADR 0040 授权边界——**这是决策，不是缺数据结构** |
 | OPS-01 分段判据 | `scripts/` 侧 | 与 ADR 0019「稳定高占用不扣分」口径要一起定，别单独加结论 |
 
 ## 5. 还没查清的外部/取证项

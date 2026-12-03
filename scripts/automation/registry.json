@@ -414,7 +414,7 @@
       "checks": [
         "task06.reviewloop"
       ],
-      "coverage_note": "partial — Go 现有 task06.reviewloop 覆盖**闭环机制**：一次性只读工作区、前后指纹对拍（宣称只读不算只读）、作者≠审查者、修改后重审、结果不越权批准。Rust 侧的 task06.quality 是**内容质量度量**：覆盖度（漏审任一关键文件即不能 pass）、发现分级（存在阻断项时结论不得 pass）、结论与证据自洽（pass 却列阻断项即拒绝）、重审必须重新覆盖被改文件。Go 侧没有这层判据，所以「漏审却给 pass」与认真审过的结论仍然长得一样。待做：审查质量度量",
+      "coverage_note": "partial — 审查闭环的**机制**已落地并有形状门禁：task06.reviewloop 跑 scripts/test-review-loop-contract.py，逐条把 TASK-06 的四个 token 钉到实现锚点（审查前门禁先绿、独立只读审查（一次性工作区收权限 + 前后指纹对拍，写了源码即 review_source_modified）、审查绑定被审内容（verdict/input_digest/run_id/round 必须对上）、作者≠审查者（review_identity_invalid）、修改后重审（有界，revision_limit_exhausted）、结果不越权批准（verdict=pass 只产出 local-only-candidate，真正合并仍走 publish.py 的 candidate.verify 全链））。口径见 docs/spec/审查闭环口径.md。缺口不是「缺审查报告的数据结构」——此前这么写是错的：闭环跑在自动化管线（scripts/automation/pipeline.py 的 development 轮次）里，Review 类型不在 go-core/tasks 是自然的。真正缺的是**内容质量**这一层：审查 driver 当前固定为 deterministic-mock（scripts/automation/pipeline.py 的 review_kind），真实 driver 与真实作者 driver 同受 trusted_authorization_policy_unconfigured 拦住，属 ADR 0040 的授权边界，不在决策前绕过；严格模式 --require-independent-review 下 mock 直接不够格。所以 task06.quality 的解锁条件是一条授权决策，不是补数据结构。",
       "status": "partial"
     },
     "TASK-07": {
