@@ -108,7 +108,7 @@
         "sup02.firstsnap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup02.actions、sup02.firstsnap。",
+      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。",
       "status": "partial"
     },
     "SUP-03": {
@@ -117,7 +117,7 @@
         "sup03.sessions"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：sup03.sessions。",
+      "coverage_note": "partial — Go 主线 sup03.sessions（57 条断言）测 app/ui/js/sessions-page.js 的 sessionRows/filterSessionRows/sessionOpenAction/sessionListHtml，覆盖本需求的三个关键判据：提醒绑定触发它的会话运行（rows[0].records[0].runId 必须是当前来源对应的那条运行）、历史记录不得继承任务的当前来源（rows[1] 显式断言「history never inherits task current source」）、并发不串号（同一 task 下多个 source 的 run 分别归位，missing task 的 run 不并入）。打开来源不自动批准：sessionOpenAction 只给出来源与运行记录，不产生批准动作。Rust 侧 sup03.sessions 与本需求同名，Go 侧仍在用，不是缺口。",
       "status": "partial"
     },
     "SUP-04": {
