@@ -7,24 +7,16 @@ import (
 	"os"
 	"path/filepath"
 	"sync/atomic"
-	"syscall"
 	"time"
 
-	"agentisland.local/core/agents"
 	"agentisland.local/core/audit"
-	"agentisland.local/core/cleaner"
 	"agentisland.local/core/events"
 	"agentisland.local/core/forecast"
 	"agentisland.local/core/layout"
-	"agentisland.local/core/otlp"
-	"agentisland.local/core/plan"
 	"agentisland.local/core/projectauth"
 	"agentisland.local/core/remote"
-	"agentisland.local/core/report"
 	"agentisland.local/core/settings"
 	"agentisland.local/core/skillspackage"
-	"agentisland.local/core/tasks"
-	"agentisland.local/core/trees"
 	"agentisland.local/desktop/internal/engine"
 	"agentisland.local/desktop/internal/layoutnative"
 	"agentisland.local/desktop/internal/uiassets"
@@ -243,197 +235,21 @@ func main() {
 			log.Printf("notification ledger disabled: %v", err)
 		}
 	}
-	var sampler *processSampler
-	var liveState func() engine.State
+	var agentHomePath string
 	if *demo || *motionSmoke {
 		api.TokenForecast = func() forecast.Report {
 			return forecast.Evaluate(12080000, 0.84, api.SettingsSnapshot().DailyTokenBudget, time.Now())
 		}
 	} else {
-		api.TokenForecast = func() forecast.Report {
-			current := api.EngineState()
-			if state, ok := current.(engine.State); ok {
-				return forecast.Evaluate(state.GrandTotal.Tokens24h, state.GrandTotal.Cost24h, api.SettingsSnapshot().DailyTokenBudget, time.Now())
-			}
-			return forecast.Evaluate(0, 0, api.SettingsSnapshot().DailyTokenBudget, time.Now())
-		}
-	}
-	if !*demo && !*motionSmoke {
 		home, _ := os.UserHomeDir()
-		codexHomePath, agentHomePath := resolveHomes(*codexHome, *agentHome, home)
-		api.SourceCodexHome = codexHomePath
+		api.SourceCodexHome, agentHomePath = resolveHomes(*codexHome, *agentHome, home)
 		api.SourceClaudeHome = *claudeHome
 		if api.SourceClaudeHome == "" && agentHomePath != "" {
 			api.SourceClaudeHome = filepath.Join(agentHomePath, ".claude")
 		}
-		sampler = newProcessSampler(codexHomePath, agentHomePath)
-		sampler.claudeHome = api.SourceClaudeHome
-		sampler.bindEventQueue(api.TaskEvents)
 		api.Notifier = remote.NewNotifier()
-		sampler.notifyOutbound = api.RemoteEvent
-		api.EngineReport = func(agentID string) any {
-			if sampler == nil {
-				return nil
-			}
-			sampler.disabledAgents = api.SettingsSnapshot().DisabledAgents
-			report := sampler.tokenReport(agentID)
-			if agentID != "" && report.Usage.TokensTotal == 0 && report.Usage.Tokens24h == 0 && len(report.Models24h) == 0 {
-				return nil
-			}
-			return report
-		}
-		if *settingsDir != "" {
-			history, err := openCompletionHistory(filepath.Join(*settingsDir, "dedup-state.json"))
-			if err != nil {
-				log.Print("completion history unreadable; persistence disabled")
-			}
-			sampler.taskActivity.completed = history
-		}
-		state := func() engine.State {
-			current := api.SettingsSnapshot()
-			result := sampler.snapshotState(current)
-			if api.TaskEvents != nil {
-				result.LatestEvent, result.PendingEvents, result.EventNavigation = api.TaskEvents.Snapshot()
-				result.NotifyPersistence = api.TaskEvents.PersistenceStatus()
-				result.NotifyRestored = int64(api.TaskEvents.RestoredCount())
-				stats := api.TaskEvents.Stats()
-				result.NotifyDuplicates = int64(stats.Duplicates)
-				result.NotifyConflicts = int64(stats.Conflicts)
-				result.NotifyEvicted = int64(stats.Evicted)
-				result.NotifyUnacked = result.PendingEvents
-				if result.LatestEvent != nil {
-					result.NotifyUnacked++
-				}
-			}
-			if api.Notifier != nil {
-				result.NotifyOutbound = api.Notifier.LatencySummary()
-			}
-			return result
-		}
-		liveState = state
-		api.EngineState = func() any { return state() }
-		go func() {
-			ticker := time.NewTicker(2 * time.Second)
-			defer ticker.Stop()
-			for range ticker.C {
-				snapshot := state()
-				if api.TasksPath != "" {
-					now := time.Now()
-					current := api.SettingsSnapshot()
-					captures := func() *plan.Store {
-						runtime, err := api.ClaudePlanRuntimeForSampler()
-						if err != nil {
-							return nil
-						}
-						return runtime.Captures()
-					}
-					sampler.planCaptures = captures
-					api.PlanCaptures = captures
-					var choices []tasks.ObservedChoice
-					for _, agent := range []string{"codex", "claude"} {
-						if choice := sampler.taskChoice(agent, snapshot, current, now); choice != nil {
-							choices = append(choices, *choice)
-						}
-					}
-					api.PublishTaskObservations(choices, now.UnixMilli())
-				}
-				api.Publish("engine://tick", snapshot)
-			}
-		}()
 	}
-	api.AuditCSV = func() audit.Export {
-		if liveState == nil {
-			return audit.Export{}
-		}
-		return audit.CSV(auditSnapshots(liveState()), time.Now())
-	}
-	api.AuditMarkdown = func() audit.Export {
-		if liveState == nil {
-			return audit.Export{}
-		}
-		return auditMarkdown(liveState(), api.TaskEvents, time.Now())
-	}
-	api.TerminateAgent = func(agent string, pid *int) uiassets.TerminateReceipt {
-		// Every refusal names itself. The interface tells the user to reset a
-		// hung agent, so a silent no-op would read as "done" when nothing was.
-		if pid == nil {
-			return uiassets.TerminateReceipt{Reason: "没有进程号"}
-		}
-		if *pid < cleaner.MinTargetPID {
-			return uiassets.TerminateReceipt{Reason: "进程号无效"}
-		}
-		if sampler == nil {
-			return uiassets.TerminateReceipt{Reason: "采样器不可用"}
-		}
-		var profile *agents.AgentProfile
-		for _, candidate := range agents.BuiltinProfiles() {
-			if candidate.ID == agent {
-				profile = &candidate
-				break
-			}
-		}
-		if profile == nil {
-			return uiassets.TerminateReceipt{Reason: "未知档案"}
-		}
-		hit, ok := sampler.locate(*pid)
-		if !ok {
-			return uiassets.TerminateReceipt{Reason: "未找到该进程"}
-		}
-		// The argv match is what keeps this from killing an unrelated process
-		// that happened to reuse the pid.
-		if !cleaner.ProfileMatchesArgv(*profile, hit.Name, hit.Path, readProcessArgs(*pid)) {
-			return uiassets.TerminateReceipt{Reason: "进程与档案不匹配"}
-		}
-		alive := func(target int) bool { return syscall.Kill(target, 0) == nil }
-		cleaner.Terminate(*pid, func(target, signal int) error { return syscall.Kill(target, syscall.Signal(signal)) }, alive, 300*time.Millisecond)
-		if alive(*pid) {
-			return uiassets.TerminateReceipt{Reason: "已发送终止信号，进程仍在运行"}
-		}
-		return uiassets.TerminateReceipt{Terminated: true, Reason: "已终止"}
-	}
-	api.ExportOTLP = func(endpoint string) (otlp.Receipt, error) {
-		if liveState == nil {
-			return otlp.Receipt{}, otlp.ErrUnavailable
-		}
-		state := liveState()
-		running := uint32(0)
-		for _, snap := range state.Snapshots {
-			if snap.PID != nil {
-				running++
-			}
-		}
-		return otlp.Export(endpoint, otlp.Snapshot{TokensTotal: state.GrandTotal.TokensTotal, CostTotal: state.GrandTotal.CostTotal, AgentsRunning: running, PendingEvents: state.PendingEvents, Version: api.Version}, time.Now())
-	}
-	api.TokenReportCSV = func(rangeValue string) report.Export {
-		if sampler == nil {
-			return report.Export{}
-		}
-		return report.CSV(sampler.tokenTimeline(rangeValue), time.Now())
-	}
-	api.TokenReportMarkdown = func(rangeValue string) report.Export {
-		if sampler == nil {
-			return report.Export{}
-		}
-		timeline := sampler.tokenTimeline(rangeValue)
-		grandTokens := int64(0)
-		grandCost := 0.0
-		if liveState != nil {
-			grandTokens = liveState().GrandTotal.TokensTotal
-			grandCost = liveState().GrandTotal.CostTotal
-		}
-		return report.Markdown(timeline, grandTokens, grandCost, time.Now())
-	}
-	api.AgentTree = func(agent string) (trees.Report, bool) {
-		if sampler == nil || liveState == nil {
-			return trees.Report{}, false
-		}
-		for _, snap := range liveState().Snapshots {
-			if snap.ID == agent && snap.PID != nil {
-				return sampler.tree(uint32(*snap.PID)), true
-			}
-		}
-		return trees.Report{}, false
-	}
+	bindLiveMonitor(api, agentHomePath)
 	if *motionSmoke {
 		api.MotionEnabled = true
 		api.MotionStarted = &atomic.Bool{}

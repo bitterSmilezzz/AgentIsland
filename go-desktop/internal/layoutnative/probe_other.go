@@ -6,14 +6,7 @@ import (
 	"errors"
 
 	"agentisland.local/core/agents"
-	"agentisland.local/core/layout"
 )
-
-type Probe struct {
-	Displays []layout.DisplayArea
-	Windows  []layout.WindowCandidate
-	Warnings []string
-}
 
 func Trusted() bool { return false }
 

@@ -213,13 +213,6 @@ import (
 	"agentisland.local/core/layout"
 )
 
-type Probe struct {
-	Displays []layout.DisplayArea
-	Windows  []layout.WindowCandidate
-	Warnings []string
-	Handles  map[string]layout.Handle
-}
-
 func Trusted() bool { return C.axTrusted() == 1 }
 
 func randomID() string {

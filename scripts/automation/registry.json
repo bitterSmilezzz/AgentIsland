@@ -5931,10 +5931,10 @@
     },
     {
       "id": "BUG-038",
-      "title": "Windows 桌面编译缺少窗口、进程及 top 平台实现",
+      "title": "Windows 桌面已解除编译阻塞，仍缺进程采样、完成历史、终止与窗口排列",
       "status": "open",
       "requirement": "SUP-01",
-      "evidence": "核心库在 Windows amd64 交叉构建通过后，GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go -C go-desktop build ./... 失败。cmd/agentisland/main.go 的非 Darwin Probe 无 Handles，processSampler、newProcessSampler、openCompletionHistory、readProcessArgs 未定义，syscall.Kill 不可用。cmd/agentisland/top.go 还缺 newTopBoard。需分别核对 Windows 平台能力与已声明的降级边界。"
+      "evidence": "原失败：layoutnative 的 Probe 在 darwin 与其它的平台各有一份且字段漂移（非 Darwin 缺 Handles）；main.go 的实时监控接线绑定 Darwin 采样器、completionHistory 与 syscall.Kill；top.go 缺非 Darwin 的 newTopBoard。处置：Probe 收敛为共享类型 probe.go；实时监控接线搬到 monitor_darwin.go，非 Darwin 的 bindLiveMonitor 不设置回调，桥接对 get_engine_state、token_forecast、get_report、audit 导出、token 报表、agent_process_tree、terminate_agent 均已有 nil 分支并返回明确的不支持响应（逐项已核对，plan_captures 读点 ui.go:1896 亦有 nil 兜底）；top 的非 Darwin 板返回 nil，走既有的「本构建没有进程采集器」出口。Windows amd64 的 go-desktop build、vet 与全部测试包交叉编译通过。仍未实现：Windows 进程采样、完成历史持久化（dedup-state.json 只有 darwin 实现）、进程终止（syscall.Kill 不可用）与窗口排列，这些入口在 Windows 上返回不可用而不是伪造数据。Windows 原生运行未验。"
     }
   ]
 }
