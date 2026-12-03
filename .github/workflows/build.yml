@@ -117,6 +117,12 @@ jobs:
         run: go -C go-core vet ./...
       - name: 运行 Windows 核心库测试
         run: go -C go-core test -count=1 ./...
+      # A passing or skipped test prints nothing without -v, so "absent from the
+      # failure log" cannot be read as PASS. This step prints the native verdict
+      # for the ledger and lock contracts, including whether the symlink case was
+      # skipped for missing privilege (which would leave reparse rejection unproven).
+      - name: 打印 Windows 账本与锁的原生判定
+        run: go -C go-core test -count=1 -v -run "TestNotifyLedgerRejectsSymlink|TestWindowsLedger|TestExclusiveAcquireAcrossProcesses" ./events/ ./gateway/gatewaylock/
       - name: 暂存内嵌界面
         shell: bash
         run: sh scripts/stage-go-ui.sh
