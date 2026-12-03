@@ -86,6 +86,24 @@ func TestRuntimeResumePauseAndCapture(t *testing.T) {
 	}
 }
 
+func TestRuntimeExposesNoCaptureUnlessItIsEnabled(t *testing.T) {
+	runtime, _ := newRuntimeFixture(t)
+	if captures := runtime.Captures(); captures != nil {
+		t.Fatal("a paused runtime exposed a capture cache")
+	}
+	if !runtime.store.Enabled() {
+		// Enable the store directly: the point of this test is the runtime
+		// gate, not the receiver lifecycle.
+		if err := runtime.store.Enable(runtime.roots); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runtime.store.Disable()
+	if captures := runtime.Captures(); captures != nil {
+		t.Fatal("a disabled capture cache was still exposed")
+	}
+}
+
 func TestRuntimeResumeSavedRefusesChangedConfiguration(t *testing.T) {
 	runtime, _ := newRuntimeFixture(t)
 	revision := enableFixture(t, runtime)

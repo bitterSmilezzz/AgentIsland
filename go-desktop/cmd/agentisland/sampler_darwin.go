@@ -85,6 +85,7 @@ import (
 	"agentisland.local/core/duration"
 	"agentisland.local/core/events"
 	"agentisland.local/core/installed"
+	"agentisland.local/core/plan"
 	"agentisland.local/core/report"
 	"agentisland.local/core/sessioncatalog"
 	"agentisland.local/core/sessionprobe"
@@ -159,6 +160,9 @@ type processSampler struct {
 	dsh            dshTranscript
 	antigravity    antigravityTranscript
 	taskActivity   taskActivity
+	// planCaptures is supplied by the desktop shell: only an enabled runtime
+	// returns a cache, and a paused one exposes nothing.
+	planCaptures func() *plan.Store
 }
 
 func newProcessSampler(codexHome, agentHome string) *processSampler {
@@ -696,7 +700,13 @@ func (s *processSampler) taskChoice(agent string, state engine.State, current se
 	case "codex":
 		choice, ok = sessioncatalog.ObserveCodexArtifact(s.codexHome, codexPath, now, window)
 	case "claude":
-		choice, ok = sessioncatalog.ObserveClaudeArtifact(s.claudeHome, claudePath, now, window)
+		var bind sessioncatalog.ClaudeCaptureBinder
+		if s.planCaptures != nil {
+			if captures := s.planCaptures(); captures != nil {
+				bind = captures.BindSelected
+			}
+		}
+		choice, ok = sessioncatalog.ObserveClaudeArtifactWithCapture(s.claudeHome, claudePath, now, window, bind)
 	}
 	if !ok {
 		return nil

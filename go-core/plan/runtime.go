@@ -214,3 +214,14 @@ func (r *Runtime) Notice() string {
 
 var _ = time.Now
 var _ = atomic.LoadUint64
+
+// Captures returns the in-memory cache only while capture is enabled. A paused
+// or uncertain runtime exposes nothing, so the caller cannot revive stale text.
+func (r *Runtime) Captures() *Store {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.store == nil || !r.store.Enabled() {
+		return nil
+	}
+	return r.store
+}

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 type sourceIdentity struct {
@@ -16,9 +15,10 @@ type sourceIdentity struct {
 }
 
 type fileIdentity struct {
-	device  uint64
-	inode   uint64
-	created time.Time
+	device      uint64
+	inode       uint64
+	createdSec  int64
+	createdNsec uint32
 }
 
 // equal reports whether two identities pin the same file and namespace.
@@ -43,12 +43,13 @@ func sourceRef(identity sourceIdentity) string {
 	for _, file := range chain {
 		hash.Write(uint64ToBytes(file.device))
 		hash.Write(uint64ToBytes(file.inode))
-		sign, age := uint64(0), uint64(file.created.UnixNano())
-		if file.created.UnixNano() < 0 {
+		sign, age := uint64(0), uint64(file.createdSec)
+		if file.createdSec < 0 {
 			sign = 1
 		}
 		hash.Write([]byte{byte(sign)})
 		hash.Write(uint64ToBytes(age))
+		hash.Write(uint64ToBytes(uint64(file.createdNsec)))
 	}
 	return hex.EncodeToString(hash.Sum(nil))
 }
@@ -132,7 +133,7 @@ func identityOf(path string) (fileIdentity, error) {
 	if info.Mode().Perm()&0o022 != 0 {
 		return fileIdentity{}, ErrorSource
 	}
-	return fileIdentity{device: deviceOf(info), inode: inodeOf(info), created: info.ModTime()}, nil
+	return identityOfInfo(info), nil
 }
 
 func namespaceOf(root, path string) ([]fileIdentity, error) {
@@ -160,7 +161,12 @@ func namespaceOf(root, path string) ([]fileIdentity, error) {
 		if info.Mode().Perm()&0o022 != 0 {
 			return nil, ErrorSource
 		}
-		namespace = append(namespace, fileIdentity{device: deviceOf(info), inode: inodeOf(info), created: info.ModTime()})
+		namespace = append(namespace, identityOfInfo(info))
 	}
 	return namespace, nil
+}
+
+func identityOfInfo(info os.FileInfo) fileIdentity {
+	sec, nsec := createdAt(info)
+	return fileIdentity{device: deviceOf(info), inode: inodeOf(info), createdSec: sec, createdNsec: nsec}
 }

@@ -130,13 +130,7 @@ func (r *Receiver) handle(connection net.Conn) {
 				return
 			}
 		}
-		accepted, ingestErr := r.store.transaction(func(candidate *Store) (bool, error) {
-			_, err := candidate.Ingest(body, time.Now())
-			if err == ErrorSourceMissing {
-				return false, ErrorSourceMissing
-			}
-			return err == nil, nil
-		})
+		accepted, ingestErr := r.store.ingest(body, time.Now())
 		if ingestErr == ErrorSourceMissing && time.Now().Before(ready) {
 			time.Sleep(10 * time.Millisecond)
 			continue

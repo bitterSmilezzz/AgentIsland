@@ -182,6 +182,11 @@ func TestPlanStoreReplayDoesNotExtendTTLAndConflictRevokes(t *testing.T) {
 		t.Fatalf("replay: %v %v", receipt, err)
 	}
 	fixture.now = fixture.now.Add(time.Second)
+	// Exactly at the deadline the body is gone: remaining == 0 must refuse.
+	if _, _, ok := fixture.store.ReadBound(fixture.path, document, tool, reference, fixture.now); ok {
+		t.Fatalf("capture readable at the TTL boundary")
+	}
+	fixture.now = fixture.now.Add(time.Second)
 	if _, _, ok := fixture.store.ReadBound(fixture.path, document, tool, reference, fixture.now); ok {
 		t.Fatalf("expired capture still readable")
 	}
@@ -194,6 +199,40 @@ func TestPlanStoreReplayDoesNotExtendTTLAndConflictRevokes(t *testing.T) {
 	}
 	if _, _, ok := fixture.store.ReadBound(fixture.path, document, tool, reference, fixture.now); ok {
 		t.Fatalf("conflict kept the old reference readable")
+	}
+}
+
+func TestPlanCaptureSurvivesTranscriptAppendWithStableIdentity(t *testing.T) {
+	fixture := newPlanFixture(t)
+	if _, err := fixture.store.Ingest(fixture.payload("p", "公开方案"), fixture.now); err != nil {
+		t.Fatal(err)
+	}
+	document, tool := fixture.document("p")
+	file, err := os.OpenFile(fixture.path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(append(row, '\n')); err != nil {
+		file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	changed := time.Now().Add(time.Hour)
+	if err := os.Chtimes(fixture.path, changed, changed); err != nil {
+		t.Fatal(err)
+	}
+	reference, ok := fixture.store.BindSelected(fixture.path, document, tool, fixture.now)
+	if !ok {
+		t.Fatal("append changed the capture's file identity")
+	}
+	if text, _, ok := fixture.store.ReadBound(fixture.path, document, tool, reference, fixture.now); !ok || text != "公开方案" {
+		t.Fatal("append broke the bound capture")
 	}
 }
 

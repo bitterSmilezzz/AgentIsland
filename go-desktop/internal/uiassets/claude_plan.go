@@ -154,3 +154,8 @@ func (a *API) claudePlanCancel(w http.ResponseWriter) {
 	runtime.Config().Cancel()
 	writeJSON(w, map[string]bool{"cancelled": true})
 }
+
+// ClaudePlanRuntimeForSampler exposes only the capture cache to the sampler.
+func (a *API) ClaudePlanRuntimeForSampler() (*plan.Runtime, error) {
+	return a.claudePlanRuntime()
+}

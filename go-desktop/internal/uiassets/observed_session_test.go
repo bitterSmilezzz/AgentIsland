@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"agentisland.local/core/agents"
+	"agentisland.local/core/plan"
 	"agentisland.local/core/sessioncatalog"
 	"agentisland.local/core/tasks"
 )
@@ -339,6 +340,110 @@ func TestTaskObservationBatchIncludesExactClaudeGateAndCodexResult(t *testing.T)
 	if replay, err := restarted.projectTaskObservations([]tasks.ObservedChoice{rewritten}, now.UnixMilli()); err != nil || replay != nil {
 		t.Fatalf("same Claude message reopened after restart: %v", err)
 	}
+}
+
+func TestCapturedPlanBodyReachesTheBoundPlanGate(t *testing.T) {
+	const thread = "11111111-2222-4333-8444-555555555555"
+	const uuid = "123e4567-e89b-12d3-a456-426614174000"
+	dir := t.TempDir()
+	api := fixtureAPI(t, 0)
+	api.TasksPath = filepath.Join(dir, "tasks.v1.json")
+	api.SourceClaudeHome = filepath.Join(dir, "claude")
+	projects := filepath.Join(api.SourceClaudeHome, "projects", "fixture")
+	if err := os.MkdirAll(projects, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(projects, thread+".jsonl")
+	now := time.Unix(1_800_000_000, 0)
+	planTool := map[string]any{"type": "tool_use", "id": "plan-1", "name": "ExitPlanMode", "input": map[string]any{"planFilePath": "outside.plan"}}
+	document := map[string]any{"type": "assistant", "isSidechain": false, "uuid": uuid, "sessionId": thread, "message": map[string]any{"role": "assistant", "content": []any{planTool}}}
+	row, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(string(row)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The capture cache keeps its own wall clock: seeding it with the pinned
+	// test instant would make the remaining lifetime meaningless. The transcript
+	// freshness check must use the same clock as the selection.
+	captureNow := time.Now()
+	if err := os.Chtimes(path, captureNow, captureNow); err != nil {
+		t.Fatal(err)
+	}
+	captures := plan.NewStore()
+	api.PlanCaptures = func() *plan.Store { return captures }
+	api.Now = func() time.Time { return captureNow }
+	if err := captures.Enable([]string{filepath.Join(api.SourceClaudeHome, "projects")}); err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "session_id": thread, "tool_use_id": "plan-1", "transcript_path": path, "tool_input": map[string]any{"plan": "采集到的临时方案"}}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if receipt, err := captures.Ingest(encoded, captureNow); err != nil || receipt != plan.ReceiptCaptured {
+		t.Fatalf("capture: %v %v", receipt, err)
+	}
+	choice, ok := sessioncatalog.ObserveClaudeArtifactWithCapture(api.SourceClaudeHome, path, captureNow, time.Minute, captures.BindSelected)
+	if !ok || choice.Observation.Kind == nil || *choice.Observation.Kind != "plan_approval" || choice.Observation.Artifact == nil {
+		t.Fatal("captured plan did not bind to the exact gate")
+	}
+	store := tasks.WriteStore{Path: api.TasksPath}
+	created, err := store.Create("任务", nil, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Link(created.Tasks[0].ID, choice.Source, created.Revision, 2); err != nil {
+		t.Fatal(err)
+	}
+	projected, err := api.projectTaskObservations([]tasks.ObservedChoice{choice}, now.UnixMilli())
+	if err != nil || projected == nil || len(projected.Artifacts) != 1 || projected.Artifacts[0].EventRef == nil {
+		t.Fatalf("gate was not projected: %v", err)
+	}
+	if *projected.Artifacts[0].EventRef != choice.Observation.Artifact.EventRef {
+		t.Fatalf("projected ref=%q captured=%q", *projected.Artifacts[0].EventRef, choice.Observation.Artifact.EventRef)
+	}
+	args := fmt.Sprintf(`{"id":%q,"runId":%q,"artifactId":%q,"expectedRevision":%d}`, projected.Tasks[0].ID, projected.Artifacts[0].RunID, projected.Artifacts[0].ID, projected.Revision)
+	read := func() tasks.Content {
+		t.Helper()
+		response := layoutCall(api, "task_artifact_content", args)
+		if response.Code != http.StatusOK {
+			t.Fatalf("read: %d %s", response.Code, response.Body.String())
+		}
+		var content tasks.Content
+		if err := json.Unmarshal(response.Body.Bytes(), &content); err != nil {
+			t.Fatal(err)
+		}
+		return content
+	}
+	first := read()
+	if !first.Available || first.Text == nil || *first.Text != "采集到的临时方案" || first.TransientValidForMS == nil || (*first.TransientValidForMS) == 0 || (*first.TransientValidForMS) > uint64(plan.TTL.Milliseconds()) {
+		t.Fatalf("captured plan was not readable with a bounded lifetime: available=%v text=%q valid=%d notice=%q", first.Available, deref(first.Text), validMS(first.TransientValidForMS), first.Notice)
+	}
+	api.Now = func() time.Time { return captureNow.Add(plan.TTL + time.Second) }
+	if expired := read(); expired.Available || expired.Text != nil || !strings.Contains(expired.Notice, "尾窗") {
+		t.Fatalf("expired capture stayed readable: %+v", expired)
+	}
+	api.Now = func() time.Time { return captureNow }
+	captures.Disable()
+	if paused := read(); paused.Available {
+		t.Fatal("disabled capture cache still returned text")
+	}
+}
+
+func validMS(value *uint64) uint64 {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
+func deref(value *string) string {
+	if value == nil {
+		return "<nil>"
+	}
+	return *value
 }
 
 func observedJSON(t *testing.T, value any) string {

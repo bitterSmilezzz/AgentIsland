@@ -17,6 +17,7 @@ import (
 	"agentisland.local/core/forecast"
 	"agentisland.local/core/layout"
 	"agentisland.local/core/otlp"
+	"agentisland.local/core/plan"
 	"agentisland.local/core/projectauth"
 	"agentisland.local/core/remote"
 	"agentisland.local/core/report"
@@ -319,6 +320,15 @@ func main() {
 				if api.TasksPath != "" {
 					now := time.Now()
 					current := api.SettingsSnapshot()
+					captures := func() *plan.Store {
+						runtime, err := api.ClaudePlanRuntimeForSampler()
+						if err != nil {
+							return nil
+						}
+						return runtime.Captures()
+					}
+					sampler.planCaptures = captures
+					api.PlanCaptures = captures
 					var choices []tasks.ObservedChoice
 					for _, agent := range []string{"codex", "claude"} {
 						if choice := sampler.taskChoice(agent, snapshot, current, now); choice != nil {

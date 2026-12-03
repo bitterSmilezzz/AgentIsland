@@ -104,46 +104,49 @@ type API struct {
 	Version               string
 	claudeMu              sync.Mutex
 	claudeRuntime         *plan.Runtime
-	ProjectAuth           *projectauth.ConsentService
-	Notifier              *remote.Notifier
-	ProjectPicker         SkillPicker
-	UpdateState           update.CommandState
-	Logf                  func(string)
-	Window                WindowControl
-	Workbench             WindowControl
-	Frames                FrameControl
-	Login                 LoginControl
-	LayoutAccess          LayoutAccess
-	Layout                *layout.Store
-	LayoutEnumerate       func() (LayoutProbe, error)
-	MotionEnabled         bool
-	MotionStarted         *atomic.Bool
-	MotionWindow          MotionWindow
-	MotionFinish          func(passed bool)
-	MotionEdge            string
-	EngineState           func() any
-	EngineReport          func(agentID string) any
-	TokenForecast         func() forecast.Report
-	AgentTree             func(agent string) (trees.Report, bool)
-	TaskEvents            *events.Queue
-	AuditCSV              func() audit.Export
-	AuditMarkdown         func() audit.Export
-	TokenReportCSV        func(rangeValue string) report.Export
-	TokenReportMarkdown   func(rangeValue string) report.Export
-	TerminateAgent        func(agent string, pid *int) TerminateReceipt
-	ExportOTLP            func(endpoint string) (otlp.Receipt, error)
-	Demo                  bool
-	Expand                bool
-	SkillPackages         *skillspackage.Store
-	SkillPicker           SkillPicker
-	Lease                 WorkbenchLease
-	After                 func(time.Duration, func()) LeaseTimer
-	LaunchSession         func(agents.Target) error
-	ObservedSources       tasks.ObservedSources
-	projectedTaskFile     os.FileInfo
-	projectedTaskEvents   []string
-	Events                eventHub
-	sessionCatalog        sessioncatalog.Store
+	// PlanCaptures is supplied by the shell. It returns the enabled capture
+	// cache only while opt-in capture is running.
+	PlanCaptures        func() *plan.Store
+	ProjectAuth         *projectauth.ConsentService
+	Notifier            *remote.Notifier
+	ProjectPicker       SkillPicker
+	UpdateState         update.CommandState
+	Logf                func(string)
+	Window              WindowControl
+	Workbench           WindowControl
+	Frames              FrameControl
+	Login               LoginControl
+	LayoutAccess        LayoutAccess
+	Layout              *layout.Store
+	LayoutEnumerate     func() (LayoutProbe, error)
+	MotionEnabled       bool
+	MotionStarted       *atomic.Bool
+	MotionWindow        MotionWindow
+	MotionFinish        func(passed bool)
+	MotionEdge          string
+	EngineState         func() any
+	EngineReport        func(agentID string) any
+	TokenForecast       func() forecast.Report
+	AgentTree           func(agent string) (trees.Report, bool)
+	TaskEvents          *events.Queue
+	AuditCSV            func() audit.Export
+	AuditMarkdown       func() audit.Export
+	TokenReportCSV      func(rangeValue string) report.Export
+	TokenReportMarkdown func(rangeValue string) report.Export
+	TerminateAgent      func(agent string, pid *int) TerminateReceipt
+	ExportOTLP          func(endpoint string) (otlp.Receipt, error)
+	Demo                bool
+	Expand              bool
+	SkillPackages       *skillspackage.Store
+	SkillPicker         SkillPicker
+	Lease               WorkbenchLease
+	After               func(time.Duration, func()) LeaseTimer
+	LaunchSession       func(agents.Target) error
+	ObservedSources     tasks.ObservedSources
+	projectedTaskFile   os.FileInfo
+	projectedTaskEvents []string
+	Events              eventHub
+	sessionCatalog      sessioncatalog.Store
 }
 
 // Store commands read-modify-write their files. Rust serialises those with a
@@ -1888,7 +1891,20 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 				if artifact.ID == arguments.ArtifactID && artifact.EventRef != nil {
 					nowMS := a.now().UnixMilli()
 					if source.AgentID == "claude" {
-						preview = sessioncatalog.ReadClaudeArtifact(r.Context(), a.SourceClaudeHome, *source, *artifact.EventRef, artifact.Kind, nowMS)
+						var capture sessioncatalog.ClaudeCapture
+						cache := a.PlanCaptures
+						if cache == nil {
+							cache = func() *plan.Store {
+								if runtime, runtimeErr := a.claudePlanRuntime(); runtimeErr == nil {
+									return runtime.Captures()
+								}
+								return nil
+							}
+						}
+						if captures := cache(); captures != nil {
+							capture = captures.ReadBound
+						}
+						preview = sessioncatalog.ReadClaudeArtifact(r.Context(), a.SourceClaudeHome, *source, *artifact.EventRef, artifact.Kind, nowMS, capture)
 					} else {
 						preview = sessioncatalog.ReadCodexArtifact(r.Context(), a.SourceCodexHome, *source, *artifact.EventRef, artifact.Kind, nowMS)
 					}

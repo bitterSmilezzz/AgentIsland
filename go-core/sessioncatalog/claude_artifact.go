@@ -16,13 +16,16 @@ import (
 
 // ReadClaudeArtifact reads the exact event referenced by a historical run.
 // Plans are available only when the matching tool call contains inline text.
-func ReadClaudeArtifact(ctx context.Context, home string, source tasks.Source, eventRef, kind string, nowMS int64) tasks.Content {
+// ReadClaudeArtifact reads an inline body or an unexpired captured plan.
+func ReadClaudeArtifact(ctx context.Context, home string, source tasks.Source, eventRef, kind string, nowMS int64, capture ClaudeCapture) tasks.Content {
 	if home == "" || source.AgentID != "claude" || (kind != "result_review" && kind != "plan_approval" && kind != "answer") {
 		return unavailableArtifact("来源事件正文未接入，请在来源工具中查看。", nowMS)
 	}
 	roots := []root{claudeProjects(home)}
-	return readSourceArtifact(ctx, roots, source, nowMS, func(line []byte, sessionID string) (string, bool, bool) {
-		return claudeArtifactText(line, sessionID, eventRef, kind)
+	return readSourceArtifact(ctx, roots, source, nowMS, func(line []byte, sessionID, sourcePath string) (string, bool, uint64, bool) {
+		// The capture deadline is judged against the caller's clock, so a
+		// revalidation cannot read stale text under a skewed wall clock.
+		return claudeArtifactBody(line, sessionID, eventRef, kind, capture, time.UnixMilli(nowMS), sourcePath)
 	})
 }
 
@@ -32,7 +35,17 @@ func claudeProjects(home string) root {
 
 // ObserveClaudeArtifact binds only an exact main-session selection from the
 // configured projects directory. An explicit gate can exist without a body.
+// ClaudeCaptureBinder binds a captured body to the exact selected event.
+type ClaudeCaptureBinder func(path string, document map[string]any, tool map[string]any, now time.Time) (string, bool)
+
+// ClaudeCapture reads an already bound body with its remaining validity.
+type ClaudeCapture func(path string, document map[string]any, tool map[string]any, reference string, now time.Time) (string, uint64, bool)
+
 func ObserveClaudeArtifact(home, path string, now time.Time, window time.Duration) (tasks.ObservedChoice, bool) {
+	return ObserveClaudeArtifactWithCapture(home, path, now, window, nil)
+}
+
+func ObserveClaudeArtifactWithCapture(home, path string, now time.Time, window time.Duration, bind ClaudeCaptureBinder) (tasks.ObservedChoice, bool) {
 	if home == "" || path == "" {
 		return tasks.ObservedChoice{}, false
 	}
@@ -87,7 +100,7 @@ func ObserveClaudeArtifact(home, path string, now time.Time, window time.Duratio
 		if !complete {
 			return tasks.ObservedChoice{}, false
 		}
-		if _, _, valid := claudeArtifactText(record, selected.item.Identifier, ref, kind); !valid {
+		if _, _, _, valid := claudeArtifactBody(record, selected.item.Identifier, ref, kind, nil, now, path); !valid {
 			return tasks.ObservedChoice{}, false
 		}
 	case sessionprobe.SignalAttention:
@@ -109,8 +122,14 @@ func ObserveClaudeArtifact(home, path string, now time.Time, window time.Duratio
 			return tasks.ObservedChoice{}, false
 		}
 		candidate := hashArtifactJSON(tool)
-		if _, _, valid := claudeArtifactText(record, selected.item.Identifier, candidate, kind); valid {
+		if _, _, _, valid := claudeArtifactBody(record, selected.item.Identifier, candidate, kind, nil, now, path); valid {
 			ref = candidate
+		} else if kind == "plan_approval" && bind != nil {
+			if captured, ok := bind(path, doc, tool, now); ok {
+				ref = captured
+			}
+		} else if kind == "plan_approval" {
+			// The gate stays explicit; without a body it carries no reference.
 		}
 	default:
 		return tasks.ObservedChoice{}, false
@@ -162,36 +181,41 @@ func decodeClaudeArtifactDoc(line []byte) map[string]any {
 }
 
 func claudeArtifactText(line []byte, sessionID, eventRef, kind string) (string, bool, bool) {
+	text, secret, _, found := claudeArtifactBody(line, sessionID, eventRef, kind, nil, time.Now(), "")
+	return text, secret, found
+}
+
+func claudeArtifactBody(line []byte, sessionID, eventRef, kind string, capture ClaudeCapture, now time.Time, sourcePath string) (string, bool, uint64, bool) {
 	doc := decodeClaudeArtifactDoc(line)
 	if doc["type"] != "assistant" || doc["isSidechain"] != false {
-		return "", false, false
+		return "", false, 0, false
 	}
 	if value, present := doc["sessionId"]; present && value != sessionID {
-		return "", false, false
+		return "", false, 0, false
 	}
 
 	message, _ := doc["message"].(map[string]any)
 	blocks, _ := message["content"].([]any)
 	if message["role"] != "assistant" {
-		return "", false, false
+		return "", false, 0, false
 	}
 	secret := artifactPrivate(doc) || artifactPrivate(message)
 	if kind == "result_review" {
 		ref, ok := sessionprobe.ClaudeResultEventRef(doc)
 		if !ok || ref != eventRef {
-			return "", false, false
+			return "", false, 0, false
 		}
 		var body strings.Builder
 		for _, item := range blocks {
 			block, _ := item.(map[string]any)
 			part, ok := block["text"].(string)
 			if !ok {
-				return "", false, false
+				return "", false, 0, false
 			}
 			body.WriteString(part)
 			secret = secret || artifactPrivate(block)
 		}
-		return body.String(), secret, true
+		return body.String(), secret, 0, true
 	}
 
 	name := "AskUserQuestion"
@@ -200,17 +224,30 @@ func claudeArtifactText(line []byte, sessionID, eventRef, kind string) (string, 
 	}
 	for _, item := range blocks {
 		tool, _ := item.(map[string]any)
-		if tool["type"] != "tool_use" || tool["name"] != name || !validArtifactEventID(tool["id"]) || hashArtifactJSON(tool) != eventRef {
+		if tool["type"] != "tool_use" || tool["name"] != name || !validArtifactEventID(tool["id"]) {
 			continue
 		}
 		input, _ := tool["input"].(map[string]any)
+		inline := hashArtifactJSON(tool) == eventRef
 		secret = secret || artifactPrivate(tool) || artifactPrivate(input)
 		if kind == "plan_approval" {
-			plan, _ := input["plan"].(string)
-			return plan, secret, strings.TrimSpace(plan) != ""
+			if inline {
+				if plan, _ := input["plan"].(string); strings.TrimSpace(plan) != "" {
+					return plan, secret, 0, true
+				}
+			}
+			if capture != nil {
+				if body, remaining, ok := capture(sourcePath, doc, tool, eventRef, now); ok {
+					return body, secret, remaining, true
+				}
+			}
+			continue
+		}
+		if !inline {
+			continue
 		}
 		text, private, ok := renderArtifactQuestions(input, 4, true)
-		return text, secret || private, ok
+		return text, secret || private, 0, ok
 	}
-	return "", false, false
+	return "", false, 0, false
 }

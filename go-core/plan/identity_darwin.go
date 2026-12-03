@@ -18,3 +18,13 @@ func inodeOf(info os.FileInfo) uint64 {
 	}
 	return 0
 }
+
+// createdAt returns the file's birth time. Modification time cannot serve as
+// identity here: an append is exactly what the hook precedes, so a body ingested
+// before the transcript grew would stop matching once the event was written.
+func createdAt(info os.FileInfo) (int64, uint32) {
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		return stat.Birthtimespec.Sec, uint32(stat.Birthtimespec.Nsec)
+	}
+	return 0, 0
+}

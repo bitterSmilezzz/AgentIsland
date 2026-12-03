@@ -30,9 +30,9 @@ func ReadCodexArtifact(ctx context.Context, codexHome string, source tasks.Sourc
 	if codexHome == "" || source.AgentID != "codex" || (kind != "answer" && kind != "result_review") {
 		return unavailableArtifact("来源事件正文未接入，请在来源工具中查看。", nowMS)
 	}
-	return readSourceArtifact(ctx, Roots(codexHome, ""), source, nowMS, func(line []byte, _ string) (string, bool, bool) {
+	return readSourceArtifact(ctx, Roots(codexHome, ""), source, nowMS, func(line []byte, _ string, _ string) (string, bool, uint64, bool) {
 		record := parseCodexArtifact(line)
-		return record.text, record.secret, record.ref == eventRef && record.kind == kind
+		return record.text, record.secret, 0, record.ref == eventRef && record.kind == kind
 	})
 }
 
@@ -42,7 +42,7 @@ func unavailableArtifact(notice string, nowMS int64) tasks.Content {
 
 // readSourceArtifact keeps all filesystem trust checks shared. The matcher is
 // responsible for the tool's event version, kind and explicit privacy fields.
-func readSourceArtifact(ctx context.Context, roots []root, source tasks.Source, nowMS int64, match func([]byte, string) (string, bool, bool)) tasks.Content {
+func readSourceArtifact(ctx context.Context, roots []root, source tasks.Source, nowMS int64, match func([]byte, string, string) (string, bool, uint64, bool)) tasks.Content {
 	selected, ok := findArtifactSource(ctx, roots, source)
 	if !ok {
 		return unavailableArtifact("来源文件未找到或查找范围已用尽，请打开来源。", nowMS)
@@ -55,7 +55,7 @@ func readSourceArtifact(ctx context.Context, roots []root, source tasks.Source, 
 		cut := bytes.LastIndexByte(tail, '\n')
 		line := tail[cut+1:]
 		tail = tail[:max(cut, 0)]
-		text, secret, found := match(line, selected.item.Identifier)
+		text, secret, remaining, found := match(line, selected.item.Identifier, selected.path)
 		if !found {
 			continue
 		}
@@ -65,7 +65,12 @@ func readSourceArtifact(ctx context.Context, roots []root, source tasks.Source, 
 		if len(text) > artifactBodyBytes {
 			return unavailableArtifact("内容超过显示范围，请在来源工具中查看。", nowMS)
 		}
-		return tasks.Content{Available: true, Text: &text, Notice: "来源记录 · 只读查看。", ReadAtMS: nowMS}
+		content := tasks.Content{Available: true, Text: &text, Notice: "来源记录 · 只读查看。", ReadAtMS: nowMS}
+		if remaining > 0 {
+			content.TransientValidForMS = &remaining
+			content.Notice = "来源方案 · 只读，正文临时保留，打开不会批准。"
+		}
+		return content
 	}
 	return unavailableArtifact("对应版本未在可读范围内，可能已变更或移出尾窗；请打开来源。", nowMS)
 }
