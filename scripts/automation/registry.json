@@ -193,10 +193,11 @@
       "checks": [
         "not01.attention",
         "not01.latencyui",
-        "not01.ledgerorder"
+        "not01.ledgerorder",
+        "not01.identitycap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序：并发保存不得让旧快照覆盖新快照，事件不得在账本里消失（变异 1/1 变红，20 轮与 -race 通过；修复 BUG-034）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的 TestNotifyLedgerRestoresWithoutPrivateBodies、TestNotifyLedgerPreservesMalformedFile、TestNotifyLedgerRejectsSymlinkAndUnknownAgent、TestNotifyLedgerHandlesConcurrentEnqueues 四条覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的四条用例覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
       "status": "partial"
     },
     "GW-02": {
@@ -5025,6 +5026,35 @@
         "隔离变异 1/1 变红：去掉序号守卫 → ledger holds 1 events, want 2: a stale snapshot overwrote the newer one。20 轮与 -race 均通过。",
         "平台限制：该包用 golang.org/x/sys/unix（O_NOFOLLOW 打开账本文件），不支持 Windows。"
       ]
+    },
+    "not01.identitycap": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-timeout",
+        "120s",
+        "-run",
+        "^(TestIdentityCapIsOneDeclaredLimit)$",
+        "./events/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/events/identity_cap_test.go"
+      ],
+      "source": [
+        "NOT-01 通知账本身份表的上限只有一处声明：go-core/events/queue.go 的淘汰判据原先用裸字面量 1024，而 go-core/events/persist.go 用 ledgerIdentityCap=1024 校验恢复，两处写同一个语义且无测试断言同值——只改常量会让淘汰与恢复脱节（写入方产出的账本被读取方判为超限，或反过来表长超出恢复接受的容量）。已改为共用 ledgerIdentityCap。",
+        "断言写在「推送两倍上限后表内恰好保留 ledgerIdentityCap 条」，而不是「不超过上限」：后者从同一常量读取上界，对任何数值都成立，抓不住变异（第一版就是这么写的，把淘汰上限改成 4 仍然通过）。",
+        "隔离变异 1/1 变红：淘汰判据改成 4 → identities kept = 4, want exactly 1024: the eviction limit is not the declared cap。",
+        "平台限制：该包用 golang.org/x/sys/unix（O_NOFOLLOW 打开账本文件），不支持 Windows。"
+      ]
     }
   },
   "agents": {
@@ -5205,7 +5235,8 @@
       "automation.checkselection",
       "automation.checkscope",
       "sup01.clidispatch",
-      "not01.ledgerorder"
+      "not01.ledgerorder",
+      "not01.identitycap"
     ],
     "browser": [
       "not01.latencyui",
@@ -5396,7 +5427,8 @@
       "gw08.tagcap",
       "gw08.namecap",
       "sup01.clidispatch",
-      "not01.ledgerorder"
+      "not01.ledgerorder",
+      "not01.identitycap"
     ],
     "client": [
       "task04.claudeplanclient"

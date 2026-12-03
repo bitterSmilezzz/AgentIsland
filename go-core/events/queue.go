@@ -100,7 +100,7 @@ func (q *Queue) pushLocked(event Event) error {
 	q.identities[event.ID] = true
 	q.fingerprints[event.ID] = eventFingerprint(event)
 	q.order = append(q.order, event.ID)
-	if len(q.order) > 1024 {
+	if len(q.order) > ledgerIdentityCap {
 		delete(q.identities, q.order[0])
 		delete(q.fingerprints, q.order[0])
 		q.order = q.order[1:]
