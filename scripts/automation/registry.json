@@ -5917,7 +5917,7 @@
     },
     {
       "id": "BUG-036",
-      "title": "Go 网关的 Windows 文件锁编译错误已修，原生锁行为归入 Windows 运行时缺口",
+      "title": "Windows 文件锁编译错误已修，跨进程互斥已获原生证据",
       "status": "closed",
       "requirement": "GW-11",
       "evidence": "Windows amd64 核心库构建曾在 go-core/gateway/gatewaylock/lock_windows.go 报 LockFileEx、UnlockFileEx 与标志未定义。改用已依赖的 x/sys/windows 后，amd64 和 arm64 锁测试二进制均交叉编译通过，run 47181631878 的 Windows job 也已越过编译阶段进入测试阶段，证明该编译错误确实修好。原生锁行为本身（跨进程互斥与释放）尚未在 Windows 上验证，不在本条范围内，随 Windows 运行时缺口 BUG-040 一起收敛；macOS 的跨进程争用与释放用例已通过，去掉 Unix 非阻塞标志的变异命中子进程等待断言。 原生收口：run 47202878952 的判定步骤显示 TestExclusiveAcquireAcrossProcesses 在 Windows 上 PASS（exec exit 0），故关闭本条。"
