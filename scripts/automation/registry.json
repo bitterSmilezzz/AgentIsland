@@ -188,7 +188,7 @@
         "task08.go_desktop"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。待做：消息顺序判据接线",
+      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
       "status": "partial"
     },
     "NOT-01": {
@@ -5144,7 +5144,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "2026-12-03 补 TASK-04 的消息顺序与断线续接判据：归档 message_order.rs 的四条语义（单调序号重排、重叠静默丢弃、断线间隙有界跳空、缓冲上限 200）在 Go 侧为零生产调用，但需求测试矩阵第 33 行仍要求该场景，故按归档语义移植为纯函数（go-core/messageorder）。Go 侧目前没有对话消息流，因此这是判据本体而非接线；接线需先有多入口消息流这一产品形态。隔离变异 4/4 都被拒：去掉重叠守卫（replay 改变了已交付进度）、覆盖已缓冲副本（缓冲内容被改写）、缓冲不设上限（buffer=218 want 200）、跳过空洞时回退起点（交付了已过期序号）。第 4 条的前置守卫在 Push 路径上不可达，测试直接构造状态驱动它——不把不可达分支当已覆盖，也不假装它可达。",
+      "source": "2026-12-03 补 TASK-04 的消息顺序与断线续接判据：归档 archive/rust-final-2026-11-29:app/src-tauri/src/message_order.rs 的四条语义（单调序号重排、重叠静默丢弃、断线间隙有界跳空、缓冲上限 200）在 Go 侧为零生产调用，但需求测试矩阵第 33 行仍要求该场景，故按归档语义移植为纯函数（go-core/messageorder）。Go 侧目前没有对话消息流，因此这是判据本体而非接线；接线需先有多入口消息流这一产品形态。隔离变异 4/4 都被拒：去掉重叠守卫（replay 改变了已交付进度）、覆盖已缓冲副本（缓冲内容被改写）、缓冲不设上限（buffer=218 want 200）、跳过空洞时回退起点（交付了已过期序号）。第 4 条的前置守卫在 Push 路径上不可达，测试直接构造状态驱动它——不把不可达分支当已覆盖，也不假装它可达。 | 与归档的一处有意差异：归档 force_gap_skip 把构造好的 deliverable 丢掉，只返回 GapDetected 并已推进 last_delivered_seq，即跳空后那批消息被推进了进度却没交给下游——是丢消息缺陷。Go 的 SkipGap 同时返回 Deliver 与缺口范围，修掉了这一点；补用例 TestGapSkipAdvancesOverALostMessage 钉住「跳空后仍然交付已缓冲的三与四」，不要改回只报缺口。",
       "test_files": [
         "go-core/messageorder/sequencer.go",
         "go-core/messageorder/sequencer_test.go"
