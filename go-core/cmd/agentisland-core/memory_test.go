@@ -103,15 +103,20 @@ func TestMemoryForgetRemovesTheNote(t *testing.T) {
 func TestMemoryRefusesOversizedNote(t *testing.T) {
 	dir := t.TempDir()
 	saved := os.Stdin
-	reader, writer, err := os.Pipe()
+	// Use a file rather than an os.Pipe: writing MaxEntryBytes+1 bytes into a
+	// pipe nobody drains blocks the writer before the code under test runs. On
+	// Windows the pipe buffer is about 4 KiB, so the test hung for 10 minutes
+	// instead of reaching the assertion. A regular file cannot block.
+	notePath := filepath.Join(dir, "oversized-note.txt")
+	if err := os.WriteFile(notePath, []byte(strings.Repeat("x", memory.MaxEntryBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(notePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writer.WriteString(strings.Repeat("x", memory.MaxEntryBytes+1)); err != nil {
-		t.Fatal(err)
-	}
-	writer.Close()
-	os.Stdin = reader
+	defer file.Close()
+	os.Stdin = file
 	defer func() { os.Stdin = saved }()
 	if code := runMemory([]string{"remember", "--dir", dir, "--topic", "task-a"}); code != 2 {
 		t.Fatalf("an oversized note must be refused as misuse, got %d", code)
