@@ -97,8 +97,10 @@ const (
 	maxChecklistItemsPerArtifact = 100
 	maxChecklistItemsTotal       = 2_000
 	maxChecklistNoteBytes        = 2 * 1024
-	maxArtifactBodyBytes         = 64 * 1024 * 1024
-	maxTotalArtifactBytes        = 64 * 1024 * 1024
+	maxAuthoredArtifactBodyBytes = 64 * 1024
+	// Keep v1 task documents readable if an earlier Go build accepted a larger body.
+	maxStoredArtifactBodyBytes = 64 * 1024 * 1024
+	maxTotalArtifactBytes      = 64 * 1024 * 1024
 )
 
 func Default() Data {

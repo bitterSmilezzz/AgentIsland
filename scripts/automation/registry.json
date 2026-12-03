@@ -182,10 +182,11 @@
         "task04.readerleave",
         "task04.refreshfocus",
         "task04.claudeplanclient",
-        "task01.detailnav"
+        "task01.detailnav",
+        "task08.go_desktop"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav。Rust 侧两项未移植：task04.ordering（消息序号重排、重复丢弃、断线间隙检测、有界缓冲）与 task04.limits（预览与下载分离限额：预览 64KiB 软上限截断并说明、256KiB 硬上限拒绝，下载 10MiB）。Go 侧现状是正文在界面层限 64KiB（textarea maxlength 与占位文案），读取时超限直接拒绝而不截断说明，且没有下载路径，所以限额分离无落点。待做：消息顺序判据、预览下载限额",
+      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。来源事件正文入口与 10 MiB 下载限额未接。待做：消息顺序判据、下载入口与限额",
       "status": "partial"
     },
     "NOT-01": {
@@ -408,7 +409,7 @@
       "checks": [
         "task05.localcontentui"
       ],
-      "coverage_note": "partial — Go 主线只有受管理历史的授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此 TASK-05 的产物版本留存、比较与恢复无数据可写。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。待做：受管理历史密文段",
+      "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。待做：受管理历史密文段",
       "status": "partial"
     },
     "TASK-06": {
@@ -2063,7 +2064,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "TASK-08 Wails 桌面迁移。暂存 app/ui 后嵌入，由同一 Go HTTP 处理器在 Chromium 中真点排期、待办与设置页并核对落盘文件；外壳与窗口命令经注入的窗口接口验证显示/隐藏真的发生。Go 单测覆盖桥接边界、注入、错误与坏文件留档；网关账本回归经 Go 桥接保存并清空目录，验证四种展示状态及本机会话报告故障时仍能独立读账本。门禁末尾构建 Wails 二进制。",
+      "source": "TASK-08 Wails 桌面迁移。暂存 app/ui 后嵌入，由同一 Go HTTP 处理器在 Chromium 中真点排期、待办与设置页并核对落盘文件；外壳与窗口命令经注入的窗口接口验证显示/隐藏真的发生。Go 单测覆盖桥接边界、注入、错误与坏文件留档；网关账本回归经 Go 桥接保存并清空目录，验证四种展示状态及本机会话报告故障时仍能独立读账本。本地产出预览验收覆盖 64 KiB 软上限、UTF-8 边界、256 KiB 硬上限及截断范围外的私密内容。隔离移除硬上限或 UTF-8 边界处理时对应断言失败。门禁末尾构建 Wails 二进制。",
       "test_files": [
         "go-desktop/cmd/agentisland/antigravity_darwin_test.go",
         "go-desktop/cmd/agentisland/audit_test.go",
@@ -5782,6 +5783,13 @@
       "status": "closed",
       "requirement": "NOT-01",
       "evidence": "完整门禁首轮（2026-12-02 23:0x）出现 `--- FAIL: TestNotifyLedgerHandlesConcurrentEnqueues`：32 条并发入队，恢复出来只有 31 条（pending=30 restored=31）；单独重跑 5 次全绿，判定为并发时序偶发。根因：go-core/events/persist.go 的 saveLedger 先在队列锁下取快照、再在持久化锁下发布，两步之间没有锁，两次并发保存可按与快照相反的顺序发布，旧快照最后落地覆盖新快照，事件丢失而 generation 已推进所以 flush 仍返回成功。修复：快照在队列锁下取序号（Queue.saveSeq），发布时若序号不比已发布的更新就丢弃（persistence.publishedSeq）。新增确定性回归用例 go-core/events/persist_order_test.go（用 saveSnapshotHook 排出该交错），变异去掉序号守卫即失败并报 `ledger holds 1 events, want 2`。20 轮与 -race 通过。"
+    },
+    {
+      "id": "BUG-035",
+      "title": "Go 任务产出允许保存超过 64 KiB 的单篇正文",
+      "status": "closed",
+      "requirement": "TASK-05",
+      "evidence": "Rust 归档的 task_artifacts::MAX_BODY 引用 claude_plan_capture::MAX_BODY（64 KiB）。Go 的 RecordProgress 和 RecordArtifactVersion 曾使用 64 MiB 条件，两个入口实测都接受 64 KiB 加 1 字节。已将新写入限制恢复至 64 KiB，保留 v1 元数据校验和 BlobStore 读取的既有边界。go-core/tasks/artifacts_test.go 验证两条写入路径的边界、拒绝后文档与正文文件状态，以及旧任务文件可读、可编辑且原正文逐字节保留。"
     }
   ]
 }

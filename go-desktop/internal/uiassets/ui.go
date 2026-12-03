@@ -1852,17 +1852,12 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		root := filepath.Join(filepath.Dir(a.TasksPath), "task-artifact-content")
-		body, err := tasks.BlobStore{Root: root}.Read(contentRef.SHA256, contentRef.Bytes)
+		preview, err := (tasks.BlobStore{Root: root}).Preview(*contentRef, tasks.NowMS())
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if !utf8.Valid(body) {
-			writeError(w, http.StatusBadRequest, "本地产出正文格式无效，未展示内容。")
-			return
-		}
-		text := string(body)
-		writeJSON(w, tasks.LocalContent(text, tasks.NowMS()))
+		writeJSON(w, preview)
 		return
 	case "task_open_source":
 		if a.TasksPath == "" {

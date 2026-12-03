@@ -4,16 +4,22 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"agentisland.local/core/prompts"
 )
 
-const maxContentBytes = 4 * 1024 * 1024
+const (
+	maxContentBytes  = 4 * 1024 * 1024
+	previewSoftBytes = 64 * 1024
+	previewHardBytes = 256 * 1024
+)
 
 // Content is the read-only body the UI displays. The source text is never
 // logged or stored in diagnostics.
@@ -32,14 +38,26 @@ func unavailableContent(notice string, nowMS int64) Content {
 // LocalContent rechecks privacy, size and blank content on read: a blob that
 // was safe when written can still have been created by an older build.
 func LocalContent(text string, nowMS int64) Content {
+	return localContent(text, nowMS, false)
+}
+
+func localContent(text string, nowMS int64, allowTruncation bool) Content {
 	if prompts.KnownPrivate(text) {
 		return unavailableContent("内容涉及私密输入或凭据，无法展示。", nowMS)
 	}
-	if len(text) > 64*1024 {
+	if len(text) > previewSoftBytes && !allowTruncation {
 		return unavailableContent("内容超过显示范围，请返回任务进度重新记录。", nowMS)
 	}
 	if strings.TrimSpace(text) == "" {
 		return unavailableContent("此本地记录没有可展示的正文。", nowMS)
+	}
+	if len(text) > previewSoftBytes {
+		end := previewSoftBytes
+		for !utf8.RuneStart(text[end]) {
+			end--
+		}
+		preview := text[:end]
+		return Content{Available: true, Text: &preview, Notice: "已截取正文前段预览。", ReadAtMS: nowMS}
 	}
 	return Content{Available: true, Text: &text, Notice: "本地保存 · 只读查看。", ReadAtMS: nowMS}
 }
@@ -99,6 +117,21 @@ func (s BlobStore) validRoot() bool {
 	return err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0
 }
 
+// Preview verifies the whole eligible body before returning a bounded UTF-8 prefix.
+func (s BlobStore) Preview(ref LocalArtifactContentRef, nowMS int64) (Content, error) {
+	if ref.Bytes > previewHardBytes {
+		return unavailableContent("内容超过 256 KiB，无法预览。", nowMS), nil
+	}
+	body, err := s.Read(ref.SHA256, ref.Bytes)
+	if err != nil {
+		return Content{}, err
+	}
+	if !utf8.Valid(body) {
+		return Content{}, errors.New("本地产出正文格式无效，未展示内容。")
+	}
+	return localContent(string(body), nowMS, true), nil
+}
+
 // Read verifies the digest and byte count recorded in tasks.v1.json before
 // handing any bytes back. A mismatch is corruption, not an empty document.
 func (s BlobStore) Read(digest string, expectedBytes int64) ([]byte, error) {
@@ -116,7 +149,16 @@ func (s BlobStore) Read(digest string, expectedBytes int64) ([]byte, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() > maxContentBytes {
 		return nil, errors.New("本地产出正文存储不可用")
 	}
-	bytes, err := os.ReadFile(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("本地产出正文不可读")
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(info, opened) || opened.Size() != expectedBytes {
+		return nil, errors.New("本地产出正文完整性校验失败")
+	}
+	bytes, err := io.ReadAll(io.LimitReader(file, expectedBytes+1))
 	if err != nil || int64(len(bytes)) != expectedBytes {
 		return nil, errors.New("本地产出正文完整性校验失败")
 	}

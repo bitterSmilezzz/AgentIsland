@@ -315,7 +315,7 @@ func (s WriteStore) RecordProgress(taskID, status string, kind *string, title, c
 	if body != "" && cleanTitle == nil {
 		return Data{}, fail("invalid_input", "保存产出正文前请先填写产出名称")
 	}
-	if len(body) > maxArtifactBodyBytes {
+	if len(body) > maxAuthoredArtifactBodyBytes {
 		return Data{}, fail("capacity", "产出正文超过 64 KiB，未保存")
 	}
 	if body != "" && prompts.KnownPrivate(body) {
@@ -365,7 +365,7 @@ func (s WriteStore) RecordArtifactVersion(taskID, artifactID, title, content str
 	if strings.TrimSpace(content) == "" {
 		return Data{}, fail("invalid_input", "新版本正文不能为空")
 	}
-	if len(content) > maxArtifactBodyBytes {
+	if len(content) > maxAuthoredArtifactBodyBytes {
 		return Data{}, fail("capacity", "产出正文超过 64 KiB，未保存")
 	}
 	if prompts.KnownPrivate(content) {

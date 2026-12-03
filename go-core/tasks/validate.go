@@ -303,7 +303,7 @@ func (d Data) validateArtifacts() error {
 		}
 		if artifact.LocalContent != nil {
 			content := *artifact.LocalContent
-			if artifact.EventRef != nil || len(content.SHA256) != 64 || !lowercaseHexDigest(content.SHA256) || content.Bytes > maxArtifactBodyBytes {
+			if artifact.EventRef != nil || len(content.SHA256) != 64 || !lowercaseHexDigest(content.SHA256) || content.Bytes > maxStoredArtifactBodyBytes {
 				return invalid()
 			}
 			localBytes += content.Bytes

@@ -1116,6 +1116,58 @@ func TestTaskArtifactContentReadsVerifiedLocalBody(t *testing.T) {
 	if event.Code != http.StatusServiceUnavailable || !strings.Contains(event.Body.String(), "来源事件") {
 		t.Fatalf("source event: %d %s", event.Code, event.Body.String())
 	}
+
+	const soft = 64 * 1024
+	const hard = 256 * 1024
+	prefix := strings.Repeat("x", soft-1)
+	for _, test := range []struct {
+		name, body, want, notice string
+		createBlob               bool
+	}{
+		{"soft boundary", prefix + "x", prefix + "x", "只读查看", true},
+		{"UTF-8 boundary", prefix + "字", prefix, "已截取", true},
+		{"hard boundary", strings.Repeat("x", hard), prefix + "x", "已截取", true},
+		{"above hard limit", strings.Repeat("x", hard+1), "", "超过 256 KiB", false},
+		{"private suffix", prefix + "字\n" + "api_" + "key=synthetic-fixture", "", "私密输入", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sum := sha256.Sum256([]byte(test.body))
+			fixtureDigest := hex.EncodeToString(sum[:])
+			fixture := strings.Replace(document,
+				fmt.Sprintf("\"sha256\":\"%s\",\"bytes\":%d", digest, len(body)),
+				fmt.Sprintf("\"sha256\":\"%s\",\"bytes\":%d", fixtureDigest, len(test.body)), 1)
+			if err := os.WriteFile(api.TasksPath, []byte(fixture), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if test.createBlob {
+				if err := os.WriteFile(filepath.Join(blobDir, fixtureDigest+".blob"), []byte(test.body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			response := call()
+			if response.Code != http.StatusOK {
+				t.Fatalf("preview status = %d, want 200", response.Code)
+			}
+			var result struct {
+				Available bool
+				Text      *string
+				Notice    string
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(result.Notice, test.notice) {
+				t.Fatalf("notice = %q, want %q", result.Notice, test.notice)
+			}
+			if test.want == "" {
+				if result.Available || result.Text != nil {
+					t.Fatal("refused preview returned text")
+				}
+			} else if !result.Available || result.Text == nil || *result.Text != test.want {
+				t.Fatal("preview did not return the expected UTF-8 prefix")
+			}
+		})
+	}
 }
 
 func TestTaskArtifactCompareReadsBothLocalVersions(t *testing.T) {
