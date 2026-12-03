@@ -16,8 +16,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Group by commit, not by branch: two commits pushed close together must not
+# cancel each other, or the earlier commit's Windows evidence is destroyed and
+# nobody ever sees a native result. Identical re-runs of the same commit still
+# collapse (workflow_dispatch on the same sha).
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
