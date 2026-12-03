@@ -85,6 +85,44 @@ func TestSamplerReadsCodexTokenUsage(t *testing.T) {
 	t.Fatal("codex snapshot missing")
 }
 
+func TestSamplerPublishesOnlyFreshLiveCodexArtifactChoice(t *testing.T) {
+	const thread = "11111111-2222-4333-8444-555555555555"
+	home := t.TempDir()
+	dir := filepath.Join(home, "sessions", "2026", "12", "03")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "rollout-"+thread+".jsonl")
+	transcript := `{"type":"session_meta","payload":{"id":"` + thread + `"}}` + "\n" +
+		`{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1","last_agent_message":"合成完成结果"}}` + "\n"
+	if err := os.WriteFile(path, []byte(transcript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	if err := os.Chtimes(path, now, now); err != nil {
+		t.Fatal(err)
+	}
+	sampler := newProcessSampler(home, "")
+	current := settings.Default()
+	process := processSample{pid: 902, start: 3, name: "codex", path: "/fixture/codex", memory: 1}
+	state := sampler.snapshotSamples([]processSample{process}, now, current)
+	choice := sampler.codexTaskChoice(state, current, now)
+	if choice == nil || choice.Source.ThreadID == nil || *choice.Source.ThreadID != thread || choice.Observation.Artifact == nil || choice.Observation.Status != "ready" {
+		t.Fatal("sampler did not offer the fresh identified Codex result")
+	}
+	if sampler.codexTaskChoice(state, current, now.Add(time.Hour)) != nil {
+		t.Fatal("expired source remained selectable")
+	}
+	current.DisabledAgents = []string{"codex"}
+	if sampler.codexTaskChoice(state, current, now) != nil {
+		t.Fatal("disabled Codex remained selectable")
+	}
+	current.DisabledAgents = nil
+	if sampler.codexTaskChoice(sampler.snapshotSamples(nil, now, current), current, now) != nil {
+		t.Fatal("exited Codex remained selectable")
+	}
+}
+
 func TestReadProcessArgsSeesThisProcess(t *testing.T) {
 	args := readProcessArgs(os.Getpid())
 	if len(args) == 0 {

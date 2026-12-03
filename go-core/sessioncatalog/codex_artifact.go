@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"agentisland.local/core/prompts"
+	"agentisland.local/core/sessionprobe"
 	"agentisland.local/core/tasks"
 )
 
@@ -35,23 +38,48 @@ func ReadCodexArtifact(ctx context.Context, codexHome string, source tasks.Sourc
 	if !ok {
 		return unavailable("来源文件未找到或查找范围已用尽，请打开来源。")
 	}
+	tail, _, err := readBoundCodexTail(selected)
+	if err != nil {
+		return unavailable(err.Error())
+	}
+	for len(tail) > 0 && ctx.Err() == nil {
+		cut := bytes.LastIndexByte(tail, '\n')
+		line := tail[cut+1:]
+		tail = tail[:max(cut, 0)]
+		record := parseCodexArtifact(line)
+		if record.ref != eventRef || record.kind != kind {
+			continue
+		}
+		text := record.text
+		if record.secret || prompts.KnownPrivate(text) {
+			return unavailable("内容涉及私密输入或凭据，请在来源工具中查看。")
+		}
+		if len(text) > artifactBodyBytes {
+			return unavailable("内容超过显示范围，请在来源工具中查看。")
+		}
+		return tasks.Content{Available: true, Text: &text, Notice: "来源记录 · 只读查看。", ReadAtMS: nowMS}
+	}
+	return unavailable("对应版本未在可读范围内，可能已变更或移出尾窗，请打开来源。")
+}
+
+func readBoundCodexTail(selected entry) ([]byte, time.Time, error) {
 	file, err := openNoFollow(selected.path)
 	if err != nil {
-		return unavailable("来源文件已变化或不可读，请打开来源。")
+		return nil, time.Time{}, errors.New("来源文件已变化或不可读，请打开来源。")
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !os.SameFile(info, selected.file) || !sameDirectories(selected.root, selected.path, selected.directories) {
-		return unavailable("来源文件已变化或不可读，请打开来源。")
+		return nil, time.Time{}, errors.New("来源文件已变化或不可读，请打开来源。")
 	}
-	identifier, err := recordHeader(file, source.AgentID)
+	identifier, err := recordHeader(file, selected.item.Source.AgentID)
 	if err != nil || identifier != selected.item.Identifier {
-		return unavailable("来源文件已变化或不可读，请打开来源。")
+		return nil, time.Time{}, errors.New("来源文件已变化或不可读，请打开来源。")
 	}
 	start := max(0, info.Size()-artifactTailBytes-1)
 	tail, err := io.ReadAll(io.NewSectionReader(file, start, info.Size()-start))
 	if err != nil {
-		return unavailable("来源记录无法读取，请打开来源。")
+		return nil, time.Time{}, errors.New("来源记录无法读取，请打开来源。")
 	}
 	if info.Size() > artifactTailBytes {
 		if boundary := bytes.IndexByte(tail, '\n'); boundary >= 0 {
@@ -66,27 +94,11 @@ func ReadCodexArtifact(ctx context.Context, codexHome string, source tasks.Sourc
 	} else {
 		tail = nil
 	}
-	for len(tail) > 0 && ctx.Err() == nil {
-		cut := bytes.LastIndexByte(tail, '\n')
-		line := tail[cut+1:]
-		tail = tail[:max(cut, 0)]
-		text, secret, found := codexArtifactText(line, eventRef, kind)
-		if !found {
-			continue
-		}
-		current, err := os.Lstat(selected.path)
-		if err != nil || !os.SameFile(info, current) || info.Size() != current.Size() || !info.ModTime().Equal(current.ModTime()) || !sameDirectories(selected.root, selected.path, selected.directories) {
-			return unavailable("来源文件已变化或不可读，请打开来源。")
-		}
-		if secret || prompts.KnownPrivate(text) {
-			return unavailable("内容涉及私密输入或凭据，请在来源工具中查看。")
-		}
-		if len(text) > artifactBodyBytes {
-			return unavailable("内容超过显示范围，请在来源工具中查看。")
-		}
-		return tasks.Content{Available: true, Text: &text, Notice: "来源记录 · 只读查看。", ReadAtMS: nowMS}
+	current, err := os.Lstat(selected.path)
+	if err != nil || !os.SameFile(info, current) || info.Size() != current.Size() || !info.ModTime().Equal(current.ModTime()) || !sameDirectories(selected.root, selected.path, selected.directories) {
+		return nil, time.Time{}, errors.New("来源文件已变化或不可读，请打开来源。")
 	}
-	return unavailable("对应版本未在可读范围内，可能已变更或移出尾窗，请打开来源。")
+	return tail, info.ModTime(), nil
 }
 
 func findCodexArtifact(ctx context.Context, codexHome string, source tasks.Source) (entry, bool) {
@@ -152,11 +164,60 @@ func findArtifactPath(ctx context.Context, root *os.Root, absolute, relative, id
 	return ""
 }
 
-// Historical Codex event references hash the canonical JSON payload, not the
-// turn or call ID. A modified event with the same ID must not be substituted.
-func codexArtifactText(line []byte, eventRef, kind string) (text string, secret, found bool) {
+// ObserveCodexArtifact revalidates the selected live transcript, then pairs
+// the parser’s semantic signal with the precise content version for that event.
+func ObserveCodexArtifact(codexHome, path string, now time.Time, window time.Duration) (tasks.ObservedChoice, bool) {
+	if codexHome == "" || path == "" {
+		return tasks.ObservedChoice{}, false
+	}
+	base := Roots(codexHome, "")[0]
+	parents, err := directoryChain(base.path, path)
+	if err != nil || len(parents) > artifactSearchDepth {
+		return tasks.ObservedChoice{}, false
+	}
+	entries := make(map[string]entry, 1)
+	classify(base, path, parents[0], 0, &Gaps{}, entries)
+	selected, ok := entries[hashString(path)]
+	if !ok {
+		return tasks.ObservedChoice{}, false
+	}
+	tail, modified, err := readBoundCodexTail(selected)
+	if err != nil || now.Before(modified) || now.Sub(modified) > window {
+		return tasks.ObservedChoice{}, false
+	}
+	lines := strings.Split(string(tail), "\n")
+	if len(lines) > 400 {
+		lines = lines[len(lines)-400:]
+	}
+	probe, line := sessionprobe.ProbeCodexSelected(lines, path)
+	if probe.Signal == nil || line < 0 {
+		return tasks.ObservedChoice{}, false
+	}
+	record := parseCodexArtifact([]byte(lines[line]))
+	if (probe.Signal.Kind != sessionprobe.SignalAttention || record.kind != "answer") &&
+		(probe.Signal.Kind != sessionprobe.SignalCompleted || record.kind != "result_review") {
+		return tasks.ObservedChoice{}, false
+	}
+	choice, ok := tasks.ObserveSession(base.profile, path, "", nil, tasks.SessionSignal{
+		Kind: string(probe.Signal.Kind), Fingerprint: probe.Signal.Fingerprint,
+	})
+	if !ok || !sameSource(choice.Source, selected.item.Source) {
+		return tasks.ObservedChoice{}, false
+	}
+	choice.Observation.Artifact = &tasks.ArtifactEvidence{EventRef: record.ref, Kind: record.kind}
+	return choice, true
+}
+
+// Historical Codex event references hash the canonical JSON payload. The ID
+// remains separate so a body rewrite cannot be mistaken for a new event.
+type codexArtifactRecord struct {
+	id, kind, ref, text string
+	secret              bool
+}
+
+func parseCodexArtifact(line []byte) codexArtifactRecord {
 	if !utf8.Valid(line) {
-		return "", false, false
+		return codexArtifactRecord{}
 	}
 	var doc struct {
 		Type    string         `json:"type"`
@@ -165,29 +226,37 @@ func codexArtifactText(line []byte, eventRef, kind string) (text string, secret,
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.UseNumber()
 	if decoder.Decode(&doc) != nil || decoder.Decode(&struct{}{}) != io.EOF {
-		return "", false, false
+		return codexArtifactRecord{}
 	}
-	question := kind == "answer" && doc.Type == "response_item" && doc.Payload["type"] == "function_call" && doc.Payload["name"] == "request_user_input"
-	result := kind == "result_review" && doc.Type == "event_msg" && doc.Payload["type"] == "task_complete" && doc.Payload["error"] == nil
-	if !question && !result {
-		return "", false, false
+	record := codexArtifactRecord{secret: codexPrivate(doc.Payload)}
+	switch {
+	case doc.Type == "response_item" && doc.Payload["type"] == "function_call" && doc.Payload["name"] == "request_user_input":
+		record.kind = "answer"
+		record.id, _ = doc.Payload["call_id"].(string)
+		input, _ := doc.Payload["arguments"].(string)
+		text, secret, found := codexQuestionText(input)
+		if !found {
+			return codexArtifactRecord{}
+		}
+		record.text, record.secret = text, record.secret || secret
+	case doc.Type == "event_msg" && doc.Payload["type"] == "task_complete" && doc.Payload["error"] == nil:
+		record.kind = "result_review"
+		record.id, _ = doc.Payload["turn_id"].(string)
+		record.text, _ = doc.Payload["last_agent_message"].(string)
+	default:
+		return codexArtifactRecord{}
+	}
+	if !codexEventID(record.id) || strings.TrimSpace(record.text) == "" {
+		return codexArtifactRecord{}
 	}
 	var key bytes.Buffer
 	encoder := json.NewEncoder(&key)
 	encoder.SetEscapeHTML(false)
-	if encoder.Encode(doc.Payload) != nil || hashString(strings.TrimSuffix(key.String(), "\n")) != eventRef {
-		return "", false, false
+	if encoder.Encode(doc.Payload) != nil {
+		return codexArtifactRecord{}
 	}
-	if result {
-		text, _ := doc.Payload["last_agent_message"].(string)
-		return text, codexPrivate(doc.Payload), codexEventID(doc.Payload["turn_id"]) && strings.TrimSpace(text) != ""
-	}
-	if !codexEventID(doc.Payload["call_id"]) {
-		return "", false, false
-	}
-	input, _ := doc.Payload["arguments"].(string)
-	text, secret, found = codexQuestionText(input)
-	return text, secret || codexPrivate(doc.Payload), found
+	record.ref = hashString(strings.TrimSuffix(key.String(), "\n"))
+	return record
 }
 
 func codexEventID(value any) bool {

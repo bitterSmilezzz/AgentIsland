@@ -2,14 +2,17 @@ package uiassets
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"agentisland.local/core/agents"
+	"agentisland.local/core/sessioncatalog"
 	"agentisland.local/core/tasks"
 )
 
@@ -110,6 +113,116 @@ func TestTaskLinkSourceRequiresTheCurrentObservation(t *testing.T) {
 		t.Fatalf("linked task: %s %v", linked.Body.String(), err)
 	}
 }
+func TestCodexObservationProjectsBoundTaskAndReadsTheSameEvent(t *testing.T) {
+	const thread = "11111111-2222-4333-8444-555555555555"
+	const header = `{"type":"session_meta","payload":{"id":"` + thread + `"}}`
+	const question = `{"type":"response_item","payload":{"type":"function_call","name":"request_user_input","call_id":"call-1","arguments":"{\"questions\":[{\"question\":\"是否继续？\"}]}"}}`
+	const replied = `{"type":"response_item","payload":{"type":"function_call_output","call_id":"call-1"}}`
+	const complete = `{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1","last_agent_message":"当前运行结果"}}`
+	const failed = `{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-1","last_agent_message":"失败的结果","error":"synthetic"}}`
+	dir := t.TempDir()
+	api := fixtureAPI(t, 0)
+	api.TasksPath = filepath.Join(dir, "tasks.v1.json")
+	api.SourceCodexHome = filepath.Join(dir, "codex")
+	sessions := filepath.Join(api.SourceCodexHome, "sessions", "2026", "12", "03")
+	if err := os.MkdirAll(sessions, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(sessions, "rollout-"+thread+".jsonl")
+	now := time.Unix(1_800_000_000, 0)
+	observation := func(events ...string) (tasks.ObservedChoice, bool) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(header+"\n"+strings.Join(events, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, now, now); err != nil {
+			t.Fatal(err)
+		}
+		return sessioncatalog.ObserveCodexArtifact(api.SourceCodexHome, path, now, time.Minute)
+	}
+	load := func() tasks.Data {
+		t.Helper()
+		data, err := (tasks.Store{Path: api.TasksPath}).Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	write := tasks.WriteStore{Path: api.TasksPath}
+	created, err := write.Create("任务", nil, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choice, ok := observation(question)
+	if !ok {
+		t.Fatal("clear Codex question not selected")
+	}
+	api.PublishCodexObservation(&choice, now.UnixMilli())
+	if data := load(); data.Revision != created.Revision || len(data.Runs) != 0 {
+		t.Fatal("unbound observation wrote a task")
+	}
+	if response := layoutCall(api, "task_sources", "{}"); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), choice.Source.SessionID) || strings.Contains(response.Body.String(), "是否继续") {
+		t.Fatal("source sample missing or leaked event body")
+	}
+	link := layoutCall(api, "task_link_source", fmt.Sprintf(`{"id":%q,"agent":"codex","sessionId":%q,"expectedRevision":%d}`, created.Tasks[0].ID, choice.Source.SessionID, created.Revision))
+	if link.Code != http.StatusOK {
+		t.Fatalf("link: %d %s", link.Code, link.Body.String())
+	}
+	api.PublishCodexObservation(&choice, now.UnixMilli())
+	waiting := load()
+	if len(waiting.Runs) != 1 || waiting.Runs[0].Status != "waiting" || len(waiting.EventReceipts) != 1 || len(waiting.Attentions) != 1 || !waiting.Attentions[0].Observed || len(waiting.Artifacts) != 1 {
+		t.Fatal("observed question and its receipt were not applied together")
+	}
+	artifact := waiting.Artifacts[0]
+	if artifact.EventRef == nil || artifact.LocalContent != nil {
+		t.Fatal("question did not store a source-only reference")
+	}
+	args := fmt.Sprintf(`{"id":%q,"runId":%q,"artifactId":%q,"expectedRevision":%d}`, waiting.Tasks[0].ID, artifact.RunID, artifact.ID, waiting.Revision)
+	if response := layoutCall(api, "task_artifact_content", args); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "是否继续？") {
+		t.Fatalf("projected reference did not read its own body: %d", response.Code)
+	}
+	if body, err := os.ReadFile(api.TasksPath); err != nil || strings.Contains(string(body), "是否继续") || strings.Contains(string(body), path) || strings.Contains(string(body), "call-1") {
+		t.Fatal("task document stored source data beyond the allowed reference")
+	}
+	api.PublishCodexObservation(&choice, now.UnixMilli())
+	rewritten, ok := observation(strings.Replace(question, "是否继续？", "这次改写", 1))
+	if !ok {
+		t.Fatal("modified selected event not observed")
+	}
+	restarted := fixtureAPI(t, 0)
+	restarted.TasksPath = api.TasksPath
+	if updated, err := restarted.projectCodexObservation(&rewritten, now.UnixMilli()); err != nil || updated != nil {
+		t.Fatalf("persisted receipt did not deduplicate after restart: %v", err)
+	}
+	if data := load(); data.Revision != waiting.Revision || len(data.EventReceipts) != 1 {
+		t.Fatal("repeat or rewrite reopened the same event")
+	}
+	if _, ok := observation(question, replied, complete, failed); ok {
+		t.Fatal("failed selection borrowed the earlier successful event with the same turn ID")
+	}
+	reply, ok := observation(question, replied, complete)
+	if !ok {
+		t.Fatal("successful result not selected")
+	}
+	api.PublishCodexObservation(&reply, now.UnixMilli())
+	ready := load()
+	if len(ready.Runs) != 1 || ready.Runs[0].Status != "ready" || ready.Attentions[0].State != "expired" || len(ready.EventReceipts) != 2 || len(ready.Artifacts) != 2 {
+		t.Fatal("completed result did not update that run and expire its question")
+	}
+	next, ok := observation(complete, strings.Replace(complete, "turn-1", "turn-2", 1))
+	if !ok {
+		t.Fatal("next result not selected")
+	}
+	api.PublishCodexObservation(&next, now.UnixMilli())
+	after := load()
+	if len(after.Runs) != 2 || len(after.EventReceipts) != 3 || after.Runs[0].ID != ready.Runs[0].ID || after.Runs[0].Revision != ready.Runs[0].Revision {
+		t.Fatal("a distinct completion overwrote prior run history")
+	}
+	if _, ok := sessioncatalog.ObserveCodexArtifact(api.SourceCodexHome, path, now.Add(2*time.Minute), time.Minute); ok {
+		t.Fatal("stale source remained eligible")
+	}
+}
+
 func observedJSON(t *testing.T, value any) string {
 	t.Helper()
 	encoded, err := json.Marshal(value)

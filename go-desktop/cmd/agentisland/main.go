@@ -194,8 +194,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "an explicit --schedule-store is required for the Go desktop preview")
 		os.Exit(2)
 	}
-	// ObservedSources stays unpublished: this build has no engine sampler, so
-	// task_sources reports 503 instead of claiming the machine has no sessions.
 	api := &uiassets.API{Store: *store, BootRoute: *route, TodosDir: *todosDir, SettingsDir: *settingsDir, PromptsLibrary: *promptsLibrary, WorkspacesPath: *workspacesStore, ConnectionsPath: *connectionsStore, LayoutRulesPath: *layoutRules, LayoutJournalPath: *layoutJournal, TasksPath: *tasksStore, ChiefResourcesPath: *chiefResourcesStore, ProviderDir: *providerDir, ExportDir: *exportDir, InstructionBackupsDir: *instructionBackupsDir, CodexHome: *codexHome, AgentHome: *agentHome, ClaudeHome: *claudeHome, Version: currentVersion()}
 	if *receipt {
 		api.OnSnapshot = func(tasks int) {
@@ -311,7 +309,13 @@ func main() {
 			ticker := time.NewTicker(2 * time.Second)
 			defer ticker.Stop()
 			for range ticker.C {
-				api.Publish("engine://tick", state())
+				snapshot := state()
+				if api.TasksPath != "" {
+					now := time.Now()
+					choice := sampler.codexTaskChoice(snapshot, api.SettingsSnapshot(), now)
+					api.PublishCodexObservation(choice, now.UnixMilli())
+				}
+				api.Publish("engine://tick", snapshot)
 			}
 		}()
 	}

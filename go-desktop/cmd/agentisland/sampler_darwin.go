@@ -89,6 +89,7 @@ import (
 	"agentisland.local/core/sessioncatalog"
 	"agentisland.local/core/sessionprobe"
 	"agentisland.local/core/settings"
+	"agentisland.local/core/tasks"
 	"agentisland.local/core/tokens"
 	"agentisland.local/core/trees"
 	"agentisland.local/desktop/internal/engine"
@@ -672,6 +673,24 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 		}
 	}
 	return engine.BuildState(snapshots, current.DockEdge, current.ShellMode, current.SidebarEdge, current.Appearance)
+}
+
+// codexTaskChoice shares only the path selected by the sampler. File reads and
+// task publication run after releasing the sampler lock.
+func (s *processSampler) codexTaskChoice(state engine.State, current settings.Settings, now time.Time) *tasks.ObservedChoice {
+	if slices.Contains(current.DisabledAgents, "codex") || !slices.ContainsFunc(state.Snapshots, func(snapshot engine.Snapshot) bool {
+		return snapshot.ID == "codex" && snapshot.PID != nil
+	}) {
+		return nil
+	}
+	s.mu.Lock()
+	path := s.codexPath
+	s.mu.Unlock()
+	choice, ok := sessioncatalog.ObserveCodexArtifact(s.codexHome, path, now, time.Duration(current.WorkingWindow*float64(time.Second)))
+	if !ok {
+		return nil
+	}
+	return &choice
 }
 
 // sessionOnlyProbe returns the session evidence for agents that run inside an

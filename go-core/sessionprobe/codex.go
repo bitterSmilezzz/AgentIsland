@@ -7,16 +7,13 @@ import (
 
 // ProbeCodex mirrors the Rust Codex rollout JSONL tail probe.
 func ProbeCodex(lines []string, path string) Probe {
+	probe, _ := ProbeCodexSelected(lines, path)
+	return probe
+}
+
+// ProbeCodexSelected also returns the exact line that supplied the signal, or -1.
+func ProbeCodexSelected(lines []string, path string) (Probe, int) {
 	decodable := false
-	for _, line := range lines {
-		var doc map[string]any
-		if json.Unmarshal([]byte(line), &doc) == nil {
-			decodable = true
-		}
-	}
-	if !decodable {
-		return Probe{Undecodable: true}
-	}
 	type openCall struct {
 		index       int
 		name        string
@@ -25,12 +22,14 @@ func ProbeCodex(lines []string, path string) Probe {
 	}
 	open := map[string]openCall{}
 	completion := ""
+	completionIndex := -1
 	hasCompletion := false
 	for index, line := range lines {
 		var doc map[string]any
 		if json.Unmarshal([]byte(line), &doc) != nil {
 			continue
 		}
+		decodable = true
 		kind, _ := doc["type"].(string)
 		if kind != "response_item" && kind != "event_msg" {
 			continue
@@ -81,6 +80,7 @@ func ProbeCodex(lines []string, path string) Probe {
 				turn = line
 			}
 			completion = fingerprint(path, turn)
+			completionIndex = index
 			hasCompletion = true
 		case "reasoning":
 			completion = ""
@@ -104,12 +104,12 @@ func ProbeCodex(lines []string, path string) Probe {
 		}
 		fp := fingerprint(path, newestID)
 		if newest.question {
-			return Probe{Signal: &Signal{Kind: SignalAttention, Fingerprint: fp, Message: newest.description}}
+			return Probe{Signal: &Signal{Kind: SignalAttention, Fingerprint: fp, Message: newest.description}}, newest.index
 		}
-		return Probe{Signal: &Signal{Kind: SignalActive, Fingerprint: fp, Message: newest.description}}
+		return Probe{Signal: &Signal{Kind: SignalActive, Fingerprint: fp, Message: newest.description}}, newest.index
 	}
 	if hasCompletion {
-		return Probe{Signal: &Signal{Kind: SignalCompleted, Fingerprint: completion}}
+		return Probe{Signal: &Signal{Kind: SignalCompleted, Fingerprint: completion}}, completionIndex
 	}
-	return Probe{}
+	return Probe{Undecodable: !decodable}, -1
 }

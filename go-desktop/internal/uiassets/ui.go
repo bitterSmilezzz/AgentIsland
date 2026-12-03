@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -138,6 +139,8 @@ type API struct {
 	After                 func(time.Duration, func()) LeaseTimer
 	LaunchSession         func(agents.Target) error
 	ObservedSources       tasks.ObservedSources
+	codexProjectedFile    os.FileInfo
+	codexProjectedEvent   string
 	Events                eventHub
 	sessionCatalog        sessioncatalog.Store
 }

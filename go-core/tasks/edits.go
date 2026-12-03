@@ -560,7 +560,7 @@ func recordProgress(data *Data, taskID, status string, kind *string, title *stri
 		}
 	}
 	finished := old != nil && slices.Contains([]string{"ready", "accepted", "failed", "cancelled"}, old.Status)
-	startNew := old == nil || ((status == "running" || status == "waiting") && finished)
+	startNew := old == nil || (finished && (observed || status == "running" || status == "waiting"))
 	runID := ""
 	if startNew {
 		if oldRunID != nil {
