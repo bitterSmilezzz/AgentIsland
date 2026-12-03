@@ -289,10 +289,11 @@
       "title": "邮箱通知",
       "checks": [
         "not02.smtp",
+        "not02.smtptls",
         "not02.delivery",
         "not02.latencyconsistency"
       ],
-      "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。**2026-12-03 核清「SMTP 服务端」这件事的两半**：同步的那一半**已有**验收——scripts/test-smtp-delivery.py 里的 MockSmtpServer 是真实本地 TCP 端点，跑完整 EHLO→AUTH→MAIL FROM→RCPT TO→DATA→QUIT 序列，并区分 5xx 永久拒绝与 4xx 可重试。因此「SMTP 服务端」不是缺口。**本次核实出的五项缺口**：① **异步 DSN 退信**——真实 MTA 在事后把退信通知发回来，需要另一个常驻接收端，是独立子系统（本构建明确收不到：go-core/remote/notifier.go 的注释写明 which this build cannot receive；go-core/remote/bounce_test.go 钉着「退信是收件人判决、不是传输失败」「投递标签从不声称送达」）。② **模板细则**——邮件**类别已由需求基线给出**（docs/spec/需求.md 第 39 行写明「事件邮件、失败、摘要/报告」三类），缺的是每类的触发条件、模板内容与逐类验收细则；矩阵只有「模板Unicode」一个场景 token，未细化到逐类。待做：异步 DSN 退信接收、模板细则、SMTP TLS 与超时、重复发送与撤销、合成收件箱到白名单真邮箱的送达验收。逐项核实结论：not02.smtp（scripts/test-smtp-delivery.py）只跑本地**明文** TCP 会话——覆盖 EHLO/AUTH、RFC 2047 主题、dot-stuffing 与 535/550/421 分类，**六个用例未专门覆盖 TLS 与「服务器无响应」这条超时分支**：scripts/test-smtp-delivery.py 的 expect() 里 read_line 返回空才走该分支，而 test_abrupt_disconnect 走的是服务器回 221 后断开（读到 221，不是空行），所以那条超时分支没有任何用例触发；go-core/remote/send_test.go 三个用例覆盖响应分类、业务回复与凭据不外漏，同样没有 465/TLS 断言（实现层 go-core/remote/send.go 确有 crypto/tls 且强制 465 隐式 TLS）；not02.delivery 覆盖受理与退信区分。所以矩阵第 15 行的 SMTP TLS、超时两项同样无验收，一并列为缺口。重复发送与撤销：go-core/remote/notifier.go 的 AgentID|Kind 键是**节流**用途（claim 配 ThrottleSeconds），不是去重，而重复发送抑制与撤销都没有实现，也没有验收。白名单：全仓（go-core、go-desktop）检索 allowlist/白名单/Recipients 均无收件白名单实现，故「合成收件箱到白名单真邮箱」的送达链路不存在。",
+      "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。**2026-12-03 核清「SMTP 服务端」这件事的两半**：同步的那一半**已有**验收——scripts/test-smtp-delivery.py 里的 MockSmtpServer 是真实本地 TCP 端点，跑完整 EHLO→AUTH→MAIL FROM→RCPT TO→DATA→QUIT 序列，并区分 5xx 永久拒绝与 4xx 可重试。因此「SMTP 服务端」不是缺口。**核实后仍存在的缺口（SMTP TLS 与超时已在 2026-12-04 补齐，故下列四项）**：① **异步 DSN 退信**——真实 MTA 在事后把退信通知发回来，需要另一个常驻接收端，是独立子系统（本构建明确收不到：go-core/remote/notifier.go 的注释写明 which this build cannot receive；go-core/remote/bounce_test.go 钉着「退信是收件人判决、不是传输失败」「投递标签从不声称送达」）。② **模板细则**——邮件**类别已由需求基线给出**（docs/spec/需求.md 第 39 行写明「事件邮件、失败、摘要/报告」三类），缺的是每类的触发条件、模板内容与逐类验收细则；矩阵只有「模板Unicode」一个场景 token，未细化到逐类。待做：异步 DSN 退信接收、模板细则、重复发送与撤销、合成收件箱到白名单真邮箱的送达验收。逐项核实结论：not02.smtp（scripts/test-smtp-delivery.py）只跑本地**明文** TCP 会话，覆盖 EHLO/AUTH、RFC 2047 主题、dot-stuffing 与 535/550/421 分类；go-core/remote/send_test.go 三个用例覆盖响应分类、业务回复与凭据不外漏。**SMTP TLS 与超时在 2026-12-04 已由 not02.smtptls 补上**（见下段），这两项不再是缺口。**2026-12-04 新增 not02.smtptls（465 隐式 TLS 与无响应超时）**：走生产路径 go-core/remote/send.go 的 smtpTransport，不再是 Python 镜像的明文会话。六个用例：生产构造器的三条锚（roots 为 nil 即系统信任根、timeout 等于 deliveryTimeout、deliveryTimeout 本身是 10s）；tlsConfig 的 MinVersion 为 TLS 1.2、ServerName 是配置 host、InsecureSkipVerify 为假且 RootCAs 即 transport.roots；只提供 TLS 1.0/1.1 的服务端在握手阶段被拒（实测服务端回报 client offered only unsupported versions）；回环随机端口上真正完成隐式 TLS、SNI、AUTH PLAIN 与 MAIL/RCPT/DATA 并读回 250；证书主机名不匹配时在 SMTP 之前就以「SMTP 连接失败」拒绝；RCPT 后静默的服务端让客户端按自己的预算返回可重试的「SMTP 收件人失败」，并断言耗时不低于预算且不高于 2s——低于夹具 4s 看门狗，证明是客户端预算生效而非服务端断开。变异 4/4 在隔离副本中被具体断言拒绝：MinVersion 降到 1.0、构造器改用自造信任根、读截止置零、tlsConfig 加 InsecureSkipVerify；编译失败与零用例的试作已弃用，不计入。范围：合成证书只在测试内作为信任根；未向真实邮箱发信、未用真实凭据、未运行 STARTTLS 或自签证书配置（ADR 0005 只走 465），也不证明送达。平台：**仅 darwin 实跑**，linux/windows 未运行，不能算三平台通过。**其余缺口**：重复发送与撤销——go-core/remote/notifier.go 的 AgentID|Kind 键是**节流**用途（claim 配 ThrottleSeconds），不是去重，而重复发送抑制与撤销都没有实现，也没有验收。白名单：全仓（go-core、go-desktop）检索 allowlist/白名单/Recipients 均无收件白名单实现，故「合成收件箱到白名单真邮箱」的送达链路不存在。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -1716,6 +1717,41 @@
       "source": "NOT-02 SMTP 协议端到端验收：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA 命令序列、中文与 Emoji 主题 RFC 2047 Base64 编码解码、正文 dot-stuffing 转义保持、535 认证失败与 550 退信拒收永久失败分类、421 临时失败分类，以及受理状态 Accepted（受理 ≠ 送达）。含 2 项能拒错变异验证。",
       "test_files": [
         "scripts/test-smtp-delivery.py"
+      ]
+    },
+    "not02.smtptls": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-timeout",
+        "60s",
+        "-run",
+        "^TestSMTP",
+        "./remote/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": [
+        "NOT-02 的 465 隐式 TLS 与无响应超时：走生产路径 go-core/remote/send.go 的 smtpTransport，不再是 Python 镜像的明文会话。六个用例各自钉一件事。",
+        "TestSMTPProductionTransportKeepsTheAnchoredSettings：生产构造器的三条锚（roots 为 nil 即系统信任根、timeout 等于 deliveryTimeout、deliveryTimeout 本身是 10s）。夹具自带 roots 与预算，若不直接断言构造器，生产侧改成自造信任根或永不超时仍然全绿。",
+        "TestSMTPTransportDeclaresVersionAndVerification：tlsConfig 的 MinVersion 是 TLS 1.2、ServerName 是配置的 host、InsecureSkipVerify 为假且 RootCAs 就是 transport.roots。",
+        "TestSMTPRefusesAServerThatOnlyOffersObsoleteVersions：只提供 TLS 1.0/1.1 的服务端被客户端在握手阶段拒绝（实测服务端回报 client offered only unsupported versions），结果是连接阶段失败而不是被受理。",
+        "TestSMTPImplicitTLS：回环随机端口上真正完成 TLS 握手、SNI 为配置 host、AUTH PLAIN、MAIL、RCPT、DATA 并读回 250；服务端断言收到的正文含预期正文。",
+        "TestSMTPRejectsWrongCertificateName：证书主机名不匹配时在 SMTP 之前就以「SMTP 连接失败」拒绝，服务端握手失败。",
+        "TestSMTPReturnsRetryableFailureWhenServerStopsResponding：RCPT 后静默的服务端让客户端按自己的截止时间返回可重试的「SMTP 收件人失败」；同时断言耗时 ≥ 预算（截止真的生效）且 ≤ 2s（低于夹具 4s 看门狗，证明是客户端预算而不是服务端断开）。",
+        "变异 4/4 在隔离副本中被拒：MinVersion 降到 1.0 → 声明断言与过期版本用例同时红（后者实测握手成功并进入会话建立）；构造器改为 x509.NewCertPool() → 信任根断言红；读截止改成 time.Time{} → 超时用例在 4.00s 红并指出看门狗先于预算；tlsConfig 加 InsecureSkipVerify → 声明断言与错证书名用例同时红。编译失败与零用例的试作已弃用，不计入。",
+        "范围：只证明生产 Go 协议路径与合成证书的隐式 TLS、主机名校验、最低版本与无响应超时。合成证书仅在测试内作为信任根。没有向真实邮箱发信，没有用真实凭据，没有运行 STARTTLS 或自签证书配置（ADR 0005 只走 465），也不证明送达——送达仍是未做项。"
+      ],
+      "test_files": [
+        "go-core/remote/smtp_transport_test.go"
       ]
     },
     "gw01.refreshui": {
@@ -5496,6 +5532,7 @@
       "not06.update-panel",
       "automation.status",
       "not02.smtp",
+      "not02.smtptls",
       "not05.notifier",
       "gw01.refreshui",
       "gw01.connectionsui",
@@ -5612,7 +5649,8 @@
       "not06.update-state",
       "not06.update-panel",
       "automation.status",
-      "not02.smtp"
+      "not02.smtp",
+      "not02.smtptls"
     ],
     "note": "Selected blocked checks never yield success. The Go main line packages a macOS .app (pkg01.bundle, ad-hoc signed) under the opt-in package profile; Developer ID signing and notarization are still not built; there is no automated release profile either — v0.1.0 was published manually via gh on 2026-11-29 (ADR 0046 P4 second half). client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
     "protocol": [

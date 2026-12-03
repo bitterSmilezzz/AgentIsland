@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,7 +124,30 @@ func checkBusiness(channel render.Channel, body []byte) outcome {
 	return outcome{permanent: true, text: fmt.Sprintf("%s未确认受理（业务码 %s），请检查机器人配置与平台限制", Channel(channel).Label(), codeText)}
 }
 
+type smtpTransport struct {
+	timeout time.Duration
+	dialTCP func(context.Context, string, string) (net.Conn, error)
+	roots   *x509.CertPool // nil uses the system trust store
+}
+
+func productionSMTPTransport() smtpTransport {
+	// Nil roots is the system trust store, not "skip verification": the handshake
+	// still checks the chain and the host name against the platform's roots.
+	return smtpTransport{timeout: deliveryTimeout, dialTCP: (&net.Dialer{}).DialContext}
+}
+
 func performSMTP(request render.Request, now time.Time) outcome {
+	return productionSMTPTransport().send(request, now)
+}
+
+// tlsConfig is the one place the handshake settings are declared. Verification is
+// never disabled and the server name is always the configured host, so a redirect
+// or an off-by-one in the dial seam cannot quietly turn into an unverified channel.
+func (transport smtpTransport) tlsConfig(host string) *tls.Config {
+	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, RootCAs: transport.roots}
+}
+
+func (transport smtpTransport) send(request render.Request, now time.Time) outcome {
 	target := request.SMTP
 	if target == nil || target.Port != 465 {
 		return outcome{permanent: true, text: "SMTP 缺少目标或端口不是 465"}
@@ -133,14 +157,17 @@ func performSMTP(request render.Request, now time.Time) outcome {
 			return outcome{permanent: true, text: "SMTP 地址无效"}
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), deliveryTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), transport.timeout)
 	defer cancel()
-	dialer := tls.Dialer{Config: &tls.Config{ServerName: target.Host, MinVersion: tls.VersionTLS12}}
-	connection, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(target.Host, "465"))
+	socket, err := transport.dialTCP(ctx, "tcp", net.JoinHostPort(target.Host, "465"))
 	if err != nil {
 		return smtpFailure("连接", err)
 	}
-	defer connection.Close()
+	defer socket.Close()
+	connection := tls.Client(socket, transport.tlsConfig(target.Host))
+	if err := connection.HandshakeContext(ctx); err != nil {
+		return smtpFailure("连接", err)
+	}
 	deadline, _ := ctx.Deadline()
 	if err := connection.SetDeadline(deadline); err != nil {
 		return smtpFailure("连接", err)
