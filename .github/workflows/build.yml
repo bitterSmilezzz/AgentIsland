@@ -123,6 +123,10 @@ jobs:
       # for missing privilege (which would leave reparse rejection unproven).
       - name: 打印 Windows 账本与锁的原生判定
         if: always()
+        # This step exists to print a verdict, not to gate the build. If it
+        # failed it would run before the full suite and skip it, losing this
+        # run's ≥91-item failure list; the suite below is the authority.
+        continue-on-error: true
         run: go -C go-core test -count=1 -v -run "TestNotifyLedgerRejectsSymlink|TestWindowsLedger|TestExclusiveAcquireAcrossProcesses" ./events/ ./gateway/gatewaylock/
       - name: 运行 Windows 核心库测试
         run: go -C go-core test -count=1 ./...
