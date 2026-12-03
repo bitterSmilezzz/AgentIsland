@@ -203,7 +203,7 @@
         "not01.ledgerresidue"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的四条用例覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 安全打开尚未移植，见 BUG-037。",
       "status": "partial"
     },
     "GW-02": {
@@ -2320,7 +2320,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。 | 平台边界（2026-12-03 核实，按平台分别记录）：darwin 为唯一实跑平台，本机 go test -race ./plan/ 通过；linux 交叉编译通过（GOOS=linux go vet ./... 与 go test -c 全过），但运行未验证——在 macOS 执行 Linux 测试二进制为 exec format error，且 plan 在该平台走未实现分支——本实现未提供 dev/inode 与 birth time，身份会被拒绝、采集不可用（只补 createdAt 仍会拒，因为 verifiable 只看 dev/inode）；windows 整包交叉编译失败于 go-core/gateway/gatewaylock/lock_windows.go 的 syscall.LockFileEx 等未定义，与既有 BUG-011 同源，不能称为通过。go-core/plan 的 receiver/runtime/store 三个测试已加 //go:build darwin，非 darwin 由构建排除而非放宽断言。 | go-core/plan/identity_test.go 无构建标签，归本聚合项（三平台）：它断言身份不可核实时必须 fail-closed，而走 not-yet-implemented 分支的平台正是需要这条证据的地方；receiver/runtime/store 三个仍归 plan.capture（仅 darwin）。",
+      "source": "Go 主线核心库全量单测（go-core/...）。ADR 0046 之后 Rust 不再是主线实现，Go 是唯一实现：这条门禁跑的是 go-core 下全部包的 *_test.go。 | 捕获撤销契约（有意，不要改回「失败零副作用」）：收到同一调用的冲突或私密载荷时，旧捕获的正文与绑定会被撤销，使其后读取返回不可用——这与 SEC-01「私密内容零容忍」一致，静默保留旧正文反而会让已被撤销的内容继续可读。该路径同时经 Store.Ingest 与真实 Receiver 两条入口验证（TestReceiverRevokesTheOldReferenceOnAConflictingPayload）。代价：此前存在 copy-and-restore 事务（失败恢复精确旧状态），移除它是为了让读与写在同一把锁下串行；回滚与「撤销」在冲突/私密这两个失败分支上本就互斥，故不再保留回滚，并在测试里固定撤销语义。 | 平台边界（2026-12-03 核实，按平台分别记录）：darwin 为唯一实跑平台，本机 go test -race ./plan/ 通过；linux 交叉编译通过（GOOS=linux go vet ./... 与 go test -c 全过），但运行未验证——在 macOS 执行 Linux 测试二进制为 exec format error，且 plan 在该平台走未实现分支——本实现未提供 dev/inode 与 birth time，身份会被拒绝、采集不可用（只补 createdAt 仍会拒，因为 verifiable 只看 dev/inode）；Windows amd64 整库交叉构建仍失败于 go-core/events/persist.go 的 Unix 专用文件打开（BUG-037）。网关锁改用 x/sys/windows 后，amd64 与 arm64 锁测试二进制均已交叉编译，Windows 原生锁行为待验（BUG-036）。go-core/plan 的 receiver/runtime/store 三个测试已加 //go:build darwin，非 darwin 由构建排除而非放宽断言。 | go-core/plan/identity_test.go 无构建标签，归本聚合项（三平台）：它断言身份不可核实时必须 fail-closed，而走 not-yet-implemented 分支的平台正是需要这条证据的地方；receiver/runtime/store 三个仍归 plan.capture（仅 darwin）。",
       "test_files": [
         "go-core/agents/navigation_test.go",
         "go-core/agents/profiles_test.go",
@@ -2799,7 +2799,7 @@
         "go-core/gateway/gatewaylock/lock_test.go"
       ],
       "source": [
-        "2026-11-29 B1 收尾：单实例锁——flock（unix）/ LockFileEx（windows），第二实例立即失败、释放后可重新获取。",
+        "网关单实例锁使用 Unix flock 与 x/sys/windows.LockFileEx。用例覆盖同进程两次打开，并用独立子进程检查持锁时立即拒绝、释放后可重新获取。macOS 带竞态检测运行 20 轮通过；隔离去掉 Unix 非阻塞标志后，子进程命中等待期限断言并退出 1。Windows amd64 和 arm64 测试二进制已交叉编译，Windows 原生运行待验。",
         "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
         "CLI 使用网关凭据解析器。后端及失败路径由 gw11.credential 验收。"
       ]
@@ -5154,7 +5154,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "2026-12-03 补 OPS-01 的磁盘满注入：既有「写失败」用例全都在暂存文件收到第一个字节之前就失败（只读目录拒绝 open、关闭的 fd 拒绝首次 write），因此真正危险的一半没人验——新配置已经部分落盘时写入死掉。用 RLIMIT_FSIZE 注入，两条用例分别固定「重新发布时保留原件」与「首次发布时不产生配置」，并各自断言不留暂存残留。限额只能在子进程里注入（它不可逆，且超限默认动作是 SIGXFSZ 终止进程，child 因此先 signal.Ignore），子进程重跑本测试二进制并只回报测量值，断言全在父进程。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original / a config file appeared despite the write failing。此前 docs/spec/未做项论证.md 把缺口写成「原子写需要 Writer 缝」，那句话是错的：原子写在 Publish 里已经成立，缺的是注入手段。| 平台边界（诚实登记）：host_os 只有 darwin/linux，不含 windows——该包在 Windows 目标下本就编译不过（go-core/gateway/gatewaylock/lock_windows.go 的 syscall.LockFileEx 等符号未定义，与 BUG-011 同类），声明 windows 会让「声称支持」与「根本跑不起来」混为一谈。Linux 侧已接线（diskfull_setlimit_linux_test.go 用 unix.Setrlimit / unix.EFBIG.Error 派生错误文本，不复用 macOS 的硬编码字面量），但**本机无 Linux 运行环境（这台 Mac 明确不跑容器），只做过 GOOS=linux vet 与 -run 选择检查，从未实跑**——所以本检查项在 Linux 上的状态是「已接线未验证」，不是已通过；要判它绿，需要一台能跑 go test 的 Linux 机器。",
+      "source": "2026-12-03 补 OPS-01 的磁盘满注入：既有「写失败」用例全都在暂存文件收到第一个字节之前就失败（只读目录拒绝 open、关闭的 fd 拒绝首次 write），因此真正危险的一半没人验——新配置已经部分落盘时写入死掉。用 RLIMIT_FSIZE 注入，两条用例分别固定「重新发布时保留原件」与「首次发布时不产生配置」，并各自断言不留暂存残留。限额只能在子进程里注入（它不可逆，且超限默认动作是 SIGXFSZ 终止进程，child 因此先 signal.Ignore），子进程重跑本测试二进制并只回报测量值，断言全在父进程。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original / a config file appeared despite the write failing。此前 docs/spec/未做项论证.md 把缺口写成「原子写需要 Writer 缝」，那句话是错的：原子写在 Publish 里已经成立，缺的是注入手段。| 平台边界：故障注入依赖 Unix 的 RLIMIT_FSIZE 与 SIGXFSZ，测试源文件由构建约束选入 Darwin 和 Linux。Windows amd64 的网关配置包测试可交叉编译，Windows 磁盘满注入暂无实现。Linux 侧已接线（diskfull_setlimit_linux_test.go 用 unix.Setrlimit / unix.EFBIG.Error 派生错误文本，不复用 macOS 的硬编码字面量），但**本机无 Linux 运行环境（这台 Mac 明确不跑容器），只做过 GOOS=linux vet 与 -run 选择检查，从未实跑**——所以本检查项在 Linux 上的状态是「已接线未验证」，不是已通过；要判它绿，需要一台能跑 go test 的 Linux 机器。",
       "test_files": [
         "go-core/gateway/config/diskfull_unix_test.go",
         "go-core/gateway/config/testmain_unix_test.go",
@@ -5913,6 +5913,20 @@
       "status": "closed",
       "requirement": "TASK-05",
       "evidence": "Rust 归档的 task_artifacts::MAX_BODY 引用 claude_plan_capture::MAX_BODY（64 KiB）。Go 的 RecordProgress 和 RecordArtifactVersion 曾使用 64 MiB 条件，两个入口实测都接受 64 KiB 加 1 字节。已将新写入限制恢复至 64 KiB，保留 v1 元数据校验和 BlobStore 读取的既有边界。go-core/tasks/artifacts_test.go 验证两条写入路径的边界、拒绝后文档与正文文件状态，以及旧任务文件可读、可编辑且原正文逐字节保留。"
+    },
+    {
+      "id": "BUG-036",
+      "title": "Go 网关的 Windows 文件锁引用未定义的 syscall API",
+      "status": "closed",
+      "requirement": "GW-11",
+      "evidence": "Windows amd64 核心库构建曾在 go-core/gateway/gatewaylock/lock_windows.go 报 LockFileEx、UnlockFileEx 与标志未定义。改用已依赖的 x/sys/windows 后，amd64 和 arm64 锁测试二进制均交叉编译通过。macOS 进程争用及释放用例通过，去掉 Unix 非阻塞标志的变异命中子进程等待断言。Windows 原生运行仍待确认，核心库整库构建另见 BUG-037。"
+    },
+    {
+      "id": "BUG-037",
+      "title": "Go 通知账本使用 Unix 专用打开逻辑，阻塞 Windows 核心库构建",
+      "status": "open",
+      "requirement": "NOT-01",
+      "evidence": "Windows amd64 的 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go -C go-core build ./... 在网关锁修复后仍退出 1。go-core/events/persist.go 的 readLedger 引用 unix.Open、O_RDONLY、O_NOFOLLOW、O_CLOEXEC 与 ENOENT。Windows 实现需以打开的句柄校验普通文件与重解析点，以 Windows 访问控制保护账本读写，并在原生测试验证拒绝链接、权限边界及重启恢复。"
     }
   ]
 }
