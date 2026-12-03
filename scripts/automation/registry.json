@@ -194,10 +194,11 @@
         "not01.attention",
         "not01.latencyui",
         "not01.ledgerorder",
-        "not01.identitycap"
+        "not01.identitycap",
+        "not01.ledgerresidue"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的四条用例覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 的四条用例覆盖恢复、坏文件保留现场、符号链接与未知 Agent 拒绝、并发入队。不是缺口。",
       "status": "partial"
     },
     "GW-02": {
@@ -5055,6 +5056,36 @@
         "隔离变异 1/1 变红：淘汰判据改成 4 → identities kept = 4, want exactly 1024: the eviction limit is not the declared cap。",
         "平台限制：该包用 golang.org/x/sys/unix（O_NOFOLLOW 打开账本文件），不支持 Windows。"
       ]
+    },
+    "not01.ledgerresidue": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-timeout",
+        "120s",
+        "-run",
+        "^(TestLedgerPublishFailureLeavesNoResidue)$",
+        "./events/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/events/publish_failure_test.go"
+      ],
+      "source": [
+        "NOT-01 通知账本发布失败不留残留：writeLedger 先把正文写进临时文件、Sync、Close，最后 Rename 发布；失败时靠 defer 删除暂存文件。此前没有任何用例覆盖这条清理路径。",
+        "用例把失败停在**发布步骤**而不是更早：先把暂存写成功，再让 Rename 落不下（目标名被一个非空目录占住），断言目录里不剩 .notify-ledger-*。第一版把父目录设为只读，结果连 os.CreateTemp 都失败，根本走不到清理那一步——把 defer 里的 os.Remove 删掉，测试仍然绿，是「断言存在≠断言有效」的原型。",
+        "隔离变异 1/1 变红：去掉 defer 中的 os.Remove（保留 ok 引用避免 build failed）→ a failed publish left temp files behind: [.notify-ledger-...]。",
+        "**刻意不断言**「失败时原件不变」：实现里 Rename 之前对目标不做任何操作，不存在能毁原件的代码路径；我试过三种变异（失败时删目标、发布前先删目标）都无法让该断言变红，说明它对本实现的发布步骤是恒真的。与其留一条永远为绿的断言，不如在用例注释里写明为什么不写它。",
+        "平台限制：该包用 golang.org/x/sys/unix（O_NOFOLLOW 打开账本文件），不支持 Windows。"
+      ]
     }
   },
   "agents": {
@@ -5236,7 +5267,8 @@
       "automation.checkscope",
       "sup01.clidispatch",
       "not01.ledgerorder",
-      "not01.identitycap"
+      "not01.identitycap",
+      "not01.ledgerresidue"
     ],
     "browser": [
       "not01.latencyui",
@@ -5428,7 +5460,8 @@
       "gw08.namecap",
       "sup01.clidispatch",
       "not01.ledgerorder",
-      "not01.identitycap"
+      "not01.identitycap",
+      "not01.ledgerresidue"
     ],
     "client": [
       "task04.claudeplanclient"
