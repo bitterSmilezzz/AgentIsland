@@ -93,6 +93,11 @@ def validate(registry: dict) -> list[str]:
             errors.append(
                 f"{rid}: 无检查项时 coverage_note 应以 'planned — ' 开头：{note[:40]!r}"
             )
+        # coverage_note is pasted verbatim into the requirement row.
+        if "\n" in note or "\r" in note:
+            errors.append(
+                f"{rid}: coverage_note 不能含换行（会被原样拼进表格行）"
+            )
     for bug in registry.get("open_bugs", []):
         for field in ("id", "title", "status", "evidence"):
             if not bug.get(field):
@@ -101,7 +106,8 @@ def validate(registry: dict) -> list[str]:
         # newline breaks that row in two and silently corrupts the table -- the
         # "generated == registry" check cannot see it, because both sides agree
         # on the broken text. BUG-032 and BUG-038 each shipped that way.
-        for field in ("title", "evidence"):
+        # requirement is pasted into the same row as a column.
+        for field in ("title", "evidence", "requirement"):
             value = bug.get(field)
             if isinstance(value, str) and ("\n" in value or "\r" in value):
                 errors.append(
