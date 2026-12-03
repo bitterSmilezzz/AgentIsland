@@ -271,12 +271,13 @@
         "ops01.memosoakres",
         "ops01.measuremem",
         "ops01.resourcesoak",
+        "ops01.diskfull",
         "pkg01.bundle",
         "pkg01.regressions",
         "pkg01.dist"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak，以及 pkg01.bundle/regressions/dist。Rust 侧三项的真实状态：ops01.nativegates 是原生 VM 门禁，受 BUG-020 阻塞（宿主与来宾 macOS build 不一致，不得放宽）；ops01.diskfull 用 RLIMIT_FSIZE 注入 EFBIG 验证原子写失败时保留原件并清理暂存，Go 侧只有 ledger_failure_test 一类写入失败用例，没有等价的注入式原子写失败验收；ops01.soakphases 是冷/热/稳态分段判据（按连续稳定采样进入稳态，冷启动峰值不作基线），Go 侧的增长判据按有界 RSS 序列与峰值回撤计算（ADR 0019），不按阶段划分。待做：磁盘满注入、分段判据",
+      "coverage_note": "partial — Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、ops01.diskfull，以及 pkg01.bundle/regressions/dist。Rust 侧三项的真实状态：ops01.nativegates 是原生 VM 门禁，受 BUG-020 阻塞（宿主与来宾 macOS build 不一致，不得放宽）；ops01.diskfull 已移植为 Go 侧的 ops01.diskfull（见下）；ops01.soakphases 是冷/热/稳态分段判据（按连续稳定采样进入稳态，冷启动峰值不作基线），Go 侧的增长判据按有界 RSS 序列与峰值回撤计算（ADR 0019），不按阶段划分。磁盘满注入已落地（ops01.diskfull）：go-core/gateway/config/diskfull_unix_test.go 用 RLIMIT_FSIZE 在重跑本测试二进制的子进程里注入（限额不可逆，且超限发 SIGXFSZ，子进程只回报测量值、断言全在父进程），两条用例分别固定「重新发布失败时原件逐字节不变」与「首次发布失败时不产生配置文件」，并各自断言不留暂存残留。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original。此前这里写的「原子写需要一个可注入失败的写入点／store 没有 Writer 缝」是错的——原子写（暂存+fsync+rename）在 Publish 里早已成立，缺的只是注入手段。待做：分段判据",
       "status": "partial"
     },
     "NOT-02": {
@@ -5098,6 +5099,32 @@
         "**刻意不断言**「失败时原件不变」：实现里 Rename 之前对目标不做任何操作，不存在能毁原件的代码路径；我试过三种变异（失败时删目标、发布前先删目标）都无法让该断言变红，说明它对本实现的发布步骤是恒真的。与其留一条永远为绿的断言，不如在用例注释里写明为什么不写它。",
         "平台限制：该包用 golang.org/x/sys/unix（O_NOFOLLOW 打开账本文件），不支持 Windows。"
       ]
+    },
+    "ops01.diskfull": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "TestPublishKeepsTheOriginalWhenTheStagedWriteFailsHalfWay|TestPublishDoesNotCreateAConfigWhenTheStagedWriteFailsHalfWay",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "2026-12-03 补 OPS-01 的磁盘满注入：既有「写失败」用例全都在暂存文件收到第一个字节之前就失败（只读目录拒绝 open、关闭的 fd 拒绝首次 write），因此真正危险的一半没人验——新配置已经部分落盘时写入死掉。用 RLIMIT_FSIZE 注入，两条用例分别固定「重新发布时保留原件」与「首次发布时不产生配置」，并各自断言不留暂存残留。限额只能在子进程里注入（它不可逆，且超限发 SIGXFSZ 默认结局是进程退出），子进程重跑本测试二进制并只回报测量值，断言全在父进程。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original / a config file appeared despite the write failing。此前 docs/spec/未做项论证.md 把缺口写成「原子写需要 Writer 缝」，那句话是错的：原子写在 Publish 里已经成立，缺的是注入手段。",
+      "test_files": [
+        "go-core/gateway/config/diskfull_unix_test.go",
+        "go-core/gateway/config/testmain_unix_test.go",
+        "go-core/gateway/config/diskfull_setlimit_darwin_test.go",
+        "go-core/gateway/config/diskfull_setlimit_linux_test.go"
+      ]
     }
   },
   "agents": {
@@ -5160,6 +5187,7 @@
       "sup04.growth",
       "sup04.escapehatch",
       "ops01.resourcesoak",
+      "ops01.diskfull",
       "sec01.scansecrets",
       "auto01.version",
       "sup05.nativemotionjs",
@@ -5336,6 +5364,7 @@
       "sup04.growth",
       "sup04.escapehatch",
       "ops01.resourcesoak",
+      "ops01.diskfull",
       "sec01.scansecrets",
       "auto01.version",
       "sup05.nativemotionjs",
