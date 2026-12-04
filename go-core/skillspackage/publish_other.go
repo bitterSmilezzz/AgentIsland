@@ -2,11 +2,11 @@
 
 package skillspackage
 
-import (
-	"errors"
-	"os"
-)
+import "os"
 
+// Atomic publication needs a rename that a caller cannot observe half-done;
+// this platform has none wired up, so it reports the same sentinel as the rest
+// of the unsupported surface.
 func publishDirectory(*os.File, string, *os.File, string, bool) error {
-	return errors.New("本平台的技能目录原子发布尚未验证")
+	return ErrUnsupportedPlatform
 }

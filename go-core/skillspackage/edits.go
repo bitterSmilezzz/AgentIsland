@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -42,8 +41,8 @@ type EditPreview struct {
 func (s *Store) EditRead(id, generation string, now int64) (EditDocument, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if runtime.GOOS != "darwin" {
-		return EditDocument{}, errors.New("本平台技能编辑尚未验证")
+	if !installAvailable() {
+		return EditDocument{}, unsupportedPlatform()
 	}
 	for ticket, edit := range s.edits {
 		if edit.expiresMS < now {
@@ -62,7 +61,7 @@ func (s *Store) EditRead(id, generation string, now int64) (EditDocument, error)
 	}
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return EditDocument{}, errors.New("目录不可读或为链接，未修改文件")
+		return EditDocument{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	root, err := skillsRoot(home, source.tool)
@@ -135,8 +134,8 @@ func skillBody(tree *Tree) (string, error) {
 func (s *Store) EditPreview(ticket, body string, now int64) (EditPreview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if runtime.GOOS != "darwin" {
-		return EditPreview{}, errors.New("本平台技能编辑尚未验证")
+	if !installAvailable() {
+		return EditPreview{}, unsupportedPlatform()
 	}
 	edit := s.edits[ticket]
 	if edit == nil {
@@ -150,7 +149,7 @@ func (s *Store) EditPreview(ticket, body string, now int64) (EditPreview, error)
 	}
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return EditPreview{}, errors.New("目录不可读或为链接，未修改文件")
+		return EditPreview{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	root, err := skillsRoot(home, edit.tool)

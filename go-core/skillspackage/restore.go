@@ -19,7 +19,7 @@ func (s *Store) Restore(id, expected string) (Applied, error) {
 	defer s.mu.Unlock()
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Applied{}, errors.New("目录不可读或为链接，未修改文件")
+		return Applied{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	records, err := recordsRoot(home)

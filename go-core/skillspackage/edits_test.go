@@ -26,7 +26,7 @@ func rustEditFixtures(t *testing.T) rustEditFixture {
 	return fixture
 }
 
-func installEditFixture(t *testing.T) (home, source string, store *Store) {
+func installEditFixture(t *testing.T) (home, source string, store *Store, err error) {
 	t.Helper()
 	home = t.TempDir()
 	source = filepath.Join(home, "source")
@@ -35,17 +35,23 @@ func installEditFixture(t *testing.T) (home, source string, store *Store) {
 	store = NewStore(home)
 	preview, err := store.PreviewDirectory(source, ToolCodex, 1)
 	if err != nil {
-		t.Fatal(err)
+		return home, source, store, err
 	}
 	if _, err := store.Apply(preview.PlanID, 2); err != nil {
-		t.Fatal(err)
+		return home, source, store, err
 	}
-	return home, source, store
+	return home, source, store, nil
 }
 
 func TestEditReadPreviewAndSaveMatchRust(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	fixture := rustEditFixtures(t)
-	home, _, store := installEditFixture(t)
+	home, _, store, err := installEditFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	inventory, err := store.Inventory()
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +95,13 @@ func TestEditReadPreviewAndSaveMatchRust(t *testing.T) {
 }
 
 func TestEditPreservesFrontmatterResourcesAndRefusesDrift(t *testing.T) {
-	home, _, store := installEditFixture(t)
+	if !gateInstall(t) {
+		return
+	}
+	home, _, store, err := installEditFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	inventory, err := store.Inventory()
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +167,13 @@ func TestEditPreservesFrontmatterResourcesAndRefusesDrift(t *testing.T) {
 }
 
 func TestEditReadRefusesStaleInventory(t *testing.T) {
-	_, _, store := installEditFixture(t)
+	if !gateInstall(t) {
+		return
+	}
+	_, _, store, err := installEditFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	inventory, err := store.Inventory()
 	if err != nil {
 		t.Fatal(err)

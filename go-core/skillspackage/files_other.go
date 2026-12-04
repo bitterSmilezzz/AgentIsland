@@ -2,17 +2,15 @@
 
 package skillspackage
 
-import (
-	"errors"
-	"os"
-)
+import "os"
 
-var errUnavailable = errors.New("本平台技能包管理尚未接入")
+// Every entry point here reports the same sentinel: the platform has no
+// handle-relative file layer, so nothing in this package can run. Individual
+// messages would only hide that one fact behind several spellings.
+func openDirectory(string) (*os.File, error)             { return nil, ErrUnsupportedPlatform }
+func openChild(*os.File, string, bool) (*os.File, error) { return nil, ErrUnsupportedPlatform }
 
-func openDirectory(string) (*os.File, error)             { return nil, errUnavailable }
-func openChild(*os.File, string, bool) (*os.File, error) { return nil, errUnavailable }
-
-func writeNew(*os.File, string, []byte, bool) error         { return errUnavailable }
-func createDirExclusive(*os.File, string) (*os.File, error) { return nil, errUnavailable }
-func ensureChildDir(*os.File, string) error                 { return errUnavailable }
-func stageTree(*os.File, Tree) error                        { return errUnavailable }
+func writeNew(*os.File, string, []byte, bool) error         { return ErrUnsupportedPlatform }
+func createDirExclusive(*os.File, string) (*os.File, error) { return nil, ErrUnsupportedPlatform }
+func ensureChildDir(*os.File, string) error                 { return ErrUnsupportedPlatform }
+func stageTree(*os.File, Tree) error                        { return ErrUnsupportedPlatform }

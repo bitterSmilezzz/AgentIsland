@@ -50,6 +50,9 @@ func (f rustRestoreFixture) prepare(t *testing.T) (home, live, records string) {
 }
 
 func TestRestorePreviewMatchesRust(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	for _, fixture := range rustRestoreFixtures(t) {
 		t.Run(fixture.Preview.Action, func(t *testing.T) {
 			home, live, _ := fixture.prepare(t)
@@ -74,6 +77,9 @@ func TestRestorePreviewMatchesRust(t *testing.T) {
 }
 
 func TestRestorePreviewBoundsTheSortedChanges(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	live := filepath.Join(home, ".agents", "skills", "fixture")
 	records := filepath.Join(home, ".agents", ".agentisland-skill-installs")
@@ -98,10 +104,16 @@ func TestRestorePreviewBoundsTheSortedChanges(t *testing.T) {
 }
 
 func TestRecoveriesRefuseSymlinkedToolRootAndInvalidReceipts(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	records := filepath.Join(home, ".agents", ".agentisland-skill-installs")
 	outside := t.TempDir()
-	revision := fixtureTree(t, filepath.Join(outside, "skills", "fixture"))
+	revision, err := fixtureTree(t, filepath.Join(outside, "skills", "fixture"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(outside, filepath.Join(home, ".claude")); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +130,9 @@ func TestRecoveriesRefuseSymlinkedToolRootAndInvalidReceipts(t *testing.T) {
 	assertUnreadable()
 	path := filepath.Join(records, fixtureID, "receipt.json")
 	live := filepath.Join(home, ".agents", "skills", "fixture")
-	fixtureTree(t, live)
+	if _, err := fixtureTree(t, live); err != nil {
+		t.Fatal(err)
+	}
 	current, err := Scan(live)
 	if err != nil {
 		t.Fatal(err)

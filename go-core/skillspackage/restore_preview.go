@@ -32,7 +32,7 @@ func (s *Store) RestorePreview(id, expected string) (Preview, error) {
 	defer s.mu.Unlock()
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Preview{}, errors.New("目录不可读或为链接，未修改文件")
+		return Preview{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	records, err := recordsRoot(home)

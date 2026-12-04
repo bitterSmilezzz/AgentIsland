@@ -96,7 +96,7 @@ func (s *Store) Inventory() (Inventory, error) {
 	defer s.mu.Unlock()
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Inventory{}, errors.New("目录不可读或为链接，未修改文件")
+		return Inventory{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	generation, err := newUUID()

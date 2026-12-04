@@ -38,7 +38,7 @@ func (s *Store) Recoveries() ([]Recovery, error) {
 	defer s.mu.Unlock()
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return nil, errors.New("目录不可读或为链接，未修改文件")
+		return nil, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	records, err := recordsRoot(home)

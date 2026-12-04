@@ -44,6 +44,9 @@ func writeInstallSource(t *testing.T, source string, withScript bool, extra stri
 }
 
 func TestInstallAndUpdateMatchRust(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	fixtures := rustInstallFixtures(t)
 	home := t.TempDir()
 	source := filepath.Join(home, "source")

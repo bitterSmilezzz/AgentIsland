@@ -51,7 +51,7 @@ type Tree struct {
 func Scan(root string) (Tree, error) {
 	directory, err := openDirectory(root)
 	if err != nil {
-		return Tree{}, errors.New("目录不可读或为链接，未修改文件")
+		return Tree{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer directory.Close()
 	return scanDirectory(directory)

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 )
 
 const (
@@ -49,7 +48,7 @@ func (s *Store) sourceTree(home *os.File, source sourceLocation) (Tree, error) {
 	if source.kind == sourceFromDirectory {
 		directory, err := openDirectory(source.path)
 		if err != nil {
-			return Tree{}, errors.New("目录不可读或为链接，未修改文件")
+			return Tree{}, refusal(err, "目录不可读或为链接，未修改文件")
 		}
 		defer directory.Close()
 		return scanDirectory(directory)
@@ -127,8 +126,8 @@ func (s *Store) existing(home *os.File, target Tool, name string) (*Tree, error)
 // prepare records a bounded plan for one source directory and returns the
 // confirmation the page shows. The caller holds s.mu and an open home.
 func (s *Store) prepare(home *os.File, source sourceLocation, target Tool, now int64) (Preview, error) {
-	if runtime.GOOS != "darwin" {
-		return Preview{}, errors.New("本平台技能包安装尚未验证")
+	if !installAvailable() {
+		return Preview{}, unsupportedPlatform()
 	}
 	for id, plan := range s.plans {
 		if plan.expiresMS < now {
@@ -197,8 +196,8 @@ func (s *Store) prepare(home *os.File, source sourceLocation, target Tool, now i
 func (s *Store) Apply(id string, now int64) (Applied, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if runtime.GOOS != "darwin" {
-		return Applied{}, errors.New("本平台技能包安装尚未验证")
+	if !installAvailable() {
+		return Applied{}, unsupportedPlatform()
 	}
 	plan := s.plans[id]
 	if plan == nil {
@@ -209,7 +208,7 @@ func (s *Store) Apply(id string, now int64) (Applied, error) {
 	}
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Applied{}, errors.New("目录不可读或为链接，未修改文件")
+		return Applied{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	tree, err := s.sourceTree(home, plan.source)
@@ -391,7 +390,7 @@ func (s *Store) PreviewDirectory(path string, target Tool, now int64) (Preview, 
 	defer s.mu.Unlock()
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Preview{}, errors.New("目录不可读或为链接，未修改文件")
+		return Preview{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	return s.prepare(home, sourceLocation{kind: sourceFromDirectory, path: path}, target, now)
@@ -414,7 +413,7 @@ func (s *Store) SyncPreview(id, generation string, target Tool, now int64) (Prev
 	}
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Preview{}, errors.New("目录不可读或为链接，未修改文件")
+		return Preview{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	root, err := skillsRoot(home, source.tool)

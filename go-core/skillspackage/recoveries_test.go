@@ -11,19 +11,19 @@ import (
 
 const fixtureID = "11111111-1111-4111-8111-111111111111"
 
-func fixtureTree(t *testing.T, root string) string {
+func fixtureTree(t *testing.T, root string) (string, error) {
 	t.Helper()
 	if err := os.MkdirAll(root, 0o700); err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(root, "SKILL.md"), []byte("---\nname: fixture\n---\n"), 0o600); err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	tree, err := Scan(root)
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
-	return tree.Revision
+	return tree.Revision, nil
 }
 
 func writeReceipt(t *testing.T, records, id string, receipt Receipt) {
@@ -46,9 +46,15 @@ func expectedRevision(id string, live, kept *string) string {
 }
 
 func TestRecoveriesDeriveAppliedStateAndRevision(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	livePath := filepath.Join(home, ".agents", "skills", "fixture")
-	before := fixtureTree(t, livePath)
+	before, err := fixtureTree(t, livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	_ = before
 	records := filepath.Join(home, ".agents", ".agentisland-skill-installs")
 	if err := os.MkdirAll(records, 0o700); err != nil {
@@ -56,9 +62,9 @@ func TestRecoveriesDeriveAppliedStateAndRevision(t *testing.T) {
 	}
 	after := ""
 	{
-		tree, err := Scan(livePath)
-		if err != nil {
-			t.Fatal(err)
+		tree, scanErr := Scan(livePath)
+		if scanErr != nil {
+			t.Fatal(scanErr)
 		}
 		after = tree.Revision
 	}
@@ -81,9 +87,15 @@ func TestRecoveriesDeriveAppliedStateAndRevision(t *testing.T) {
 }
 
 func TestRecoveriesStayInactiveUntilTheLiveTreeComesBack(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	livePath := filepath.Join(home, ".agents", "skills", "fixture")
-	after := fixtureTree(t, livePath)
+	after, err := fixtureTree(t, livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	records := filepath.Join(home, ".agents", ".agentisland-skill-installs")
 	if err := os.MkdirAll(records, 0o700); err != nil {
 		t.Fatal(err)
@@ -106,9 +118,15 @@ func TestRecoveriesStayInactiveUntilTheLiveTreeComesBack(t *testing.T) {
 }
 
 func TestRecoveriesReportConflictsAndUnknownRecords(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	livePath := filepath.Join(home, ".agents", "skills", "fixture")
-	after := fixtureTree(t, livePath)
+	after, err := fixtureTree(t, livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	records := filepath.Join(home, ".agents", ".agentisland-skill-installs")
 	if err := os.MkdirAll(records, 0o700); err != nil {
 		t.Fatal(err)
@@ -136,6 +154,9 @@ func TestRecoveriesReportConflictsAndUnknownRecords(t *testing.T) {
 }
 
 func TestRecoveriesRefuseInvalidReceipts(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	records := filepath.Join(home, ".agents", ".agentisland-skill-installs")
 	if err := os.MkdirAll(records, 0o700); err != nil {

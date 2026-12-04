@@ -9,21 +9,22 @@ import (
 	"testing"
 )
 
-func installPreview(t *testing.T, store *Store, source string, now int64) Preview {
-	t.Helper()
-	preview, err := store.PreviewDirectory(source, ToolCodex, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return preview
+func installPreview(store *Store, source string, now int64) (Preview, error) {
+	return store.PreviewDirectory(source, ToolCodex, now)
 }
 
 func TestApplyRefusesStalePlans(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	home := t.TempDir()
 	source := filepath.Join(home, "source")
 	writeInstallSource(t, source, true, "")
 	store := NewStore(home)
-	preview := installPreview(t, store, source, 1)
+	preview, err := installPreview(store, source, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.Apply("no-such-plan", 2); err == nil || err.Error() != "预览已失效，请重新预览" {
 		t.Fatalf("unknown plan: %v", err)
 	}
@@ -40,11 +41,17 @@ func TestApplyRefusesStalePlans(t *testing.T) {
 }
 
 func TestApplyRefusesChangedSourceOrTarget(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	home := t.TempDir()
 	source := filepath.Join(home, "source")
 	writeInstallSource(t, source, true, "")
 	store := NewStore(home)
-	preview := installPreview(t, store, source, 1)
+	preview, err := installPreview(store, source, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	putFile(t, filepath.Join(source, "new.txt"), "current", 0o600)
 	if _, err := store.Apply(preview.PlanID, 2); err == nil || err.Error() != "来源技能已变化，请重新预览；未安装" {
 		t.Fatalf("changed source: %v", err)
@@ -55,7 +62,10 @@ func TestApplyRefusesChangedSourceOrTarget(t *testing.T) {
 
 	source2 := filepath.Join(home, "source2")
 	writeInstallSource(t, source2, true, "")
-	preview = installPreview(t, store, source2, 3)
+	preview, err = installPreview(store, source2, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
 	putFile(t, filepath.Join(home, ".agents", "skills", "fixture-skill", "SKILL.md"), "---\nname: fixture-skill\ndescription: other\n---\nOther.\n", 0o600)
 	if _, err := store.Apply(preview.PlanID, 4); err == nil || err.Error() != "目标目录已变化，请重新预览；未安装" {
 		t.Fatalf("changed target: %v", err)
@@ -63,11 +73,17 @@ func TestApplyRefusesChangedSourceOrTarget(t *testing.T) {
 }
 
 func TestPreviewRefusesIdenticalReservedAndOverfullTargets(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	home := t.TempDir()
 	source := filepath.Join(home, "source")
 	writeInstallSource(t, source, true, "")
 	store := NewStore(home)
-	preview := installPreview(t, store, source, 1)
+	preview, err := installPreview(store, source, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.Apply(preview.PlanID, 2); err != nil {
 		t.Fatal(err)
 	}
@@ -89,13 +105,19 @@ func TestPreviewRefusesIdenticalReservedAndOverfullTargets(t *testing.T) {
 	}
 	source3 := filepath.Join(home, "source3")
 	putFile(t, filepath.Join(source3, "SKILL.md"), "---\nname: another-skill\ndescription: Another.\n---\nBody.\n", 0o600)
-	preview = installPreview(t, store, source3, 5)
+	preview, err = installPreview(store, source3, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.Apply(preview.PlanID, 6); err == nil || err.Error() != "恢复记录达到 100 项，安装暂停；请核对并将不再需要的记录移入废纸篓" {
 		t.Fatalf("record cap: %v", err)
 	}
 }
 
 func TestStageVerificationRejectsATamperedTree(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	directory := t.TempDir()
 	root, err := openDirectory(directory)
 	if err != nil {
@@ -118,11 +140,17 @@ func TestStageVerificationRejectsATamperedTree(t *testing.T) {
 }
 
 func TestSyncPreviewAndApplyMoveOneSkillBetweenTools(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	home := t.TempDir()
 	putFile(t, filepath.Join(home, ".agents", "skills", "alpha", "SKILL.md"), "---\nname: alpha\ndescription: Alpha.\n---\nBody.\n", 0o600)
 	store := NewStore(home)
 	inventory, err := store.Inventory()
-	if err != nil || len(inventory.Entries) != 1 || !inventory.Entries[0].Available {
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inventory.Entries) != 1 || !inventory.Entries[0].Available {
 		t.Fatalf("inventory: %+v %v", inventory, err)
 	}
 	entry := inventory.Entries[0]

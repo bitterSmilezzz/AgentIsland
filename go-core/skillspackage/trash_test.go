@@ -27,7 +27,7 @@ func rustTrashFixtures(t *testing.T) rustTrashFixture {
 	return fixture
 }
 
-func installTrashFixture(t *testing.T) (home string, store *Store, applied Applied) {
+func installTrashFixture(t *testing.T) (home string, store *Store, applied Applied, err error) {
 	t.Helper()
 	home = t.TempDir()
 	source := filepath.Join(home, "source")
@@ -36,18 +36,24 @@ func installTrashFixture(t *testing.T) (home string, store *Store, applied Appli
 	store = NewStore(home)
 	preview, err := store.PreviewDirectory(source, ToolCodex, 1)
 	if err != nil {
-		t.Fatal(err)
+		return home, store, Applied{}, err
 	}
 	applied, err = store.Apply(preview.PlanID, 2)
 	if err != nil {
-		t.Fatal(err)
+		return home, store, Applied{}, err
 	}
-	return home, store, applied
+	return home, store, applied, nil
 }
 
 func TestTrashPreviewAndMoveMatchRust(t *testing.T) {
+	if !gateInstall(t) {
+		return
+	}
 	fixture := rustTrashFixtures(t)
-	home, store, applied := installTrashFixture(t)
+	home, store, applied, err := installTrashFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	preview, err := store.TrashPreview(applied.ID, 5)
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +82,14 @@ func TestTrashPreviewAndMoveMatchRust(t *testing.T) {
 }
 
 func TestTrashPreviewRejectsUnknownRecords(t *testing.T) {
-	_, store, applied := installTrashFixture(t)
+	if !gateInstall(t) {
+		return
+	}
+	firstHome, store, applied, err := installTrashFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = firstHome
 	if _, err := store.TrashPreview("../outside", 3); err == nil || err.Error() != "本平台或记录标识不支持清理" {
 		t.Fatalf("relative id: %v", err)
 	}
@@ -84,21 +97,30 @@ func TestTrashPreviewRejectsUnknownRecords(t *testing.T) {
 		t.Fatalf("uppercase id: %v", err)
 	}
 
-	home, store, applied := installTrashFixture(t)
+	home, store, applied, err := installTrashFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	records := filepath.Join(home, ".agents", ".agentisland-skill-installs", applied.ID)
 	putFile(t, filepath.Join(records, "extra.txt"), "x", 0o600)
 	if _, err := store.TrashPreview(applied.ID, 3); err == nil || err.Error() != "安装记录含额外内容，保留原件；请先在本机核对" {
 		t.Fatalf("extra entry: %v", err)
 	}
 
-	home, store, applied = installTrashFixture(t)
+	home, store, applied, err = installTrashFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	record := filepath.Join(home, ".agents", ".agentisland-skill-installs", applied.ID)
 	putFile(t, filepath.Join(record, "receipt.json"), strings.Repeat("a", 4097), 0o600)
 	if _, err := store.TrashPreview(applied.ID, 3); err == nil || err.Error() != "安装收据类型或大小不可核实，未移出" {
 		t.Fatalf("oversized receipt: %v", err)
 	}
 
-	home, store, applied = installTrashFixture(t)
+	home, store, applied, err = installTrashFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	record = filepath.Join(home, ".agents", ".agentisland-skill-installs", applied.ID)
 	outside := t.TempDir()
 	putFile(t, filepath.Join(outside, "SKILL.md"), rustFixtureSkill, 0o600)
@@ -114,7 +136,13 @@ func TestTrashPreviewRejectsUnknownRecords(t *testing.T) {
 }
 
 func TestTrashRefusesChangedSymlinkedOrExpiredRecords(t *testing.T) {
-	home, store, applied := installTrashFixture(t)
+	if !gateInstall(t) {
+		return
+	}
+	home, store, applied, err := installTrashFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	preview, err := store.TrashPreview(applied.ID, 3)
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +158,10 @@ func TestTrashRefusesChangedSymlinkedOrExpiredRecords(t *testing.T) {
 		t.Fatalf("changed record: %v", err)
 	}
 
-	home, store, applied = installTrashFixture(t)
+	home, store, applied, err = installTrashFixture(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	symlink := filepath.Join(home, ".Trash")
 	outside := t.TempDir()
 	if err := os.Symlink(outside, symlink); err != nil {

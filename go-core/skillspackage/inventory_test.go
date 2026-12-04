@@ -20,6 +20,9 @@ func writeSkill(t *testing.T, home string, tool Tool, name string) {
 }
 
 func TestInventoryListsAvailableSourcesPerTool(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	writeSkill(t, home, ToolCodex, "alpha")
 	writeSkill(t, home, ToolClaude, "bash-helper")
@@ -49,6 +52,9 @@ func TestInventoryListsAvailableSourcesPerTool(t *testing.T) {
 }
 
 func TestInventoryRefusesLinksAndReservedNames(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	writeSkill(t, home, ToolClaude, "synced")
 	writeSkill(t, home, ToolClaude, "keep")
@@ -108,6 +114,9 @@ func TestInventoryRefusesLinksAndReservedNames(t *testing.T) {
 }
 
 func TestInventoryReportsUnreadableRootAsUnavailable(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".agents"), 0o700); err != nil {
 		t.Fatal(err)
@@ -130,6 +139,9 @@ func TestInventoryReportsUnreadableRootAsUnavailable(t *testing.T) {
 }
 
 func TestInventoryStopsAboveTheSourceCap(t *testing.T) {
+	if !platformGate(t) {
+		return
+	}
 	home := t.TempDir()
 	root := filepath.Join(home, ".agents", "skills")
 	if err := os.MkdirAll(root, 0o700); err != nil {

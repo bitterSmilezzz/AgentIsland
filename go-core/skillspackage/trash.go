@@ -3,7 +3,6 @@ package skillspackage
 import (
 	"errors"
 	"os"
-	"runtime"
 	"sort"
 	"strings"
 )
@@ -64,8 +63,16 @@ func scanRecord(directory *os.File) (*Tree, error) {
 func (s *Store) TrashPreview(id string, now int64) (Preview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if runtime.GOOS != "darwin" || !validID(id) {
+	// The id is judged first: a malformed id is a bad request on every platform,
+	// and reporting it as "this platform is unsupported" would hide the input
+	// error behind a capability limit.
+	// A malformed id is a bad request on every platform, so it keeps its own
+	// message: only the capability limit is reported as unsupported.
+	if !validID(id) {
 		return Preview{}, errors.New("本平台或记录标识不支持清理")
+	}
+	if !installAvailable() {
+		return Preview{}, unsupportedPlatform()
 	}
 	for planID, plan := range s.plans {
 		if plan.expiresMS < now {
@@ -82,7 +89,7 @@ func (s *Store) TrashPreview(id string, now int64) (Preview, error) {
 	}
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Preview{}, errors.New("目录不可读或为链接，未修改文件")
+		return Preview{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	records, err := recordsRoot(home)
@@ -144,7 +151,7 @@ func (s *Store) Trash(planID string, now int64) (Applied, error) {
 	}
 	home, err := openDirectory(s.home)
 	if err != nil {
-		return Applied{}, errors.New("目录不可读或为链接，未修改文件")
+		return Applied{}, refusal(err, "目录不可读或为链接，未修改文件")
 	}
 	defer home.Close()
 	records, err := recordsRoot(home)
