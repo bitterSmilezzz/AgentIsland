@@ -300,8 +300,15 @@ func TestMergeReportsTheCauseInsteadOfAContradictoryAbort(t *testing.T) {
 	if errors.Is(err, ErrConflictAborted) {
 		t.Fatalf("a missing identity was reported as a conflict: %v", err)
 	}
-	// git's own words, not just the exit code: the code alone can be printed with
-	// no diagnostic at all, and then the operator has nothing to act on.
+	// The refusal must also leave the repository usable. Skipping the abort on a
+	// non-conflict failure is only safe if git recorded no merge state, so that
+	// is checked here rather than assumed.
+	if _, mergeHeadErr := git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD"); mergeHeadErr == nil {
+		t.Fatal("a non-conflict failure left the repository mid-merge")
+	}
+	if status := runGit(t, repo, "status", "--porcelain=v1"); strings.TrimSpace(status) != "" {
+		t.Fatalf("a non-conflict failure left the tree dirty: %s", status)
+	}
 	if !errors.Is(err, ErrGitFailed) {
 		t.Fatalf("a git failure stopped being a git failure: %v", err)
 	}

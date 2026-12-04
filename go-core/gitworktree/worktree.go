@@ -340,7 +340,12 @@ func Merge(repo, branch string) (MergeOutcome, error) {
 	if err != nil {
 		// Only a conflict is a tree that has to be cleaned up. Any other failure
 		// leaves nothing to abort, and reporting it as a conflict would claim a
-		// conflict that was never found.
+		// conflict that was never found. Measured on this fixture with
+		// GIT_CONFIG_GLOBAL/SYSTEM emptied and the committer identity unset:
+		// merge-tree exits 0, merge --no-ff exits 128, and afterwards
+		// `git rev-parse -q --verify MERGE_HEAD` fails while `git status
+		// --porcelain` and `git diff --cached` are both empty — git refuses before
+		// it records merge state, so nothing is left mid-merge.
 		exit, classified := exitErrorOf(err)
 		if !classified || !exit.conflicted() {
 			return MergeOutcome{}, err
