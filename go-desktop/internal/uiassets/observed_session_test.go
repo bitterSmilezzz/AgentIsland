@@ -342,7 +342,44 @@ func TestTaskObservationBatchIncludesExactClaudeGateAndCodexResult(t *testing.T)
 	}
 }
 
+// planCaptureGate is the platform contract for the plan-capture tests.
+//
+// The capture store refuses a source whose device/inode cannot be read: those
+// zeros cannot tell a file from a later replacement at the same path, so the
+// identity is unverifiable and resolveSource fails closed (see
+// go-core/plan/identity_other.go, which is the !darwin branch). That is a
+// deliberate design, not a broken install: on such a host the store must report
+// plan.ErrorSource, and the test asserts exactly that instead of skipping.
+func planCaptureGate(t *testing.T) bool {
+	t.Helper()
+	if plan.SourceIdentityAvailable() {
+		return true
+	}
+	store := plan.NewStore()
+	path := filepath.Join(t.TempDir(), "probe.jsonl")
+	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Enable([]string{filepath.Dir(path)}); err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode",
+		"session_id": "probe", "tool_use_id": "probe", "transcript_path": path,
+		"tool_input": map[string]any{"plan": "probe"}}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Ingest(encoded, time.Now()); err != plan.ErrorSource {
+		t.Fatalf("this platform must refuse the source with %v, got %v", plan.ErrorSource, err)
+	}
+	return false
+}
+
 func TestCapturedPlanBodyReachesTheBoundPlanGate(t *testing.T) {
+	if !planCaptureGate(t) {
+		return
+	}
 	const thread = "11111111-2222-4333-8444-555555555555"
 	const uuid = "123e4567-e89b-12d3-a456-426614174000"
 	dir := t.TempDir()

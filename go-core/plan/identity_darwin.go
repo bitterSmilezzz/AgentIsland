@@ -28,3 +28,9 @@ func createdAt(info os.FileInfo) (int64, uint32) {
 	}
 	return 0, 0
 }
+
+// SourceIdentityAvailable reports whether this platform can read the device
+// and inode a capture source identity needs. Product and test both read it, so
+// a platform that later gains the fields makes the real flow run instead of
+// leaving the test on the refused branch.
+func SourceIdentityAvailable() bool { return true }

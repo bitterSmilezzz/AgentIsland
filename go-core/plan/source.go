@@ -181,7 +181,10 @@ func identityOfInfo(info os.FileInfo) fileIdentity {
 // that is the opposite of what this identity exists for. An unverifiable
 // identity is refused rather than trusted.
 func (f fileIdentity) verifiable() bool {
-	return f.device != 0 && f.inode != 0
+	// The capability is asked of the platform, not inferred from the reported
+	// numbers: a build that gains device/inode makes this true by itself, and a
+	// test gate reading the same predicate follows instead of diverging.
+	return SourceIdentityAvailable() && f.device != 0 && f.inode != 0
 }
 
 func (s sourceIdentity) verifiable() bool {

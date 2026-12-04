@@ -22,3 +22,8 @@ func inodeOf(info os.FileInfo) uint64 { return 0 }
 // back to mtime would be wrong here: an append is exactly what moves mtime, and
 // the hook is expected to ingest before the transcript grows.
 func createdAt(info os.FileInfo) (int64, uint32) { return 0, 0 }
+
+// SourceIdentityAvailable reports whether this platform can read the device
+// and inode a capture source identity needs. This branch cannot: the zeros
+// below are what makes resolveSource fail closed.
+func SourceIdentityAvailable() bool { return false }

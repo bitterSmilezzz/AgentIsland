@@ -2008,7 +2008,11 @@ func TestSkillsInspectCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	configPath := filepath.Join(root, "config.toml")
-	config := "model = " + "\"gpt-4o\"" + "\n\n[[skills.config]]\npath = " + "\"" + skillFile + "\"" + "\nenabled = false\n"
+	// The path is written as a TOML literal string (single quotes). A basic string
+	// would treat the backslashes of a Windows path as escape starts: \U and \A
+	// are invalid escapes, the parser reports a broken file, and the bridge
+	// answers "Codex 配置不可读，原文件保留" instead of the snapshot under test.
+	config := "model = " + "\"gpt-4o\"" + "\n\n[[skills.config]]\npath = " + "'" + skillFile + "'" + "\nenabled = false\n"
 	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
