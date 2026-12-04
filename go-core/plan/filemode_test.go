@@ -59,18 +59,7 @@ func TestHookBinaryMustLookLaunchable(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(config, "settings.json"), []byte("{\"model\":\"x\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := NewConfigStore(config, filepath.Join(dir, "r1"), good).Observe()
-	if !platformCanCapturePlan {
-		// Windows currently refuses every hook binary: which shell runs the hook
-		// has not been established from Claude Code's own behaviour there, so no
-		// suffix-and-quoting pair can be asserted without guessing. The refusal is
-		// the recorded gap, and this asserts it is a refusal rather than a crash.
-		if err == nil {
-			t.Fatalf("Windows accepted a hook binary although the platform support is not established")
-		}
-		return
-	}
-	if err != nil {
+	if _, err := NewConfigStore(config, filepath.Join(dir, "r1"), good).Observe(); err != nil {
 		t.Fatalf("a launchable program was refused: %v", err)
 	}
 }

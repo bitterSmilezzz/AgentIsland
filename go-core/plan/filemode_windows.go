@@ -4,32 +4,35 @@ package plan
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 )
 
-// hookBinaryHasExecutableExtension refuses every path on Windows for now.
-//
-// The hook is invoked as one argv0 plus a flag, so whether a given suffix
-// works depends on which shell runs that command (cmd.exe does not honour the
-// single quotes the POSIX form emits; PowerShell and Git Bash differ again).
-// That shell has not been established from Claude Code's own Windows behaviour
-// yet, so no suffix list can be asserted without guessing. The POSIX form of
-// this check used the execute bit; the Windows equivalent would be a combination
-// of suffix and quoting that this repository cannot currently justify.
-//
-// Refusing here is the honest outcome: the platform support is a recorded gap
-// (GW-11), not a claim. Writing a command that cannot run would be worse than
-// reporting that Windows plan capture is unavailable.
-func hookBinaryHasExecutableExtension(string) bool {
-	return false
-}
+// executableExtensions mirrors the suffixes Windows treats as launchable.
+// PATHEXT is user-configurable, so this is the built-in default set rather
+// than a read of the environment: the check exists to reject a path that is
+// not a program at all, not to mirror one machine's shell configuration.
+var executableExtensions = []string{".exe", ".com", ".bat", ".cmd", ".ps1"}
 
 // binaryIsExecutable cannot use permission bits on Windows: os.FileMode there
 // carries only 0444 or 0666, never 0111, so `Mode()&0o111 != 0` is always
 // false and every configuration plan would report an invalid hook command.
 // The platform's actual notion of executable is the file extension, checked
-// by hookBinaryHasExecutableExtension, which currently refuses every path.
+// by hookBinaryHasExecutableExtension on the caller's path.
 func binaryIsExecutable(info os.FileInfo) bool {
 	return info.Mode().IsRegular()
+}
+
+// hookBinaryHasExecutableExtension reports whether path ends in a suffix
+// Windows can launch.
+func hookBinaryHasExecutableExtension(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	for _, want := range executableExtensions {
+		if ext == want {
+			return true
+		}
+	}
+	return false
 }
 
 // fileModeIsPrivate and dirModeIsPrivate have no Windows equivalent: the mode
