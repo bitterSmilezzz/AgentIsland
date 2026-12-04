@@ -11,7 +11,9 @@ import (
 // unsupportedMessage is the sentinel's own text. Asserting it keeps the gate from
 // accepting any 503 — a nil store also answers 503, and that would hide a real
 // wiring bug behind the platform refusal.
-const unsupportedMessage = "本平台技能包管理尚未接入"
+// Derived from the sentinel rather than copied: a text change in core must not
+// silently turn every gated desktop test red.
+var unsupportedMessage = skillspackage.ErrUnsupportedPlatform.Error()
 
 // skillDesktopGate is the platform contract for skills-package command tests.
 //
