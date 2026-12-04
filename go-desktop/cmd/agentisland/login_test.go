@@ -23,6 +23,9 @@ func fakeLaunchctl(t *testing.T, dir string) (string, string) {
 }
 
 func TestLaunchdLoginEnableDisableAndReadback(t *testing.T) {
+	if !launchdGate(t) {
+		return
+	}
 	dir := t.TempDir()
 	script, log := fakeLaunchctl(t, dir)
 	login := newLaunchdLogin(filepath.Join(dir, "agents"), script)
@@ -61,6 +64,9 @@ func TestLaunchdLoginEnableDisableAndReadback(t *testing.T) {
 }
 
 func TestLaunchdLoginNeverClaimsARefusedRegistration(t *testing.T) {
+	if !launchdGate(t) {
+		return
+	}
 	dir := t.TempDir()
 	script, _ := fakeLaunchctl(t, dir)
 	t.Setenv("FAIL_BOOTSTRAP", "1")

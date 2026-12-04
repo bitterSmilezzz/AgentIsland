@@ -32,6 +32,9 @@ func recordingOpen(t *testing.T) (*string, *[]string, func(error)) {
 }
 
 func TestLaunchSessionHandsTheExactBundleAndURLToTheSystem(t *testing.T) {
+	if !handoffGate(t) {
+		return
+	}
 	command, args, install := recordingOpen(t)
 	install(nil)
 	bundle, url := "com.anthropic.claudefordesktop", "codex://threads/abc"
@@ -57,6 +60,9 @@ func TestLaunchSessionHandsTheExactBundleAndURLToTheSystem(t *testing.T) {
 }
 
 func TestLaunchSessionOmitsTheURLWhenThereIsNone(t *testing.T) {
+	if !handoffGate(t) {
+		return
+	}
 	command, args, install := recordingOpen(t)
 	install(nil)
 	bundle := "com.openai.codex"
@@ -94,6 +100,9 @@ func TestLaunchSessionRefusesTargetsWithoutABundle(t *testing.T) {
 // handoff itself failing. Collapsing them would tell the user to install an app
 // when the system call never ran.
 func TestLaunchSessionDistinguishesExitFailureFromHandoffFailure(t *testing.T) {
+	if !handoffGate(t) {
+		return
+	}
 	t.Run("exit status", func(t *testing.T) {
 		command, args, install := recordingOpen(t)
 		install(&exec.ExitError{})

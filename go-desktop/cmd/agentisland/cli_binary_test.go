@@ -1,12 +1,58 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"agentisland.local/core/agents"
 )
+
+// executableSuffix is the extension this platform needs to run a built binary.
+//
+// It is not cosmetic: Windows only executes a file whose name carries the
+// platform's executable extension, so a bare name builds fine and then fails
+// with "executable file not found in %PATH%".
+func executableSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+// handoffGate is the platform contract for the session-handoff tests:
+// launchSession needs /usr/bin/open, which only macOS provides. Where the handoff
+// exists the caller runs its real assertions; where it does not, the documented
+// refusal is asserted with errors.Is, so the test ends having proven the platform
+// limit rather than skipping (--- SKIP stays 0).
+func handoffGate(t *testing.T) bool {
+	t.Helper()
+	if sessionHandoffAvailable() {
+		return true
+	}
+	// The platform check runs before the BundleID check, so an empty target
+	// reaches it without a fixture.
+	if err := launchSession(agents.Target{}); !errors.Is(err, errSessionHandoffUnsupported) {
+		t.Fatalf("this platform must report %v, got %v", errSessionHandoffUnsupported, err)
+	}
+	return false
+}
+
+// launchdGate is the same contract for the launchctl lifecycle.
+func launchdGate(t *testing.T) bool {
+	t.Helper()
+	if launchdAvailable() {
+		return true
+	}
+	if err := newLaunchdLogin(t.TempDir(), "launchctl").Set(true); !errors.Is(err, errLaunchdUnsupported) {
+		t.Fatalf("this platform must report %v, got %v", errLaunchdUnsupported, err)
+	}
+	return false
+}
 
 // TestBuiltBinaryDispatchFromAColdBuild builds this package once and then runs
 // the compiled binary. The in-process selectDesktopCommand test pins the argv
@@ -19,7 +65,10 @@ func TestBuiltBinaryDispatchFromAColdBuild(t *testing.T) {
 		t.Skip("builds the desktop binary")
 	}
 	dir := t.TempDir()
-	binary := filepath.Join(dir, "agentisland-under-test")
+	// The suffix is not cosmetic: Windows only executes a file whose name carries
+	// the platform's executable extension, so a bare name builds fine and then
+	// fails with "executable file not found in %PATH%".
+	binary := filepath.Join(dir, "agentisland-under-test"+executableSuffix())
 	args := []string{"build", "-o", binary}
 	// The nested build does not inherit this process's -overlay: that flag only
 	// rewrites the files compiled now. Pass it through explicitly, or a mutation

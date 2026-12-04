@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -55,6 +56,12 @@ func (l launchdLogin) Set(enabled bool) error {
 }
 
 func (l launchdLogin) enable() error {
+	// The guard runs before the plist is written: on a platform without launchctl
+	// there is nothing to register, and leaving the file behind would make
+	// IsEnabled report an item that was never bootstrapped.
+	if !launchdAvailable() {
+		return errLaunchdUnsupported
+	}
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -102,7 +109,20 @@ func (l launchdLogin) disable() error {
 	return os.Remove(l.path())
 }
 
+// errLaunchdUnsupported marks the platform limit for the login-item lifecycle.
+// launchctl is a macOS binary: on any other platform the exec would fail with
+// "executable file not found in %PATH%", which reads like a broken install
+// rather than a platform that has no launchd at all.
+var errLaunchdUnsupported = errors.New("当前平台尚未接入登录项开机自启")
+
+// launchdAvailable reports whether launchctl exists here. Product guard and test
+// gate read this one predicate, so the other branch is reachable in a test.
+func launchdAvailable() bool { return runtime.GOOS == "darwin" }
+
 func (l launchdLogin) run(args ...string) error {
+	if !launchdAvailable() {
+		return errLaunchdUnsupported
+	}
 	if l.launchctl == "" {
 		return errors.New("launchctl is unavailable")
 	}

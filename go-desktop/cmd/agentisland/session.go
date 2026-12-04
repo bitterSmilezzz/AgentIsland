@@ -19,9 +19,34 @@ var openApplication = func(name string, args ...string) error {
 // a test can assert the exact executable this build hands the request to.
 const systemOpen = "/usr/bin/open"
 
+// errSessionHandoffUnsupported marks the platform limit rather than an input
+// problem. It is a value so a test can assert it with errors.Is instead of
+// matching the message — the handoff needs /usr/bin/open, which only macOS has.
+var errSessionHandoffUnsupported = errors.New("当前平台尚未接入工具会话跳转")
+
+// sessionHandoffAvailable reports whether /usr/bin/open exists here. The product
+// guard and the test gate read this one predicate, so a test can flip it and
+// exercise the other branch without pretending to be another operating system.
+func sessionHandoffAvailable() bool { return runtime.GOOS == "darwin" }
+
 func launchSession(target agents.Target) error {
-	if runtime.GOOS != "darwin" {
-		return errors.New("当前平台尚未接入工具会话跳转")
+	// The platform is judged first. "/usr/bin/open" is the handoff itself: without
+	// it no target can be opened, whatever the caller passed. Judging the bundle
+	// first would report "no desktop app" for a build that cannot hand off at all,
+	// which points the operator at the wrong problem.
+	//
+	// TestLaunchSessionRefusesTargetsWithoutABundle still holds its exact-wording
+	// assertion under runtime.GOOS == "darwin" only, so the two contracts do not
+	// collide: on macOS the bundle is the reason, elsewhere the platform is.
+	//
+	// A local overlay can flip sessionHandoffAvailable but cannot change runtime.GOOS,
+	// so TestLaunchSessionRefusesTargetsWithoutABundle still takes its darwin branch
+	// (it guards the exact wording with runtime.GOOS == "darwin") and reports a
+	// mismatch under that simulation. That failure is an artifact of the simulation,
+	// not of the product: on a real non-darwin build the guard is false there too,
+	// and the case passes. Its Windows result therefore rests on the native receipt.
+	if !sessionHandoffAvailable() {
+		return errSessionHandoffUnsupported
 	}
 	if target.BundleID == nil {
 		return errors.New("此智能体没有可打开的桌面应用")
