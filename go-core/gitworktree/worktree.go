@@ -205,6 +205,20 @@ func Remove(repo string, tree Worktree, force bool) error {
 	return verifyRemoved(repo, tree)
 }
 
+// normalizeGitPath makes a path comparable with what git prints.
+//
+// Two things differ by platform and would otherwise never match: git always
+// prints forward slashes while filepath.Join on Windows produces backslashes,
+// and a Windows temp directory can be handed out in 8.3 short form while git
+// reports the long form of the same directory. Resolving links covers both, and
+// an unresolvable path is kept as given so a missing directory still compares.
+func normalizeGitPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	return filepath.ToSlash(path)
+}
+
 // verifyRemoved checks the two independent facts a removal has to establish.
 func verifyRemoved(repo string, tree Worktree) error {
 	if _, err := os.Stat(tree.Path); err == nil {
@@ -214,19 +228,13 @@ func verifyRemoved(repo string, tree Worktree) error {
 	if err != nil {
 		return err
 	}
-	wanted := tree.Path
-	if resolved, resolveErr := filepath.EvalSymlinks(tree.Path); resolveErr == nil {
-		wanted = resolved
-	}
+	wanted := normalizeGitPath(tree.Path)
 	for _, line := range strings.Split(listing, "\n") {
 		if !strings.HasPrefix(line, "worktree ") {
 			continue
 		}
-		// git always prints forward slashes; filepath.Join on Windows produces
-		// backslashes. Comparing them raw never matched, so a leftover registration
-		// was reported as removed — the one fact this function exists to check.
-		registered := filepath.ToSlash(strings.TrimSpace(strings.TrimPrefix(line, "worktree ")))
-		if registered == filepath.ToSlash(wanted) || registered == filepath.ToSlash(tree.Path) {
+		registered := normalizeGitPath(strings.TrimSpace(strings.TrimPrefix(line, "worktree ")))
+		if registered == wanted {
 			return ErrRemovalIncomplete
 		}
 	}

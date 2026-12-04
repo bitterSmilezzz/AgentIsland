@@ -70,8 +70,9 @@ func TestCreateMakesADetachedWorktreeAtTheRequestedBase(t *testing.T) {
 		t.Fatalf("worktree directory missing: %v", statErr)
 	}
 	listing := runGit(t, repo, "worktree", "list", "--porcelain")
-	// git prints forward slashes on every platform; tree.Path carries the host's.
-	if !strings.Contains(filepath.ToSlash(listing), filepath.ToSlash(tree.Path)) {
+	// git prints the long form with forward slashes; the host path may carry
+	// backslashes or a Windows 8.3 short name for the same directory.
+	if !strings.Contains(filepath.ToSlash(listing), normalizeGitPath(tree.Path)) {
 		t.Fatalf("git does not register the worktree: %s", listing)
 	}
 	if got := strings.TrimSpace(runGit(t, tree.Path, "rev-parse", "HEAD")); got != base {
@@ -128,7 +129,7 @@ func TestRemoveVerifiesBothTheDirectoryAndTheRegistration(t *testing.T) {
 		t.Fatal("the directory is still there after a reported removal")
 	}
 	listing := runGit(t, repo, "worktree", "list", "--porcelain")
-	if strings.Contains(filepath.ToSlash(listing), filepath.ToSlash(tree.Path)) {
+	if strings.Contains(filepath.ToSlash(listing), normalizeGitPath(tree.Path)) {
 		t.Fatalf("git still registers the removed worktree: %s", listing)
 	}
 }
