@@ -152,16 +152,25 @@ def render_status_table(registry: dict) -> str:
 
 def render_bug_table(registry: dict) -> str:
     bugs = registry.get("open_bugs", [])
+    # The array is a full log: every bug ever recorded keeps its row and its status,
+    # so the audit trail survives. The heading says so, because "未修" over a table
+    # that mostly reads `closed` tells a newcomer the opposite of the truth -- and
+    # docs/agent/rust-stack-retrospective.md reads len(open_bugs) as the outstanding
+    # count, which is exactly the misreading this paragraph exists to stop.
+    open_count = sum(1 for bug in bugs if bug.get("status") == "open")
     lines = [
-        "## 未修 bug 登记（由 registry 生成，勿手改）",
+        "## bug 登记（由 registry 生成，勿手改）",
         "",
         "**发现 bug 时写进 `scripts/automation/registry.json` 的 `open_bugs` 数组**，"
         "本节由生成器渲染。字段：`id` / `title` / `status` / `evidence`（必填），"
         "`requirement`（可选，关联需求 ID）。",
         "",
+        f"该数组是**全量登记**：每条的 `status` 说明它是否还开着。当前 **未修 {open_count} 条 / 共 {len(bugs)} 条**；"
+        "其余为已处置记录，保留作为审计轨迹，不要按条数推断未修数量。",
+        "",
     ]
     if not bugs:
-        lines += ["当前无未修 bug。", ""]
+        lines += ["当前无 bug 记录。", ""]
         return "\n".join(lines) + "\n"
     lines += [
         "| ID | 标题 | 状态 | 关联需求 | 证据 |",
