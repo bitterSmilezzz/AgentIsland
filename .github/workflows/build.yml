@@ -127,7 +127,7 @@ jobs:
         # failed it would run before the full suite and skip it, losing this
         # run's ≥91-item failure list; the suite below is the authority.
         continue-on-error: true
-        run: go -C go-core test -count=1 -v -run "TestNotifyLedger|TestWindowsLedger|TestExclusiveAcquireAcrossProcesses|TestEveryRegisteredKindSurvivesTheLedger|TestUnregisteredKindIsRefusedWithoutPoisoningTheLedger|TestEmptyKindRoundTripsThroughTheLedger|TestWriteBoundaryNeverProjectsAnUnrestorableKind" ./events/ ./gateway/gatewaylock/
+        run: go -C go-core test -count=1 -v -run "TestNotifyLedger|TestWindowsLedger|TestExclusiveAcquireAcrossProcesses|TestEveryRegisteredKindSurvivesTheLedger|TestUnregisteredKindIsRefusedWithoutPoisoningTheLedger|TestKindlessEventIsNotPersistedButKeepsTheLedgerHealthy|TestWriteBoundaryNeverProjectsAnUnrestorableKind|TestEvictedBodiesKeepTheirIdentitiesAcrossRestart|TestEvictedKindlessEventLeavesNoIdentityBehind" ./events/ ./gateway/gatewaylock/
       - name: 运行 Windows 核心库测试
         run: go -C go-core test -count=1 ./...
       - name: 暂存内嵌界面

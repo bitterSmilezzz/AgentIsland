@@ -34,16 +34,26 @@ type Queue struct {
 	identities   map[string]bool
 	fingerprints map[string]string
 	order        []string
-	duplicates   uint64
-	conflicts    uint64
-	evicted      uint64
-	persist      *persistence
+	// unprojectable holds the ids of events whose kind is not on the on-disk
+	// whitelist. Their bodies are never written, so their identities must not be
+	// either: a persisted id with no body would restart as a known-but-invisible
+	// event whose replays count as duplicates while nothing is ever shown. It is
+	// kept bounded by the same identity window as order.
+	unprojectable map[string]bool
+	duplicates    uint64
+	conflicts     uint64
+	evicted       uint64
+	persist       *persistence
 	// saveSeq numbers ledger snapshots in the order they were taken.
 	saveSeq uint64
 }
 
 func NewQueue() *Queue {
-	return &Queue{identities: map[string]bool{}, fingerprints: map[string]string{}}
+	return &Queue{
+		identities:    map[string]bool{},
+		fingerprints:  map[string]string{},
+		unprojectable: map[string]bool{},
+	}
 }
 
 type QueueStats struct {
@@ -89,14 +99,15 @@ func (q *Queue) pushLocked(event Event) error {
 	if event.ID == "" {
 		return errors.New("事件身份缺失")
 	}
-	// Refuse an unregistered kind at the door. Persisting one writes an empty
-	// event_type (storedEventFrom normalizes and ignores ok), and the next start
-	// reads the whole ledger back as corrupt and stays blocked forever — one bad
-	// caller permanently disabling notification persistence.
+	// Refuse an unregistered kind at the door. It would have to be projected into
+	// the ledger, where the stored event_type is a whitelist: the reader rejects
+	// anything outside it, so the next start would read the whole file back as
+	// corrupt and stay blocked forever — one bad caller permanently disabling
+	// notification persistence.
 	//
-	// An absent kind stays valid: callers that only want the queue (and existing
-	// tests) push without one, and the ledger projection already treats it as a
-	// plain event. Only a kind that was supplied but is not registered is a bug.
+	// An absent kind stays valid for queue-only callers (existing tests push
+	// without one). Such an event is visible in memory but is not written to the
+	// ledger, because an empty event_type is not on the whitelist either.
 	if event.EventType != "" {
 		if _, ok := normalizedKind(event.EventType); !ok {
 			return errors.New("事件类型未登记")
@@ -113,9 +124,16 @@ func (q *Queue) pushLocked(event Event) error {
 	q.identities[event.ID] = true
 	q.fingerprints[event.ID] = eventFingerprint(event)
 	q.order = append(q.order, event.ID)
+	// Remember which identities can never be written, independent of whether the
+	// body still sits in latest/pending: an evicted body must not resurrect its id
+	// as a persisted identity with nothing behind it.
+	if _, ok := normalizedKind(event.EventType); !ok {
+		q.unprojectable[event.ID] = true
+	}
 	if len(q.order) > ledgerIdentityCap {
 		delete(q.identities, q.order[0])
 		delete(q.fingerprints, q.order[0])
+		delete(q.unprojectable, q.order[0])
 		q.order = q.order[1:]
 	}
 	event = cloneEvent(event)

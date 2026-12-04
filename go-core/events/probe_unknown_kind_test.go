@@ -44,10 +44,11 @@ func TestUnregisteredKindIsRefusedWithoutPoisoningTheLedger(t *testing.T) {
 	}
 }
 
-// TestEmptyKindRoundTripsThroughTheLedger covers the other half of the same hole:
-// a push without a kind is valid, but its projection is the empty string, which
-// restoreEvent used to reject — so one plain event bricked the ledger on restart.
-func TestEmptyKindRoundTripsThroughTheLedger(t *testing.T) {
+// TestKindlessEventIsNotPersistedButKeepsTheLedgerHealthy covers the other half of
+// the same hole. The on-disk event_type is a whitelist (docs/spec/通知入站账本设计.md),
+// so a push without a kind is legitimate in memory but must not be projected into
+// the ledger — writing it as an empty string used to brick the file on restart.
+func TestKindlessEventIsNotPersistedButKeepsTheLedgerHealthy(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plain-ledger.json")
 	queue := NewQueue()
 	if err := queue.EnablePersistence(path); err != nil {
@@ -69,10 +70,22 @@ func TestEmptyKindRoundTripsThroughTheLedger(t *testing.T) {
 	if err := reopened.EnablePersistence(path); err != nil {
 		t.Fatalf("an empty kind must not poison the ledger: %v", err)
 	}
-	if restored := reopened.RestoredCount(); restored != 2 {
-		t.Fatalf("restored %d events, want 2", restored)
+	if restored := reopened.RestoredCount(); restored != 1 {
+		t.Fatalf("restored %d events, want only the registered one", restored)
 	}
-	if head, _, _ := reopened.Snapshot(); head == nil || head.EventType != "" {
-		t.Fatalf("the plain event must keep its empty kind: %+v", head)
+	head, _, _ := reopened.Snapshot()
+	if head == nil || head.EventType != "costSpike" {
+		t.Fatalf("the registered alias must be the surviving event: %+v", head)
+	}
+	if status := reopened.PersistenceStatus(); status.Blocked {
+		t.Fatalf("a kind-less push must not block persistence: %+v", status)
+	}
+	// Its identity must not outlive it either: a known-but-invisible event would
+	// have its replays counted as duplicates while nothing is ever shown.
+	if err := reopened.Push(Event{ID: "plain", AgentID: "codex", EventType: "completed"}); err != nil {
+		t.Fatalf("push after restart: %v", err)
+	}
+	if stats := reopened.Stats(); stats.Duplicates != 0 {
+		t.Fatalf("a dropped event must not be remembered as seen: %+v", stats)
 	}
 }

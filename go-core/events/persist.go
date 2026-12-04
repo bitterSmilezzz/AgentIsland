@@ -115,16 +115,14 @@ func restoreEvent(stored storedEvent) (Event, bool) {
 	if !ok {
 		return Event{}, false
 	}
-	// An empty event_type is the projection of a push that carried no kind — a
-	// valid, documented case (plain queue entries). Treating it as corrupt made
-	// one such event brick the whole ledger on the next start.
-	kind := stored.EventType
-	if kind != "" {
-		normalized, ok := normalizedKind(kind)
-		if !ok {
-			return Event{}, false
-		}
-		kind = normalized
+	// The stored event_type is a whitelist (see docs/spec/通知入站账本设计.md, the
+	// StoredEvent section): anything outside it marks the file as invalid rather
+	// than being quietly accepted. An empty value is not on the whitelist either —
+	// it is simply never written, because the write boundary refuses to project an
+	// event that carries no kind.
+	kind, ok := normalizedKind(stored.EventType)
+	if !ok {
+		return Event{}, false
 	}
 	duration := stored.Duration
 	if duration < 0 || duration != duration {
@@ -197,6 +195,7 @@ func (q *Queue) disableLocked(state *persistence, err error) error {
 	state.blocked, state.healthy, state.err = true, false, err.Error()
 	q.latest, q.pending = nil, nil
 	q.identities, q.order = map[string]bool{}, nil
+	q.unprojectable = map[string]bool{}
 	return err
 }
 
@@ -433,35 +432,47 @@ func writeLedger(path string, payload ledgerPayload) error {
 // ledgerPayloadLocked snapshots the queue state. The caller holds q.mu.
 func (q *Queue) ledgerPayloadLocked() ledgerPayload {
 	payload := ledgerPayload{SchemaVersion: ledgerSchema}
-	payload.Identities = append(payload.Identities, q.order...)
+	// An identity is persisted only when its event is. Keeping the id of an event
+	// that could not be projected would restart with a known-but-invisible event:
+	// replays of it would be counted as duplicates while nothing is ever shown,
+	// which is a silent drop dressed up as de-duplication. Body and identity move
+	// together.
+	// Only the ids of events that cannot be projected are dropped. Everything else
+	// in q.order stays: the identity window (1024) is deliberately wider than the
+	// body window (64), and evicting a body must not forget its identity
+	// (docs/spec/通知入站账本设计.md, 正文淘汰 ≠ 身份遗忘).
+	project := func(event Event) (storedEvent, bool) {
+		return storedEventFrom(event)
+	}
 	if q.latest != nil {
-		if stored, ok := storedEventFrom(*q.latest); ok {
+		if stored, ok := project(*q.latest); ok {
 			payload.Pending = append(payload.Pending, stored)
 		}
 	}
 	for _, event := range q.pending {
-		if stored, ok := storedEventFrom(event); ok {
+		if stored, ok := project(event); ok {
 			payload.Pending = append(payload.Pending, stored)
+		}
+	}
+	for _, id := range q.order {
+		if !q.unprojectable[id] {
+			payload.Identities = append(payload.Identities, id)
 		}
 	}
 	return payload
 }
 
 func storedEventFrom(event Event) (storedEvent, bool) {
-	// The write boundary fails closed by refusing to project a kind the reader
-	// cannot restore. Keeping the raw value would write a record that reads back
-	// as corrupt and blocks persistence forever; rewriting it to a registered
-	// kind would silently change the event's meaning. Dropping it from the ledger
-	// (while it stays visible in memory) is the only option that neither lies nor
-	// bricks. An empty kind is valid: it is the projection of a push that carried
-	// no kind, and restoreEvent accepts it.
-	kind := event.EventType
-	if kind != "" {
-		normalized, ok := normalizedKind(kind)
-		if !ok {
-			return storedEvent{}, false
-		}
-		kind = normalized
+	// The write boundary refuses to project anything the reader would reject.
+	// Keeping an unregistered value would write a record that reads back as corrupt
+	// and blocks persistence forever; rewriting it to a registered kind would
+	// silently change the event's meaning. The same holds for an empty kind: the
+	// on-disk event_type is a whitelist, so a kind-less event stays visible in
+	// memory but is not persisted. Dropping it is the only option that neither
+	// lies nor bricks the ledger.
+	kind, ok := normalizedKind(event.EventType)
+	if !ok {
+		return storedEvent{}, false
 	}
 	agentID, _, ok := safeAgent(event.AgentID)
 	if !ok {

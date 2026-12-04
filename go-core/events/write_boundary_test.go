@@ -14,8 +14,10 @@ func TestWriteBoundaryNeverProjectsAnUnrestorableKind(t *testing.T) {
 	if _, ok := storedEventFrom(Event{ID: "future", AgentID: "codex", EventType: "futureKind"}); ok {
 		t.Fatal("an unregistered kind must not be projected into the ledger")
 	}
-	if stored, ok := storedEventFrom(Event{ID: "plain", AgentID: "codex"}); !ok || stored.EventType != "" {
-		t.Fatalf("an absent kind must project as an empty event_type: %+v %v", stored, ok)
+	// A kind-less push is legitimate in memory but must not reach the ledger: the
+	// stored event_type is a whitelist, so an empty value would be rejected on read.
+	if _, ok := storedEventFrom(Event{ID: "plain", AgentID: "codex"}); ok {
+		t.Fatal("an absent kind must not be projected into the ledger")
 	}
 	if stored, ok := storedEventFrom(Event{ID: "alias", AgentID: "codex", EventType: "cost_spike"}); !ok || stored.EventType != "costSpike" {
 		t.Fatalf("a registered alias must normalize: %+v %v", stored, ok)
