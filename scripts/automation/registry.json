@@ -361,7 +361,7 @@
         "gw11.gemini",
         "gw11.stream"
       ],
-      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。无未移植项。",
+      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。 待做：取消传播用例的 TempDir 清理竞态（BUG-042）。TestRequestCancellationPropagatesUpstream 在 CI 偶发失败于清理阶段（directory not empty），根因是它启动的处理 goroutine 未结束就返回，测试结束的 t.TempDir 清理与账本写入相撞；已改为等 goroutine 结束再返回，但本机把旧写法还原后 20 与 200 轮都未能复现，故尚不能说已修好。",
       "status": "partial"
     },
     "GW-04": {
