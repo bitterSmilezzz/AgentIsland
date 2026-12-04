@@ -405,10 +405,23 @@ func TestRequestCancellationPropagatesUpstream(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		cancel()
 	}()
-	go func() { s.Handler().ServeHTTP(httptest.NewRecorder(), r) }()
+	handled := make(chan struct{})
+	go func() {
+		defer close(handled)
+		s.Handler().ServeHTTP(httptest.NewRecorder(), r)
+	}()
 	select {
 	case <-transport.canceled:
 	case <-time.After(2 * time.Second):
 		t.Fatal("outbound request context was not canceled")
+	}
+	// Wait for the handler before returning: it writes the request ledger, and
+	// t.TempDir cleanup runs RemoveAll as soon as the test ends. Returning while the
+	// goroutine still holds the directory made this test flaky with
+	// "TempDir RemoveAll cleanup: directory not empty".
+	select {
+	case <-handled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler did not return after the outbound context was canceled")
 	}
 }
