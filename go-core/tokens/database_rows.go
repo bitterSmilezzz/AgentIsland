@@ -2,10 +2,10 @@ package tokens
 
 import (
 	"database/sql"
-	"net/url"
 	"os"
-	"path/filepath"
 	"time"
+
+	"agentisland.local/core/internal/sqlitedsn"
 
 	_ "modernc.org/sqlite"
 )
@@ -20,12 +20,11 @@ func ScanDatabaseRows(path, schema string) []UsageLine {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil
 	}
-	absolute, err := filepath.Abs(path)
+	dsn, err := sqlitedsn.File(path, "mode=ro&_pragma=busy_timeout(1000)")
 	if err != nil {
 		return nil
 	}
-	dsn := url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=ro&_pragma=busy_timeout(1000)"}
-	db, err := sql.Open("sqlite", dsn.String())
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil
 	}

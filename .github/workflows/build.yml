@@ -121,6 +121,24 @@ jobs:
       # -v, so "absent from the failure log" cannot be read as PASS; this step
       # prints the native verdict, including whether the symlink case was skipped
       # for missing privilege (which would leave reparse rejection unproven).
+      # Print how this runner checks out files. BUG-040's byte-level golden
+      # failures were traced on a POSIX host to core.autocrlf rewriting the
+      # fixtures into CRLF; the claim that the Windows runner does the same is
+      # only provable from its own native output, so the settings and the
+      # resulting line endings are printed on every run.
+      - name: 打印 Windows 检出的行尾设置
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "autocrlf=$(git config --get core.autocrlf)"
+          echo "eol=$(git config --get core.eol)"
+          echo "attributes=$(test -f .gitattributes && echo present || echo absent)"
+          git ls-files --eol -- go-core/audit/testdata/audit.csv go-core/gateway/testdata/conditions.json
+          # Count CR bytes without assuming python on the runner.
+          for f in go-core/audit/testdata/audit.csv go-core/gateway/testdata/conditions.json; do
+            printf '%s CR=%s\n' "$f" "$(tr -cd '\015' < "$f" | wc -c | tr -d ' ')"
+          done
       - name: 打印 Windows 账本与锁的原生判定
         if: always()
         # This step exists to print a verdict, not to gate the build. If it

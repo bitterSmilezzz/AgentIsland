@@ -3,10 +3,10 @@ package sessionprobe
 import (
 	"database/sql"
 	"errors"
-	"net/url"
 	"os"
-	"path/filepath"
 	"time"
+
+	"agentisland.local/core/internal/sqlitedsn"
 
 	_ "modernc.org/sqlite"
 )
@@ -24,13 +24,12 @@ func openSessionDatabase(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	absolute, err := filepath.Abs(path)
+	// Live read-only connections can see committed WAL frames.
+	dsn, err := sqlitedsn.File(path, "mode=ro&_pragma=busy_timeout(1000)")
 	if err != nil {
 		return nil, err
 	}
-	// Live read-only connections can see committed WAL frames.
-	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=ro&_pragma=busy_timeout(1000)"}
-	return sql.Open("sqlite", uri.String())
+	return sql.Open("sqlite", dsn)
 }
 
 func databaseQueryFailure(path, query string, err error) Probe {

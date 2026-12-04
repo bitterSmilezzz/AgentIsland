@@ -1,0 +1,21 @@
+# 行尾必须显式钉住：本仓有一批逐字节比对的金标准夹具
+# （go-core/gateway/testdata、go-core/audit/testdata、go-core/report/testdata、
+# go-core/capabilities 等）。Windows runner 的 git 默认 core.autocrlf=true，
+# 不声明就会把这些夹具检出成 CRLF，比对时 got 是 LF、want 是 CRLF，
+# 整族用例一起变红，而源码本身没有差异。
+#
+# 默认统一 LF。仓内 i/crlf 的 blob 数为 0（git ls-files --eol 实测），
+# 所以 eol=lf 不会改写任何已入库的字节，只是不让它再被改坏。
+* text=auto eol=lf
+
+# 二进制不做行尾处理，避免检出时被改写。text=auto 的启发式在这里
+# 已经够用，显式声明是为了后来加文件时不必再判断。
+*.png binary
+*.icns binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.dmg binary

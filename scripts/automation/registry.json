@@ -499,10 +499,11 @@
         "gw11.gemini",
         "gw11.stream",
         "gw11.credential",
+        "gw11.sqldsn",
         "gw11.tooling"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。待验：真实钥匙串生命周期（同 SEC-02 的原因——旧 API 在无人值守进程里会弹授权框，只能手动验）、真实上游 E2E（需真实上游与凭据）；Windows DPAPI 待接。",
+      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。待验：真实钥匙串生命周期（同 SEC-02 的原因——旧 API 在无人值守进程里会弹授权框，只能手动验）、真实上游 E2E（需真实上游与凭据）；Windows DPAPI 待接。 待做：Windows 原生套件未定性失败（skills 27、catalog 9、cfg 7、worktree 3、protocol-doc 1，另 SQLite 族 15 项只到症状一致）——本机 darwin 全绿，只有 Windows runner 有读数；需新的原生回执先确认已定性的 23 项行尾与 6 项 SQLite 盘符 DSN 真降下来，再逐族定性。",
       "status": "partial"
     },
     "GW-12": {
@@ -5273,6 +5274,30 @@
         "go-core/events/soak_rate_test.go",
         "go-core/events/soak_test.go"
       ]
+    },
+    "gw11.sqldsn": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^Test",
+        "./internal/sqlitedsn/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "notes": "SQLite file: DSN 的平台形状：Windows 盘符必须改写成 URI 路径（/C:/…），不能把 C: 当成 authority，否则 modernc.org/sqlite 报 invalid uri authority；相对路径要先判盘符再 Abs；UNC 显式拒绝而不是静默产出坏 DSN。",
+      "test_files": [
+        "go-core/internal/sqlitedsn/sqlitedsn_test.go"
+      ],
+      "source": "Windows 原生套件里 6 个用例名的失败原话是 invalid uri authority: C:%5CUsers…（BUG-040）。根因是 url.URL{Scheme:\"file\", Path:\"C:\\…\"}.String() 在 Windows 产出 file://C:%5C…：盘符被 net/url 读成 authority。三处生产构造点（sessionprobe/sqlite.go、tokens/database.go、tokens/database_rows.go）与一处测试侧构造点（sessionprobe/dim_test.go）统一走 go-core/internal/sqlitedsn，避免各写一套。改写是纯字符串操作而不是 filepath.ToSlash：后者在 darwin 上是空操作，那样这些断言就只能在 Windows 上跑、本机无法验。相对路径的漏洞是复查时补的——先 Abs 再判盘符会让相对名在 Windows 变成 C:\\… 后绕过改写，所以改成先判盘符。UNC 与设备路径无法用 file: DSN 表达，返回 ErrUnsupportedPath 让调用方看见拒绝，而不是延迟到 SQL 层才炸。"
     }
   },
   "agents": {
@@ -5425,6 +5450,7 @@
       "gw14.alert",
       "not05.notifier",
       "gw11.tooling",
+      "gw11.sqldsn",
       "gw10.extmatrix",
       "gw17.skips",
       "gw17.tagtrace",
@@ -5630,6 +5656,7 @@
       "gw14.export",
       "gw14.alert",
       "gw11.tooling",
+      "gw11.sqldsn",
       "gw10.extmatrix",
       "gw17.skips",
       "gw17.tagtrace",
@@ -5979,10 +6006,10 @@
     },
     {
       "id": "BUG-040",
-      "title": "Windows 原生适配未完成：全量套件稳定 91 项唯一失败，成因待逐类定性",
+      "title": "Windows 原生适配未完成：91 项失败中 23 项已定性（行尾检出）＋6 项定位到 SQLite 盘符 DSN，余 62 项待定性",
       "status": "open",
       "requirement": "GW-11",
-      "evidence": "Windows 全量套件（go-core）仍有大量失败，Windows job 的失败步骤是「运行 Windows 核心库测试」，macOS job 多数轮次 success。 计数（统一算法：grep -oE \"--- FAIL: [A-Za-z0-9_/]+\" 取完整用例名后 sort -u 去重）：47181631878（a337732）93 项；47202878952（fed9b4e）、47255856869（751604bd）、47258363110（463a49e4）、47268425055（eee6049）均为 91 项。近期稳定在 91 项，与更早的 93 项属同一量级，不是持续下降。 **早先记为「72 项」是统计脚本错误**：当时用 awk -F/ 截断名称，把含 / 的表驱动子用例折并、把不同用例误算成同一个；改用完整用例名去重后为 91。该错误已同时从记忆条目 879414e6 与 1a8899e9 更正。 两层必须分开：判定步骤那 15 条账本与锁用例（含 TestQueueSoakAtAFixedRate）在近几轮均全绿、整份日志 SKIP=0，但 Windows 全量套件仍 failure——「判定步骤全绿」不等于「Windows 全量套件绿」。 失败面构成（按名称含 MatchesRust/WireContract 与 Restore/Trash/Recover/Stage/Rollback/Merge 两类粗分）：前者约 24 项、后者约 20 项，其余散布在 scan、statusindex、tasks、sync 等，成因尚未逐类定性。 与账本相关的两处已单独收口：未知/无类型事件毒化账本为 BUG-041（已关闭，47242992910 原生 14 条 PASS）；TestMemoryRefusesOversizedNote 的管道阻塞已改为临时文件充当 stdin，47211950294 起 timeout 计数为 0。 TestRequestCancellationPropagatesUpstream 的清理竞态为 BUG-042（open，本机无法复现）。 收口条件：逐类定位并按 Windows 语义修正，或在断言中显式区分平台；在此之前不声明 Windows 原生支持可用。 失败面已粗分（47268425055 的 91 项按名称归类，只到族不到根因）：金标准/线格式类 21 项、恢复/回收/回滚类 18 项、scan/statusindex/tasks/sync 类 12 项、名称带 / 的表驱动子用例 19 项。这四类判据不互斥（实测重叠：金标准∩恢复 3、金标准∩子用例 2、恢复∩子用例 2），所以不能把四项相加；按集合并集算得覆盖 56 项，并集之外还有 35 项分散在其他包。归类只说明失败集中在哪几族，具体断言差异（本地时区、大小写不敏感文件系统、路径分隔符等）仍要逐项读失败信息才能定性。 09e12365 的收口回执（47276016545）：Windows 唯一失败同为 91 项、判定步骤 15 条顶层 PASS（含 soak）、整份日志 SKIP=0；macOS job success，这是 macOS 连续第三次 success（eee6049、41d7b8d、09e1236）。 本条引用的是 47268425055、47276016545 等具体 run 的实测值，不写成任何「当前树下界」。"
+      "evidence": "Windows 全量套件（go-core）仍失败，Windows job 的失败步骤是「运行 Windows 核心库测试」；macOS job 多数轮次 success。 | 计数统一算法：grep -oE \"--- FAIL: [A-Za-z0-9_/]+\" 取完整用例名后 sort -u 去重。47181631878 为 93 项；47255856869、47258363110、47268425055、47276016545（09e12365）均为 91 项。早先记为「72 项」是统计脚本错误（awk -F/ 把含 / 的子用例折并），该错误已从记忆条目 879414e6 与 1a8899e9 更正。 | 91 个唯一名落在 72 个顶层失败块；19 个带 / 的子用例分属 5 个父用例（TestCatalogTargetRevalidatesGenerationAndIdentity、TestOpenCodeReadsLatestSessionAcrossSchemas、TestRestorePreviewMatchesRust、TestScanDatabaseRecordedUsage、TestStatusIndexReportsRequestsAndRecentCompletion），这 5 个父用例都在 72 块内。族数量按 91 名统计，不按 72 块统计。 | 已定位到可验证根因的 23 项：行尾被检出改写。仓内没有 .gitattributes，Windows runner 的 git 默认 core.autocrlf=true 会把逐字节比对的金标准夹具检出成 CRLF。本机 A/B 实证：同一提交以 core.autocrlf=true 克隆的树上，这 23 条候选用例全部 FAIL（audit.csv CR=3、conditions.json CR=247）；同一批用例在 .gitattributes 生效的树上全部 ok（CR=0）。修法见 .gitattributes（* text=auto eol=lf；仓内 i/crlf blob 数为 0，所以不改写任何已入库字节）。Windows runner 的实际检出设置尚未实测，判定步骤已加打印（git config --get core.autocrlf、git ls-files --eol、夹具 CR 字节计数），等原生回执确认。 | SQLite file: DSN 把盘符当 authority：日志里直接出现「invalid uri authority: C:%5C...」原话的 6 个用例名（TestDimSealedAssistantTurnCompletes、TestDimUnsealedOrUserTurnHasNoSignal、TestOpenCodeReadsLatestSessionAcrossSchemas 及其 legacy/modern_preferred 两个子用例、TestOpenCodeDistinguishesMissingDatabaseFromSchemaFailure）已定性到此根因；另有 15 个用例名属同族症状（DB 打不开后 signal 为空、tokens 全零），但日志未打印该原话，只能算「症状一致、待原生确认」，不计入已定性。修法：新增 go-core/internal/sqlitedsn（显式改写盘符为 /C:/、相对路径先判盘符再 Abs、UNC 显式拒绝），三处生产构造点（sessionprobe/sqlite.go、tokens/database.go、tokens/database_rows.go）与一处测试侧构造点（sessionprobe/dim_test.go）统一走该 helper。同时修掉两处只在 POSIX 成立的测试前提：sqlitedsn 的 POSIX 断言改为与平台无关（/tmp 在 Windows 不是绝对路径），dim 夹具名去掉 Windows 不允许的 ?（改用 dim #% session.sqlite，转义仍由 sqlitedsn 自己的用例覆盖）。 | 待定性 47 项（按失败消息归组，成因未实证）：skills 27 项指向 go-core/skillspackage/files_other.go 的 !darwin && !linux 平台门（errUnavailable「本平台技能包管理尚未接入」与「目录不可读或为链接」）；catalog 9 项（Gaps.Invalid=1、Items 为空）；cfg 7 项（config store 与 project policy 的 invalid / corrupt / anchor_mismatch）；worktree 3 项（git worktree 注册、merge_conflict_aborted、CRLF 写回）；protocol-doc 1 项（TestProtocolMatrixDocumentMatchesCode 表头 7 列 vs 应为 6 列）。这 47 项只到族不到根因，不得写成已定性。 | 两层必须分开：判定步骤那 15 条账本与锁用例（含 TestQueueSoakAtAFixedRate）在近几轮均全绿、整份日志 SKIP=0，但 Windows 全量套件仍 failure——判定步骤全绿不等于全量套件绿。 | 与账本相关的两处已单独收口：未知/无类型事件毒化账本为 BUG-041（已关闭，47242992910 原生 14 条 PASS）；TestMemoryRefusesOversizedNote 的管道阻塞已改为临时文件充当 stdin，47211950294 起 timeout 计数为 0。TestRequestCancellationPropagatesUpstream 的清理竞态为 BUG-042（open，本机无法复现）。 | 收口条件：已定性的修复必须由新的 Windows 原生回执按完整名重算、失败数实际下降证明（23 项行尾 + 6 项 SQLite 上限为 29，若下降不足即说明还有别的成因）；47 项待定性须逐项定位到断言差异后按 Windows 语义修正或在断言中显式区分平台。在此之前不声明 Windows 原生支持可用。 | 本条引用具体 run 的实测值，不写成任何「当前树下界」。"
     },
     {
       "id": "BUG-041",

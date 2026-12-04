@@ -2,11 +2,12 @@ package sessionprobe
 
 import (
 	"database/sql"
-	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"agentisland.local/core/internal/sqlitedsn"
 )
 
 const dimDDL = "CREATE TABLE messages (" +
@@ -23,9 +24,16 @@ const dimDDL = "CREATE TABLE messages (" +
 
 func dimDatabase(t *testing.T, parts string, role string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "dim #%?.sqlite")
-	uri := url.URL{Scheme: "file", Path: path}
-	connection, err := sql.Open("sqlite", uri.String())
+	// The name must be valid on every platform: Windows rejects '?' in a
+	// file name with ERROR_INVALID_NAME, so a fixture that only works on
+	// POSIX would mask the very DSN bug these probes exercise. Escaping of
+	// '#' and '%' is covered separately in the sqlitedsn package.
+	path := filepath.Join(t.TempDir(), "dim #% session.sqlite")
+	dsn, err := sqlitedsn.File(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
