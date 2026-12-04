@@ -342,6 +342,39 @@ func TestTaskObservationBatchIncludesExactClaudeGateAndCodexResult(t *testing.T)
 	}
 }
 
+// planIdentityReadable reports whether this build can actually read the identity
+// fields for a real file. It asks the product, not a constant: only the same code
+// the capture uses answers the question the gate depends on.
+func planIdentityReadable(t *testing.T) bool {
+	t.Helper()
+	store := plan.NewStore()
+	const session = "11111111-2222-4333-8444-555555555555"
+	path := filepath.Join(t.TempDir(), session+".jsonl")
+	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Enable([]string{filepath.Dir(path)}); err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode",
+		"session_id": session, "tool_use_id": "probe-call", "transcript_path": path,
+		"tool_input": map[string]any{"plan": "probe"}}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Ingest(encoded, time.Now()); err != nil {
+		// Only the identity refusal answers this question. Any other error means the
+		// probe payload or the fixture is wrong, and reporting it as "this build
+		// cannot read identity" would point the next reader at the wrong layer.
+		if err == plan.ErrorSource {
+			return false
+		}
+		t.Fatalf("identity probe failed for an unexpected reason: %v", err)
+	}
+	return true
+}
+
 // planCaptureGate is the platform contract for the plan-capture tests.
 //
 // The capture store refuses a source whose device/inode cannot be read: those
@@ -352,8 +385,22 @@ func TestTaskObservationBatchIncludesExactClaudeGateAndCodexResult(t *testing.T)
 // plan.ErrorSource, and the test asserts exactly that instead of skipping.
 func planCaptureGate(t *testing.T) bool {
 	t.Helper()
+	// The capability claim is probed even when it says yes. A build that reports
+	// availability but cannot actually read the fields would leave every identity
+	// zero, and resolveSource would refuse every source — the gates below would then
+	// assert "refused" and pass, hiding an implementation that captured nothing.
+	// This is exactly what happened with a Windows handle opened for no access.
+	readable := planIdentityReadable(t)
 	if plan.SourceIdentityAvailable() {
+		if !readable {
+			t.Fatal("this build claims file identity, yet it reads all zeros")
+		}
 		return true
+	}
+	if readable {
+		// The other direction: a build that reads identity but reports unavailable
+		// would leave the capture refused for no reason.
+		t.Fatal("this build reads file identity, yet reports it unavailable")
 	}
 	store := plan.NewStore()
 	const session = "11111111-2222-4333-8444-555555555555"
