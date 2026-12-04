@@ -183,8 +183,12 @@ func namespaceOf(root, path string) ([]fileIdentity, error) {
 // os.FileInfo.Name is only the base name — opening on it would fail and leave the
 // identity all zeros, which resolveSource then refuses.
 func identityOfInfo(info os.FileInfo, path string) fileIdentity {
-	sec, nsec := createdAt(info, path)
-	return fileIdentity{device: deviceOf(info, path), inode: inodeOf(info, path), createdSec: sec, createdNsec: nsec}
+	// One platform call for all fields: on Windows they come from a single handle,
+	// and asking three times could straddle a replacement and mix two files.
+	if identity, ok := platformIdentity(info, path); ok {
+		return identity
+	}
+	return fileIdentity{}
 }
 
 // verifiable reports whether this identity can actually distinguish two files.

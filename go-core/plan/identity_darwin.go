@@ -5,32 +5,23 @@ import (
 	"syscall"
 )
 
-func deviceOf(info os.FileInfo, _ string) uint64 {
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return uint64(stat.Dev)
+// All fields come from one stat of the same entry.
+func platformIdentity(info os.FileInfo, path string) (fileIdentity, bool) {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fileIdentity{}, false
 	}
-	return 0
+	// createdAt is the file's birth time. Modification time cannot serve as
+	// identity here: an append is exactly what the hook precedes, so a body ingested
+	// before the transcript grew would stop matching once the event was written.
+	return fileIdentity{
+		device:      uint64(stat.Dev),
+		inode:       uint64(stat.Ino),
+		createdSec:  stat.Birthtimespec.Sec,
+		createdNsec: uint32(stat.Birthtimespec.Nsec),
+	}, true
 }
 
-func inodeOf(info os.FileInfo, _ string) uint64 {
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return uint64(stat.Ino)
-	}
-	return 0
-}
-
-// createdAt returns the file's birth time. Modification time cannot serve as
-// identity here: an append is exactly what the hook precedes, so a body ingested
-// before the transcript grew would stop matching once the event was written.
-func createdAt(info os.FileInfo, _ string) (int64, uint32) {
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return stat.Birthtimespec.Sec, uint32(stat.Birthtimespec.Nsec)
-	}
-	return 0, 0
-}
-
-// SourceIdentityAvailable reports whether this platform can read the device
-// and inode a capture source identity needs. Product and test both read it, so
-// a platform that later gains the fields makes the real flow run instead of
-// leaving the test on the refused branch.
+// SourceIdentityAvailable reports whether this build can read the device and
+// inode a capture source identity needs.
 func SourceIdentityAvailable() bool { return true }
