@@ -32,6 +32,29 @@ const rustPolicy = `{
   }
 }`
 
+// TestPolicyPathsFollowTheMacContractNotTheHost keeps the recorded root honest
+// across builds. filepath.IsAbs answers for the host — on Windows it rejects
+// /private/tmp/example-project and accepts C:\\example, either of which would
+// corrupt a policy this Mac wrote.
+func TestPolicyPathsFollowTheMacContractNotTheHost(t *testing.T) {
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{"/private/tmp/example-project", true},
+		{"/", true},
+		{"private/tmp/example-project", false},
+		{"", false},
+		{`C:\\example`, false},
+		{`C:/example`, false},
+	}
+	for _, c := range cases {
+		if got := policyPathIsAbsolute(c.path); got != c.want {
+			t.Fatalf("policyPathIsAbsolute(%q) = %v, want %v", c.path, got, c.want)
+		}
+	}
+}
+
 func TestDecodeProjectPolicy(t *testing.T) {
 	document, err := Decode([]byte(rustPolicy), false)
 	if err != nil {

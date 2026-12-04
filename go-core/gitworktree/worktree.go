@@ -25,11 +25,27 @@ func git(repo string, args ...string) (string, error) {
 	full := append([]string{"-c", "core.hooksPath=" + os.DevNull}, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Dir = repo
+	var diagnostic strings.Builder
+	cmd.Stderr = &diagnostic
 	out, err := cmd.Output()
 	if err != nil {
+		// Keep git's own words: "failure" alone cannot tell a missing committer
+		// identity from a hook, a lock or a permission problem, and the caller
+		// only sees one sentinel error.
+		if message := strings.TrimSpace(diagnostic.String()); message != "" {
+			return "", fmt.Errorf("%w: %s", ErrGitFailed, firstLine(message))
+		}
 		return "", ErrGitFailed
 	}
 	return string(out), nil
+}
+
+// firstLine keeps the diagnostic to the one line that names the cause.
+func firstLine(message string) string {
+	if index := strings.IndexByte(message, '\n'); index >= 0 {
+		return strings.TrimSpace(message[:index])
+	}
+	return message
 }
 
 // gitAllowingFailure runs a command whose non-zero exit is an answer rather than
@@ -38,15 +54,20 @@ func gitAllowingFailure(repo string, args ...string) (bool, string, error) {
 	full := append([]string{"-c", "core.hooksPath=" + os.DevNull}, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Dir = repo
-	var buf strings.Builder
+	var buf, diagnostic strings.Builder
 	cmd.Stdout = &buf
+	cmd.Stderr = &diagnostic
 	err := cmd.Run()
 	if err == nil {
 		return true, buf.String(), nil
 	}
 	var exit *exec.ExitError
 	if errorsAs(err, &exit) {
-		return false, buf.String(), nil
+		// A non-zero exit is only an answer when git got far enough to decide.
+		// merge and merge-tree both report a conflict as 1 and everything else
+		// (no identity, a lock, a missing ref) as something bigger, so the code
+		// has to travel with the answer.
+		return false, buf.String(), &gitExitError{code: exit.ExitCode(), stderr: diagnostic.String()}
 	}
 	return false, "", ErrGitFailed
 }
@@ -201,12 +222,54 @@ func verifyRemoved(repo string, tree Worktree) error {
 		if !strings.HasPrefix(line, "worktree ") {
 			continue
 		}
-		registered := strings.TrimSpace(strings.TrimPrefix(line, "worktree "))
-		if registered == wanted || registered == tree.Path {
+		// git always prints forward slashes; filepath.Join on Windows produces
+		// backslashes. Comparing them raw never matched, so a leftover registration
+		// was reported as removed — the one fact this function exists to check.
+		registered := filepath.ToSlash(strings.TrimSpace(strings.TrimPrefix(line, "worktree ")))
+		if registered == filepath.ToSlash(wanted) || registered == filepath.ToSlash(tree.Path) {
 			return ErrRemovalIncomplete
 		}
 	}
 	return nil
+}
+
+// gitExitError carries the only classification git gives a failed command: its
+// exit code. Deciding anything from a bare non-zero exit would report a missing
+// committer identity as a conflict.
+type gitExitError struct {
+	code   int
+	stderr string
+}
+
+func (e *gitExitError) Error() string {
+	if message := strings.TrimSpace(firstLine(e.stderr)); message != "" {
+		return fmt.Sprintf("git exit %d: %s", e.code, message)
+	}
+	return fmt.Sprintf("git exit %d", e.code)
+}
+
+// conflicted reports the one exit code that means "git found a conflict".
+func (e *gitExitError) conflicted() bool { return e.code == 1 }
+
+// Unwrap keeps errors.Is(err, ErrGitFailed) true: a non-zero exit is a git
+// failure even when the code is classified, and callers must not have to know
+// that the classification type exists.
+func (e *gitExitError) Unwrap() error { return ErrGitFailed }
+
+// exitErrorOf unwraps the classification out of a git failure.
+func exitErrorOf(err error) (*gitExitError, bool) {
+	var target *gitExitError
+	for err != nil {
+		if found, ok := err.(*gitExitError); ok {
+			return found, true
+		}
+		tunnelled, ok := err.(interface{ Unwrap() error })
+		if !ok {
+			return nil, false
+		}
+		err = tunnelled.Unwrap()
+	}
+	return target, false
 }
 
 // Preview reports whether merging branch into HEAD would conflict, without
@@ -215,12 +278,20 @@ func verifyRemoved(repo string, tree Worktree) error {
 // merge-tree writes the trial result into the object database and reports a
 // conflict as exit code 1. That is a cleaner signal than merging and aborting,
 // and far more reliable than parsing human-readable output.
+//
+// The bool means "the merge can go ahead", not "these conflict": true is the
+// clean answer. Exit 1 is still an answer, so it is returned as false with a nil
+// error; every other exit is a failure to ask and comes back as an error.
 func Preview(repo, branch string) (bool, error) {
 	if !BranchIsSafe(branch) {
 		return false, ErrUnknownTarget
 	}
 	ok, _, err := gitAllowingFailure(repo, "merge-tree", "--write-tree", "HEAD", branch)
 	if err != nil {
+		// Exit 1 is the answer "these conflict"; anything else is a failure to ask.
+		if exit, classified := exitErrorOf(err); classified && exit.conflicted() {
+			return false, nil
+		}
 		return false, err
 	}
 	return ok, nil
@@ -263,15 +334,24 @@ func Merge(repo, branch string) (MergeOutcome, error) {
 	if !wouldConflict {
 		return MergeOutcome{}, ErrWouldConflict
 	}
+	// gitAllowingFailure answers only the exit code that means "not clean"; every
+	// other exit returns an error carrying git's own diagnostic.
 	ok, _, err := gitAllowingFailure(repo, "merge", "--no-ff", "--no-edit", "-m", "merge "+branch, branch)
 	if err != nil {
-		return MergeOutcome{}, err
-	}
-	if !ok {
+		// Only a conflict is a tree that has to be cleaned up. Any other failure
+		// leaves nothing to abort, and reporting it as a conflict would claim a
+		// conflict that was never found.
+		exit, classified := exitErrorOf(err)
+		if !classified || !exit.conflicted() {
+			return MergeOutcome{}, err
+		}
 		if abortErr := AbortMerge(repo); abortErr != nil {
 			return MergeOutcome{}, abortErr
 		}
 		return MergeOutcome{}, ErrConflictAborted
+	}
+	if !ok {
+		return MergeOutcome{}, ErrGitFailed
 	}
 	merged, err := git(repo, "rev-parse", "HEAD")
 	if err != nil {
@@ -288,8 +368,13 @@ func Merge(repo, branch string) (MergeOutcome, error) {
 
 // AbortMerge abandons a half-done merge and verifies the tree is clean.
 func AbortMerge(repo string) error {
+	// The exit code of --abort is not the answer. "merge --abort returned 0" and
+	// "the tree is clean" are different facts, and a failed abort can leave the
+	// tree clean anyway. So the exit code is recorded, then the tree is checked.
 	if _, _, err := gitAllowingFailure(repo, "merge", "--abort"); err != nil {
-		return err
+		if _, classified := exitErrorOf(err); !classified {
+			return err
+		}
 	}
 	cleanNow, err := clean(repo)
 	if err != nil {

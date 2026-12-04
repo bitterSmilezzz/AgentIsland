@@ -1,6 +1,7 @@
 package gitworktree
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +33,17 @@ func newRepo(t *testing.T) string {
 		t.Fatal(err)
 	}
 	runGit(t, dir, "init", "-q", "-b", "main")
+	// The fixture pins its own end-of-line policy. A Windows runner may inherit
+	// core.autocrlf=true, which makes git rewrite the committed bytes on checkout:
+	// the index holds "one\n", the working tree gets "one\r\n", and a rollback then
+	// restores different bytes than the fixture wrote.
+	runGit(t, dir, "config", "core.autocrlf", "false")
+	// The fixture also pins the committer identity. runGit passes GIT_AUTHOR_*
+	// and GIT_COMMITTER_* to git, but the package's own git() only inherits the
+	// environment, and a CI runner has no user.name/user.email. Merge then fails
+	// with "Please tell me who you are" (exit 128) instead of conflicting.
+	runGit(t, dir, "config", "user.name", "fixture")
+	runGit(t, dir, "config", "user.email", "fixture@invalid")
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +70,8 @@ func TestCreateMakesADetachedWorktreeAtTheRequestedBase(t *testing.T) {
 		t.Fatalf("worktree directory missing: %v", statErr)
 	}
 	listing := runGit(t, repo, "worktree", "list", "--porcelain")
-	if !strings.Contains(listing, tree.Path) {
+	// git prints forward slashes on every platform; tree.Path carries the host's.
+	if !strings.Contains(filepath.ToSlash(listing), filepath.ToSlash(tree.Path)) {
 		t.Fatalf("git does not register the worktree: %s", listing)
 	}
 	if got := strings.TrimSpace(runGit(t, tree.Path, "rev-parse", "HEAD")); got != base {
@@ -115,7 +128,7 @@ func TestRemoveVerifiesBothTheDirectoryAndTheRegistration(t *testing.T) {
 		t.Fatal("the directory is still there after a reported removal")
 	}
 	listing := runGit(t, repo, "worktree", "list", "--porcelain")
-	if strings.Contains(listing, tree.Path) {
+	if strings.Contains(filepath.ToSlash(listing), filepath.ToSlash(tree.Path)) {
 		t.Fatalf("git still registers the removed worktree: %s", listing)
 	}
 }
@@ -233,6 +246,67 @@ func TestMergeThenRollbackReturnsToTheRecordedHead(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(repo, "b.txt")); statErr == nil {
 		t.Fatal("the rollback left a file from the discarded merge")
+	}
+}
+
+// TestMergeReportsTheCauseInsteadOfAContradictoryAbort pins the classification.
+//
+// git reports a conflict as exit 1 and every other failure as something bigger.
+// This fixture removes the committer identity, which is how a CI runner starts:
+// merge-tree still answers, `merge --no-ff` then exits 128 with "Please tell me
+// who you are". Reporting that as ErrConflictAborted claims a conflict that was
+// never found and hides the only line that named the cause.
+func TestMergeReportsTheCauseInsteadOfAContradictoryAbort(t *testing.T) {
+	repo := newRepo(t)
+	runGit(t, repo, "checkout", "-q", "-b", "feature")
+	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("feature\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "b.txt")
+	runGit(t, repo, "commit", "-q", "-m", "feature adds b")
+	runGit(t, repo, "checkout", "-q", "main")
+	for _, key := range []string{"user.name", "user.email"} {
+		runGit(t, repo, "config", "--unset", key)
+	}
+	// The environment must not supply what the repository no longer holds.
+	// These are unset rather than set to "": an empty value makes git complain
+	// about an empty ident, which is a different failure than the CI runner's
+	// genuinely absent identity.
+	// An empty file rather than os.DevNull: on Windows that is NUL, and git's
+	// config reader is not reliable there. GIT_CONFIG_GLOBAL/SYSTEM empty the
+	// global and system scopes so only the repository's own config remains.
+	emptyConfig := filepath.Join(t.TempDir(), "empty-gitconfig")
+	if err := os.WriteFile(emptyConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", emptyConfig)
+	t.Setenv("GIT_CONFIG_SYSTEM", emptyConfig)
+	for _, key := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"} {
+		previous, existed := os.LookupEnv(key)
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+		key, value, restore := key, previous, existed
+		t.Cleanup(func() {
+			if restore {
+				os.Setenv(key, value)
+			}
+		})
+	}
+	_, err := Merge(repo, "feature")
+	if err == nil {
+		t.Fatal("a merge with no committer identity was reported as done")
+	}
+	if errors.Is(err, ErrConflictAborted) {
+		t.Fatalf("a missing identity was reported as a conflict: %v", err)
+	}
+	// git's own words, not just the exit code: the code alone can be printed with
+	// no diagnostic at all, and then the operator has nothing to act on.
+	if !errors.Is(err, ErrGitFailed) {
+		t.Fatalf("a git failure stopped being a git failure: %v", err)
+	}
+	if !strings.Contains(err.Error(), "Committer identity unknown") && !strings.Contains(err.Error(), "Please tell me who you are") {
+		t.Fatalf("git's own diagnostic did not survive: %v", err)
 	}
 }
 

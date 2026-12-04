@@ -2,7 +2,7 @@ package projectauth
 
 import (
 	"encoding/json"
-	"path/filepath"
+	"path"
 	"strings"
 	"unicode/utf8"
 )
@@ -125,7 +125,7 @@ func (d Document) validateProjects() error {
 			}
 			continue
 		}
-		if grant.Root == nil || !filepath.IsAbs(grant.Root.CanonicalPath) || strings.ContainsRune(grant.Root.CanonicalPath, 0) || grant.Root.Platform != "macos" || len(grant.Roles) == 0 {
+		if grant.Root == nil || !policyPathIsAbsolute(grant.Root.CanonicalPath) || strings.ContainsRune(grant.Root.CanonicalPath, 0) || grant.Root.Platform != "macos" || len(grant.Roles) == 0 {
 			return ErrCorrupt
 		}
 		roles := map[Role]bool{}
@@ -137,6 +137,14 @@ func (d Document) validateProjects() error {
 		}
 	}
 	return nil
+}
+
+// policyPathIsAbsolute reads a recorded root under the macOS contract, not the
+// host's. A grant always names platform "macos", so its path must be judged with
+// POSIX rules on every build: filepath.IsAbs reports /private/tmp/example-project
+// as relative on Windows, which would reject a policy this Mac considers valid.
+func policyPathIsAbsolute(canonicalPath string) bool {
+	return path.IsAbs(canonicalPath)
 }
 
 // VerifyCurrent confirms that the recorded root is still the same directory.

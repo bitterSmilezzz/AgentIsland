@@ -1,6 +1,9 @@
 package agents
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // Profile is the subset of the builtin agent registry that navigation needs.
 // Only the server-owned table decides which desktop app a source opens; nothing
@@ -122,10 +125,11 @@ func StoredTarget(agentID string, threadID *string) (*Target, error) {
 
 // codexRollout accepts only a rollout JSONL stem that ends with a canonical UUID.
 func codexRollout(path string) (string, bool) {
-	name := path
-	if index := strings.LastIndexByte(name, '/'); index >= 0 {
-		name = name[index+1:]
-	}
+	// filepath.Base, not a literal '/': a rollout path arrives from a directory
+	// walk, so it carries the host separator. Splitting on '/' only left the whole
+	// Windows path in name, HasPrefix("rollout-") then failed, and every Codex
+	// session was counted as invalid instead of navigable.
+	name := filepath.Base(path)
 	if !strings.HasSuffix(name, ".jsonl") {
 		return "", false
 	}
