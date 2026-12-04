@@ -200,10 +200,11 @@
         "not01.latencyui",
         "not01.ledgerorder",
         "not01.identitycap",
-        "not01.ledgerresidue"
+        "not01.ledgerresidue",
+        "not01.queuesoak"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 待做：通知队列的长时与背压 soak（矩阵标注 L1/3/7 的 L7 层）。现有门禁覆盖的是单次与并发入队的正确性，没有固定负载下长时间运行的队列行为、背压与预算证据；L7 的定义见 docs/testing/测试框架.md 第 25 行（资源、背压、队列、并发、崩溃恢复）。 身份投影的两条边界：① 无法投影的事件（未登记类型、无类型）其 ID 永不落盘，即使正文已被 pendingCap 淘汰——Queue.unprojectable 随身份窗口一并淘汰，否则重启会留下「已知但不可见」的事件；② 可投影事件因正文被淘汰而离开 pending 时，其身份仍写入 identities——身份窗口 1024 与正文窗口 64 刻意不同宽。回归三条：TestKindlessEventIsNotPersistedButKeepsTheLedgerHealthy、TestEvictedKindlessEventLeavesNoIdentityBehind、TestEvictedBodiesKeepTheirIdentitiesAcrossRestart；变异分别命中 a dropped event must not be remembered as seen、an evicted kind-less event must not leave an identity behind、an evicted event must keep its identity across restart。 身份窗口不被写入边界缩窄：ledgerPayloadLocked 只跳过无法投影事件的 ID，其余 q.order 全部保留——身份窗口 1024 与正文窗口 64 刻意不同宽（docs/spec/通知入站账本设计.md「正文淘汰 ≠ 身份遗忘」）。两侧各有回归与变异：TestKindlessEventIsNotPersistedButKeepsTheLedgerHealthy 断言被丢弃事件不残留身份（只写身份不写正文即变红：a dropped event must not be remembered as seen）；TestEvictedBodiesKeepTheirIdentitiesAcrossRestart 压过 pendingCap 后重开、重放已淘汰事件必须计为重复（改回只写可见事件即变红：an evicted event must keep its identity across restart）。 Windows 原生：47242992910 的判定步骤 14 条顶层 --- PASS、整份日志 --- SKIP 为 0。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 待做：结构化 hook 从 HTTP 受理到入队的 p95（需求口径），通知队列的进程级崩溃恢复。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
       "status": "partial"
     },
     "GW-02": {
@@ -5246,6 +5247,32 @@
         "go-desktop/cmd/agentisland/session.go",
         "go-desktop/cmd/agentisland/session_test.go"
       ]
+    },
+    "not01.queuesoak": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-timeout",
+        "120s",
+        "-run",
+        "^(TestQueueSoakAtAFixedRate|TestQueueHoldsItsBoundsUnderSustainedBackpressure|TestQueueKeepsIdentityWindowBoundedAndPersistent)$",
+        "./events/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "2026-12-04 NOT-01 的 L7 长时与背压验收。固定负载：AGENTISLAND_QUEUE_SOAK_SECONDS 与 AGENTISLAND_QUEUE_SOAK_RATE 指定时长与每秒入队速率，CI 默认 2 秒 / 200 每秒以保持门禁有界；AGENTISLAND_QUEUE_SOAK_SECONDS 上限 90 秒——登记命令用 -timeout 120s，长跑还要留出 FlushPersistence 与重开账本的余量，超过 90 秒会被测试超时杀掉，故不宣称更大的区间。用例沿生产 push/ack 路径持续压队列并按每 7 条确认一次，全程断言待处理窗口不超过 pendingCap；结束后断言 conflicts 与 duplicates 为 0、evicted 非零、持久化未降级，再重开同一账本验证恢复条数在 1..pendingCap 且磁盘身份数不超过 ledgerIdentityCap。 三条量化判据：实际速率不得低于目标的一半（防止调度抖动把 soak 变成几百次推送）；入队延迟按最近 1000 条样本取 nearest-rank p95，负样本使分布未知即判失败，p95 不得超过 1000ms；丢弃样本数必须为 0。 实测（darwin）：默认档 2 秒/200 每秒得 354 条、177/s、峰值 63、淘汰 240、恢复 64、身份 354、入队 p95=0.080ms（354 样本）；长跑档 30 秒/200 每秒得 5310 条、177/s、峰值 63、淘汰 4488、恢复 64、身份 1024（顶到窗口上限）、入队 p95=0.141ms（1000 样本），两档 dropped 均为 0。 隔离变异去掉 pendingCap 分支后报 pending exceeded its window during the soak: 65 > 64。 范围：入队延迟是本包新增的测量（go-core/events 此前没有任何延迟统计），不是复用 remote.Latency——后者是外发延迟，由 not02.latencyconsistency 覆盖，两者不可互替。未做：崩溃/重启恢复只在本用例内重开账本验证，尚未覆盖进程级崩溃（L7 的 recovery profile 在 Go 主线仍未接）。 上限实测：AGENTISLAND_QUEUE_SOAK_SECONDS=3600 被明确拒绝（must be 1..90）；90 秒档实跑 1m30s 通过——7649 条、85/s（目标 100/s）、峰值 63、淘汰 6493、恢复 64、身份 1024、入队 p95=0.128ms（1000 样本，dropped 0）。",
+      "test_files": [
+        "go-core/events/soak_rate_test.go",
+        "go-core/events/soak_test.go"
+      ]
     }
   },
   "agents": {
@@ -5432,7 +5459,8 @@
       "not01.ledgerorder",
       "not01.identitycap",
       "not01.ledgerresidue",
-      "task04.ordering"
+      "task04.ordering",
+      "not01.queuesoak"
     ],
     "browser": [
       "not01.latencyui",
@@ -5630,7 +5658,8 @@
       "sup01.launchservices",
       "not01.ledgerorder",
       "not01.identitycap",
-      "not01.ledgerresidue"
+      "not01.ledgerresidue",
+      "not01.queuesoak"
     ],
     "client": [
       "task04.claudeplanclient"
