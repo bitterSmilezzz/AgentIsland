@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -304,34 +305,17 @@ func TestMergeReportsTheCauseInsteadOfAContradictoryAbort(t *testing.T) {
 	runGit(t, repo, "add", "b.txt")
 	runGit(t, repo, "commit", "-q", "-m", "feature adds b")
 	runGit(t, repo, "checkout", "-q", "main")
-	for _, key := range []string{"user.name", "user.email"} {
-		runGit(t, repo, "config", "--unset", key)
-	}
-	// The environment must not supply what the repository no longer holds.
-	// These are unset rather than set to "": an empty value makes git complain
-	// about an empty ident, which is a different failure than the CI runner's
-	// genuinely absent identity.
-	// An empty file rather than os.DevNull: on Windows that is NUL, and git's
-	// config reader is not reliable there. GIT_CONFIG_GLOBAL/SYSTEM empty the
-	// global and system scopes so only the repository's own config remains.
-	emptyConfig := filepath.Join(t.TempDir(), "empty-gitconfig")
-	if err := os.WriteFile(emptyConfig, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("GIT_CONFIG_GLOBAL", emptyConfig)
-	t.Setenv("GIT_CONFIG_SYSTEM", emptyConfig)
-	for _, key := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"} {
-		previous, existed := os.LookupEnv(key)
-		if err := os.Unsetenv(key); err != nil {
-			t.Fatal(err)
-		}
-		key, value, restore := key, previous, existed
-		t.Cleanup(func() {
-			if restore {
-				os.Setenv(key, value)
-			}
-		})
-	}
+	// git's own identity fallback is not this product's subject, and it cannot be
+	// removed deterministically: measured on macOS with every GIT_* identity
+	// variable unset, both config scopes emptied and user.useConfigOnly=true,
+	// `git merge --no-ff` still exits 0 through the system account. Depending on
+	// that state would leave this case vacuous on the platform that runs it most.
+	//
+	// So the failure is staged instead: a fake git earlier in PATH refuses the
+	// merge with exit 128 and the real message. The classification under test then
+	// runs on every platform, and the merge never touches the fixture repository.
+	shimDir := fakeGitRefusingMerge(t)
+	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	_, err := Merge(repo, "feature")
 	if err == nil {
 		t.Fatal("a merge with no committer identity was reported as done")
@@ -354,6 +338,49 @@ func TestMergeReportsTheCauseInsteadOfAContradictoryAbort(t *testing.T) {
 	if !strings.Contains(err.Error(), "Committer identity unknown") && !strings.Contains(err.Error(), "Please tell me who you are") {
 		t.Fatalf("git's own diagnostic did not survive: %v", err)
 	}
+}
+
+// fakeGitEnvPrefix marks a run of this test binary as the stand-in git.
+const fakeGitEnvPrefix = "AGENTISLAND_FAKE_GIT"
+
+// fakeGitRefusingMerge provides a `git` earlier in PATH that refuses `merge` the
+// way a missing committer identity does, and forwards every other subcommand to
+// the real git.
+//
+// It is the test binary itself, copied to git(.exe) and re-executed with
+// fakeGitEnvPrefix set: the standard helper-process pattern. A shell script would
+// not work here — this case exists to fix Windows, and cmd.exe cannot run a
+// #!/bin/sh file, nor does CreateProcess execute a .cmd directly.
+//
+// The failure has to be staged rather than produced: git's identity fallback
+// cannot be removed deterministically (see the case comment), and a test that
+// waits for the host to lack an identity is vacuous wherever the host has one.
+func fakeGitRefusingMerge(t *testing.T) string {
+	t.Helper()
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "git"
+	if runtime.GOOS == "windows" {
+		name = "git.exe"
+	}
+	shim := filepath.Join(dir, name)
+	realBytes, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shim, realBytes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakeGitEnvPrefix, realGit)
+	// os.PathListSeparator, not a hard-coded colon: Windows uses ';'.
+	return dir
 }
 
 // TestRollbackRefusesADirtyTreeUnlessForced pins that a rollback never discards
