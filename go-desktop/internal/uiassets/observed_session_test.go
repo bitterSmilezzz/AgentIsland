@@ -356,15 +356,19 @@ func planCaptureGate(t *testing.T) bool {
 		return true
 	}
 	store := plan.NewStore()
-	path := filepath.Join(t.TempDir(), "probe.jsonl")
+	const session = "11111111-2222-4333-8444-555555555555"
+	path := filepath.Join(t.TempDir(), session+".jsonl")
 	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Enable([]string{filepath.Dir(path)}); err != nil {
 		t.Fatal(err)
 	}
+	// The identifiers must satisfy parsePayload, otherwise the payload is refused
+	// as ErrorInvalid before the source is ever resolved and this probe would
+	// assert the wrong refusal: sessionID wants a canonical 36-character UUID.
 	payload := map[string]any{"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode",
-		"session_id": "probe", "tool_use_id": "probe", "transcript_path": path,
+		"session_id": session, "tool_use_id": "probe-call", "transcript_path": path,
 		"tool_input": map[string]any{"plan": "probe"}}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
