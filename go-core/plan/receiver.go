@@ -52,7 +52,7 @@ func StartReceiver(dir string, store *Store, guard func() error) (*Receiver, err
 	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 		return nil, ErrorSource
 	}
-	if info.Mode().Perm()&0o077 != 0 {
+	if !dirModeIsPrivate(info) {
 		return nil, ErrorSource
 	}
 	path := filepath.Join(dir, "receiver.sock")

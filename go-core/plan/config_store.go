@@ -90,7 +90,12 @@ func NewConfigStore(configDir, recordsDir, binaryPath string) *ConfigStore {
 
 func (s *ConfigStore) command() (string, error) {
 	info, err := os.Lstat(s.binaryPath)
-	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 || !filepath.IsAbs(s.binaryPath) {
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || !binaryIsExecutable(info) || !filepath.IsAbs(s.binaryPath) {
+		return "", errors.New("invalid")
+	}
+	// The POSIX check asked for an execute bit, which Windows does not have;
+	// there a launchable program is recognised by its suffix instead.
+	if !hookBinaryHasExecutableExtension(s.binaryPath) {
 		return "", errors.New("invalid")
 	}
 	if len(s.binaryPath) > 2048 || strings.ContainsFunc(s.binaryPath, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
@@ -107,7 +112,7 @@ func readOptional(path string) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || !fileModeIsPrivate(info) {
 		return nil, false, errors.New("invalid")
 	}
 	bytes, err := os.ReadFile(path)

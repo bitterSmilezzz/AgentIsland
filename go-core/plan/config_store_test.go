@@ -20,8 +20,10 @@ func newConfigFixture(t *testing.T) *configFixture {
 		t.Fatal(err)
 	}
 	recordsDir := filepath.Join(base, "records")
-	binary := filepath.Join(base, "agentisland")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\n"), 0o700); err != nil {
+	// The name and bytes are platform-specific: Windows has no execute bit and
+	// recognises programs by suffix (see fixture_*_test.go).
+	binary := filepath.Join(base, fixtureBinaryName)
+	if err := os.WriteFile(binary, []byte(fixtureBinaryBytes), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(configDir, "settings.json")

@@ -134,7 +134,7 @@ func identityOf(path string) (fileIdentity, error) {
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return fileIdentity{}, ErrorSource
 	}
-	if info.Mode().Perm()&0o022 != 0 {
+	if !fileModeIsPrivate(info) {
 		return fileIdentity{}, ErrorSource
 	}
 	return identityOfInfo(info), nil
@@ -162,7 +162,7 @@ func namespaceOf(root, path string) ([]fileIdentity, error) {
 		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 			return nil, ErrorSource
 		}
-		if info.Mode().Perm()&0o022 != 0 {
+		if !dirModeIsPrivate(info) {
 			return nil, ErrorSource
 		}
 		namespace = append(namespace, identityOfInfo(info))
