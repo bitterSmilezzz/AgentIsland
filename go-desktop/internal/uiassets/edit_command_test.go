@@ -12,6 +12,9 @@ import (
 )
 
 func TestSkillsPackageEditCommands(t *testing.T) {
+	if !skillDesktopInstallGate(t) {
+		return
+	}
 	api := fixtureAPI(t, 0)
 	home := t.TempDir()
 	if response := postCommand(t, api, "{\"cmd\":\"skills_package_edit_read\",\"args\":{\"id\":\"x\",\"generation\":\"y\"}}"); response.Code != http.StatusServiceUnavailable {

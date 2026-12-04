@@ -12,6 +12,9 @@ import (
 )
 
 func TestSkillsPackageRestoreCommandMovesThePackageOnce(t *testing.T) {
+	if !skillDesktopInstallGate(t) {
+		return
+	}
 	api := fixtureAPI(t, 0)
 	home := t.TempDir()
 	api.SkillPackages = skillspackage.NewStore(home)

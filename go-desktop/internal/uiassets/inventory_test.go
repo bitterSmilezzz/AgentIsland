@@ -11,6 +11,9 @@ import (
 )
 
 func TestSkillsPackageInventoryCommand(t *testing.T) {
+	if !skillDesktopGate(t) {
+		return
+	}
 	api := fixtureAPI(t, 0)
 	home := t.TempDir()
 	directory := filepath.Join(home, ".agents", "skills", "sample")

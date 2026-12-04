@@ -13,6 +13,9 @@ import (
 )
 
 func TestSkillsPackageRecoveriesCommand(t *testing.T) {
+	if !skillDesktopGate(t) {
+		return
+	}
 	api := fixtureAPI(t, 0)
 	home := t.TempDir()
 	if response := postCommand(t, api, `{"cmd":"skills_package_recoveries","args":{}}`); response.Code != http.StatusServiceUnavailable {
@@ -54,6 +57,9 @@ func TestSkillsPackageRecoveriesCommand(t *testing.T) {
 }
 
 func TestSkillsPackageRestorePreviewCommand(t *testing.T) {
+	if !skillDesktopGate(t) {
+		return
+	}
 	api := fixtureAPI(t, 0)
 	home := t.TempDir()
 	api.SkillPackages = skillspackage.NewStore(home)

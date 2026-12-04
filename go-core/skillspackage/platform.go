@@ -42,3 +42,13 @@ func refusal(err error, message string) error {
 	}
 	return errors.New(message)
 }
+
+// FileLayerAvailable reports whether the handle-relative file layer exists.
+//
+// Exported for the desktop layer, which must pick the same probe the core uses:
+// a probe on an operation that only needs the file layer would let a platform
+// without install support through, and its tests would then fail further down.
+func FileLayerAvailable() bool { return fileLayerAvailable() }
+
+// InstallAvailable reports whether install, edit and trash are verified here.
+func InstallAvailable() bool { return installAvailable() }

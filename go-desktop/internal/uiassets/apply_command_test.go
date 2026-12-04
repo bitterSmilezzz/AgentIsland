@@ -13,6 +13,9 @@ import (
 )
 
 func TestSkillsPackageApplyCancelAndSyncCommands(t *testing.T) {
+	if !skillDesktopInstallGate(t) {
+		return
+	}
 	api := fixtureAPI(t, 0)
 	home := t.TempDir()
 	if response := postCommand(t, api, "{\"cmd\":\"skills_package_apply\",\"args\":{\"planId\":\"x\"}}"); response.Code != http.StatusServiceUnavailable {

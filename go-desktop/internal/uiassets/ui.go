@@ -564,7 +564,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		if request.Cmd == "skills_package_restore" {
 			result, err := a.SkillPackages.Restore(*args.ID, *args.Revision)
 			if err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
+				writeSkillError(w, err)
 				return
 			}
 			writeJSON(w, result)
@@ -572,7 +572,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		preview, err := a.SkillPackages.RestorePreview(*args.ID, *args.Revision)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, preview)
@@ -590,7 +590,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			}
 			preview, err := a.SkillPackages.TrashPreview(*args.ID, a.now().UnixMilli())
 			if err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
+				writeSkillError(w, err)
 				return
 			}
 			writeJSON(w, preview)
@@ -603,7 +603,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		result, err := a.SkillPackages.Trash(*args.PlanID, a.now().UnixMilli())
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, result)
@@ -629,7 +629,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		path, chosen, err := a.SkillPicker.PickDirectory("选择技能目录", "选择根部包含 SKILL.md 的本地目录。下一步先预览，不立即安装。")
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		if !chosen {
@@ -638,7 +638,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		preview, err := a.SkillPackages.PreviewDirectory(path, target, a.now().UnixMilli())
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, preview)
@@ -658,7 +658,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		document, err := a.SkillPackages.EditRead(*readArgs.ID, *readArgs.Generation, a.now().UnixMilli())
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, document)
@@ -678,7 +678,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		preview, err := a.SkillPackages.EditPreview(*previewArgs.Ticket, *previewArgs.Body, a.now().UnixMilli())
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, preview)
@@ -717,7 +717,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		preview, err := a.SkillPackages.SyncPreview(*syncArgs.ID, *syncArgs.Generation, target, a.now().UnixMilli())
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, preview)
@@ -734,7 +734,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		result, err := a.SkillPackages.Apply(*applyArgs.PlanID, a.now().UnixMilli())
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, result)
@@ -759,7 +759,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		records, err := a.SkillPackages.Recoveries()
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, records)
@@ -771,7 +771,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		}
 		inventory, err := a.SkillPackages.Inventory()
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeSkillError(w, err)
 			return
 		}
 		writeJSON(w, inventory)
@@ -2647,6 +2647,20 @@ func writeError(w http.ResponseWriter, status int, message string) {
 }
 
 // Publish broadcasts one event to subscribed shells (engine ticks, navigation).
+// writeSkillError maps a skill-package failure to the status the page acts on.
+//
+// A platform that lacks the handle-relative file layer is not a bad request:
+// the page must tell the operator "this build cannot do it here" (503) rather
+// than point at the arguments (400). Everything else stays 400, because those
+// really are bad requests, stale previews or unreadable directories.
+func writeSkillError(w http.ResponseWriter, err error) {
+	if errors.Is(err, skillspackage.ErrUnsupportedPlatform) {
+		writeError(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	writeError(w, http.StatusBadRequest, err.Error())
+}
+
 func (a *API) Publish(name string, payload any) { a.Events.broadcast(name, payload) }
 
 func writeJSON(w http.ResponseWriter, value any) {

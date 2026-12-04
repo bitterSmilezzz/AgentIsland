@@ -24,6 +24,9 @@ func (f *fakePicker) PickDirectory(string, string) (string, bool, error) {
 }
 
 func TestSkillsPackageChooseCommand(t *testing.T) {
+	if !skillDesktopInstallGate(t) {
+		return
+	}
 	api := fixtureAPI(t, 0)
 	home := t.TempDir()
 	api.SkillPackages = skillspackage.NewStore(home)
