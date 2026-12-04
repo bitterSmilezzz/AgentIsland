@@ -145,7 +145,7 @@ func identityOf(path string) (fileIdentity, error) {
 	if !fileModeIsPrivate(info) {
 		return fileIdentity{}, ErrorSource
 	}
-	return identityOfInfo(info), nil
+	return identityOfInfo(info, path), nil
 }
 
 func namespaceOf(root, path string) ([]fileIdentity, error) {
@@ -173,14 +173,18 @@ func namespaceOf(root, path string) ([]fileIdentity, error) {
 		if !dirModeIsPrivate(info) {
 			return nil, ErrorSource
 		}
-		namespace = append(namespace, identityOfInfo(info))
+		namespace = append(namespace, identityOfInfo(info, current))
 	}
 	return namespace, nil
 }
 
-func identityOfInfo(info os.FileInfo) fileIdentity {
-	sec, nsec := createdAt(info)
-	return fileIdentity{device: deviceOf(info), inode: inodeOf(info), createdSec: sec, createdNsec: nsec}
+// identityOfInfo takes the path as well as the FileInfo. Windows has no device
+// and inode on FileInfo: they come from a handle opened on the exact path, and
+// os.FileInfo.Name is only the base name — opening on it would fail and leave the
+// identity all zeros, which resolveSource then refuses.
+func identityOfInfo(info os.FileInfo, path string) fileIdentity {
+	sec, nsec := createdAt(info, path)
+	return fileIdentity{device: deviceOf(info, path), inode: inodeOf(info, path), createdSec: sec, createdNsec: nsec}
 }
 
 // verifiable reports whether this identity can actually distinguish two files.
