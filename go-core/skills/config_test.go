@@ -33,7 +33,12 @@ func TestSkillsSnapshotMatchesTheRustWireContract(t *testing.T) {
 	if err := os.Chtimes(skillFile, fixed, fixed); err != nil {
 		t.Fatal(err)
 	}
-	config := "model = " + "\"gpt-4o\"" + "\n\n[[skills.config]]\npath = " + "\"" + skillFile + "\"" + "\nenabled = false\n"
+	// A literal (single-quoted) TOML string is required here: a Windows path
+	// contains backslashes, and inside a basic string `\U` and `\r` are escape
+	// sequences, so the double-quoted form fed the parser a path it could not
+	// read and the failure surfaced as "Codex 配置不可读". Single-quoted strings
+	// have no escapes at all, which is what a filesystem path needs.
+	config := "model = " + "\"gpt-4o\"" + "\n\n[[skills.config]]\npath = '" + skillFile + "'\nenabled = false\n"
 	configPath := filepath.Join(root, "config.toml")
 	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
@@ -119,7 +124,9 @@ func TestInspectRejectsBrokenConfigAndDuplicateEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	logical := filepath.Join(skillDir, "SKILL.md")
-	config := "[[skills.config]]\npath = " + "\"" + logical + "\"" + "\nenabled = true\n\n[[skills.config]]\npath = " + "\"" + logical + "\"" + "\nenabled = false\n"
+	// Single-quoted TOML strings, for the same reason as above: a Windows path
+	// would otherwise be read through the basic-string escape rules.
+	config := "[[skills.config]]\npath = '" + logical + "'\nenabled = true\n\n[[skills.config]]\npath = '" + logical + "'\nenabled = false\n"
 	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
