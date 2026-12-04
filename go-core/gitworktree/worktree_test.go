@@ -70,10 +70,19 @@ func TestCreateMakesADetachedWorktreeAtTheRequestedBase(t *testing.T) {
 		t.Fatalf("worktree directory missing: %v", statErr)
 	}
 	listing := runGit(t, repo, "worktree", "list", "--porcelain")
-	// git prints the long form with forward slashes; the host path may carry
-	// backslashes or a Windows 8.3 short name for the same directory.
-	if !strings.Contains(filepath.ToSlash(listing), normalizeGitPath(tree.Path)) {
-		t.Fatalf("git does not register the worktree: %s", listing)
+	// Compared by identity, not by spelling: git prints forward slashes, and on
+	// Windows it prints the long form of a directory the host may name in 8.3 form.
+	registered := false
+	for _, line := range strings.Split(listing, "\n") {
+		if strings.HasPrefix(line, "worktree ") && sameDirectory(strings.TrimSpace(strings.TrimPrefix(line, "worktree ")), tree.Path) {
+			registered = true
+			break
+		}
+	}
+	if !registered {
+		// tree.Path is printed too: the next Windows receipt then shows which
+		// spelling git reported instead of leaving it to be re-derived.
+		t.Fatalf("git does not register the worktree %q: %s", tree.Path, listing)
 	}
 	if got := strings.TrimSpace(runGit(t, tree.Path, "rev-parse", "HEAD")); got != base {
 		t.Fatalf("worktree HEAD: %q want %q", got, base)
@@ -129,8 +138,37 @@ func TestRemoveVerifiesBothTheDirectoryAndTheRegistration(t *testing.T) {
 		t.Fatal("the directory is still there after a reported removal")
 	}
 	listing := runGit(t, repo, "worktree", "list", "--porcelain")
-	if strings.Contains(filepath.ToSlash(listing), normalizeGitPath(tree.Path)) {
-		t.Fatalf("git still registers the removed worktree: %s", listing)
+	for _, line := range strings.Split(listing, "\n") {
+		if strings.HasPrefix(line, "worktree ") && sameDirectory(strings.TrimSpace(strings.TrimPrefix(line, "worktree ")), tree.Path) {
+			t.Fatalf("git still registers the removed worktree %q: %s", tree.Path, listing)
+		}
+	}
+}
+
+// TestVerifyRemovedSeesAStaleRegistration pins the half of removal that survives
+// the directory. Deleting the directory and forgetting the registration leaves the
+// same path unusable for the next caller, so the check has to read git's listing
+// rather than trust that the directory is gone.
+func TestVerifyRemovedSeesAStaleRegistration(t *testing.T) {
+	repo := newRepo(t)
+	root := filepath.Join(t.TempDir(), "worktrees")
+	base := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
+	tree, err := Create(repo, root, "task-1", base)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	// Delete the directory behind git's back: the registration remains, which is
+	// the state verifyRemoved exists to refuse.
+	if err := os.RemoveAll(tree.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyRemoved(repo, tree); err != ErrRemovalIncomplete {
+		t.Fatalf("a stale registration was reported as removed: %v", err)
+	}
+	// Pruning the registration for real must then let the same check pass.
+	runGit(t, repo, "worktree", "prune")
+	if err := verifyRemoved(repo, tree); err != nil {
+		t.Fatalf("a pruned worktree was reported as still registered: %v", err)
 	}
 }
 

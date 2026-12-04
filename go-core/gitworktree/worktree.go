@@ -205,18 +205,33 @@ func Remove(repo string, tree Worktree, force bool) error {
 	return verifyRemoved(repo, tree)
 }
 
-// normalizeGitPath makes a path comparable with what git prints.
+// sameDirectory reports whether a path git printed names the directory we meant.
 //
-// Two things differ by platform and would otherwise never match: git always
-// prints forward slashes while filepath.Join on Windows produces backslashes,
-// and a Windows temp directory can be handed out in 8.3 short form while git
-// reports the long form of the same directory. Resolving links covers both, and
-// an unresolvable path is kept as given so a missing directory still compares.
-func normalizeGitPath(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
+// Comparing the strings is not enough: git always prints forward slashes while
+// filepath.Join on Windows produces backslashes, and a Windows temp directory can
+// be handed out in 8.3 short form (RUNNER~1) while git's mingw layer prints the
+// long form of the same directory. Go's own EvalSymlinks resolves reparse points
+// but leaves short names alone, so it cannot bridge that gap either. File identity
+// can: os.SameFile compares what the filesystem reports, so both spellings of one
+// directory agree. A path that no longer exists has no identity, and that is the
+// only case where the basename has to be trusted — with the parent checked first,
+// so a sibling of the same name cannot pass.
+func sameDirectory(printed, wanted string) bool {
+	printedInfo, printedErr := os.Stat(printed)
+	wantedInfo, wantedErr := os.Stat(wanted)
+	if printedErr == nil && wantedErr == nil {
+		return os.SameFile(printedInfo, wantedInfo)
 	}
-	return filepath.ToSlash(path)
+	// Both must be gone for the lexical comparison to be the only evidence.
+	if printedErr != nil && wantedErr != nil {
+		printedParent, printedParentErr := os.Stat(filepath.Dir(printed))
+		wantedParent, wantedParentErr := os.Stat(filepath.Dir(wanted))
+		if printedParentErr != nil || wantedParentErr != nil {
+			return filepath.ToSlash(printed) == filepath.ToSlash(wanted)
+		}
+		return os.SameFile(printedParent, wantedParent) && filepath.Base(printed) == filepath.Base(wanted)
+	}
+	return false
 }
 
 // verifyRemoved checks the two independent facts a removal has to establish.
@@ -228,13 +243,12 @@ func verifyRemoved(repo string, tree Worktree) error {
 	if err != nil {
 		return err
 	}
-	wanted := normalizeGitPath(tree.Path)
 	for _, line := range strings.Split(listing, "\n") {
 		if !strings.HasPrefix(line, "worktree ") {
 			continue
 		}
-		registered := normalizeGitPath(strings.TrimSpace(strings.TrimPrefix(line, "worktree ")))
-		if registered == wanted {
+		registered := strings.TrimSpace(strings.TrimPrefix(line, "worktree "))
+		if sameDirectory(registered, tree.Path) {
 			return ErrRemovalIncomplete
 		}
 	}
