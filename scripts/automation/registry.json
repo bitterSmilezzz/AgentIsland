@@ -458,7 +458,7 @@
         "task10.mcp",
         "task10.memory"
       ],
-      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。",
+      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。 待做：CI 上 task10.memory 偶发失败（BUG-043）——run 47444839348（eb6fd1fc）的 macOS「统一源码、浏览器及框架门禁」184 项中仅此一项失败，而该提交只改 registry 与文档、不碰 memory 代码，相邻的 37420a7 与 7a576be 同一门禁步骤均为 success；本机用该 check 的原样 command 连跑通过（两个包均 ok），但 CI 只留汇总、具体断言写在 CI 机器上的 evidence 目录未回传，故只能称「未复现」。解封条件＝把该 evidence 目录作为 artifact 上传，或在 CI 单独重跑该 check 取得完整输出→定位具体断言→修复并取得新回执；在此之前不得称已修。",
       "status": "partial"
     },
     "TASK-11": {
