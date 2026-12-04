@@ -79,6 +79,14 @@ func absolutePlain(path string) bool {
 }
 
 func resolveSource(path string, roots []string, session string) (sourceIdentity, error) {
+	// The platform capability is asked here, once, where the identity is used:
+	// a build that cannot supply device/inode cannot verify a source at all, so
+	// it refuses rather than comparing two zeros as the same file. Keeping this
+	// out of fileIdentity.verifiable leaves that judgement a pure function of the
+	// values.
+	if !SourceIdentityAvailable() {
+		return sourceIdentity{}, ErrorSource
+	}
 	if !absolutePlain(path) {
 		return sourceIdentity{}, ErrorSource
 	}
@@ -181,10 +189,12 @@ func identityOfInfo(info os.FileInfo) fileIdentity {
 // that is the opposite of what this identity exists for. An unverifiable
 // identity is refused rather than trusted.
 func (f fileIdentity) verifiable() bool {
-	// The capability is asked of the platform, not inferred from the reported
-	// numbers: a build that gains device/inode makes this true by itself, and a
-	// test gate reading the same predicate follows instead of diverging.
-	return SourceIdentityAvailable() && f.device != 0 && f.inode != 0
+	// A pure judgement of the values themselves. The platform's capability is not
+	// folded in here: that would make this answer depend on the host, and a source
+	// whose identities are all non-zero would be refused on a build that merely
+	// has not implemented the fields yet. The capability is asked once, in
+	// resolveSource, where the identity is actually used.
+	return f.device != 0 && f.inode != 0
 }
 
 func (s sourceIdentity) verifiable() bool {
