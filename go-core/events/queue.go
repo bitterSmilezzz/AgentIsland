@@ -89,6 +89,19 @@ func (q *Queue) pushLocked(event Event) error {
 	if event.ID == "" {
 		return errors.New("事件身份缺失")
 	}
+	// Refuse an unregistered kind at the door. Persisting one writes an empty
+	// event_type (storedEventFrom normalizes and ignores ok), and the next start
+	// reads the whole ledger back as corrupt and stays blocked forever — one bad
+	// caller permanently disabling notification persistence.
+	//
+	// An absent kind stays valid: callers that only want the queue (and existing
+	// tests) push without one, and the ledger projection already treats it as a
+	// plain event. Only a kind that was supplied but is not registered is a bug.
+	if event.EventType != "" {
+		if _, ok := normalizedKind(event.EventType); !ok {
+			return errors.New("事件类型未登记")
+		}
+	}
 	if q.identities[event.ID] {
 		q.duplicates++
 		fingerprint := eventFingerprint(event)

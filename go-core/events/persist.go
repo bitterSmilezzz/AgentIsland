@@ -115,9 +115,16 @@ func restoreEvent(stored storedEvent) (Event, bool) {
 	if !ok {
 		return Event{}, false
 	}
-	kind, ok := normalizedKind(stored.EventType)
-	if !ok {
-		return Event{}, false
+	// An empty event_type is the projection of a push that carried no kind — a
+	// valid, documented case (plain queue entries). Treating it as corrupt made
+	// one such event brick the whole ledger on the next start.
+	kind := stored.EventType
+	if kind != "" {
+		normalized, ok := normalizedKind(kind)
+		if !ok {
+			return Event{}, false
+		}
+		kind = normalized
 	}
 	duration := stored.Duration
 	if duration < 0 || duration != duration {
@@ -428,16 +435,34 @@ func (q *Queue) ledgerPayloadLocked() ledgerPayload {
 	payload := ledgerPayload{SchemaVersion: ledgerSchema}
 	payload.Identities = append(payload.Identities, q.order...)
 	if q.latest != nil {
-		payload.Pending = append(payload.Pending, storedEventFrom(*q.latest))
+		if stored, ok := storedEventFrom(*q.latest); ok {
+			payload.Pending = append(payload.Pending, stored)
+		}
 	}
 	for _, event := range q.pending {
-		payload.Pending = append(payload.Pending, storedEventFrom(event))
+		if stored, ok := storedEventFrom(event); ok {
+			payload.Pending = append(payload.Pending, stored)
+		}
 	}
 	return payload
 }
 
-func storedEventFrom(event Event) storedEvent {
-	kind, _ := normalizedKind(event.EventType)
+func storedEventFrom(event Event) (storedEvent, bool) {
+	// The write boundary fails closed by refusing to project a kind the reader
+	// cannot restore. Keeping the raw value would write a record that reads back
+	// as corrupt and blocks persistence forever; rewriting it to a registered
+	// kind would silently change the event's meaning. Dropping it from the ledger
+	// (while it stays visible in memory) is the only option that neither lies nor
+	// bricks. An empty kind is valid: it is the projection of a push that carried
+	// no kind, and restoreEvent accepts it.
+	kind := event.EventType
+	if kind != "" {
+		normalized, ok := normalizedKind(kind)
+		if !ok {
+			return storedEvent{}, false
+		}
+		kind = normalized
+	}
 	agentID, _, ok := safeAgent(event.AgentID)
 	if !ok {
 		agentID = "external"
@@ -446,5 +471,5 @@ func storedEventFrom(event Event) storedEvent {
 	if duration < 0 || duration != duration {
 		duration = 0
 	}
-	return storedEvent{ID: event.ID, AgentID: agentID, EventType: kind, Timestamp: event.Timestamp, Duration: duration, ExternallyDelivered: event.ExternallyDelivered}
+	return storedEvent{ID: event.ID, AgentID: agentID, EventType: kind, Timestamp: event.Timestamp, Duration: duration, ExternallyDelivered: event.ExternallyDelivered}, true
 }
