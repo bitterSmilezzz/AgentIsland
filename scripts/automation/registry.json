@@ -203,10 +203,11 @@
         "not01.identitycap",
         "not01.ledgerresidue",
         "not01.queuesoak",
-        "not01.intakelatency"
+        "not01.intakelatency",
+        "not01.crashrecovery"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 待做：结构化 hook 从 HTTP 受理到入队的 p95（需求口径），通知队列的进程级崩溃恢复。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 两项待做都已落地：结构化 hook 从 HTTP 受理到入队的 p95 由 not01.notifyintake 覆盖（计时接在 notifyExternal 的真实路径、样本少于 20 条报未知而不是 0），进程级崩溃恢复由 not01.crashrecovery 覆盖（真子进程发布账本后被 Kill，再由新进程重开并核对正文与身份）。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
       "status": "partial"
     },
     "GW-02": {
@@ -5328,6 +5329,39 @@
       "test_files": [
         "go-desktop/internal/uiassets/notify_latency_test.go"
       ]
+    },
+    "not01.crashrecovery": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-timeout",
+        "120s",
+        "-run",
+        "^(TestQueueRecoversFromAProcessThatWasKilled)$",
+        "./events/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": [
+        "NOT-01 的进程级崩溃恢复：此前的恢复用例只在同一个测试进程里重开账本，那证明的是读取端，不是「进程被强杀后账本还能用」。本用例启动一个真子进程（同一测试二进制，用环境变量进入 writer 分支），",
+        "让它入队 5 条并 FlushPersistence 落盘，然后不发任何关闭信号直接 Kill；再由本进程用新队列重开同一文件。",
+        "断言三件事：账本被接受（不是残缺文件）、恢复到 5 条且 head 是 crash-00、pending 为 4——只数身份而丢正文的实现会在这里变红。第二次重开仍为 5，且 conflicts 为 0，防止重复计数。",
+        "为什么能成立：writeLedger 先写暂存、Sync、Close，最后 os.Rename 原子发布，所以 Kill 只可能留下完整账本或没有账本。",
+        "变异验证：把 EnablePersistence 的恢复循环整段跳过（return nil）后，本用例报 restored 0 events from the killed process, want 5，MUTANT_RC=1，撤销后整包 ok。",
+        "子进程刻意用 time.After 等待而不是裸 select{}：选后所有 goroutine 睡眠会让 Go 运行时以 fatal deadlock 退出，那会变成「进程自己死了」，父进程就观测不到它要测的 kill。",
+        "范围：只覆盖「本进程被强杀」这一种；不覆盖磁盘损坏、账本被外部改写，那些由 persist_test.go 的坏文件与链接拒绝用例覆盖。"
+      ],
+      "test_files": [
+        "go-core/events/crash_recovery_test.go"
+      ]
     }
   },
   "agents": {
@@ -5717,7 +5751,8 @@
       "not01.identitycap",
       "not01.ledgerresidue",
       "not01.queuesoak",
-      "not01.intakelatency"
+      "not01.intakelatency",
+      "not01.crashrecovery"
     ],
     "client": [
       "task04.claudeplanclient"
