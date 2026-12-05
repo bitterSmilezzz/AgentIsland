@@ -161,3 +161,48 @@ func TestInheritedDACLIsJudgedByName(t *testing.T) {
 		t.Fatal("a file inheriting a grant to Everyone was accepted as private")
 	}
 }
+
+// TestInheritedDACLWithOnlyAllowedTrusteesIsAccepted pins the positive half of
+// inheritance. The predicate deliberately does not require a protected DACL, so
+// a child that inherits only the current user's grant must still pass. Without
+// this case the other inheritance test would leave it ambiguous whether
+// inheritance itself was the reason for the refusal.
+func TestInheritedDACLWithOnlyAllowedTrusteesIsAccepted(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "project")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Give the directory a protected DACL naming only the current user, then let
+	// the child inherit it instead of copying the ACE.
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := windows.SecurityDescriptorFromString("O:" + user.User.Sid.String() +
+		"D:P(A;OICI;FA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatalf("descriptor: %v", err)
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil || dacl == nil {
+		t.Fatal("descriptor has no DACL")
+	}
+	if err := windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		nil, nil, dacl, nil); err != nil {
+		t.Fatalf("set dacl on directory: %v", err)
+	}
+	// A child created afterwards inherits that ACE, and the predicate must accept
+	// it: inherited entries naming only the current user grant nothing to others.
+	child := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(child, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fileModeIsPrivate(info, child) {
+		t.Fatal("a file inheriting only the current user's grant was refused")
+	}
+}

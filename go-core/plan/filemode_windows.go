@@ -104,27 +104,63 @@ func privateByACL(path string) bool {
 		if err := windows.GetAce(dacl, index, &ace); err != nil {
 			return false
 		}
+		// ACE type values, per the Win32 ACE_HEADER AceType enumeration: the deny
+		// family is {1 basic, 6 object, 8 callback, 10 callback-object}; the allow
+		// family is {0 basic, 4 object-compound, 5 object, 9 callback}. Only the basic
+		// allow is parsed here — its SID sits at a fixed offset. The object and
+		// callback forms carry GUIDs and conditional expressions that decide who
+		// really gets access, so they are refused rather than guessed at: treating
+		// them as absent would silently drop a real grant.
+		const (
+			accessDeniedBasic          = 1
+			accessDeniedObject         = 6
+			accessDeniedCallback       = 8
+			accessDeniedCallbackObject = 10
+		)
 		switch ace.Header.AceType {
 		case windows.ACCESS_ALLOWED_ACE_TYPE:
-			// Judged below.
-		case windows.ACCESS_DENIED_ACE_TYPE:
-			// A deny ACE only narrows access, so it cannot widen the audience.
+			// Judged below: the SID is at SidStart.
+		case accessDeniedBasic, accessDeniedObject, accessDeniedCallback, accessDeniedCallbackObject:
+			// Every deny kind narrows access; none grants anything, so none may be
+			// read as a grant or used to call the object non-private.
 			continue
 		default:
-			// Any other allow-shaped ACE (object, callback, conditional) also grants
-			// access to a trustee, and refusing to recognise it would silently treat a
-			// real grant as absent. Unknown kinds are refused rather than skipped.
+			// Any other allow-shaped ACE (object-compound, object, callback) grants
+			// access to a trustee through GUIDs or conditions this code does not
+			// evaluate. Refusing is the safe answer; skipping would hide a grant.
 			return false
 		}
 		// SidStart is the start of the variable-length SID inside an allow ACE.
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
-		if !sid.Equals(user.User.Sid) {
+		if !sid.Equals(user.User.Sid) && !systemTrustee(sid) {
 			return false
 		}
 	}
 	return true
 }
 
+// systemTrustee reports whether the SID is one of the machine's own authorities.
+//
+// THIS IS AN OPEN PRODUCT DECISION, not a settled contract. Neither docs/需求.md nor
+// the ADRs define what "private" means once the answer comes from a DACL, and
+// accepting SYSTEM and Administrators is a choice this build makes rather than a
+// rule it was given: a settings file in %TEMP% or under a user profile normally
+// inherits those entries, and refusing them would make every such file invalid.
+// The alternative reading — only the current user, nothing else — would be
+// stricter than POSIX 0o022/0o077, which refuse group and other but not the
+// operator's own machine. Recorded as a pending decision in GW-11; whoever settles
+// it must also settle this function and the Windows cases beside it.
+//
+// The SIDs are the well-known LOCAL_SYSTEM (S-1-5-18) and BUILTIN\Administrators
+// (S-1-5-32-544), matched literally so the check does not depend on account names.
+func systemTrustee(sid *windows.SID) bool {
+	if sid == nil {
+		return false
+	}
+	text := sid.String()
+	// S-1-5-18 SYSTEM; S-1-5-32-544 BUILTIN\Administrators.
+	return text == "S-1-5-18" || text == "S-1-5-32-544"
+}
 func fileModeIsPrivate(_ os.FileInfo, path string) bool {
 	return privateByACL(path)
 }
