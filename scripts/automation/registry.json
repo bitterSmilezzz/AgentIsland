@@ -5716,7 +5716,8 @@
       "not01.ledgerorder",
       "not01.identitycap",
       "not01.ledgerresidue",
-      "not01.queuesoak"
+      "not01.queuesoak",
+      "not01.intakelatency"
     ],
     "client": [
       "task04.claudeplanclient"
