@@ -50,6 +50,10 @@ func createPrivateTemp(dir string) (*os.File, error) {
 	return file, nil
 }
 
+// mkdirOwned is mkdirPrivate for callers outside this package; mkdirPrivate
+// itself keeps its narrow use on the records path.
+func mkdirOwned(path string) error { return mkdirPrivate(path) }
+
 func mkdirPrivate(path string) error {
 	attrs, err := privateSecurityAttributes("OICI")
 	if err != nil {

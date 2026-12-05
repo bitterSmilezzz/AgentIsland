@@ -446,8 +446,14 @@ func TestCapturedPlanBodyReachesTheBoundPlanGate(t *testing.T) {
 	api.TasksPath = filepath.Join(dir, "tasks.v1.json")
 	api.SourceClaudeHome = filepath.Join(dir, "claude")
 	projects := filepath.Join(api.SourceClaudeHome, "projects", "fixture")
-	if err := os.MkdirAll(projects, 0o700); err != nil {
-		t.Fatal(err)
+	// Every directory between the capture root and the file is judged by the same
+	// ownership rule, so they have to be created the way the product creates them:
+	// os.MkdirAll on an elevated Windows token leaves them owned by
+	// BUILTIN\\Administrators, and resolveSource then refuses the source.
+	for _, directory := range []string{api.SourceClaudeHome, filepath.Join(api.SourceClaudeHome, "projects"), projects} {
+		if err := plan.MkdirOwned(directory); err != nil {
+			t.Fatal(err)
+		}
 	}
 	path := filepath.Join(projects, thread+".jsonl")
 	now := time.Unix(1_800_000_000, 0)

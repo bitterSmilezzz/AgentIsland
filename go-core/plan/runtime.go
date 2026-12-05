@@ -57,6 +57,13 @@ func (r *Runtime) Config() *ConfigStore { return r.config }
 // BUILTIN\Administrators and is not the current user.
 func WriteOwnedFile(path string, body []byte) error { return atomicWrite(path, body) }
 
+// MkdirOwned creates one directory the way the product creates its own: explicit
+// private attributes rather than whatever owner the platform defaults to. A
+// capture source is judged together with every directory between its root and
+// itself, so a fixture that builds that path with os.Mkdir fails the ownership
+// check on the ancestor long before the file under test is reached.
+func MkdirOwned(path string) error { return mkdirOwned(path) }
+
 func (r *Runtime) preferencePath() string {
 	return filepath.Join(r.config.recordsDir, "runtime.json")
 }
