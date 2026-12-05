@@ -101,9 +101,13 @@ func TestNotifyIntakeLatencyIsMeasuredOnTheRealInvokePath(t *testing.T) {
 	if samples != minNotifyLatencySamples {
 		t.Fatalf("samples=%d, want %d straight through the handler", samples, minNotifyLatencySamples)
 	}
-	if p95 <= 0 {
+	if p95 < 0 {
 		t.Fatalf("p95 = %v over %d real handler calls", p95, samples)
 	}
+	// A zero p95 is a real measurement, not a missing one: Windows' timer
+	// granularity can put all twenty calls inside one tick, and refusing zero here
+	// made the native run fail on the platform with the coarsest clock. What must
+	// not be zero is the sample count, which is asserted above.
 }
 
 // TestNotifyIntakeLatencyIgnoresARefusedNotification pins the boundary: a
