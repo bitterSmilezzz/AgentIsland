@@ -65,8 +65,17 @@ func TestSkillsPreviewMatchesTheRustWireContract(t *testing.T) {
 	if err := json.Unmarshal(want, &golden); err != nil {
 		t.Fatalf("golden is not valid JSON: %v", err)
 	}
+	// Linked is not a golden-comparable field: it answers "did this path go through
+	// a symlink", which is a property of where the fixture lives. The recorded golden
+	// came from a host whose temporary directory sits behind /private, so it says
+	// true; the same code on a Linux runner with a plain /tmp says false. Compare it
+	// against this run's own resolution, and keep the golden for the rest.
+	canonical, err := filepath.EvalSymlinks(skillFile)
+	if err != nil {
+		t.Fatalf("resolve fixture skill: %v", err)
+	}
 	if preview.Name != golden.Preview.Name || preview.Before != golden.Preview.Before ||
-		preview.After != golden.Preview.After || preview.Linked != golden.Preview.Linked {
+		preview.After != golden.Preview.After || preview.Linked != (skillFile != canonical) {
 		t.Fatalf("preview wire shape differs from golden:\n--- got ---\n%s\n--- want ---\n%s", buffer.String(), want)
 	}
 	if preview.Revision != snapshot.Revision {

@@ -49,6 +49,14 @@ func NewRuntime(config *ConfigStore, endpoint string, roots []string) *Runtime {
 // Config exposes the configuration store owned by this runtime.
 func (r *Runtime) Config() *ConfigStore { return r.config }
 
+// WriteOwnedFile publishes body at path the same way the product does: a staging
+// file created by this process with an explicit private descriptor, then renamed
+// into place. Callers that must produce a file the read predicates accept — the
+// desktop fixtures are the case in hand — have to go through this rather than
+// os.WriteFile, because on an elevated token the platform's default owner is
+// BUILTIN\Administrators and is not the current user.
+func WriteOwnedFile(path string, body []byte) error { return atomicWrite(path, body) }
+
 func (r *Runtime) preferencePath() string {
 	return filepath.Join(r.config.recordsDir, "runtime.json")
 }

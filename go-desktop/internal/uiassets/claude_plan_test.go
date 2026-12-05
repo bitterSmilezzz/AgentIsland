@@ -31,7 +31,10 @@ func newClaudePlanAPI(t *testing.T) (*API, string) {
 	}
 	body := []byte(`{"model":"claude-sonnet-4"}`)
 	body = append(body, byte(10))
-	if err := os.WriteFile(filepath.Join(claude, "settings.json"), body, 0o600); err != nil {
+	// Through the product's own write path: on an elevated Windows token a plain
+	// os.WriteFile is owned by BUILTIN\\Administrators, which the privacy predicate
+	// refuses, and the fixture would fail for a reason unrelated to this test.
+	if err := plan.WriteOwnedFile(filepath.Join(claude, "settings.json"), body); err != nil {
 		t.Fatal(err)
 	}
 	records := filepath.Join(base, "settings")

@@ -350,7 +350,11 @@ func planIdentityReadable(t *testing.T) bool {
 	store := plan.NewStore()
 	const session = "11111111-2222-4333-8444-555555555555"
 	path := filepath.Join(t.TempDir(), session+".jsonl")
-	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+	// The product's write path, not os.WriteFile: on an elevated Windows token the
+	// default owner is BUILTIN\\Administrators, so the source would be refused on
+	// ownership before identity was ever read, and this probe would misreport that
+	// as "identity reads all zeros".
+	if err := plan.WriteOwnedFile(path, []byte("{}\n")); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Enable([]string{filepath.Dir(path)}); err != nil {
@@ -405,7 +409,11 @@ func planCaptureGate(t *testing.T) bool {
 	store := plan.NewStore()
 	const session = "11111111-2222-4333-8444-555555555555"
 	path := filepath.Join(t.TempDir(), session+".jsonl")
-	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+	// The product's write path, not os.WriteFile: on an elevated Windows token the
+	// default owner is BUILTIN\\Administrators, so the source would be refused on
+	// ownership before identity was ever read, and this probe would misreport that
+	// as "identity reads all zeros".
+	if err := plan.WriteOwnedFile(path, []byte("{}\n")); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Enable([]string{filepath.Dir(path)}); err != nil {

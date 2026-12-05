@@ -73,9 +73,19 @@ func TestSkillsSnapshotMatchesTheRustWireContract(t *testing.T) {
 	// Entry IDs are hashes of the canonical absolute path, so they are only
 	// reproducible on the recording machine. Compare the path-independent
 	// fields; the ID's own coverage is asserted by the revision diff below.
+	//
+	// Linked is NOT in that set: it answers "did this path go through a symlink",
+	// which depends on where the fixture lives, not on the contract. macOS keeps
+	// its temporary directory behind /private and the recorded golden therefore
+	// says true; a Linux runner with a plain /tmp says false for the same code.
+	// Compare it against this run's own resolution instead of the golden.
+	canonical, err := filepath.EvalSymlinks(skillFile)
+	if err != nil {
+		t.Fatalf("resolve fixture skill: %v", err)
+	}
 	for index, entry := range snapshot.Entries {
 		if entry.Name != golden.Snapshot.Entries[index].Name ||
-			entry.Linked != golden.Snapshot.Entries[index].Linked ||
+			entry.Linked != (skillFile != canonical) ||
 			entry.Enabled != golden.Snapshot.Entries[index].Enabled || entry.ID == "" {
 			t.Fatalf("entry %d differs from golden: %+v vs %+v", index, entry, golden.Snapshot.Entries[index])
 		}
