@@ -248,3 +248,64 @@ func TestSummaryNamesCountsWithoutLeakingText(t *testing.T) {
 		t.Fatal("the summary leaked note text")
 	}
 }
+
+// TestRecallKeepsTimestampOrderWithoutATiebreakerByID pins the recency contract
+// when two notes share a millisecond, which is exactly what two back-to-back
+// writes do: the store only records milliseconds, so both entries carry the
+// same AtMS and Recall has to fall back to ID order. That fallback used to be
+// the only thing deciding which note counted as newest, and it is not a clock:
+// over 400 sampled milliseconds 183 put the older note first. A case that
+// writes two notes and expects the later one to be kept therefore passed about
+// half the time (BUG-043: memory_test.go:200 saw estimated_tokens 3 instead of
+// 4).
+//
+// This case states what callers may rely on when timestamps tie: recall orders
+// by ascending ID, which is stable for the same document but is not recency. It also records the honest limit: the store cannot tell two notes
+// written in the same millisecond apart, so a caller that needs strict ordering
+// must pass distinct timestamps (Store.Remember takes atMS for that reason).
+func TestRecallKeepsTimestampOrderWithoutATiebreakerByID(t *testing.T) {
+	store := New(t.TempDir())
+	const atMS = int64(1796258016000)
+	if _, _, err := store.Remember("task-a", "one two three", atMS); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Remember("task-a", "four five six seven", atMS); err != nil {
+		t.Fatal(err)
+	}
+	document, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(document.Entries) != 2 {
+		t.Fatalf("expected two distinct notes, got %+v", document.Entries)
+	}
+	for _, entry := range document.Entries {
+		if entry.AtMS != atMS {
+			t.Fatalf("a tie was expected, got AtMS=%d", entry.AtMS)
+		}
+	}
+	first := Recall(document, []string{"task-a"}, 0)
+	second := Recall(document, []string{"task-a"}, 0)
+	if len(first) != 2 || len(second) != 2 {
+		t.Fatalf("recall returned %d then %d notes", len(first), len(second))
+	}
+	// Deterministic for the same document: the order must not depend on
+	// anything outside the stored fields.
+	if first[0].ID != second[0].ID || first[1].ID != second[1].ID {
+		t.Fatalf("recall is not stable: %q then %q", first[0].ID, second[0].ID)
+	}
+	// The documented tie rule, asserted rather than assumed: ascending ID.
+	if first[0].ID >= first[1].ID {
+		t.Fatalf("a tied recall must order by ascending ID, got %q then %q", first[0].ID, first[1].ID)
+	}
+	// And the consequence callers must not be surprised by: on a tie the order
+	// is not recency. Both notes share a timestamp, so this case deliberately
+	// does not claim which of them was written first.
+	selection := Fit(first, Budget{Tokens: 4})
+	if len(selection.Entries) != 1 || selection.Dropped != 1 {
+		t.Fatalf("budget accounting on a tie: %+v", selection)
+	}
+	if selection.Estimated != EstimateTokens(first[0].Text) {
+		t.Fatalf("the kept note must be the first in recall order: %+v, first text %q", selection, first[0].Text)
+	}
+}

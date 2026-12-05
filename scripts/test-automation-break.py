@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import uuid
 from unittest.mock import patch
@@ -57,6 +58,10 @@ class BreakTests(unittest.TestCase):
         # 别人刚建的目录，红成「本测试泄漏」（`.scratch/automation-break-failures.jsonl` 里
         # 那条既有 flake 就是这个机制）。专属前缀让快照只包含本用例自己的目录。
         self.tmp_prefix = f"automation-break-{uuid.uuid4().hex[:10]}-"
+        # A per-case sentinel that appears in the descendant's own argv. The
+        # descendant guard falls back to scanning for it when the pid file was
+        # never written, and it must not match another case's fixture.
+        self.token = f"break-webhook-{uuid.uuid4().hex[:12]}"
         previous = os.environ.get(break_check.TMP_PREFIX_ENV)
         os.environ[break_check.TMP_PREFIX_ENV] = self.tmp_prefix
         def restore_prefix():
@@ -134,14 +139,42 @@ class BreakTests(unittest.TestCase):
         self.assertLess(result["duration_seconds"], 2)
         self.assertNotIn("PRIVATE_SENTINEL", json.dumps(result))
 
-    def assert_child_stopped(self):
-        pid = int((self.cwd / "child.pid").read_text())
+    def assert_child_stopped(self, wait=5):
+        """The descendant this case started must be gone.
+
+        The pid file may not exist yet when the budget expires before the
+        fixture's parent has written it. Reading it unconditionally raised
+        FileNotFoundError on CI (BUG-044, break-meta-*/child.pid), which
+        reported "the fixture was killed before it wrote anything" as "the
+        descendant survived". So: wait for the file, and when it never appears,
+        scan the process list for this case's own sentinel token instead. The
+        token is unique per case, so the concurrently running break-snapshot
+        suite cannot be mistaken for a survivor -- a global signature scan could.
+        An absent pid file is only a pass when that scan finds nothing either.
+        """
+        pidfile = self.cwd / "child.pid"
+        deadline = time.monotonic() + wait
+        while not pidfile.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        if not pidfile.exists():
+            listing = subprocess.run(["ps", "-axo", "pid=,stat=,args="], capture_output=True,
+                                     text=True, timeout=10)
+            survivors = []
+            for line in listing.stdout.splitlines():
+                fields = line.split(None, 2)
+                if len(fields) >= 3 and self.token in fields[2] and not fields[1].startswith("Z"):
+                    survivors.append(line.strip())
+            self.assertEqual(survivors, [], f"descendant survived without a pid file: {survivors}")
+            return
+        pid = int(pidfile.read_text())
         state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True,
                                text=True, timeout=2).stdout.strip()
         self.assertTrue(not state or state.startswith("Z"), state)
 
     def test_success_parent_with_live_child_is_failure_and_child_is_killed(self):
-        child = "import time; time.sleep(60)"
+        # The descendant carries this case's sentinel in argv so the guard can
+        # find it even when the pid file was never written.
+        child = f"import time; time.sleep(60)  # {self.token}"
         body = ("import subprocess,sys\nfrom pathlib import Path\n"
                 "p=subprocess.Popen([sys.executable,'-c'," + repr(child) + "],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
                 "Path('child.pid').write_text(str(p.pid))\nprint(" + repr(json.dumps(GOOD)) + ")")
@@ -152,8 +185,9 @@ class BreakTests(unittest.TestCase):
         self.assert_child_stopped()
 
     def test_timeout_parent_and_pipe_inheriting_child_are_killed(self):
+        child = f"import time; time.sleep(60)  # {self.token}"
         body = ("import subprocess,sys,time\nfrom pathlib import Path\n"
-                "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'])\n"
+                "p=subprocess.Popen([sys.executable,'-c'," + repr(child) + "])\n"
                 "Path('child.pid').write_text(str(p.pid))\ntime.sleep(60)")
         result = self.run_helper(body, timeout=0.3)
         self.assertEqual(result["code"], "timeout")

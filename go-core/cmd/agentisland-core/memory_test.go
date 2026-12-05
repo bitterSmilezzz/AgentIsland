@@ -177,10 +177,24 @@ func writeNote(t *testing.T, dir, topic, text string) {
 // TestMemoryRecallHonorsTheTokenBudget pins the CLI surface: a budget trims the
 // answer and reports what was dropped, so a caller can tell "everything fits"
 // from "the query was too broad".
+//
+// The two notes are written through the store with explicit timestamps rather
+// than through writeNote twice. Two writeNote calls record time.Now() to the
+// millisecond, and when they land in the same millisecond Recall has to fall
+// back to ID order — so which note is "newest" becomes a coin flip that decides
+// whether the 4-token note or the 3-token note is kept. That made this case
+// flake in CI on memory_test.go:200 (BUG-043); the recency the case means to
+// test is now stated instead of sampled.
 func TestMemoryRecallHonorsTheTokenBudget(t *testing.T) {
 	dir := t.TempDir()
-	writeNote(t, dir, "task-a", "one two three")
-	writeNote(t, dir, "task-a", "four five six seven")
+	store := memory.Store{Dir: dir}
+	base := int64(1796258016000)
+	if _, _, err := store.Remember("task-a", "one two three", base); err != nil {
+		t.Fatalf("remember the older note: %v", err)
+	}
+	if _, _, err := store.Remember("task-a", "four five six seven", base+1); err != nil {
+		t.Fatalf("remember the newer note: %v", err)
+	}
 	out, code, err := captureStdout(func() int {
 		return run([]string{"memory", "recall", "--dir", dir, "--topics", "task-a", "--budget", "4"})
 	})

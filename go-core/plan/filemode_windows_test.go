@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -31,8 +32,11 @@ func grantTo(t *testing.T, path, trustee string) {
 		t.Fatal(err)
 	}
 	// The owner keeps full control; the trustee is granted read.
+	// OICI on both entries: object-inherit and container-inherit, so a child created
+	// under this path actually receives the ACE. Without them the child keeps its
+	// own DACL and the inheritance cases would assert nothing about inheritance.
 	sd, err := windows.SecurityDescriptorFromString("O:" + user.User.Sid.String() +
-		"D:P(A;;FA;;;" + user.User.Sid.String() + ")(A;;FR;;;" + sid.String() + ")")
+		"D:P(A;OICI;FA;;;" + user.User.Sid.String() + ")(A;OICI;FR;;;" + sid.String() + ")")
 	if err != nil {
 		t.Fatalf("descriptor: %v", err)
 	}
@@ -153,6 +157,12 @@ func TestInheritedDACLIsJudgedByName(t *testing.T) {
 	if err := os.WriteFile(child, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The child must actually carry the inherited ACE, otherwise this case would
+	// pass on a child that simply has its own DACL and prove nothing about
+	// inheritance.
+	if !daclNamesTrustee(t, child, "S-1-1-0") {
+		t.Fatal("the child did not inherit the Everyone ACE; the case would be vacuous")
+	}
 	info, err := os.Lstat(child)
 	if err != nil {
 		t.Fatal(err)
@@ -205,4 +215,87 @@ func TestInheritedDACLWithOnlyAllowedTrusteesIsAccepted(t *testing.T) {
 	if !fileModeIsPrivate(info, child) {
 		t.Fatal("a file inheriting only the current user's grant was refused")
 	}
+}
+
+// TestACETypeClassificationCoversEveryValue pins the classification against the
+// whole ACE type range, not just the two constants x/sys/windows exports.
+//
+// The risk this catches is a wrong subset: 8 looks like a deny but is
+// audit-object, 10 is deny-callback, and 12 is the deny-callback-object that a
+// deny-only list would miss. Every value in the range is asserted.
+func TestACETypeClassificationCoversEveryValue(t *testing.T) {
+	cases := []struct {
+		value uint8
+		class int
+	}{
+		{0, aceAllowsAccess},
+		{1, aceDeniesOrAudits},
+		{2, aceDeniesOrAudits},
+		{3, aceDeniesOrAudits},
+		{4, aceUnreadableGrant},
+		{5, aceUnreadableGrant},
+		{6, aceDeniesOrAudits},
+		{7, aceDeniesOrAudits},
+		{8, aceDeniesOrAudits},
+		{9, aceUnreadableGrant},
+		{10, aceDeniesOrAudits},
+		{11, aceUnreadableGrant},
+		{12, aceDeniesOrAudits},
+		{13, aceDeniesOrAudits},
+		{14, aceDeniesOrAudits},
+		{15, aceDeniesOrAudits},
+		{16, aceDeniesOrAudits},
+		{17, aceDeniesOrAudits},
+		{18, aceDeniesOrAudits},
+		{19, aceDeniesOrAudits},
+	}
+	for _, c := range cases {
+		if got := aceTypeClass(c.value); got != c.class {
+			t.Fatalf("aceTypeClass(%d) = %d, want %d", c.value, got, c.class)
+		}
+	}
+}
+
+// daclNamesTrustee reports whether the DACL on path contains an allow entry for
+// the given SID. It is the guard the inheritance cases need: without it a case
+// could pass on an object that never inherited anything.
+func daclNamesTrustee(t *testing.T, path, trustee string) bool {
+	t.Helper()
+	sid, err := windows.StringToSid(trustee)
+	if err != nil {
+		t.Fatalf("resolve %s: %v", trustee, err)
+	}
+	pathPtr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := windows.CreateFile(pathPtr, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		t.Fatalf("open %s: %v", path, err)
+	}
+	defer windows.CloseHandle(handle)
+	sd, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatalf("security info: %v", err)
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil || dacl == nil {
+		t.Fatalf("dacl: %v", err)
+	}
+	for index := uint32(0); index < uint32(dacl.AceCount); index++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, index, &ace); err != nil {
+			continue
+		}
+		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
+			continue
+		}
+		if (*windows.SID)(unsafe.Pointer(&ace.SidStart)).Equals(sid) {
+			return true
+		}
+	}
+	return false
 }

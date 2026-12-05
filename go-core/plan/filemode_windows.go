@@ -104,30 +104,18 @@ func privateByACL(path string) bool {
 		if err := windows.GetAce(dacl, index, &ace); err != nil {
 			return false
 		}
-		// ACE type values, per the Win32 ACE_HEADER AceType enumeration: the deny
-		// family is {1 basic, 6 object, 8 callback, 10 callback-object}; the allow
-		// family is {0 basic, 4 object-compound, 5 object, 9 callback}. Only the basic
-		// allow is parsed here — its SID sits at a fixed offset. The object and
-		// callback forms carry GUIDs and conditional expressions that decide who
-		// really gets access, so they are refused rather than guessed at: treating
-		// them as absent would silently drop a real grant.
-		const (
-			accessDeniedBasic          = 1
-			accessDeniedObject         = 6
-			accessDeniedCallback       = 8
-			accessDeniedCallbackObject = 10
-		)
-		switch ace.Header.AceType {
-		case windows.ACCESS_ALLOWED_ACE_TYPE:
-			// Judged below: the SID is at SidStart.
-		case accessDeniedBasic, accessDeniedObject, accessDeniedCallback, accessDeniedCallbackObject:
-			// Every deny kind narrows access; none grants anything, so none may be
-			// read as a grant or used to call the object non-private.
+		switch aceTypeClass(ace.Header.AceType) {
+		case aceAllowsAccess:
+			// Only the basic allow reaches here: its SID sits at SidStart, the one
+			// shape this code can read. Judged below.
+		case aceDeniesOrAudits:
+			// Deny and audit/alarm entries never grant access, so none may be read
+			// as a grant or used to call the object non-private.
 			continue
 		default:
-			// Any other allow-shaped ACE (object-compound, object, callback) grants
-			// access to a trustee through GUIDs or conditions this code does not
-			// evaluate. Refusing is the safe answer; skipping would hide a grant.
+			// Every other allow form (object, callback, compound) decides access
+			// through GUIDs or conditional expressions this code does not evaluate.
+			// Refusing is the safe answer; skipping would hide a real grant.
 			return false
 		}
 		// SidStart is the start of the variable-length SID inside an allow ACE.
@@ -160,6 +148,58 @@ func systemTrustee(sid *windows.SID) bool {
 	text := sid.String()
 	// S-1-5-18 SYSTEM; S-1-5-32-544 BUILTIN\Administrators.
 	return text == "S-1-5-18" || text == "S-1-5-32-544"
+}
+
+// ACE type classes, so the classification is one named decision instead of a
+// switch that has to be re-derived at each call site.
+const (
+	aceAllowsAccess = iota
+	aceDeniesOrAudits
+	aceUnreadableGrant
+)
+
+// ACE_HEADER AceType values, from the Windows access-control model. x/sys/windows
+// exports only the first two, so the rest are named here; the mapping is the one
+// the platform documents:
+//
+//	0  ACCESS_ALLOWED_ACE_TYPE                 allow, SID at a fixed offset
+//	1  ACCESS_DENIED_ACE_TYPE                  deny
+//	2  SYSTEM_AUDIT_ACE_TYPE                   audit
+//	3  SYSTEM_ALARM_ACE_TYPE                   alarm
+//	4  ACCESS_ALLOWED_COMPOUND_ACE_TYPE        allow, reserved shape
+//	5  ACCESS_ALLOWED_OBJECT_ACE_TYPE          allow, GUID-scoped
+//	6  ACCESS_DENIED_OBJECT_ACE_TYPE           deny, GUID-scoped
+//	7  SYSTEM_AUDIT_OBJECT_ACE_TYPE            audit, GUID-scoped
+//	8  SYSTEM_ALARM_OBJECT_ACE_TYPE            alarm, GUID-scoped
+//	9  ACCESS_ALLOWED_CALLBACK_ACE_TYPE        allow, conditional
+//	10 ACCESS_DENIED_CALLBACK_ACE_TYPE         deny, conditional
+//	11 ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE allow, GUID + condition
+//	12 ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE  deny, GUID + condition
+//	13..16                                     audit/alarm callback forms
+//	17..19                                     SYSTEM_MANDATORY_LABEL / RESOURCE_ATTRIBUTE / SCOPED_POLICY
+//
+// Only 0 can be read by this code; 1-3 and 6-12 in their deny/audit half never
+// grant access; everything else is an allow form whose audience cannot be
+// determined without evaluating GUIDs or conditions.
+func aceTypeClass(aceType uint8) int {
+	switch aceType {
+	case windows.ACCESS_ALLOWED_ACE_TYPE:
+		return aceAllowsAccess
+	case windows.ACCESS_DENIED_ACE_TYPE,
+		2, 3, // SYSTEM_AUDIT / SYSTEM_ALARM
+		6, 7, 8, // DENIED_OBJECT, AUDIT_OBJECT, ALARM_OBJECT
+		10, 12, // DENIED_CALLBACK, DENIED_CALLBACK_OBJECT
+		13, 14, 15, 16, // audit/alarm callback forms
+		17, 18, 19: // MANDATORY_LABEL / RESOURCE_ATTRIBUTE / SCOPED_POLICY_ID
+		// None of these grant a trustee read access. The SYSTEM_* forms state a
+		// policy (integrity level, resource property, scoped policy) rather than an
+		// audience, so skipping them is right: refusing would reject an ordinary
+		// file that merely carries a mandatory label.
+		return aceDeniesOrAudits
+	default:
+		// 4, 5, 9, 11 are allow forms this code cannot read.
+		return aceUnreadableGrant
+	}
 }
 func fileModeIsPrivate(_ os.FileInfo, path string) bool {
 	return privateByACL(path)
