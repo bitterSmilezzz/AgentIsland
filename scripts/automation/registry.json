@@ -202,7 +202,8 @@
         "not01.ledgerorder",
         "not01.identitycap",
         "not01.ledgerresidue",
-        "not01.queuesoak"
+        "not01.queuesoak",
+        "not01.intakelatency"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 待做：结构化 hook 从 HTTP 受理到入队的 p95（需求口径），通知队列的进程级崩溃恢复。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
@@ -5305,6 +5306,28 @@
         "go-core/internal/sqlitedsn/sqlitedsn_test.go"
       ],
       "source": "Windows 原生套件里 6 个用例名的失败原话是 invalid uri authority: C:%5CUsers…（BUG-040）。根因是 url.URL{Scheme:\"file\", Path:\"C:\\…\"}.String() 在 Windows 产出 file://C:%5C…：盘符被 net/url 读成 authority。三处生产构造点（sessionprobe/sqlite.go、tokens/database.go、tokens/database_rows.go）与一处测试侧构造点（sessionprobe/dim_test.go）统一走 go-core/internal/sqlitedsn，避免各写一套。改写是纯字符串操作而不是 filepath.ToSlash：后者在 darwin 上是空操作，那样这些断言就只能在 Windows 上跑、本机无法验。相对路径的漏洞是复查时补的——先 Abs 再判盘符会让相对名在 Windows 变成 C:\\… 后绕过改写，所以改成先判盘符。UNC 与设备路径无法用 file: DSN 表达，返回 ErrUnsupportedPath 让调用方看见拒绝，而不是延迟到 SQL 层才炸。"
+    },
+    "not01.intakelatency": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestNotifyIntakeLatencyStaysUnknownUntilTheSampleSetIsEnough|TestNotifyIntakeLatencyReadsNearestRankP95|TestNotifyIntakeLatencyDropsOnlyBackwardsSamples|TestNotifyIntakeLatencyIsMeasuredOnTheRealInvokePath|TestNotifyIntakeLatencyIgnoresARefusedNotification)$",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": "NOT-01 的需求口径是结构化 hook 进入本机 HTTP 服务到通知入队的那段延迟。此前 not01.queuesoak 的 p95 只量 Queue.Push，起点是队列入口而不是 HTTP 受理；remote.Latency 量的又是外发投递，由 not02.latencyconsistency 覆盖。两段都不是需求要的那条路径。现在把计时接在真实路径上：go-desktop/internal/uiassets/notify.go 的 notifyExternal 在解析前起钟、在 TaskEvents.Push 成功返回之后落一条样本；测量器在 notify_latency.go，生产启动在 cmd/agentisland/main.go 接线。判据：最近 1000 条窗口、nearest-rank p95；样本少于 20 条时明确报未知而不是 0；负时长丢弃（时钟回拨会拉低分位数），零时长保留。本机实测：经真实 Handler 调 20 次 notify_external 后 known=true、samples=20；被拒通知不产生样本。范围：本进程受理与入队，不含外发投递；Windows 与 Linux 的实际分位数只由原生回执给出。",
+      "test_files": [
+        "go-desktop/internal/uiassets/notify_latency_test.go"
+      ]
     }
   },
   "agents": {
