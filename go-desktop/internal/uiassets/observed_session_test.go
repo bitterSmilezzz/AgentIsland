@@ -457,7 +457,10 @@ func TestCapturedPlanBodyReachesTheBoundPlanGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(string(row)+"\n"), 0o600); err != nil {
+	// The product's write path: on an elevated Windows token os.WriteFile is owned
+	// by BUILTIN\\Administrators, and resolveSource refuses that on ownership before
+	// it ever reads the identity — the failure then reads as "capture: source".
+	if err := plan.WriteOwnedFile(path, []byte(string(row)+"\n")); err != nil {
 		t.Fatal(err)
 	}
 	// The capture cache keeps its own wall clock: seeding it with the pinned
