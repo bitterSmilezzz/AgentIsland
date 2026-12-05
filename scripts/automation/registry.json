@@ -5324,7 +5324,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "NOT-01 的需求口径是结构化 hook 进入本机 HTTP 服务到通知入队的那段延迟。此前 not01.queuesoak 的 p95 只量 Queue.Push，起点是队列入口而不是 HTTP 受理；remote.Latency 量的又是外发投递，由 not02.latencyconsistency 覆盖。两段都不是需求要的那条路径。现在把计时接在真实路径上：go-desktop/internal/uiassets/notify.go 的 notifyExternal 在解析前起钟、在 TaskEvents.Push 成功返回之后落一条样本；测量器在 notify_latency.go，生产启动在 cmd/agentisland/main.go 接线。判据：最近 1000 条窗口、nearest-rank p95；样本少于 20 条时明确报未知而不是 0；负时长丢弃（时钟回拨会拉低分位数），零时长保留。本机实测：经真实 Handler 调 20 次 notify_external 后 known=true、samples=20；被拒通知不产生样本。范围：本进程受理与入队，不含外发投递；Windows 与 Linux 的实际分位数只由原生回执给出。",
+      "source": "NOT-01 的需求口径是结构化 hook 进入本机 HTTP 服务到通知入队的那段延迟。此前 not01.queuesoak 的 p95 只量 Queue.Push，起点是队列入口而不是 HTTP 受理；remote.Latency 量的又是外发投递，由 not02.latencyconsistency 覆盖。两段都不是需求要的那条路径。现在把计时接在真实路径上：go-desktop/internal/uiassets/notify.go 的 notifyExternal 在解析前起钟、在 TaskEvents.Push 成功返回之后落一条样本；测量器在 notify_latency.go，生产启动在 cmd/agentisland/main.go 接线。判据：最近 1000 条窗口、nearest-rank p95；样本少于 20 条时明确报未知而不是 0；负时长丢弃（时钟回拨会拉低分位数），零时长保留。本机实测：经真实 Handler 调 20 次 notify_external 后 known=true、samples=20；被拒通知不产生样本。范围：本进程受理与入队，不含外发投递；Windows 与 Linux 的实际分位数只由原生回执给出。 原生回执（2026-12-05，run 47568272916 / 0998ed75）：macOS 门禁证据包里该检查项 status=passed、returncode=0、耗时 1.671s，ci 与 package 两个 profile 均 outcome=passed、failed_or_blocked=[]；同轮 Windows 与 Linux 核心库 job 均 success，Windows 日志 --- FAIL 与 --- SKIP 均为 0、包级 ok 60 行。此前一轮 47566464474 该用例在 Windows 原生上失败，原话 p95 = 0s over 20 real handler calls：粗时钟把 20 次调用压进同一刻度，真实读数就是 0，而断言当时拒绝零值。已改为只拒负值（负值只可能来自时钟回拨），样本数非零仍照原样断言，随后 Windows 转绿。范围未变：量的是本进程受理与入队，不含外发投递；Windows 与 Linux 的具体分位数仍只由各自原生回执给出。",
       "test_files": [
         "go-desktop/internal/uiassets/notify_latency_test.go"
       ]
