@@ -230,6 +230,9 @@ func main() {
 	api.Expand = *expand || *motionSmoke
 	api.MotionEdge = *motionEdge
 	api.TaskEvents = events.NewQueue()
+	// NOT-01's measurement lives with the running app, not only in tests: the
+	// report is unknown until enough notifications have actually arrived.
+	api.NotifyLatency = &uiassets.NotifyIntakeLatency{}
 	if *settingsDir != "" && !*demo && !*motionSmoke {
 		if err := api.TaskEvents.EnablePersistence(filepath.Join(*settingsDir, "notify-ledger.json")); err != nil {
 			log.Printf("notification ledger disabled: %v", err)

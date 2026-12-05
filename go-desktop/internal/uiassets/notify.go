@@ -35,6 +35,10 @@ func deeplinkEventType(kind string) string {
 }
 
 func (a *API) notifyExternal(w http.ResponseWriter, body json.RawMessage) {
+	// NOT-01 measures this stretch: the structured hook reaching the local HTTP
+	// handler, then the event being enqueued. The closure is armed before any
+	// parsing so the interval covers what the requirement names.
+	done := a.StartNotifyIntake()
 	var request struct {
 		Agent   string `json:"agent"`
 		Kind    string `json:"kind"`
@@ -76,6 +80,9 @@ func (a *API) notifyExternal(w http.ResponseWriter, body json.RawMessage) {
 		writeJSON(w, false)
 		return
 	}
+	// Recorded only after Push returned: a refused event never entered the queue,
+	// so its acceptance time is not part of this latency.
+	done()
 	writeJSON(w, true)
 }
 

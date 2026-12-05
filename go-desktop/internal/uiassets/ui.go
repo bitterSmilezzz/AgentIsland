@@ -106,29 +106,32 @@ type API struct {
 	claudeRuntime         *plan.Runtime
 	// PlanCaptures is supplied by the shell. It returns the enabled capture
 	// cache only while opt-in capture is running.
-	PlanCaptures        func() *plan.Store
-	ProjectAuth         *projectauth.ConsentService
-	Notifier            *remote.Notifier
-	ProjectPicker       SkillPicker
-	UpdateState         update.CommandState
-	Logf                func(string)
-	Window              WindowControl
-	Workbench           WindowControl
-	Frames              FrameControl
-	Login               LoginControl
-	LayoutAccess        LayoutAccess
-	Layout              *layout.Store
-	LayoutEnumerate     func() (LayoutProbe, error)
-	MotionEnabled       bool
-	MotionStarted       *atomic.Bool
-	MotionWindow        MotionWindow
-	MotionFinish        func(passed bool)
-	MotionEdge          string
-	EngineState         func() any
-	EngineReport        func(agentID string) any
-	TokenForecast       func() forecast.Report
-	AgentTree           func(agent string) (trees.Report, bool)
-	TaskEvents          *events.Queue
+	PlanCaptures    func() *plan.Store
+	ProjectAuth     *projectauth.ConsentService
+	Notifier        *remote.Notifier
+	ProjectPicker   SkillPicker
+	UpdateState     update.CommandState
+	Logf            func(string)
+	Window          WindowControl
+	Workbench       WindowControl
+	Frames          FrameControl
+	Login           LoginControl
+	LayoutAccess    LayoutAccess
+	Layout          *layout.Store
+	LayoutEnumerate func() (LayoutProbe, error)
+	MotionEnabled   bool
+	MotionStarted   *atomic.Bool
+	MotionWindow    MotionWindow
+	MotionFinish    func(passed bool)
+	MotionEdge      string
+	EngineState     func() any
+	EngineReport    func(agentID string) any
+	TokenForecast   func() forecast.Report
+	AgentTree       func(agent string) (trees.Report, bool)
+	TaskEvents      *events.Queue
+	// NotifyLatency is the HTTP-accept-to-enqueue measurement NOT-01 asks for.
+	// Nil is a valid state: no samples then, and the report says unknown.
+	NotifyLatency       *NotifyIntakeLatency
 	AuditCSV            func() audit.Export
 	AuditMarkdown       func() audit.Export
 	TokenReportCSV      func(rangeValue string) report.Export
