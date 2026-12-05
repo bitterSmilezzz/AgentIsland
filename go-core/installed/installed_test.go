@@ -3,6 +3,7 @@ package installed
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -45,5 +46,36 @@ func TestIsInstalledSemantics(t *testing.T) {
 	}
 	if value := cache.IsInstalled(nil, []string{"absent"}); value == nil || *value {
 		t.Fatal("negative evidence")
+	}
+}
+
+// TestScanCLIsDistinguishesADirectoryFromAProgram pins the call-site condition.
+//
+// A directory named like a command carries the execute bits on POSIX, so a
+// platform predicate that only asks about permissions would report a folder as
+// an installed program. On Windows the same name needs its launchable suffix, so
+// the fixture creates that spelling there and the bare one elsewhere.
+func TestScanCLIsDistinguishesADirectoryFromAProgram(t *testing.T) {
+	dir := t.TempDir()
+	const command = "agentisland-scan-probe"
+	fileName := command
+	if runtime.GOOS == "windows" {
+		fileName = command + ".exe"
+	}
+	if err := os.MkdirAll(filepath.Join(dir, fileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	if ScanCLIs([]string{command})[command] {
+		t.Fatal("a directory was reported as an installed program")
+	}
+	if err := os.RemoveAll(filepath.Join(dir, fileName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, fileName), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !ScanCLIs([]string{command})[command] {
+		t.Fatal("a program on PATH was reported as absent")
 	}
 }

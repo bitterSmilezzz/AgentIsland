@@ -19,9 +19,21 @@ func ScanCLIs(names []string) map[string]bool {
 	found := map[string]bool{}
 	for _, name := range names {
 		for _, dir := range dirs {
-			candidate := filepath.Join(dir, name)
-			info, err := os.Stat(candidate)
-			if err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			// The candidate set is platform-specific: Windows resolves `codex` to
+			// `codex.exe`, so Stat on the bare name would never find it.
+			matched := false
+			for _, candidateName := range candidateNames(name) {
+				candidate := filepath.Join(dir, candidateName)
+				info, err := os.Stat(candidate)
+				// !info.IsDir() belongs here, at the shared call site: a directory named
+				// like the command carries the execute bits on POSIX, so the platform
+				// predicate alone would report a folder as an installed program.
+				if err == nil && !info.IsDir() && executableInPath(info, candidateName) {
+					matched = true
+					break
+				}
+			}
+			if matched {
 				found[strings.ToLower(name)] = true
 				break
 			}
