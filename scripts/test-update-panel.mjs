@@ -62,7 +62,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.TEST_CHROMIUM_PATH || undefined });
 try {
   const progressEvents = [];
   let installCalls = 0, restartCalls = 0, checkCalls = 0;

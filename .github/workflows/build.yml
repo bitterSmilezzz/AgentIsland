@@ -100,6 +100,21 @@ jobs:
             .scratch/automation-runs/**/junit.xml
             .scratch/automation-runs/**/summary.md
 
+  linux-core:
+    name: Linux 核心库
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: 运行 Linux 核心库测试
+        run: go -C go-core test -count=1 ./...
+      - name: 检查 Linux plan 捕获并发
+        if: always()
+        run: go -C go-core test -race -count=1 -v ./plan/
+
   windows:
     name: Windows
     runs-on: windows-latest
