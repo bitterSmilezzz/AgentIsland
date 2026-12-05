@@ -110,7 +110,7 @@ func (s *ConfigStore) Apply(planID string) (Applied, error) {
 		return Applied{}, errors.New("invalid")
 	}
 	info, err := os.Lstat(s.recordsDir)
-	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || !dirModeIsPrivate(info) {
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || !dirModeIsPrivate(info, s.recordsDir) {
 		return Applied{}, errors.New("invalid")
 	}
 	backupName := "backup-" + newUUIDText()

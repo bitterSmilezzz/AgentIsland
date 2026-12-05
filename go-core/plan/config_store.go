@@ -112,7 +112,7 @@ func readOptional(path string) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || !fileModeIsPrivate(info) {
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || !fileModeIsPrivate(info, path) {
 		return nil, false, errors.New("invalid")
 	}
 	bytes, err := os.ReadFile(path)

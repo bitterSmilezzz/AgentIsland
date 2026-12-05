@@ -22,7 +22,10 @@ func hookBinaryHasExecutableExtension(string) bool {
 
 // fileModeIsPrivate reports a settings file whose mode grants nothing to
 // group or other. Windows cannot express this (see filemode_windows.go).
-func fileModeIsPrivate(info os.FileInfo) bool {
+//
+// The path is accepted but unused: POSIX answers from the mode alone, while
+// Windows needs the path to open a handle and read the DACL.
+func fileModeIsPrivate(info os.FileInfo, _ string) bool {
 	return info.Mode().Perm()&0o022 == 0
 }
 
@@ -30,6 +33,6 @@ func fileModeIsPrivate(info os.FileInfo) bool {
 // other. It is a separate predicate from fileModeIsPrivate because the two
 // checks quote different masks (0o022 for files, 0o077 for directories), so
 // collapsing them would silently widen one of the two rules.
-func dirModeIsPrivate(info os.FileInfo) bool {
+func dirModeIsPrivate(info os.FileInfo, _ string) bool {
 	return info.Mode().Perm()&0o077 == 0
 }

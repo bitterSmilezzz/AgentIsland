@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // executableExtensions mirrors the suffixes Windows treats as launchable.
@@ -35,16 +38,97 @@ func hookBinaryHasExecutableExtension(path string) bool {
 	return false
 }
 
-// fileModeIsPrivate and dirModeIsPrivate have no Windows equivalent: the mode
-// is 0444 (read-only attribute set) or 0666 (clear), and 0666 always contains
-// both 0o022 and 0o077, so the POSIX checks would refuse every writable file
-// and directory. Windows expresses this through ACLs, and no ACL check covers
-// the settings file yet — that gap is recorded in GW-11 rather than pretended
-// away here. Returning true keeps the store usable; it does not assert privacy.
-func fileModeIsPrivate(os.FileInfo) bool {
+// privateByACL reports whether the object at path grants nothing beyond the
+// current user.
+//
+// Windows cannot answer this from the mode: os.FileMode there carries only the
+// read-only attribute, so 0666 always contains 0o022 and 0o077 and the POSIX
+// checks would refuse every writable file. The DACL is the real answer, and it
+// needs a handle, which is why these predicates take the path.
+//
+// The rule is deliberately looser than the notification ledger's "exactly one
+// ACE": a settings file may sit in a project directory whose ACL the user
+// configured, and refusing every such file would make the store unusable. What
+// must hold is narrower and checkable: every allow ACE names the current user,
+// and no other trustee is granted anything. Inherited ACEs are included in what
+// GetSecurityInfo returns, so a parent's grant is judged here too rather than
+// trusted or waved through.
+func privateByACL(path string) bool {
+	pathPtr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return false
+	}
+	// FILE_FLAG_BACKUP_SEMANTICS lets the call open a directory too, and
+	// FILE_FLAG_OPEN_REPARSE_POINT keeps a link from being followed: the DACL
+	// must describe the entry the caller named.
+	// READ_CONTROL is required, not optional: GetSecurityInfo fails without it and
+	// privateByACL would then answer false for every file, making plan report every
+	// settings file invalid. FILE_READ_ATTRIBUTES alone is not enough — the same
+	// pair is used by go-core/events/persist_file_windows.go for the same reason.
+	handle, err := windows.CreateFile(pathPtr, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(handle)
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return false
+	}
+	sd, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	owner, _, err := sd.Owner()
+	if err != nil || owner == nil || !owner.Equals(user.User.Sid) {
+		return false
+	}
+	// SE_DACL_PROTECTED is NOT required here. Requiring it would refuse a file
+	// whose DACL is inherited from an ordinary project directory — including the
+	// settings file this build itself writes — and plan would call every such file
+	// invalid. The question this predicate must answer is "who can read it", and
+	// GetSecurityInfo returns the inherited ACEs too, so they are judged below
+	// like any other grant.
+	if _, _, err := sd.Control(); err != nil {
+		return false
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil || dacl == nil {
+		return false
+	}
+	for index := uint32(0); index < uint32(dacl.AceCount); index++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, index, &ace); err != nil {
+			return false
+		}
+		switch ace.Header.AceType {
+		case windows.ACCESS_ALLOWED_ACE_TYPE:
+			// Judged below.
+		case windows.ACCESS_DENIED_ACE_TYPE:
+			// A deny ACE only narrows access, so it cannot widen the audience.
+			continue
+		default:
+			// Any other allow-shaped ACE (object, callback, conditional) also grants
+			// access to a trustee, and refusing to recognise it would silently treat a
+			// real grant as absent. Unknown kinds are refused rather than skipped.
+			return false
+		}
+		// SidStart is the start of the variable-length SID inside an allow ACE.
+		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+		if !sid.Equals(user.User.Sid) {
+			return false
+		}
+	}
 	return true
 }
 
-func dirModeIsPrivate(os.FileInfo) bool {
-	return true
+func fileModeIsPrivate(_ os.FileInfo, path string) bool {
+	return privateByACL(path)
+}
+
+func dirModeIsPrivate(_ os.FileInfo, path string) bool {
+	return privateByACL(path)
 }
