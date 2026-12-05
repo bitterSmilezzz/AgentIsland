@@ -37,7 +37,7 @@ func TestHookBinaryMustLookLaunchable(t *testing.T) {
 	if err := os.MkdirAll(negativeConfig, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(negativeConfig, "settings.json"), []byte("{\"model\":\"x\"}\n"), 0o600); err != nil {
+	if err := atomicWrite(filepath.Join(negativeConfig, "settings.json"), []byte("{\"model\":\"x\"}\n")); err != nil {
 		t.Fatal(err)
 	}
 	plain := filepath.Join(dir, "notes"+fixtureExtension)
@@ -56,7 +56,7 @@ func TestHookBinaryMustLookLaunchable(t *testing.T) {
 	if err := os.MkdirAll(config, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(config, "settings.json"), []byte("{\"model\":\"x\"}\n"), 0o600); err != nil {
+	if err := atomicWrite(filepath.Join(config, "settings.json"), []byte("{\"model\":\"x\"}\n")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewConfigStore(config, filepath.Join(dir, "r1"), good).Observe(); err != nil {
@@ -76,7 +76,7 @@ func TestSettingsPrivacyMatchesThePlatformContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(config, "settings.json")
-	if err := os.WriteFile(path, []byte("{\"model\":\"x\"}\n"), 0o600); err != nil {
+	if err := atomicWrite(path, []byte("{\"model\":\"x\"}\n")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(path, 0o646); err != nil {

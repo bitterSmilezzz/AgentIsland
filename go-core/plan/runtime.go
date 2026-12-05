@@ -3,7 +3,6 @@ package plan
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -78,7 +77,7 @@ func (r *Runtime) setPreference(enabled bool, binding string) error {
 	if err != nil {
 		return errors.New("invalid")
 	}
-	if err := os.MkdirAll(r.config.recordsDir, 0o700); err != nil {
+	if err := ensurePrivateRecordsDir(r.config.recordsDir); err != nil {
 		return errors.New("invalid")
 	}
 	return atomicWrite(r.preferencePath(), body)

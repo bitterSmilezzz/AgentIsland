@@ -73,6 +73,10 @@ func privateByACL(path string) bool {
 		return false
 	}
 	defer windows.CloseHandle(handle)
+	return privateACLHandle(handle)
+}
+
+func privateACLHandle(handle windows.Handle) bool {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return false

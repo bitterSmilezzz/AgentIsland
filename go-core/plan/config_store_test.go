@@ -27,7 +27,7 @@ func newConfigFixture(t *testing.T) *configFixture {
 		t.Fatal(err)
 	}
 	path := filepath.Join(configDir, "settings.json")
-	if err := os.WriteFile(path, []byte("{\"model\":\"claude-sonnet-4\"}\n"), 0o600); err != nil {
+	if err := atomicWrite(path, []byte("{\"model\":\"claude-sonnet-4\"}\n")); err != nil {
 		t.Fatal(err)
 	}
 	return &configFixture{store: NewConfigStore(configDir, recordsDir, binary), config: configDir, path: path}

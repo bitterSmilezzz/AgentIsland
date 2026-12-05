@@ -56,14 +56,14 @@ func grantTo(t *testing.T, path, trustee string) {
 // right and the DACL is protected.
 func TestSettingsPrivacyRefusesAnotherTrustee(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+	if err := atomicWrite(path, []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Lstat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A fresh file in a temp directory inherits only the owner; it must pass.
+	// The staged write supplies the current user as the owner.
 	if !fileModeIsPrivate(info, path) {
 		t.Fatal("a file only the current user can read was refused")
 	}
@@ -83,7 +83,7 @@ func TestSettingsPrivacyRefusesAnotherTrustee(t *testing.T) {
 // the same rule, since both predicates share privateByACL.
 func TestDirectoryPrivacyFollowsTheSameACLRule(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "records")
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	if err := mkdirPrivate(dir); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Lstat(dir)
@@ -108,7 +108,7 @@ func TestDirectoryPrivacyFollowsTheSameACLRule(t *testing.T) {
 // one would refuse a file that is in fact more restricted than the rule wants.
 func TestDenyAceDoesNotCountAsAGrant(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+	if err := atomicWrite(path, []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
@@ -149,14 +149,12 @@ func TestDenyAceDoesNotCountAsAGrant(t *testing.T) {
 // must be refused on that ground — not merely because it is inherited.
 func TestInheritedDACLIsJudgedByName(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "project")
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	if err := mkdirPrivate(dir); err != nil {
 		t.Fatal(err)
 	}
 	grantTo(t, dir, "S-1-1-0")
 	child := filepath.Join(dir, "settings.json")
-	if err := os.WriteFile(child, []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeInheritedFixture(t, child)
 	// The child must actually carry the inherited ACE, otherwise this case would
 	// pass on a child that simply has its own DACL and prove nothing about
 	// inheritance.
@@ -179,7 +177,7 @@ func TestInheritedDACLIsJudgedByName(t *testing.T) {
 // inheritance itself was the reason for the refusal.
 func TestInheritedDACLWithOnlyAllowedTrusteesIsAccepted(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "project")
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	if err := mkdirPrivate(dir); err != nil {
 		t.Fatal(err)
 	}
 	// Give the directory a protected DACL naming only the current user, then let
@@ -205,15 +203,29 @@ func TestInheritedDACLWithOnlyAllowedTrusteesIsAccepted(t *testing.T) {
 	// A child created afterwards inherits that ACE, and the predicate must accept
 	// it: inherited entries naming only the current user grant nothing to others.
 	child := filepath.Join(dir, "settings.json")
-	if err := os.WriteFile(child, []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeInheritedFixture(t, child)
 	info, err := os.Lstat(child)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !fileModeIsPrivate(info, child) {
 		t.Fatal("a file inheriting only the current user's grant was refused")
+	}
+}
+
+// writeInheritedFixture controls the owner while retaining the directory's inherited DACL.
+func writeInheritedFixture(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION, user.User.Sid, nil, nil, nil); err != nil {
+		t.Fatalf("set fixture owner: %v", err)
 	}
 }
 

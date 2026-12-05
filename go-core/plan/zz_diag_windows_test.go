@@ -22,64 +22,73 @@ func TestPrivateByACLReportsWhichStepFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	pathPtr, err := windows.UTF16PtrFromString(path)
-	t.Logf("1. UTF16PtrFromString err=%v", err)
+	if err != nil {
+		t.Fatalf("encode path: %v", err)
+	}
 	handle, err := windows.CreateFile(pathPtr, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
-		nil, windows.OPEN_EXISTING,
-		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
-	t.Logf("2. CreateFile err=%v handle=%v", err, handle)
-	if err == nil {
-		defer windows.CloseHandle(handle)
+		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		t.Fatalf("open fixture: %v", err)
 	}
-	user, tokErr := windows.GetCurrentProcessToken().GetTokenUser()
-	sidText := "<nil>"
-	if tokErr == nil && user.User.Sid != nil {
-		sidText = user.User.Sid.String()
+	defer windows.CloseHandle(handle)
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatalf("read token user: %v", err)
 	}
-	t.Logf("3. token user err=%v sid=%s", tokErr, sidText)
-	if err != nil || tokErr != nil {
-		t.Fatalf("a file the current user just wrote was refused: an early step failed")
-	}
-	sd, secErr := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT,
+	sd, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
-	t.Logf("4. GetSecurityInfo err=%v sd_nil=%v", secErr, sd == nil)
-	if secErr != nil || sd == nil {
-		t.Fatalf("a file the current user just wrote was refused: GetSecurityInfo failed")
+	if err != nil {
+		t.Fatalf("read fixture security descriptor: %v", err)
 	}
 	owner, _, ownerErr := sd.Owner()
-	ownerText := "<nil>"
-	if owner != nil {
-		ownerText = owner.String()
-	}
-	same := owner != nil && owner.Equals(user.User.Sid)
-	t.Logf("5. owner err=%v owner=%s equals_current_user=%v", ownerErr, ownerText, same)
-	if !same {
-		t.Fatalf("a file the current user just wrote was refused: owner mismatch")
-	}
+	t.Logf("owner class=%s error=%v", aclSIDClass(owner, user.User.Sid), ownerErr)
 	control, _, controlErr := sd.Control()
-	t.Logf("6. control err=%v bits=0x%x protected=%v", controlErr, control,
-		control&windows.SE_DACL_PROTECTED != 0)
-	dacl, _, daclErr := sd.DACL()
-	if daclErr != nil || dacl == nil {
-		t.Fatalf("a file the current user just wrote was refused: no DACL (err=%v)", daclErr)
+	t.Logf("DACL protected=%v error=%v", control&windows.SE_DACL_PROTECTED != 0, controlErr)
+	dacl, _, err := sd.DACL()
+	if err != nil || dacl == nil {
+		t.Fatalf("missing fixture DACL: %v", err)
 	}
-	t.Logf("7. DACL ace_count=%d", dacl.AceCount)
+	t.Logf("DACL ACE count=%d", dacl.AceCount)
 	for index := uint32(0); index < uint32(dacl.AceCount); index++ {
 		var ace *windows.ACCESS_ALLOWED_ACE
 		if err := windows.GetAce(dacl, index, &ace); err != nil {
-			t.Logf("   ace[%d] GetAce err=%v", index, err)
+			t.Errorf("read ACE %d: %v", index, err)
 			continue
 		}
-		sid := interfaceSID(&ace.SidStart)
-		t.Logf("   ace[%d] type=%d flags=0x%x sid=%s current=%v trustee=%v",
-			index, ace.Header.AceType, ace.Header.AceFlags, sid.String(),
-			sid.Equals(user.User.Sid), systemTrustee(sid))
+		trustee := "unparsed"
+		if ace.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE {
+			sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+			trustee = aclSIDClass(sid, user.User.Sid)
+		}
+		t.Logf("ACE %d type=%d flags=%#x trustee=%s", index, ace.Header.AceType, ace.Header.AceFlags, trustee)
 	}
-	if !privateByACL(path) {
-		t.Fatalf("privateByACL refused a file the current user just created in a fresh temp directory")
+	if ownerErr == nil && owner != nil && !owner.Equals(user.User.Sid) && privateByACL(path) {
+		t.Fatal("a fixture with a different owner was accepted")
+	}
+	owned := filepath.Join(t.TempDir(), "owner-only.json")
+	if err := atomicWrite(owned, []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if !privateByACL(owned) {
+		t.Fatal("the file published with an explicit owner was refused")
 	}
 }
 
-func interfaceSID(start *uint32) *windows.SID {
-	return (*windows.SID)(unsafe.Pointer(start))
+// aclSIDClass reports a category without logging account identifiers.
+func aclSIDClass(sid, user *windows.SID) string {
+	switch {
+	case sid == nil:
+		return "missing"
+	case sid.Equals(user):
+		return "current-user"
+	case sid.IsWellKnown(windows.WinBuiltinAdministratorsSid):
+		return "builtin-administrators"
+	case sid.IsWellKnown(windows.WinLocalSystemSid):
+		return "local-system"
+	case sid.IsWellKnown(windows.WinWorldSid):
+		return "everyone"
+	default:
+		return "other"
+	}
 }

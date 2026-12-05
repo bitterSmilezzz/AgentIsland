@@ -106,7 +106,7 @@ func (s *ConfigStore) Apply(planID string) (Applied, error) {
 		}
 		return Applied{Verified: true, Installed: pending.installed, BackupID: pending.cleanup, Notice: "已移入废纸篓，Claude 配置未修改。"}, nil
 	}
-	if err := os.MkdirAll(s.recordsDir, 0o700); err != nil {
+	if err := ensurePrivateRecordsDir(s.recordsDir); err != nil {
 		return Applied{}, errors.New("invalid")
 	}
 	info, err := os.Lstat(s.recordsDir)
@@ -115,7 +115,7 @@ func (s *ConfigStore) Apply(planID string) (Applied, error) {
 	}
 	backupName := "backup-" + newUUIDText()
 	backupDir := filepath.Join(s.recordsDir, backupName)
-	if err := os.Mkdir(backupDir, 0o700); err != nil {
+	if err := mkdirPrivate(backupDir); err != nil {
 		return Applied{}, errors.New("invalid")
 	}
 	var before *string
@@ -135,7 +135,7 @@ func (s *ConfigStore) Apply(planID string) (Applied, error) {
 		return Applied{}, errors.New("invalid")
 	}
 	recordBytes = append(recordBytes, byte(10))
-	if err := os.WriteFile(filepath.Join(backupDir, "receipt.json"), recordBytes, 0o600); err != nil {
+	if err := atomicWrite(filepath.Join(backupDir, "receipt.json"), recordBytes); err != nil {
 		return Applied{}, errors.New("uncertain")
 	}
 	if err := atomicWrite(filepath.Join(s.configDir, "settings.json"), pending.after); err != nil {
@@ -162,7 +162,7 @@ func (s *ConfigStore) Apply(planID string) (Applied, error) {
 
 func atomicWrite(path string, body []byte) error {
 	dir := filepath.Dir(path)
-	temp, err := os.CreateTemp(dir, ".tmp-*")
+	temp, err := createPrivateTemp(dir)
 	if err != nil {
 		return err
 	}
