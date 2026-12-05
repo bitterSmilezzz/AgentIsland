@@ -6034,7 +6034,7 @@
       "title": "CI 的 task10.memory 检查项偶发失败：本机同命令通过，相邻提交的同一门禁为 success",
       "status": "open",
       "requirement": "TASK-10",
-      "evidence": "run 47444839348（eb6fd1fc）的 macOS job 在「统一源码、浏览器及框架门禁」步骤红：184 项里只有 task10.memory 失败（evidence 目录 20261204T231404Z-f570114faf3a）。同一提交的 Windows 与 macOS Go 测试步骤均 0 失败。该提交只改 registry.json 与 docs/，不碰 memory 代码；相邻的 47443058541（37420a7）与 47440343192（7a576be）同一门禁步骤均为 success，故判为环境性偶发而非改动引起。本机用该 check 的原样 command（go -C go-core test -count=1 -run 正则 ./memory/ ./cmd/agentisland-core/）连跑通过，两包均 ok。CI 日志只留汇总（failed_or_blocked 列出 task10.memory），具体断言写在 CI 机器上的 evidence 目录，未打进 job log，因此失败断言暂未取得。未解的疑点：该 check 覆盖幂等写入、512 条/4MiB 有界与原子发布，这类断言依赖磁盘与时钟；具体是哪一条在 CI 上失稳尚未定位。下一步＝复现时把 pipeline 的 evidence 目录作为 artifact 上传，或在 CI 上单独重跑该 check 并保留完整输出。在此之前不得称已修；本机能通过只说明本次未复现。"
+      "evidence": "run 47444839348（eb6fd1fc）的 macOS job 在「统一源码、浏览器及框架门禁」步骤红：184 项里只有 task10.memory 失败（evidence 目录 20261204T231404Z-f570114faf3a）。同一提交的 Windows 与 macOS Go 测试步骤均 0 失败。该提交只改 registry.json 与 docs/，不碰 memory 代码；相邻的 47443058541（37420a7）与 47440343192（7a576be）同一门禁步骤均为 success，故判为环境性偶发而非改动引起。本机用该 check 的原样 command（go -C go-core test -count=1 -run 正则 ./memory/ ./cmd/agentisland-core/）连跑通过，两包均 ok。CI 日志只留汇总（failed_or_blocked 列出 task10.memory），具体断言写在 CI 机器上的 evidence 目录，未打进 job log，因此失败断言暂未取得。未解的疑点：该 check 覆盖幂等写入、512 条/4MiB 有界与原子发布，这类断言依赖磁盘与时钟；具体是哪一条在 CI 上失稳尚未定位。下一步＝复现时把 pipeline 的 evidence 目录作为 artifact 上传，或在 CI 上单独重跑该 check 并保留完整输出。在此之前不得称已修；本机能通过只说明本次未复现。 后续取证：47446974671（c2d580ae）同一门禁步骤为 success，与 47443058541（37420a7）、47440343192（7a576be）一起构成「相邻提交同一门禁连续三次 success」的对照，进一步支持偶发判断；该 run 的 Windows 核心库与桌面、macOS Go 测试三步亦均为 0 失败。"
     }
   ]
 }
