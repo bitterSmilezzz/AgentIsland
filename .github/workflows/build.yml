@@ -148,6 +148,17 @@ jobs:
         run: go -C go-core test -count=1 -v -run "TestNotifyLedger|TestWindowsLedger|TestExclusiveAcquireAcrossProcesses|TestEveryRegisteredKindSurvivesTheLedger|TestUnregisteredKindIsRefusedWithoutPoisoningTheLedger|TestKindlessEventIsNotPersistedButKeepsTheLedgerHealthy|TestWriteBoundaryNeverProjectsAnUnrestorableKind|TestEvictedBodiesKeepTheirIdentitiesAcrossRestart|TestEvictedKindlessEventLeavesNoIdentityBehind|TestQueueSoakAtAFixedRate" ./events/ ./gateway/gatewaylock/
       - name: 运行 Windows 核心库测试
         run: go -C go-core test -count=1 ./...
+      - name: 打印 Windows 的 ACL 与可执行判定
+        if: always()
+        # This step exists to print a verdict, not to gate the build: it runs
+        # verbose after the suite so its -v output is not swallowed, and it
+        # never changes the job's conclusion. The plan privacy predicate reads
+        # a DACL, and a non-verbose failure says only "invalid" — the preconditions
+        # have to be read from a native receipt, not inferred on the host that
+        # cannot run this build tag. Continue-on-error keeps this from masking
+        # the suite above, which stays the authority.
+        continue-on-error: true
+        run: go -C go-core test -count=1 -v -run "TestPrivateByACLReportsWhichStepFails|TestSettingsPrivacy|TestDenyAceDoesNotCountAsAGrant|TestDirectoryPrivacyFollowsTheSameACLRule|TestInheritedDACL|TestHookBinaryMustLookLaunchable|TestACETypeClassificationCoversEveryValue" ./plan/
       - name: 暂存内嵌界面
         shell: bash
         run: sh scripts/stage-go-ui.sh
