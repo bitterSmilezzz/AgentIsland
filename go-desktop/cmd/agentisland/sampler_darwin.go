@@ -121,7 +121,6 @@ type processSampler struct {
 	lastCPUValid   map[int]bool
 	tokenRoots     map[string][]string
 	usageDB        map[string]tokens.Database
-	disabledAgents []string
 	notifyOutbound func(events.Event)
 	tokenUsage     map[string]*engine.TokenUsage
 	tokenAt        time.Time
@@ -721,9 +720,9 @@ func (s *processSampler) tokenTimeline(rangeValue string) report.Timeline {
 
 // tokenReport renders the usage detail of one agent, or of every enabled agent
 // when the agent id is empty.
-func (s *processSampler) tokenReport(agentID string) tokens.AgentReport {
+func (s *processSampler) tokenReport(agentID string, disabledAgents []string) tokens.AgentReport {
 	now := time.Now()
-	sources := s.usageSources()
+	sources := s.usageSources(disabledAgents)
 	if agentID != "" {
 		for _, source := range sources {
 			if source.ID == agentID {
@@ -741,9 +740,9 @@ func (s *processSampler) tokenReport(agentID string) tokens.AgentReport {
 
 // usageSources lists the agents whose usage can be read, honouring the
 // disabled-agent setting the same way the report page does.
-func (s *processSampler) usageSources() []tokens.AgentSource {
+func (s *processSampler) usageSources(disabledAgents []string) []tokens.AgentSource {
 	disabled := map[string]bool{}
-	for _, id := range s.disabledAgents {
+	for _, id := range disabledAgents {
 		disabled[id] = true
 	}
 	sources := make([]tokens.AgentSource, 0, len(s.tokenRoots))

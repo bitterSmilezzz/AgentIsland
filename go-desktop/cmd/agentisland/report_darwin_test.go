@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,7 +45,7 @@ func TestSamplerBuildsAgentUsageReport(t *testing.T) {
 			break
 		}
 	}
-	report := sampler.tokenReport("dim")
+	report := sampler.tokenReport("dim", nil)
 	if report.Usage.Tokens24h != 90 || report.Usage.CostTotal != 0.5 {
 		t.Fatalf("dim report: %+v", report.Usage)
 	}
@@ -54,8 +55,29 @@ func TestSamplerBuildsAgentUsageReport(t *testing.T) {
 	if len(report.Hourly30d) == 0 {
 		t.Fatalf("hourly buckets missing: %+v", report.Hourly30d)
 	}
-	all := sampler.tokenReport("")
+	all := sampler.tokenReport("", nil)
 	if all.Usage.Tokens24h < 90 {
 		t.Fatalf("aggregate report: %+v", all.Usage)
 	}
+
+	t.Run("concurrent reports use their own settings", func(t *testing.T) {
+		var requests sync.WaitGroup
+		start := make(chan struct{})
+		for _, tc := range []struct {
+			disabled []string
+			want     int64
+		}{
+			{want: 90},
+			{disabled: []string{"dim"}, want: 0},
+		} {
+			requests.Go(func() {
+				<-start
+				if got := sampler.tokenReport("", tc.disabled).Usage.Tokens24h; got != tc.want {
+					t.Errorf("disabled agents %v: got %v tokens, want %v", tc.disabled, got, tc.want)
+				}
+			})
+		}
+		close(start)
+		requests.Wait()
+	})
 }

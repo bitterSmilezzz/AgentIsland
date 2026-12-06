@@ -195,7 +195,7 @@
         "task04.claudeplanui"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。**临时正文生命周期此前零覆盖**（2026-12-06 补）：app/ui/js/artifact-lifetime.js 决定采集正文何时失效，全仓没有测试引用；现由 task04.artifactlifetime 覆盖五条失效路径与销毁，三处有效变异各自被拒。过程中还修掉一处自己写错的定时器驱动（一次跳表导致「过期」与「轮询」互相掩盖）。 **Claude 方案采集控制面此前零覆盖**（2026-12-06 补）：app/ui/js/claude-plan-page.js 全仓无测试引用；现由 task04.claudeplanui 覆盖六组判据（可写性、版本不符、blocked、折叠上限、只读与 15 分钟声明、确认两步），五处变异各自被拒。 待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
+      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。**临时正文生命周期此前零覆盖**（2026-12-06 补）：app/ui/js/artifact-lifetime.js 决定采集正文何时失效，全仓没有测试引用；现由 task04.artifactlifetime 覆盖五条失效路径与销毁，三处有效变异各自被拒。过程中还修掉一处自己写错的定时器驱动（一次跳表导致「过期」与「轮询」互相掩盖）。 **Claude 方案采集控制面此前零覆盖**（2026-12-06 补）：app/ui/js/claude-plan-page.js 全仓无测试引用；现由 task04.claudeplanui 覆盖六组判据（可写性、版本不符、blocked、折叠上限、只读与 15 分钟声明、确认两步），五处变异各自被拒。 任务采集回调在 Darwin 监控启动前一次绑定，按读取时的运行状态返回可用正文（BUG-047）。 待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
       "status": "partial"
     },
     "NOT-01": {
@@ -263,7 +263,7 @@
         "gw08.namecap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。",
+      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。",
       "status": "partial"
     },
     "GW-10": {
@@ -6471,6 +6471,20 @@
       "status": "closed",
       "requirement": "NOT-05",
       "evidence": "桌面桥接把省略或 null 的 value 当成空串，空串交给核心层后表示删除。界面保存空白时保留现有凭据，删除有专用命令。已在桥接入口拒绝缺失、null 与空白值，保留核心层既有兼容语义。隔离的 ntfy 夹具修复前五个子用例进入通道校验，修复后八个子用例均通过。夹具未访问真实钥匙串。"
+    },
+    {
+      "id": "BUG-046",
+      "title": "并发用量报告会覆盖共享的禁用 Agent 设置",
+      "status": "closed",
+      "requirement": "GW-08",
+      "evidence": "Darwin EngineReport 在每次请求启动时写入共享 sampler.disabledAgents，另一个请求可同时读写。旧调用链在隔离 Go 覆盖层的并发请求中由竞态检测器复现。删除共享字段，把各次 SettingsSnapshot 的禁用列表明确传给报告构造。go-desktop/cmd/agentisland/report_darwin_test.go 的隔离 SQLite 用例给两个并发报告传不同设置，分别核对 90 与 0 个 token；本机 -race 连跑 100 次通过。"
+    },
+    {
+      "id": "BUG-047",
+      "title": "定时监控反复写入任务采集回调，与正文读取并发",
+      "status": "closed",
+      "requirement": "TASK-04",
+      "evidence": "Darwin 监控循环每个 tick 都写 sampler.planCaptures 与 API.PlanCaptures，桌面桥接读取任务正文时直接读回调。现在两个消费者在启动时一次绑定到同一个懒解析函数，定时循环只读取。解析依旧由 Claude 运行时检查采集是否启用。go-desktop/internal/uiassets/observed_session_test.go 的正文绑定与回读路径本机 -race 连跑 10 次通过。该回读测试覆盖读取语义，回调读写竞态的修复依据为代码的绑定顺序。"
     }
   ]
 }

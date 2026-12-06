@@ -34,12 +34,23 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 		sampler.claudeHome = api.SourceClaudeHome
 		sampler.bindEventQueue(api.TaskEvents)
 		sampler.notifyOutbound = api.RemoteEvent
+		if api.TasksPath != "" {
+			// Both consumers share a lazy resolver set before the sampler and HTTP bridge run.
+			captures := func() *plan.Store {
+				runtime, err := api.ClaudePlanRuntimeForSampler()
+				if err != nil {
+					return nil
+				}
+				return runtime.Captures()
+			}
+			sampler.planCaptures = captures
+			api.PlanCaptures = captures
+		}
 		api.EngineReport = func(agentID string) any {
 			if sampler == nil {
 				return nil
 			}
-			sampler.disabledAgents = api.SettingsSnapshot().DisabledAgents
-			report := sampler.tokenReport(agentID)
+			report := sampler.tokenReport(agentID, api.SettingsSnapshot().DisabledAgents)
 			if agentID != "" && report.Usage.TokensTotal == 0 && report.Usage.Tokens24h == 0 && len(report.Models24h) == 0 {
 				return nil
 			}
@@ -83,15 +94,6 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 				if api.TasksPath != "" {
 					now := time.Now()
 					current := api.SettingsSnapshot()
-					captures := func() *plan.Store {
-						runtime, err := api.ClaudePlanRuntimeForSampler()
-						if err != nil {
-							return nil
-						}
-						return runtime.Captures()
-					}
-					sampler.planCaptures = captures
-					api.PlanCaptures = captures
 					var choices []tasks.ObservedChoice
 					for _, agent := range []string{"codex", "claude"} {
 						if choice := sampler.taskChoice(agent, snapshot, current, now); choice != nil {
