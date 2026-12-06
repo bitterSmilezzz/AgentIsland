@@ -14,9 +14,9 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的凭据修复 | `ed6ffe63` 修复 BUG-045，保存凭据时先拒绝缺失与空白值。[CI 47621774457](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47621774457) |
+| 最近的改动 | `ed6ffe63` 修复 BUG-045 的凭据保存入口；`eb6ee069` 让取消用例在上游入场后同步收尾。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `571c4e56` 的 Windows、Linux 核心库与 macOS job 均成功。macOS 证据包中 `ci` 197/197、`package` 3/3，检查清单与结果逐项一致，`task10.mcpbridge` 已通过。[CI 47618318312](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47618318312) |
+| 最近完整回执 | `eb6ee069` 的 Windows、Linux 核心库与 macOS job 均成功。macOS 证据包中 `ci` 198/198、`package` 3/3，检查清单与结果逐项一致，`gw11.serve` 已通过。[运行 47623001866](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47623001866) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 202 条。`fast` 178、`ci` 198、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
 | 未修 bug | BUG-020、BUG-029、BUG-038、BUG-040、BUG-042。环境前置和已知证据见 §6。 |
@@ -117,7 +117,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | :--- | :--- | :--- |
 | `playwright` | 需 `npm i playwright` | 浏览器回归门禁**明确失败**，不跳过。本机 2026-12-06 实测 `~/Library/Caches/ms-playwright` 已不存在（`CHROMIUM_MISSING`），因此六项浏览器门禁本机无法复跑，只能靠 CI |
 | 隔离 VM | 来宾 macOS 27.0.1，宿主 27.2.1 | **BUG-020**：原生 VM 验收阻塞；不得放宽 `require_matching_builds`。解封要用户在来宾装系统更新（需管理员密码），用户操作 |
-| Rust 工具链 | 本机 `rustup toolchain list` 为空 | **BUG-029**：Rust 真值归档后无法再生；解封需装 Rust 并在 `archive/rust-final-2026-11-29` 跑指定夹具。**装 Rust 会改变本机环境，未经用户同意不要装** |
+| Rust 夹具再生 | 本机没有已安装的工具链。归档 Build 可手动触发，已确认运行检出 `9522ebe`。 | **BUG-029**：归档 `ci` 的 `gateway.goparity` 先重新生成十份夹具，再逐字节比较。主线 `eb6ee069` 的十份夹具与归档一致，本机 Go 对拍已通过，远端再生结果待收取。[运行 47624483489](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624483489) |
 | Windows 原生运行 | 只有 CI 的 Windows runner | **BUG-038**（进程采样/完成历史/终止与窗口排列）与 **BUG-040** 的外部文件信任边界都只能在 Windows 原生证实；本机无法验证 PEB 读取。BUG-040 的判据之外还有一条**待拍板**：是否接受 `BUILTIN\Administrators` 群组所有的外部 `plan` 配置 |
 | Claude 订阅 | 未配置 | `client` profile 始终 blocked（`task04.claudeplanclient`）——这是「未验证」，不是「通过」 |
 
