@@ -150,12 +150,11 @@ func HookEntry(command string) map[string]any {
 	return hookEntryFor(command)
 }
 
-// OwnerEntry is the hook entry that belongs to this tool. Owner records the
-// whole entry rather than only the command string, because the two platforms
-// spell the same hook differently: POSIX passes one shell string, while Windows
-// needs exec form (command + args) for a real executable, since PowerShell
-// prints a command that is only a quoted string instead of running it.
-type OwnerEntry map[string]any
+// Owner records the whole entry rather than only the command string, because
+// the two platforms spell the same hook differently: POSIX passes one shell
+// string, while Windows needs exec form (command + args) for a real executable,
+// since PowerShell prints a command that is only a quoted string instead of
+// running it.
 
 // entryMatches reports whether item is the entry this store installs.
 //

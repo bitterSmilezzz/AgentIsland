@@ -5709,6 +5709,7 @@
         "go-core",
         "test",
         "-count=1",
+        "-v",
         "-run",
         "^TestWindows",
         "./plan/"
@@ -5731,7 +5732,9 @@
         "修法：新增 carriesReceiverFlag 同时读 command 与 args 两半，reserved 计数与 entryMatches 共用同一个 receiverFlag 常量；POSIX 的 shell form 把 flag 放在 command 里，同一谓词仍然成立。",
         "隔离副本把 Windows 分支改到当前平台后先复现了同一条失败消息，修复后 plan 整包 ok；新增用例 TestWindowsInstalledHookStaysRecognisableToTheStore 断言「自己刚写的条目必须能读回为已安装、禁用必须能移除自己的条目」，回退 reserved 判据后该用例变红（报 a hook this store just wrote must read back as installed: false）。",
         "运行正则改为 ^TestWindows，原先的 ^TestWindowsHook 选不到这条新用例（Go 的 -run 按名字前缀匹配）——加用例而不同步正则，等于新断言从不执行。",
-        "平台边界：本机那次是改构建约束的模拟执行，不等于原生回执；Windows 原生结论只由 d9d8586a 之后的新回执判定。"
+        "平台边界：本机那次是改构建约束的模拟执行，不等于原生回执；Windows 原生结论只由 d9d8586a 之后的新回执判定。",
+        "原生回执 47640581907（8a9753ff）：Windows job 结论 success，第 8 步「运行 Windows 核心库测试」与第 13 步「运行 Windows 桌面测试」均 success；整份过程中日志 --- FAIL 与 --- SKIP 各 0 行，plan 包两次运行（整包与 ACL 判定步骤）都打印 ok。BUG-048 由此关闭。",
+        "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的命令因此加了 -v，使新回执能逐条列出 === RUN / --- PASS，把「这条断言真的执行了」变成可核对的事实。"
       ]
     }
   },
@@ -6199,9 +6202,9 @@
     {
       "id": "BUG-048",
       "title": "Windows exec form 的 hook 装得上却读不回：reserved 计数只读 command 不读 args",
-      "status": "open",
+      "status": "closed",
       "requirement": "GW-11",
-      "evidence": "原生回执 47638398731（d9d8586a）的 Windows job 失败在第 8 步「运行 Windows 核心库测试」：TestConfigStoreEnableDisableWithBackup 在 config_store_test.go:52 报 Installed:false，此时 Apply 已回报 !applied.Installed 为假、BackupID 非空，即写成功而读失败。同 run 的 plan 包其余用例（ACL、hook 可执行判定）均通过，Linux 核心库 success。根因：hookEntryFor 在 .exe/.com 上产出 exec form，command 只放程序路径、--claude-plan-hook 移到 args；而 HookInstalled 数 reserved 时只看 entry[\"command\"] 是否含该 flag，于是恒为 0，先撞 reserved == 0 返回 false（禁用路径则因 installed 为假被判 ownership）。这是 d9d8586a 引入的回归，POSIX 侧测不到：那里 flag 本来就在 command 字符串里。修法：新增 carriesReceiverFlag 同时读 command 与 []any 的 args，reserved 计数与 entryMatches 改为共用 receiverFlag 常量。本机证据：把 Windows 分支改到当前平台的隔离副本里，修前复现出与 CI 同一句失败消息，修后 plan 整包 ok、四条 Windows 用例全 PASS；变异（把 reserved 判据退回只读 command）使新用例 TestWindowsInstalledHookStaysRecognisableToTheStore 变红，报 a hook this store just wrote must read back as installed: false。本机 vet（宿主与 GOOS=windows）均为 0、gofmt 无输出。收口条件：由 d9d8586a 之后的新 Windows 原生回执证明该步骤转绿、且失败名集合不新增；在此之前只称结构性正确，不得写成已修。"
+      "evidence": "原生回执 47638398731（d9d8586a）的 Windows job 失败在第 8 步「运行 Windows 核心库测试」：TestConfigStoreEnableDisableWithBackup 在 config_store_test.go:52 报 Installed:false，此时 Apply 已回报 !applied.Installed 为假、BackupID 非空，即写成功而读失败。同 run 的 plan 包其余用例（ACL、hook 可执行判定）均通过，Linux 核心库 success。根因：hookEntryFor 在 .exe/.com 上产出 exec form，command 只放程序路径、--claude-plan-hook 移到 args；而 HookInstalled 数 reserved 时只看 entry[\"command\"] 是否含该 flag，于是恒为 0，先撞 reserved == 0 返回 false（禁用路径则因 installed 为假被判 ownership）。这是 d9d8586a 引入的回归，POSIX 侧测不到：那里 flag 本来就在 command 字符串里。修法：新增 carriesReceiverFlag 同时读 command 与 []any 的 args，reserved 计数与 entryMatches 改为共用 receiverFlag 常量。本机证据：把 Windows 分支改到当前平台的隔离副本里，修前复现出与 CI 同一句失败消息，修后 plan 整包 ok、四条 Windows 用例全 PASS；变异（把 reserved 判据退回只读 command）使新用例 TestWindowsInstalledHookStaysRecognisableToTheStore 变红，报 a hook this store just wrote must read back as installed: false。本机 vet（宿主与 GOOS=windows）均为 0、gofmt 无输出。收口条件：由 d9d8586a 之后的新 Windows 原生回执证明该步骤转绿、且失败名集合不新增；在此之前只称结构性正确，不得写成已修。 | 收口回执 47640581907（8a9753ff）：Windows job 结论 success，「运行 Windows 核心库测试」与「运行 Windows 桌面测试」两步均 success，整份过程中日志 --- FAIL 与 --- SKIP 各 0 行，plan 包两次运行都打印 ok —— 修前同一用例在该步骤失败、修后该步骤转绿且失败名集合为空，故关闭。口径：该步骤跑非 verbose 的整包测试，日志里没有逐条 === RUN，因此「plan 包整体 ok 且无 SKIP」不等于逐条证明；检查项命令已加 -v，后续回执可逐条核对。另：47640753202（f8084eb1）只改文档，不构成对该缺陷的判定依据。"
     },
     {
       "id": "BUG-030",

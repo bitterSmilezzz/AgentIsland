@@ -19,7 +19,7 @@
 | 最近完整回执 | `0b763d1c` 的 Windows、Linux 核心库与 macOS job 均成功。证据包中 `ci` 198/198、`package` 3/3，`failed_or_blocked` 为空，`selected_checks` 与 `checks` 逐项一致。[运行 47630630201](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47630630201) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 203 条。`fast` 179、`ci` 199、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。新增的 `plan.windows-hook` 只在 Windows 原生运行（`host_os: ["windows"]`）。 |
-| 未修 bug | BUG-020、BUG-038、BUG-040、BUG-048。环境前置和已知证据见 §6。BUG-048 待 `8a9753ff` 的 Windows 原生回执判定。 |
+| 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。BUG-048（Windows exec form 的 hook 读不回）已由 `8a9753ff` 的 Windows 原生回执关闭，见 registry。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
