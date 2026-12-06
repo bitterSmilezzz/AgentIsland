@@ -160,6 +160,10 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 12. **测试里自己别造死锁**：用 `sync.Once` 做「只阻塞第一次」会把第二个调用者也卡住（`Once.Do` 等前一个完成），
     要用原子计数。
 
+13. **用例通过不等于断言被执行**：同一份代码里可以有两条链（`Resolver.Resolve` 走 `resolve.go`、`RouteWithMode` 走 `conditions.go`），
+    把用例写在没被实现路径调用的那条上，变异被测实现时用例照样绿。本轮「首规则」与「已上报用量」各踩一次。
+    判据是**跑变异**：改被测代码那一行必须让用例红；只跑用例本身说明不了它守着什么。
+
 完整踩坑史见 [`pitfalls-history.md`](pitfalls-history.md)；本会话新增的部分已并入上一节。
 
 ## 9. 关键文件地图
