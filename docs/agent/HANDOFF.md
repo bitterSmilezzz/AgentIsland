@@ -164,6 +164,10 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
     把用例写在没被实现路径调用的那条上，变异被测实现时用例照样绿。本轮「首规则」与「已上报用量」各踩一次。
     判据是**跑变异**：改被测代码那一行必须让用例红；只跑用例本身说明不了它守着什么。
 
+14. **断言权限位前先判平台**：Windows 的 `FileMode` 只承载只读属性、没有 group/other 位，`Perm()&0o077` 在那边恒假。
+    本轮我为产出导出写的用例就因此在 Windows 原生套件里失败（BUG-051）。凡是断言 0o077/0o700 的用例，
+    都要像 `redactstore` 与 `artifact_export` 那样先加 `runtime.GOOS != "windows"` 守卫。
+
 完整踩坑史见 [`pitfalls-history.md`](pitfalls-history.md)；本会话新增的部分已并入上一节。
 
 ## 9. 关键文件地图

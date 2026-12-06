@@ -6399,6 +6399,13 @@
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
     {
+      "id": "BUG-051",
+      "title": "我为产出导出补的用例在 Windows 上断言了 POSIX 权限位",
+      "status": "closed",
+      "requirement": "TASK-05",
+      "evidence": "原生回执 47710470061（62952753）的 Windows job 失败在第 10 步「运行 Windows 核心库测试」：唯一失败名 TestExportArtifactWritesTheBodyAndKeepsTheDirectoryPrivate，消息为 the export directory must be private to the user: &{exports 16 ...}。根因是我在用例里直接断言 info.Mode().Perm()&0o077 != 0，而 Windows 的 FileMode 只承载只读属性、不承载 group/other 位（该 run 打出的 Mode().Perm() 为 0），于是断言在目标平台恒假。这不是产品缺陷，是我把 POSIX 语义写进了跨平台用例。修法：加 runtime.GOOS != \"windows\" 守卫，并在注释里写明目录仍以 0o700 创建、只是没有可读的读数可核对。本机 go test ./tasks/ 通过、GOOS=windows go vet ./tasks/ 干净；Windows 原生结果待下一份回执。教训与 redactstore 那条同型（同轮也已加守卫），以后凡是断言权限位都必须先判平台。"
+    },
+    {
       "id": "BUG-050",
       "title": "我误建了与既有检查项重复声明的 not01.notifyintake",
       "status": "closed",

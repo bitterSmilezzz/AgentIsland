@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -52,8 +53,13 @@ func TestExportArtifactWritesTheBodyAndKeepsTheDirectoryPrivate(t *testing.T) {
 	if err != nil || string(body) != "本地产出正文" {
 		t.Fatalf("exported bytes: %q %v", body, err)
 	}
-	if info, err := os.Stat(dir); err != nil || info.Mode().Perm()&0o077 != 0 {
-		t.Fatalf("the export directory must be private to the user: %v %v", info, err)
+	// Windows FileMode carries no group/other bits, so the permission half is
+	// asserted only where the mode means something. The directory is still
+	// created with 0o700 there; there is simply no readout to check it against.
+	if runtime.GOOS != "windows" {
+		if info, err := os.Stat(dir); err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Fatalf("the export directory must be private to the user: %v %v", info, err)
+		}
 	}
 }
 
