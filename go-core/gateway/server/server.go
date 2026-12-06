@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -42,6 +43,24 @@ const (
 	// sent on every Messages upstream call; the client's value is not reused.
 	anthropicVersion = "2023-06-01"
 )
+
+// upstreamTransport is the only transport the gateway sends credentials over.
+//
+// Two properties are load-bearing and must not be relaxed:
+//   - TLS 1.2 is the floor. A weaker handshake is refused by the client, so a
+//     misconfigured or downgraded upstream fails loudly instead of quietly
+//     accepting plaintext-equivalent crypto.
+//   - Proxy is taken from the environment, which is the operator's own setting;
+//     we do not disable it, because a corporate egress proxy is a legitimate
+//     deployment and silently bypassing it would break that user.
+//
+// The zero http.Transport also gives connection pooling and keep-alive, so this
+// is not a per-request allocation.
+func upstreamTransport() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	return transport
+}
 
 // Server is one running gateway instance.
 type Server struct {
@@ -255,9 +274,19 @@ func New(cfg config.Config, l *ledger.Ledger, resolve func(ref string) (string, 
 		resolve:   resolve,
 		// Redirects are disabled: an outbound request carries a credential,
 		// and a 30x would replay it to a host the config did not name.
+		//
+		// The transport is NOT http.DefaultTransport. That one leaves
+		// TLSClientConfig nil, and a nil config means Go's floor is whatever the
+		// runtime still accepts — today it still completes a TLS 1.0 handshake.
+		// An upstream credential crossing that channel is the thing SEC-01's
+		// "TLS/认证" clause is about, and the SMTP sender in go-core/remote/send.go
+		// already pins MinVersion: tls.VersionTLS12 for the same reason. Saying it
+		// once per outbound channel beats inheriting a runtime default that can
+		// move under us.
 		client: &http.Client{
 			Timeout:       0,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			Transport:     upstreamTransport(),
 		},
 		redact:   redact.New(redact.Config{Policies: cfg.Redaction.Policies}),
 		instance: instanceID(),
