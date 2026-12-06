@@ -14,11 +14,11 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `06dfec97` 更正交接里过期的 GW-12 覆盖描述；`22f67d57` 把 Windows Hook 专项审计、GW-12 已上报用量回归与 BUG-049 关闭记录落库。三平台全绿：[47680608012](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47680608012) |
+| 最近的改动 | `02929d5a`+`c92d6694` 实现 GW-01 认证探测（gw01.authgate）：RFC 6749 refresh_token 交换、按声明路径取余额与套餐、传输策略在发字节前判定；四处可编译变异均被拒。三平台全绿：[47685622367](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47685622367) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `22f67d57` 的 macOS、Windows、Linux 核心库三个 job 均通过。Windows 第 9 步专项先于第 10 步核心套件执行且 success，四条 Hook 用例逐条 RUN/PASS、零失败零跳过；macOS 证据包 `ci` 200/200、`package` 3/3，`failed_or_blocked` 为空，`gw12.retryexclusions` 与 `gw11.serve` 逐项 passed。[运行 47680608012](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47680608012) |
+| 最近完整回执 | `c92d6694` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 201/201、`package` 3/3，`failed_or_blocked` 为空；`gw01.authgate`、`gw12.retryexclusions`、`gw13.tokenablation`、`gw13.reserveablation` 逐项 passed。[运行 47685622367](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47685622367) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 206 条。`fast` 180、`ci` 200、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 检查项 | 207 条。`fast` 181、`ci` 201、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
