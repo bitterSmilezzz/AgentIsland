@@ -191,10 +191,11 @@
         "task05.localcontentui",
         "task01.detailnav",
         "task08.go_desktop",
-        "task04.artifactlifetime"
+        "task04.artifactlifetime",
+        "task04.claudeplanui"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。**临时正文生命周期此前零覆盖**（2026-12-06 补）：app/ui/js/artifact-lifetime.js 决定采集正文何时失效，全仓没有测试引用；现由 task04.artifactlifetime 覆盖五条失效路径与销毁，三处有效变异各自被拒。过程中还修掉一处自己写错的定时器驱动（一次跳表导致「过期」与「轮询」互相掩盖）。 待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
+      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。**临时正文生命周期此前零覆盖**（2026-12-06 补）：app/ui/js/artifact-lifetime.js 决定采集正文何时失效，全仓没有测试引用；现由 task04.artifactlifetime 覆盖五条失效路径与销毁，三处有效变异各自被拒。过程中还修掉一处自己写错的定时器驱动（一次跳表导致「过期」与「轮询」互相掩盖）。 **Claude 方案采集控制面此前零覆盖**（2026-12-06 补）：app/ui/js/claude-plan-page.js 全仓无测试引用；现由 task04.claudeplanui 覆盖六组判据（可写性、版本不符、blocked、折叠上限、只读与 15 分钟声明、确认两步），五处变异各自被拒。 待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
       "status": "partial"
     },
     "NOT-01": {
@@ -5594,6 +5595,29 @@
         "如实写明局限：试作的第四处（让轮询重新排一个更晚的过期定时器，即真正意义上的续期）没有找到自然的实现写法，故未作为证据；不续期这一条目前只由「跨过原始截止时间后必须失效」的断言守着，而不是由一个能精确模拟续期的变异守着。",
         "范围：只覆盖模块自身的状态机，不含它被哪个页面挂载（那属浏览器门禁，本机缺运行时）。"
       ]
+    },
+    "task04.claudeplanui": {
+      "command": [
+        "node",
+        "scripts/test-claude-plan-page.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-claude-plan-page.mjs"
+      ],
+      "source": [
+        "2026-12-06 登记缺口：app/ui/js/claude-plan-page.js 渲染 Claude 方案采集的控制面，planControls 决定哪些动作被提供、何时被禁用，全仓没有任何测试引用它。这里的缺陷不是外观问题——它要么提供一个操作者做不了的写入，要么把能做的写入藏起来。",
+        "覆盖六组判据：未读配置前只给「重新读取」，不出现暂停/启用；blocked 禁用全部状态变更动作（refresh 有意豁免，因为重读不是写入）；只读配置不出现任何写入控件（用 installed=true/writable=false 这一组合才真正测到 writable 那一半）；版本不符的备份不可还原且文案点明原因；记录列表四条以上折叠并给出总数与上限 20；页面声明只读与正文暂存 15 分钟，确认面板初始隐藏、确认与取消是两个独立动作。",
+        "变异五处各自被不同断言拒绝：忽略 writable、忽略版本不符、blocked 不传给暂停、去掉折叠、把 15 分钟改成 60 分钟。",
+        "过程中修掉两处自己写错的断言，值得记：第一版要求 blocked 禁用「每一个」按钮，结果 refresh 未禁用而红——那是实现有意为之，错在测试；第一版测可写性用了 installed=false，而该组合下按钮本来就跳过，删掉 config.writable 仍然通过，等于没测到。两处都是「测试看起来在测、其实没测」。",
+        "范围：只覆盖 planControls 与 pageClaudePlan 的渲染契约，不含 hydrateClaudePlan 的交互（需要真实 DOM 与 invoke 桩，属浏览器门禁，本机缺运行时）。"
+      ]
     }
   },
   "agents": {
@@ -5790,7 +5814,8 @@
       "gw12.retryexclusions",
       "task05.credentialbody",
       "task10.mcpui",
-      "task04.artifactlifetime"
+      "task04.artifactlifetime",
+      "task04.claudeplanui"
     ],
     "browser": [
       "not01.latencyui",
@@ -6000,7 +6025,8 @@
       "gw12.retryexclusions",
       "task05.credentialbody",
       "task10.mcpui",
-      "task04.artifactlifetime"
+      "task04.artifactlifetime",
+      "task04.claudeplanui"
     ],
     "client": [
       "task04.claudeplanclient"
