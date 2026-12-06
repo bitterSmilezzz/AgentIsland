@@ -99,3 +99,24 @@ func TestParseExpiryAcceptsOnlyStatedForms(t *testing.T) {
 		t.Fatal("an unreadable expiry must be refused")
 	}
 }
+
+// TestWildcardModelListAdmitsAnyModel pins the one shape every configured token
+// uses. The neighbouring cases all declare concrete model names, and the server
+// fixtures pass "*" incidentally — a resolver that dropped the wildcard branch
+// would still satisfy all of them, because those requests name a model the list
+// would have to match literally. Deleting the branch left the whole package
+// green, which is what this case exists to prevent.
+func TestWildcardModelListAdmitsAnyModel(t *testing.T) {
+	policy := TokenPolicy{ID: "t", AllowModels: []string{"*"}}
+	for _, model := range []string{"claude-sonnet-4", "gpt-5", "gemini-2.5-pro", "本地模型"} {
+		if err := policy.Allows(model, "127.0.0.1", 1); err != nil {
+			t.Fatalf("a wildcard list must admit %q: %v", model, err)
+		}
+	}
+	// The wildcard is not a catch-all for an empty list: a list that names only
+	// concrete models still refuses an unlisted one.
+	strict := TokenPolicy{ID: "t", AllowModels: []string{"claude-sonnet-4"}}
+	if err := strict.Allows("gpt-5", "127.0.0.1", 1); err == nil {
+		t.Fatal("a listed-only model must not be admitted by a concrete list")
+	}
+}
