@@ -544,7 +544,8 @@
         "gw13.reserve",
         "gw13.singleinstance",
         "gw13.address",
-        "gw13.reserveablation"
+        "gw13.reserveablation",
+        "gw13.tokenablation"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 令牌四要素与分组、令牌组共享额度（gw13.groupquota，按请求时冻结的组标识汇总）、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费已定案不做（ADR 0061：账单分组键必须可信且请求时冻结，客户端自报的 header 不能当账单键；解封条件是桌面壳签发的会话令牌）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。",
@@ -5764,6 +5765,27 @@
         "口径：payload 里字段名是 ledger_removal_red 而不是 mutant_false_green。前者为 true 表示「去掉该能力后检查变红」，后者在本仓既有语义里表示「去掉该能力后检查仍通过」。本项的正确现象是前者，若硬套后者会读成「这一格是空的」，与实测相反，故不套用。",
         "两道判据互相冗余（任一即可拒绝常规用例），所以单行消融仍会通过，属预期而非缺陷；脚本注释与这里都写明，避免下一个人把它误判成「删一行就假绿」。"
       ]
+    },
+    "gw13.tokenablation": {
+      "command": [
+        "python3",
+        "scripts/test-gw13-token-ablation.py"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-gw13-token-ablation.py"
+      ],
+      "source": [
+        "gw13.token 的消融证据，每次门禁都会真跑：在三个独立副本里分别拆掉一道判据，再跑那三条用例。",
+        "三处均能被抓到（defence_removal_red 全为 true、mutant_returncode 全为 1）：(1) 把 p.Used >= p.Budget 放宽成 >，恰好落在额度上的请求应被拒绝而非放行；(2) 把过期检查挪到预算之后，过期令牌必须报过期而不是模型拒绝；(3) 去掉 p.Budget != 0 守卫，零预算会被读成「已花完」而不是「未声明」。",
+        "与前两轮的 gw13.reserveablation 同口径：payload 用 defence_removal_red 而不是 mutant_false_green——后者在本仓语义是「去掉能力后检查仍通过」，本项要证明的是相反方向。三条都红，说明这一格的三个判据各自被真实断言保护，未发现空洞覆盖。"
+      ]
     }
   },
   "agents": {
@@ -5965,7 +5987,8 @@
       "gw14.consolepanel",
       "task10.mcpbridge",
       "not05.secretset",
-      "gw13.reserveablation"
+      "gw13.reserveablation",
+      "gw13.tokenablation"
     ],
     "browser": [
       "not01.latencyui",
@@ -6180,7 +6203,8 @@
       "gw14.consolepanel",
       "task10.mcpbridge",
       "not05.secretset",
-      "gw13.reserveablation"
+      "gw13.reserveablation",
+      "gw13.tokenablation"
     ],
     "client": [
       "task04.claudeplanclient"
