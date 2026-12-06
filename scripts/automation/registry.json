@@ -5528,7 +5528,7 @@
         "go-core/gateway/server/stream_no_retry_test.go 走真实 HTTP 入口及 SSE 上游夹具。部分正文截断后应保留已发内容、保持中断状态且只写一条账本记录。工具 delta 截断后由两成员夹具核对备用上游零次调用。",
         "TestStreamFailureAfterReportedUsageIsNeverRetried 让首选上游发完整的 usage 帧后断流。输入 8、输出 3 仅入账一次，备用上游调用为零。下一请求因累计用量等于预算 11 返回 429，账本仍只有一条中断记录。",
         "本机 Go overlay 反例：中断后强制切换成员会命中 reported usage must stop retries，并观察到备用上游调用一次。预算汇总漏计中断用量则命中 interrupted usage must spend the token budget，并观察到后续请求返回 200。两次均命中指定断言。取消场景由 gw11.serve 中的 TestRequestCancellationPropagatesUpstream 覆盖。",
-        "范围限定：新用例证明的是网关本地账本口径——中断记录保留上游上报的输入 8 与输出 3，同令牌下一次请求因预算 11 已用尽而返回 429。它不证明外部供应商对这次中断请求实际出账；上游账单不在本仓可观测范围。"
+        "范围限定：新用例证明的是网关本地账本口径——中断记录保留上游上报的输入 8 与输出 3，同令牌下一次请求因预算 11 已用尽而返回 429。它不证明外部供应商对这次中断请求实际出账；上游账单不在本仓可观测范围。原生回执 47680608012（22f67d57）：ci 200/200、package 3/3、failed_or_blocked 为空，本项逐项为 passed，gw11.serve 同为 passed。"
       ]
     },
     "task05.credentialbody": {
@@ -5799,7 +5799,8 @@
       "source": [
         "Windows job 的整包步骤非 verbose，日志里没有逐条 === RUN；而且旧记录用例此前只检查 HookInstalled 的错误值，漏验 installed 布尔值与删除结果。故新增必过步骤：读取 plan.windows-hook 登记的命令、把 -v 换成 -json，要求四条指定用例逐一产生 run 与 pass。",
         "本机（darwin）隔离副本把 Windows 分支改到当前平台后实测两条路径：完整选择时四条都 RUN/PASS 且退出 0；把 -run 改回 ^TestWindowsHook 时 Go 仍返回 0，执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并退出 1。",
-        "host_os 只有 windows：本机与 macOS 上 pipeline 会判 blocked（返回码 3），不进入 ci/fast 的计分面，实际执行者是 .github/workflows/build.yml 的 Windows job 步骤。执行器依据 plan.windows-hook 的 test_files 识别所有已声明用例并逐条要求 RUN/PASS；本机隔离副本新增第五条测试，全部选中时通过，漏掉时失败并点名。专项已在工作树中提前到整包测试之前，等待这版的原生回执。"
+        "host_os 只有 windows：本机与 macOS 上 pipeline 会判 blocked（返回码 3），不进入 ci/fast 的计分面，实际执行者是 .github/workflows/build.yml 的 Windows job 步骤。执行器依据 plan.windows-hook 的 test_files 识别所有已声明用例并逐条要求 RUN/PASS；本机隔离副本新增第五条测试，全部选中时通过，漏掉时失败并点名。专项已在工作树中提前到整包测试之前，等待这版的原生回执。",
+        "原生回执 47680608012（22f67d57）：Windows job 第 9 步（专项）先于第 10 步（核心库整包）执行且均 success；专项日志逐条确认四条用例 RUN/PASS，FAIL 与 SKIP 均为 0。"
       ]
     }
   },

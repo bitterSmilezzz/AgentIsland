@@ -14,9 +14,9 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `beb2cefe` 修正 BUG-049 的消融证据判定，并将 `plan.windows-hook-proof` 接入 Windows job。原生专项四条用例逐条 RUN/PASS，零失败、零跳过。BUG-049 已由同一运行的 macOS 消融回执关闭。[运行 47668349204](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47668349204) 工作树补了专项步骤的登记审计和按文件识别用例，本机验证通过，改动待 CI。 GW-12 增加已上报用量断流回归。本机隔离反例分别捕获重复派发和预算漏计，等待新版 CI。 |
+| 最近的改动 | `06dfec97` 更正交接里过期的 GW-12 覆盖描述；`22f67d57` 把 Windows Hook 专项审计、GW-12 已上报用量回归与 BUG-049 关闭记录落库。三平台全绿：[47680608012](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47680608012) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `beb2cefe` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包的 `ci` 200/200、`package` 3/3，`gw13.reserveablation`、`gw13.tokenablation` 均为 passed，`failed_or_blocked` 为空。[运行 47668349204](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47668349204) |
+| 最近完整回执 | `22f67d57` 的 macOS、Windows、Linux 核心库三个 job 均通过。Windows 第 9 步专项先于第 10 步核心套件执行且 success，四条 Hook 用例逐条 RUN/PASS、零失败零跳过；macOS 证据包 `ci` 200/200、`package` 3/3，`failed_or_blocked` 为空，`gw12.retryexclusions` 与 `gw11.serve` 逐项 passed。[运行 47680608012](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47680608012) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 206 条。`fast` 180、`ci` 200、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。 |
