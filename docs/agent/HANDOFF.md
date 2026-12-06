@@ -1,4 +1,4 @@
-# 交接说明（Hand-off）· 2026-12-02
+# 交接说明（Hand-off）· 2026-12-06
 
 > **给下一个 Agent**：这份文件回答「我该从哪里开始、现在处于什么状态、哪些坑别踩、哪些事等用户拍板」。
 > 与它配套的还有：[`AGENTS.md`](../../AGENTS.md)（工作约定，Agent 无关）、
@@ -14,13 +14,13 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| HEAD | `b82758a`，与 `origin/main` 同步，工作树干净 |
+| HEAD | `8fca519e`，与 `origin/main` 同步，工作树干净 |
 | 版本 | `VERSION` = `0.1.0`；v0.1.0 已于 2026-11-29 作为 GitHub Release 发布 |
 | 门禁 | **ALL VERIFIED**：`ci` passed、`package` passed；`client` blocked（外部前置缺失，不算通过） |
-| 需求 | done 2 / partial 40 / planned 3 |
-| 检查项 | 178 条（Go 用例 69 条 + 脚本类） |
-| 未修 bug | 2 条，均为外部阻塞：BUG-020、BUG-029（见 §6） |
-| 可自行推进的实体工作 | **没有**。剩余全部落在外部/取证/决策/不做四类阻塞里（见 [`docs/spec/未做项论证.md`](../spec/未做项论证.md)） |
+| 需求 | done 2 / partial 40 / planned 3（45 条） |
+| 检查项 | 190 条；profile 触达数：fast 166 / ci 186 / browser 12 / protocol 8 / package 3 / automation 21 / client 1 |
+| 未修 bug | 5 条：BUG-020、BUG-029、BUG-038、BUG-040、BUG-042（见 §6，全部是外部环境或待拍板） |
+| 可自行推进的实体工作 | 已基本挖尽。2026-12-05/06 两轮把能自证的部分做成了门禁：NOT-01 的 HTTP 受理 p95 与崩溃恢复、Windows ACL 族、Linux 核心库 job。剩余落在外部/取证/决策/不做四类阻塞里（见 [`docs/spec/未做项论证.md`](../spec/未做项论证.md)） |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
@@ -68,9 +68,22 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 建议：把它立成待决项对照的第六节，选项至少要有「客户端声明但只用于路由不用于计价」与
 「桌面壳签发会话令牌」两条。
 
-## 3. 本会话（2026-12-02）做了什么
+## 3. 最近两轮（2026-12-05 / 12-06）做了什么
 
-本会话没有新增产品功能，全部是**把状态查清并写准**，外加一处真实代码补测。提交（均在 `origin/main`）：
+**先看这一节**：上一版交接写于 2026-12-02，之后又有两轮改造，其结论已并入本文各节；下面只列**新增了什么**，
+不再重复 12-02 那一轮（它的提交记录保留在 `HANDOFF-archive-through-2026-12-02.md`）。
+
+| 提交 | 内容 |
+| :--- | :--- |
+| `3e1d93b7` | **Windows ACL 族三平台失败面清零**。真因是提权令牌下默认所有者取自 `TOKEN_OWNER`（`BUILTIN\Administrators`）而非 `TOKEN_USER`。修法：`go-core/plan/config_create_windows.go` / `config_create_posix.go` 让写入端自建安全描述符（所有者=当前用户、受保护 DACL），`atomicWrite`、备份目录与 `runtime.go` 偏好写入统一走该助手，创建后用同一个 `privateACLHandle` 自检。导出 `plan.WriteOwnedFile` / `plan.MkdirOwned` 供夹具使用 |
+| `7823be97` / `b4b0f071` | 夹具把写入点改成走 owned 助手；`zz_diag_windows_test.go` 只输出所有者/ACE 类别，**不打印账户标识**（公开仓库 CI 日志） |
+| `37372992` | 变异验证与过期口径更正 |
+| `d59b4960` | **NOT-01 通知受理 p95**：`go-desktop/internal/uiassets/notify_latency.go`，`notifyExternal` 在解析前起钟、`TaskEvents.Push` 成功后落样本；最近 1000 条窗口、nearest-rank p95，样本少于 20 报未知；负时长丢弃、零时长保留。生产启动 `cmd/agentisland/main.go` 已接线 |
+| `bcc6ee53` | **NOT-01 崩溃恢复**：`go-core/events/crash_recovery_test.go`，`TestMain` 让同一测试二进制在环境变量下充当 writer 子进程，入队 5 条并 `FlushPersistence` 后父进程直接 `Kill`，新进程重开账本；断言恢复到 5 条、head 为 `crash-00`、pending 为 4、二次重开仍 5 且 `conflicts` 为 0 |
+| `7f46f3d3` | BUG-042 的账本目录从 `t.TempDir()` 改为 `os.MkdirTemp` + `t.Cleanup(os.RemoveAll)`。**结构性改动，不声称已验证修复**：本机任何轮数都不复现该偶发 |
+| `4ca2f037` / `8fca519e` | 登记两批原生回执：Linux 核心库两步解封 GW-11 的过期待做；`47601737685`（`7f46f3d3`）三平台 job 全 success、`ci` 186/186 passed、`package` 3/3 passed、`failed_or_blocked` 为空 |
+
+### 上一轮（2026-12-02）的提交，作为背景
 
 | 提交 | 内容 |
 | :--- | :--- |
@@ -104,14 +117,19 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 - **NOT-02 异步 DSN 退信**：本构建明确收不到（`go-core/remote/notifier.go` 注释自陈），需常驻 DSN 接收端。
 - **GW-14 真实通知通道端到端**：本机无任何通道凭据；SMTP 只支持 465 隐式 TLS（ADR 0005，有意收窄）。
 
-## 6. 环境前置与两个未修 bug
+## 6. 环境前置与五条未修 bug
 
 | 项 | 现状 | 缺了会怎样 |
 | :--- | :--- | :--- |
-| `playwright` | 需 `npm i playwright` | 55 项浏览器回归门禁**明确失败**，不跳过 |
+| `playwright` | 需 `npm i playwright` | 浏览器回归门禁**明确失败**，不跳过。本机 2026-12-06 实测 `~/Library/Caches/ms-playwright` 已不存在（`CHROMIUM_MISSING`），因此六项浏览器门禁本机无法复跑，只能靠 CI |
 | 隔离 VM | 来宾 macOS 27.0.1，宿主 27.2.1 | **BUG-020**：原生 VM 验收阻塞；不得放宽 `require_matching_builds`。解封要用户在来宾装系统更新（需管理员密码），用户操作 |
-| Rust 工具链 | 本机 `rustup toolchain list` 为空 | **BUG-029**：Rust 真值归档后无法再生；解封需装 Rust 并在 `archive/rust-final-2026-11-29` 跑指定夹具 |
+| Rust 工具链 | 本机 `rustup toolchain list` 为空 | **BUG-029**：Rust 真值归档后无法再生；解封需装 Rust 并在 `archive/rust-final-2026-11-29` 跑指定夹具。**装 Rust 会改变本机环境，未经用户同意不要装** |
+| Windows 原生运行 | 只有 CI 的 Windows runner | **BUG-038**（进程采样/完成历史/终止与窗口排列）与 **BUG-040** 的外部文件信任边界都只能在 Windows 原生证实；本机无法验证 PEB 读取。BUG-040 的判据之外还有一条**待拍板**：是否接受 `BUILTIN\Administrators` 群组所有的外部 `plan` 配置 |
 | Claude 订阅 | 未配置 | `client` profile 始终 blocked（`task04.claudeplanclient`）——这是「未验证」，不是「通过」 |
+
+**BUG-042 的定性别写错**：`TestRequestCancellationPropagatesUpstream` 的账本目录已改成 `os.MkdirTemp` + `t.Cleanup`，
+但那只是**结构性改进**——`t.Cleanup` 仍在函数返回后执行，没有消除全部顺序问题；本机任何轮数（`-count` 20/60/200）
+都不复现该偶发，旧写法与新写法都通过，所以**不能用本机证据证明已修**。
 
 三条 planned 需求（NOT-03 运营商短信、NOT-04 手机推送、TASK-09 多机云执行）都需要外部环境。
 
@@ -166,9 +184,18 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 
 ## 10. 建议的下一步顺序
 
-1. **把 §2 那两条决策摆给用户**（第四、五节，附建议），拿到拍板后按「阶段机 → 握手 → 启动 → 监督 → 汇报 → 回收 → 租约 → 记录」的顺序移植。
-2. **校准 GW-08 / GW-13 的会话维度表述**（按 ADR 0061），并立第六节会话身份决策。
-3. **给 SUP-01 补编译后二进制分派**（先让门禁能复用 `pkg01.bundle` 的产物）。
-4. **外部项交给用户**：BUG-020 需要在来宾装系统更新（管理员密码）；BUG-029 需要装 Rust 工具链。
+**先说结论**：不依赖用户拍板或外部环境的实现型工作**已经挖尽**（2026-12-06 核实）。
+再做下去只有三种选择，都必须先问用户：
 
-接手时先跑一次门禁确认基线绿，再动任何文件。
+1. **拿决策**。§2 的三条（受管理运行执行什么、更新器形态、非账单会话身份）各卡住一批需求；
+   第六节的会话身份还额外卡住 GW-05/GW-08/GW-12/SEC-02。**不要自己替用户选**——
+   `docs/spec/待决项对照.md` 里已有取舍表与推荐项，把表摆给用户即可。
+2. **拿权限/环境**。BUG-020 要用户在来宾装系统更新（管理员密码）；BUG-029 要装 Rust 工具链；
+   BUG-038/BUG-040 只能在 Windows 原生证实。这三件都要用户明确同意，尤其装 Rust 会改变本机环境。
+3. **继续做「把已做成的写准」这一类**。本仓反复栽在文档与登记漂移上（本轮又抓到一处：
+   `docs/spec/未做项论证.md` 已写「已解封」而 registry 仍写「待收取回执」）。
+   每轮收尾都值得跑一遍下面这套：生成器 `--write` 与不带参数两模式、`test-test-registry.py`、
+   `test-undone-coverage.py`、`report-check-scope.py`、`scan-secrets.sh`、`git diff --check`。
+
+接手时先跑一次门禁确认基线绿，再动任何文件。**本机缺 Playwright 浏览器运行时，
+六项浏览器门禁在本机必然失败**——那不是回归，别去「修」它。
