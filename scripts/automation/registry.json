@@ -5474,13 +5474,14 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/internal/mcpconfig/policy_credentials_test.go"
+        "go-core/internal/mcpconfig/policy_credential_args_test.go"
       ],
       "source": [
         "2026-12-06 GW-10 的 MCP 侧：go-core/internal/mcpconfig/policy.go 的 Validate 会拒绝把凭据写进 MCP 配置（secretText 覆盖 sk- / AIza / -----BEGIN / ghp_ / github_pat_ 五种前缀，另有控制字符、参数长度 2048、参数个数 64、环境变量名必须大写），但这包原先只有一条用例（TestCanBackupMatchesRustConfigurationContract，讲备份分类），**没有一条调用 Validate**。删掉 secretText 里的任一前缀，测试结果不变——一条凭据形状的参数会被静默接受并写进用户的配置文件。",
         "新增三条用例：六种凭据形状逐个拒绝且拒绝文案必须点明「环境变量」这个替代做法；普通 stdio 服务与大写环境变量引用必须放行（负对照，否则「全部拒绝」也会让循环通过）；小写环境变量名在 stdio 与 http 两条路径上都必须被拒（它读起来像「粘了一个值」而不是一个变量名）。",
         "变异五处各自被不同断言拒绝：删 github_pat_ → 报「github fine grained」；删 sk- → 报「openai style key」；把 secretText(arg) 从条件里去掉 → 报「openai style key」；放开小写环境变量 → 报「a lowercase env name must not be accepted」；去掉 containsControl → 报「control character」。五条全部可精确命中，没有一条是靠编译失败。",
-        "未覆盖：TLS/代理等 http 传输的其他字段不在本项；本项只证明「凭据不能进配置」这条规则被执行。"
+        "未覆盖：TLS/代理等 http 传输的其他字段不在本项；本项只证明「凭据不能进配置」这条规则被执行。",
+        "文件命名注意：.gitignore 第 37 行的 *credentials* 会把 policy_credentials_test.go 当作凭据文件排除，git status 因此看起来干净而文件其实从未入库（CI 会因找不到该文件而失败）。这是本仓既有陷阱（同文件第 40 行注释就记着 v0.0.119 首次发版因此漏过文件），故改名为 policy_credential_args_test.go，而不是去放宽忽略规则。"
       ]
     }
   },
