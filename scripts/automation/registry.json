@@ -468,9 +468,10 @@
       "checks": [
         "task10.mcp",
         "task10.memory",
-        "task10.mcpui"
+        "task10.mcpui",
+        "task10.mcpbridge"
       ],
-      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。 BUG-043 的固定时间戳夹具已获 macOS 门禁回执。 **MCP 配置界面此前零覆盖**（2026-12-06 补）：app/ui/js/mcp-page.js 是 MCP 编辑的整个用户界面，但没有任何检查项覆盖它，task10.mcp 只覆盖 Go 侧三个包。现由 task10.mcpui 钉住三句行为承诺（读取配置不启动服务器、凭据只填环境变量名、写配置不重启客户端）与三类字段上限；五处变异各自被拒。 待做：跨设备记忆同步——先确定同步单位、冲突语义、凭据与加密边界。",
+      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。 BUG-043 的固定时间戳夹具已获 macOS 门禁回执。 **MCP 配置界面此前零覆盖**（2026-12-06 补）：app/ui/js/mcp-page.js 是 MCP 编辑的整个用户界面，但没有任何检查项覆盖它，task10.mcp 只覆盖 Go 侧三个包。现由 task10.mcpui 钉住三句行为承诺（读取配置不启动服务器、凭据只填环境变量名、写配置不重启客户端）与三类字段上限；五处变异各自被拒。 task10.mcpbridge 覆盖桌面 MCP 预览与确认写入的桥接契约，包含六类拒绝、零写入和成功备份读回。待做：跨设备记忆同步——先确定同步单位、冲突语义、凭据与加密边界。",
       "status": "partial"
     },
     "TASK-11": {
@@ -5422,7 +5423,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/update/state_test.go"
+        "go-core/update/state_test.go",
+        "go-core/update/update_test.go"
       ],
       "source": [
         "2026-12-06 NOT-06 的登记缺口：CanSkipVersion / IsSkippedVersion / UpdaterReason 的签名拒绝映射早就有真用例（go-core/update/state_test.go），但 NOT-06 的检查项原本只有两个前端脚本（not06.update-state 跑 scripts/test-update-state.mjs、not06.update-panel 跑真浏览器），Go 侧这部分只被 go.core 的跨子系统全量回归间接跑到——按「事实只声明一次」的口径，那是 AUTO-01 的回归项，不归属 NOT-06，于是本需求的跳过语义与签名拒绝没有自己的追踪项。",
@@ -5643,6 +5645,32 @@
         "过程中发现并修掉一处自我掩盖：第一条断言原本写成「不得出现 0.0%」，但那条会先被下面的非有限值用例吸收，导致它自己从未独立生效。改成「不得出现任何百分比」后，它测的是 measured:false 这一分支本身。",
         "范围：只覆盖渲染与读取失败路径，不含真实账本端点（Go 侧已有 httptest 接收端验收）。"
       ]
+    },
+    "task10.mcpbridge": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestMCPBridgeRequiresMatchingPreviewBeforeWriting$",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/mcp_command_test.go"
+      ],
+      "source": [
+        "通过桌面 HTTP 桥接调用 mcp_preview 与 mcp_apply，核对预览绑定配置修订与操作。缺配置目录、缺备份目录、错误参数、错误操作、陈旧修订与不匹配的预览均被明确拒绝。预览和拒绝路径保留配置原字节且不生成备份。确认写入后读回目标与原件备份。",
+        "隔离的 Go 覆盖层把桥接输入的 planId 改成 plan_id 后，使用真实界面字段的确认调用返回 400，命中写入回执断言。"
+      ]
     }
   },
   "agents": {
@@ -5841,7 +5869,8 @@
       "task10.mcpui",
       "task04.artifactlifetime",
       "task04.claudeplanui",
-      "gw14.consolepanel"
+      "gw14.consolepanel",
+      "task10.mcpbridge"
     ],
     "browser": [
       "not01.latencyui",
@@ -6053,7 +6082,8 @@
       "task10.mcpui",
       "task04.artifactlifetime",
       "task04.claudeplanui",
-      "gw14.consolepanel"
+      "gw14.consolepanel",
+      "task10.mcpbridge"
     ],
     "client": [
       "task04.claudeplanclient"
