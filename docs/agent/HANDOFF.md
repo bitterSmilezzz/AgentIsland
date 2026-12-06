@@ -14,7 +14,7 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 变异扫描连挖四处未守护点并各补断言：账本容量淘汰（`869c7cee`）、脱敏映射目录权限（`894919a3`）、封存体积上限（`40971e3c`）。三轮均三平台全绿，`ci` 203/203、`gw08.ledger` 与 `sec02.redact` 逐项 passed。[47701325895](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47701325895) |
+| 最近的改动 | 变异扫描第五处：通知账本文件体积上限零覆盖（`9c5a6027`）。另定性一处死防线（`persist.go` 的 blocked 分支不可达，非缺口，`bd96815f`）。三次运行均三平台全绿，`ci` 203/203、`go.core` passed。[47703919814](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47703919814) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `c92d6694` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 201/201、`package` 3/3，`failed_or_blocked` 为空；`gw01.authgate`、`gw12.retryexclusions`、`gw13.tokenablation`、`gw13.reserveablation` 逐项 passed。[运行 47685622367](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47685622367) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
