@@ -336,9 +336,10 @@
         "gw09.encryptedbackup",
         "gw09.configcli",
         "gw09.gwmatrix",
-        "gw09.tuicolumn"
+        "gw09.tuicolumn",
+        "gw09.providerexport"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -5922,6 +5923,34 @@
         "未覆盖：ref.Bytes > artifactDownloadLimit（10 MiB）那条上限，构造需要超大产出正文，本轮未补。",
         "原生回执 47712755764（0fbfea5d）：三平台 job 均 success，macos-ci-evidence 的 ci 204/204、package 3/3，failed_or_blocked 为空，本项 passed。前一份回执 47710470061 的 Windows job 曾因我在用例里写死 POSIX 权限位而失败（BUG-051），加平台守卫后转绿。"
       ]
+    },
+    "gw09.providerexport": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestExport|^TestEncrypted",
+        "./provider/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/provider/export_test.go"
+      ],
+      "source": [
+        "GW-09 的导出与加密导入路径。go-core/provider/export.go 四个导出函数此前零测试引用，而它在生产路径上：ExportToFile 与 ExportEncryptedToFile 直接产出用户拿到手的备份文件，PreviewEncryptedImport 是导入的前置。",
+        "四条用例：同名时间戳不得覆盖既有文件且既有字节不变（O_EXCL）；缺失档位按 ListChecked 的既定语义导出空 bundle，而损坏档位必须失败且不留残留文件；密文容器不带任何明文片段（档位名与口令都不出现）又能用同一口令重新打开且解密结果与 ExportBundle 逐字相同；错口令必须报 decrypt_failed、不返回半截明文、不产出预览。",
+        "变异验证：O_EXCL 改 O_TRUNC 后 TestExportToFileRefusesToOverwrite 变红。",
+        "两处如实定性，不造伪用例：(1) 吞掉 DecryptBackup 错误这条变异仍绿——空明文随后被 PreviewImport 的白名单校验拒掉，err 依旧非 nil；该用例断言的是拒绝原因必须是 decrypt_failed 而非白名单失败，故两个防线共用一个错误文案时无法逐条区分。(2) 去掉 backupMagic 判断后新用例仍绿——它由 backup_crypt_test.go 的 TestDecryptRejectsBadContainer 守住，本文件不重复。"
+      ]
     }
   },
   "agents": {
@@ -6128,7 +6157,8 @@
       "gw01.authgate",
       "automation.coverageclaims",
       "automation.mutationscan",
-      "task05.artifactexport"
+      "task05.artifactexport",
+      "gw09.providerexport"
     ],
     "browser": [
       "not01.latencyui",
@@ -6348,7 +6378,8 @@
       "gw01.authgate",
       "automation.coverageclaims",
       "automation.mutationscan",
-      "task05.artifactexport"
+      "task05.artifactexport",
+      "gw09.providerexport"
     ],
     "client": [
       "task04.claudeplanclient"
