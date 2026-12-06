@@ -61,7 +61,8 @@
         "automation.status",
         "auto01.publish",
         "go.core",
-        "automation.coverageclaims"
+        "automation.coverageclaims",
+        "automation.mutationscan"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Go 主线现有门禁：auto01.version、auto01.buildlock、auto01.publish，以及 automation.* 十五项（runner/registry/evidence/adapters/trigger/driver/development/verifier/snapshot/candidate/pause/break/break-snapshot/status）。Rust 侧独有七项属于**Rust 发版工具链与 Rust 源码级夹具**：auto01.staging 与 auto01.restartapp 测的是 release.sh 的暂存函数与 restart-app.sh 的优雅退出，automation.update-manifest 是 Tauri 的 latest.json 清单，auto01.headlesslog 与 auto01.headlesslogbin 用 rustc 夹具跑 runtime_log.rs。Go 主线没有 release.sh（ADR 0046：tag 与 Release 用 gh CLI 手动执行），这些随归档失去对应物，不作为待做。automation.artifact 与 automation.break-artifact 是构建回执元测试与消融，Go 侧同族是 automation.evidence/snapshot/candidate，未逐条核对等价性，故不声称覆盖。 BUG-044 的夹具修复已获 macOS 门禁回执。 登记洞已关闭（2026-12-05）：go.core（go -C go-core test -count=1 ./... 全量、host_os 含 darwin/linux/windows）此前不挂任何需求，而它正是 Windows 全量套件失败的唯一检查项，于是那些失败不进需求追踪。现挂到本条：它是跨子系统的全量回归，不为某一个子系统所有，归属本需求（自动开发流水线的「门禁全部通过才可发候选」）比挂到任一功能需求更合适——挂到功能需求会让那个需求替别人的回归背锅。防止重复登记的机制已存在：同一命令或同一 test_files 被两个检查项共用时 test-test-registry.py 会拒绝，故本条不做 alias 复制。 浏览器门禁的本机状态（2026-12-05 核实）：此前六项失败（task08.go_desktop 与 sup05.hitarea/contrast/focusring/overflow、task08.page）全部只是缺 Chromium 运行时。按锁定的 playwright 1.64.0 装 Chrome for Testing 156.0.8078.4（即 browsers.json 的 chromium 1248）后，五项 node 门禁与 scripts/test-go-desktop.py 均真实通过（后者 GD_EXIT=0、--- FAIL 与 --- SKIP 均为 0）。注意：上传的 chromium_headless_shell-1248 无法用符号链接替代（可执行文件按自身路径找 Framework），故用 TEST_CHROMIUM_PATH 显式指向完整 Chrome，browser-check.mjs 会打印「explicit TEST_CHROMIUM_PATH (not version-pinned)」；版本钉住仍由 node_modules 与 lock 一致保证。另：本机 run 47470809666 的 CI 门禁证据为 passed、failed_or_blocked 为空，但该 run 的 macOS job 结论是 success、Windows 仍是核心库步骤失败，两者不矛盾——macOS 跑 pipeline，Windows 跑 go test。",
@@ -5861,6 +5862,29 @@
         "范围限定：只查覆盖说明。指向文件名的引用（如 reserve_test.go）不在本项范围，由 test-test-registry 的 test_files 校验另行覆盖。",
         "原生回执 47690148638（99142235）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 202/202、package 3/3，failed_or_blocked 为空，本项与 not01.crashrecovery、gw01.authgate 逐项为 passed。"
       ]
+    },
+    "automation.mutationscan": {
+      "command": [
+        "python3",
+        "scripts/test-mutation-scan.py"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-mutation-scan.py",
+        "scripts/mutation-scan.py"
+      ],
+      "source": [
+        "这轮反复踩到同一类错误：用例通过不等于断言被执行。同仓可以有两条链（Resolver.Resolve 走 resolve.go、RouteWithMode 走 conditions.go），把用例写在没被实现调用的那条上，改被测代码时用例照样绿。",
+        "scripts/mutation-scan.py 用 go test -overlay 在临时副本里改被测代码，再跑该包测试：红 = 这段被守住，绿 = 没有任何断言守着它。锚点匹配不到时返回 null 而不是 false，死锚点与未守护分开。",
+        "scripts/test-mutation-scan.py 是本轮的自检：两处已知被守住的变异（令牌 \"*\" 分支、首规则 break）都必须检出 guarded。实际扫描正是靠它发现通配那处是绿的——删掉 allowed == \"*\" 后整个 gateway 包仍全绿，随后补了 TestWildcardModelListAdmitsAnyModel 才转红。",
+        "范围限定：本项只自检扫描器本身可用。全仓逐个检查项的消融仍只有 gw13.* 与 automation.snapshot 那几项，不要把本项读成「全部断言已验证」。"
+      ]
     }
   },
   "agents": {
@@ -6065,7 +6089,8 @@
       "gw13.reserveablation",
       "gw13.tokenablation",
       "gw01.authgate",
-      "automation.coverageclaims"
+      "automation.coverageclaims",
+      "automation.mutationscan"
     ],
     "browser": [
       "not01.latencyui",
@@ -6283,7 +6308,8 @@
       "gw13.reserveablation",
       "gw13.tokenablation",
       "gw01.authgate",
-      "automation.coverageclaims"
+      "automation.coverageclaims",
+      "automation.mutationscan"
     ],
     "client": [
       "task04.claudeplanclient"
