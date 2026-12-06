@@ -428,7 +428,8 @@
       "title": "方案/diff/产出版本",
       "checks": [
         "task05.localcontentui",
-        "task05.credentialbody"
+        "task05.credentialbody",
+        "task05.artifactexport"
       ],
       "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。**「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 待做：受管理历史密文段",
       "status": "partial"
@@ -5892,6 +5893,34 @@
         "范围限定：本项只自检扫描器本身可用。全仓逐个检查项的消融仍只有 gw13.* 与 automation.snapshot 那几项，不要把本项读成「全部断言已验证」。",
         "原生回执 47698878628（4e2e89b3）：三平台 job 均 success，macos-ci-evidence 的 ci 203/203、package 3/3，failed_or_blocked 为空，本项逐项 passed。"
       ]
+    },
+    "task05.artifactexport": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestExportArtifact",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/artifact_export_test.go"
+      ],
+      "source": [
+        "TASK-05 的产出导出路径。go-core/tasks/artifact_export.go 两个函数此前零测试，而它是生产路径：go-desktop/internal/uiassets/ui.go 的下载按钮直接调 ExportArtifact。变异扫描把该文件每条判断逐个去掉，除目录权限外全部仍绿。",
+        "三条用例：成功导出（正文写入、路径可读、目录不允许 group/other 读）；未知产出 id 必须带码拒绝而不是给空文件；导出目录是符号链接时必须拒绝。",
+        "两处如实定性：(1) 去掉 ModeSymlink 判断后用例仍绿 —— os.Lstat 不跟随链接、IsDir() 已为假，符号判断是冗余第二道锁，不为它造伪证据；(2) 导出端的凭据/空白拒绝不可达，内容在 RecordProgress 阶段就被拦。",
+        "未覆盖：ref.Bytes > artifactDownloadLimit（10 MiB）那条上限，构造需要超大产出正文，本轮未补。"
+      ]
     }
   },
   "agents": {
@@ -6097,7 +6126,8 @@
       "gw13.tokenablation",
       "gw01.authgate",
       "automation.coverageclaims",
-      "automation.mutationscan"
+      "automation.mutationscan",
+      "task05.artifactexport"
     ],
     "browser": [
       "not01.latencyui",
@@ -6316,7 +6346,8 @@
       "gw13.tokenablation",
       "gw01.authgate",
       "automation.coverageclaims",
-      "automation.mutationscan"
+      "automation.mutationscan",
+      "task05.artifactexport"
     ],
     "client": [
       "task04.claudeplanclient"
