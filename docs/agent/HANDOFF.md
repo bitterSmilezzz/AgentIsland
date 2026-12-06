@@ -14,12 +14,12 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `21e3490c` 校准 NOT-06/GW-10/GW-11/TASK-12 的待验与待做登记；`c92d5063` 记录 Claude Code Windows hook 的 shell 与 exec form 边界。两份提交的 Windows 与 Linux 已通过，macOS 收尾中。[47635355187](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47635355187) |
+| 最近的改动 | `8a9753ff` 修 Windows exec form 的 hook 装得上却读不回（`d9d8586a` 引入的回归，见 BUG-048），并让 `test-check-selection.py` 认非本机平台的检查项。前一轮 `d9d8586a` 按后缀分流 hook 形态，其 Windows job 因该回归失败于 `TestConfigStoreEnableDisableWithBackup`（完整失败名 1 项、`--- SKIP` 0）。[47638398731](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47638398731) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `0b763d1c` 的 Windows、Linux 核心库与 macOS job 均成功。证据包中 `ci` 198/198、`package` 3/3，`failed_or_blocked` 为空，`selected_checks` 与 `checks` 逐项一致。[运行 47630630201](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47630630201) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 202 条。`fast` 178、`ci` 198、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
-| 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。 |
+| 检查项 | 203 条。`fast` 179、`ci` 199、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。新增的 `plan.windows-hook` 只在 Windows 原生运行（`host_os: ["windows"]`）。 |
+| 未修 bug | BUG-020、BUG-038、BUG-040、BUG-048。环境前置和已知证据见 §6。BUG-048 待 `8a9753ff` 的 Windows 原生回执判定。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
