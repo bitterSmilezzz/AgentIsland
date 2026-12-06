@@ -60,7 +60,8 @@
         "automation.break-snapshot",
         "automation.status",
         "auto01.publish",
-        "go.core"
+        "go.core",
+        "automation.coverageclaims"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Go 主线现有门禁：auto01.version、auto01.buildlock、auto01.publish，以及 automation.* 十五项（runner/registry/evidence/adapters/trigger/driver/development/verifier/snapshot/candidate/pause/break/break-snapshot/status）。Rust 侧独有七项属于**Rust 发版工具链与 Rust 源码级夹具**：auto01.staging 与 auto01.restartapp 测的是 release.sh 的暂存函数与 restart-app.sh 的优雅退出，automation.update-manifest 是 Tauri 的 latest.json 清单，auto01.headlesslog 与 auto01.headlesslogbin 用 rustc 夹具跑 runtime_log.rs。Go 主线没有 release.sh（ADR 0046：tag 与 Release 用 gh CLI 手动执行），这些随归档失去对应物，不作为待做。automation.artifact 与 automation.break-artifact 是构建回执元测试与消融，Go 侧同族是 automation.evidence/snapshot/candidate，未逐条核对等价性，故不声称覆盖。 BUG-044 的夹具修复已获 macOS 门禁回执。 登记洞已关闭（2026-12-05）：go.core（go -C go-core test -count=1 ./... 全量、host_os 含 darwin/linux/windows）此前不挂任何需求，而它正是 Windows 全量套件失败的唯一检查项，于是那些失败不进需求追踪。现挂到本条：它是跨子系统的全量回归，不为某一个子系统所有，归属本需求（自动开发流水线的「门禁全部通过才可发候选」）比挂到任一功能需求更合适——挂到功能需求会让那个需求替别人的回归背锅。防止重复登记的机制已存在：同一命令或同一 test_files 被两个检查项共用时 test-test-registry.py 会拒绝，故本条不做 alias 复制。 浏览器门禁的本机状态（2026-12-05 核实）：此前六项失败（task08.go_desktop 与 sup05.hitarea/contrast/focusring/overflow、task08.page）全部只是缺 Chromium 运行时。按锁定的 playwright 1.64.0 装 Chrome for Testing 156.0.8078.4（即 browsers.json 的 chromium 1248）后，五项 node 门禁与 scripts/test-go-desktop.py 均真实通过（后者 GD_EXIT=0、--- FAIL 与 --- SKIP 均为 0）。注意：上传的 chromium_headless_shell-1248 无法用符号链接替代（可执行文件按自身路径找 Framework），故用 TEST_CHROMIUM_PATH 显式指向完整 Chrome，browser-check.mjs 会打印「explicit TEST_CHROMIUM_PATH (not version-pinned)」；版本钉住仍由 node_modules 与 lock 一致保证。另：本机 run 47470809666 的 CI 门禁证据为 passed、failed_or_blocked 为空，但该 run 的 macOS job 结论是 success、Windows 仍是核心库步骤失败，两者不矛盾——macOS 跑 pipeline，Windows 跑 go test。",
@@ -211,7 +212,7 @@
         "not01.crashrecovery"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 两项待做均已落地：结构化 hook 从 HTTP 受理到入队的 p95 由 not01.notifyintake 覆盖（计时接在 notifyExternal 的真实路径、样本少于 20 条报未知而不是 0），进程级崩溃恢复由 not01.crashrecovery 覆盖（真子进程发布账本后被 Kill，再由新进程重开并核对正文与身份）。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 两项待做均已落地：结构化 hook 从 HTTP 受理到入队的 p95 由 not01.intakelatency 覆盖（计时接在 notifyExternal 的真实路径、样本少于 20 条报未知而不是 0），进程级崩溃恢复由 not01.crashrecovery 覆盖（真子进程发布账本后被 Kill，再由新进程重开并核对正文与身份）。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
       "status": "partial"
     },
     "GW-02": {
@@ -5834,6 +5835,28 @@
         "凭证边界：RefreshTokenFunc 由调用方注入，本包不读环境或钥匙串；测试用闭包返回夹具值，不触及真实凭据。",
         "原生回执 47685622367（c92d6694）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 201/201、package 3/3，failed_or_blocked 为空，本项逐项为 passed —— 不是被跳过。"
       ]
+    },
+    "automation.coverageclaims": {
+      "command": [
+        "python3",
+        "scripts/test-coverage-claims.py"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-coverage-claims.py"
+      ],
+      "source": [
+        "覆盖说明可以写「由 X 覆盖」，而 X 可能根本不在登记里。BUG-050 就是这种情形：NOT-01 写着由 not01.notifyintake 覆盖，实际 id 叫 not01.intakelatency，那一格从来没有被门禁执行过。读者会以为它已被守住。",
+        "扫描 requirements[].coverage_note 里「由 <name> 覆盖」的形态，name 不在 checks 里即失败，并明确指出应改成实际 id 或补登记。只认紧跟「覆盖」的完整 id，避免把「由 A 与 B 覆盖」里的连接词当成名字。",
+        "两个反例均被拒：把 NOT-01 的说明改回 not01.notifyintake 时报出该条；在 GW-12 说明里编造 gw12.nonexistent 时报出该条。真实树通过（45 条需求）。",
+        "范围限定：只查覆盖说明。指向文件名的引用（如 reserve_test.go）不在本项范围，由 test-test-registry 的 test_files 校验另行覆盖。"
+      ]
     }
   },
   "agents": {
@@ -6037,7 +6060,8 @@
       "not05.secretset",
       "gw13.reserveablation",
       "gw13.tokenablation",
-      "gw01.authgate"
+      "gw01.authgate",
+      "automation.coverageclaims"
     ],
     "browser": [
       "not01.latencyui",
@@ -6254,7 +6278,8 @@
       "not05.secretset",
       "gw13.reserveablation",
       "gw13.tokenablation",
-      "gw01.authgate"
+      "gw01.authgate",
+      "automation.coverageclaims"
     ],
     "client": [
       "task04.claudeplanclient"
