@@ -13,16 +13,7 @@ import (
 // handler takes the SSE branch rather than the JSON one.
 const streamAsk = "{\"model\":\"m\",\"stream\":true,\"max_tokens\":8,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
 
-// TestStreamFailureAfterPartialBodyIsNeverRetried pins one of GW-12's retry
-// exclusions: something already sent to the client must not be sent again.
-//
-// The four retry exclusions in the requirement are: a tool delta already
-// emitted, part of a body already streamed, an attempt already billed, and a
-// request already cancelled. Only the first-byte case had a test before this
-// one — the four cases above are about what happens *after* bytes have left,
-// and nothing asserted that the handler stops there. A failure classified as
-// transient would otherwise look retryable by class alone, and the client would
-// receive a second copy of the answer or a replayed tool call.
+// A truncated reply can leave the client with text that must not be replayed.
 func TestStreamFailureAfterPartialBodyIsNeverRetried(t *testing.T) {
 	var calls int
 	// The upstream sends one real delta, then closes without its terminator. The
@@ -68,30 +59,8 @@ func TestStreamFailureAfterPartialBodyIsNeverRetried(t *testing.T) {
 	}
 }
 
-// TestStreamFailureAfterToolDeltaIsNeverRetried pins the retry exclusion the
-// requirement names first and nothing asserted before this: a tool delta that
-// has already reached the client must not be replayed.
-//
-// The partial-body case beside this one covers text, and text and a tool call
-// travel as different frames: a tool delta carries the call id and arguments,
-// so a retry would hand the caller a second call it may execute twice. The
-// exclusion cannot be inferred from the text case — the assertion has to name
-// the tool frame, otherwise a regression that only drops tool deltas would
-// still pass.
-// TestStreamFailureAfterToolDeltaIsNeverRetried pins the retry exclusion the
-// requirement names first: a tool delta that has already reached the client
-// must not be replayed.
-//
-// Two members are on purpose. With one member the retry budget already caps
-// calls at one, so `calls == 1` would hold even if the handler wrongly decided
-// to retry — a single-member probe cannot tell the two apart (verified: three
-// different mutants still passed). Here beta is a healthy upstream that would
-// answer if the request were retried, so `calls` on alpha is the actual
-// decision, and beta's zero count proves the request never moved on.
-//
-// Text and a tool call travel as different frames: a tool delta carries the
-// call id and arguments, so a replay would hand the caller a second call it
-// may execute twice. The text case beside this one cannot stand in for it.
+// A tool delta already handed to the client must not be replayed to it. Two
+// upstreams make it possible to distinguish a stopped request from a failover.
 func TestStreamFailureAfterToolDeltaIsNeverRetried(t *testing.T) {
 	var textCalls, betaCalls int
 	alpha := probeWithHandler(t, "alpha", func(w http.ResponseWriter, r *http.Request) {
@@ -131,5 +100,44 @@ func TestStreamFailureAfterToolDeltaIsNeverRetried(t *testing.T) {
 	entries := reconcile(t, s)
 	if len(entries) != 1 {
 		t.Fatalf("one attempt must be one ledger record: %d %+v", len(entries), entries)
+	}
+}
+
+// A complete usage frame can arrive before an incomplete stream ends. Those
+// tokens still count as spend, and sending the request again would spend twice.
+func TestStreamFailureAfterReportedUsageIsNeverRetried(t *testing.T) {
+	primary := probeWithHandler(t, "primary", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(sse(`data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":3,"total_tokens":11}}`)))
+	})
+	backup := probeWithHandler(t, "backup", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(sse(`data: {"choices":[{"delta":{"content":"fallback"}}]}`, "data: [DONE]")))
+	})
+	cfg := selectionConfig([]*upstreamProbe{primary, backup}, gateway.StrategyOrder)
+	cfg.Tokens[0].Budget = 11
+	s := newTestServer(t, cfg)
+	w := ask(t, s, streamAsk)
+	if primary.count() != 1 || backup.count() != 0 {
+		t.Fatalf("reported usage must stop retries: primary=%d backup=%d", primary.count(), backup.count())
+	}
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "[DONE]") {
+		t.Fatalf("the interrupted response must stay incomplete: %d %q", w.Code, w.Body.String())
+	}
+	entries := reconcile(t, s)
+	if len(entries) != 1 || entries[0].Status != ledger.StatusInterrupted {
+		t.Fatalf("the attempt must have one interrupted record: %+v", entries)
+	}
+	usage := entries[0].Usage
+	if usage["input"] != 8 || usage["output"] != 3 {
+		t.Fatalf("the interrupted attempt must keep its measured usage: %+v", usage)
+	}
+
+	next := ask(t, s, streamAsk)
+	if next.Code != http.StatusTooManyRequests || strings.TrimSpace(next.Body.String()) != gateway.TokenBudgetExceeded {
+		t.Fatalf("interrupted usage must spend the token budget: %d %q", next.Code, next.Body.String())
+	}
+	if primary.count() != 1 || backup.count() != 0 || len(reconcile(t, s)) != 1 {
+		t.Fatal("the budget refusal must not reach an upstream or add a ledger record")
 	}
 }

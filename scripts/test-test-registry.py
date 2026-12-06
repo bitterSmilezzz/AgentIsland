@@ -71,63 +71,76 @@ def audit_declared_files_are_committed(root, registry):
     return errors
 
 
-def audit_ci_prerequisites(registry, workflow):
-    """Check the repository's explicit job/step/run layout, not arbitrary YAML/shell.
-
-    Only unconditional, exact installation commands establish prerequisites. Unknown
-    syntax cannot establish success; Actions remains the runtime authority.
-    """
-    needs_npm = any('npm' in (registry['checks'][cid].get('external_requirement') or '')
-                    for cid in registry['profiles'].get('ci', []))
-    if not needs_npm:
-        return []
-    if workflow is None:
-        return ['CI prerequisite: workflow is missing']
-    jobs = []
-    job = None
-    step = None
-    body_indent = None
-    for line in workflow.splitlines():
+def workflow_jobs(workflow):
+    """Read the repository's explicit job and step layout."""
+    jobs = {}
+    job = step = body_indent = None
+    in_jobs = False
+    for line in (workflow or '').splitlines():
         if not line.strip() or line.lstrip().startswith('#'):
             continue
         indent = len(line) - len(line.lstrip(' '))
+        if indent == 0:
+            in_jobs = line == 'jobs:'
+            job = step = body_indent = None
+        if not in_jobs:
+            continue
         if body_indent is not None and indent > body_indent:
             step['run'].append(line.strip())
             continue
         body_indent = None
-        if re.fullmatch(r'  [\w-]+:', line):
-            job = []
-            jobs.append(job)
+        match = re.fullmatch(r'  ([\w-]+):', line)
+        if match:
+            job = {'steps': [], 'runs_on': '', 'conditional': False}
+            jobs[match[1]] = job
             step = None
             continue
         if job is None:
             continue
-        match = re.match(r'^      - (.*)\Z', line)
-        if match:
-            step = {'run': [], 'conditional': False}
-            job.append(step)
-            value = match[1]
-        elif step is not None and indent == 8:
-            value = line.strip()
-        else:
+        value = line.strip()
+        if indent == 4:
+            if value.startswith('runs-on:'):
+                job['runs_on'] = value[8:].strip()
+            if value.startswith(('if:', 'continue-on-error:')):
+                job['conditional'] = True
+            step = None
+            continue
+        if indent == 6 and value.startswith('- '):
+            step = {'run': [], 'uses': '', 'conditional': False}
+            job['steps'].append(step)
+            value = value[2:]
+        elif step is None or indent != 8:
             continue
         if value.startswith(('if:', 'continue-on-error:')):
             step['conditional'] = True
+        if value.startswith('uses:'):
+            step['uses'] = value[5:].strip()
         if value.startswith('run:'):
             command = value[4:].strip()
             if command in ('|', '|-', '|+', '>', '>-', '>+'):
                 body_indent = 8
             else:
                 step['run'].append(command)
+    return jobs
+
+
+def audit_ci_prerequisites(registry, jobs):
+    """Require exact, unconditional installation steps before consumers."""
+    needs_npm = any('npm' in (registry['checks'][cid].get('external_requirement') or '')
+                    for cid in registry['profiles'].get('ci', []))
+    if not needs_npm:
+        return []
+    if not jobs:
+        return ['CI prerequisite: workflow is missing']
     errors = []
     consumers = 0
     allowed_installs = {
         ('npm', 'ci'): 'npm ci',
         ('npx', '--no-install', 'playwright', 'install', 'chromium'): 'playwright chromium',
     }
-    for job in jobs:
+    for job in jobs.values():
         installed = set()
-        for step in job:
+        for step in job['steps']:
             parsed = []
             for command in step['run']:
                 try:
@@ -150,6 +163,33 @@ def audit_ci_prerequisites(registry, workflow):
     if not consumers:
         errors.append('CI prerequisite: no supported job runs the ci profile')
     return errors
+
+
+def audit_windows_hook_proof(registry, jobs):
+    cid = 'plan.windows-hook-proof'
+    check = registry['checks'].get(cid)
+    if check is None or cid not in registry['profiles'].get('windows', []):
+        return [f'Windows hook proof: {cid} must be registered in the windows profile']
+    job = jobs.get('windows')
+    if (job is None or job['conditional']
+            or not re.fullmatch(r'windows-(?:latest|[0-9]+)', job['runs_on'])):
+        return ['Windows hook proof: missing unconditional Windows runner']
+    expected = [shlex.join(check['command'])]
+    core_command = shlex.join(registry['checks']['go.core']['command'])
+    python_ready = False
+    core_suite_seen = False
+    for step in job['steps']:
+        if core_command in step['run']:
+            core_suite_seen = True
+        if step['conditional']:
+            continue
+        if re.fullmatch(r'actions/setup-python@[\w.-]+', step['uses']):
+            python_ready = True
+        if step['run'] == expected:
+            if core_suite_seen:
+                return ['Windows hook proof: must run before the Windows core suite']
+            return [] if python_ready else ['Windows hook proof: missing earlier Python setup']
+    return ['Windows hook proof: missing required registered command in the Windows job']
 
 
 def audit_matrix_layers(registry, root):
@@ -265,8 +305,9 @@ def audit(registry, discovered, root=ROOT):
     # is the question that caught the .gitignore-swallowed test file.
     errors.extend(audit_declared_files_are_committed(root, registry))
     workflow = root / '.github/workflows/build.yml'
-    errors.extend(audit_ci_prerequisites(
-        registry, workflow.read_text(encoding='utf-8') if workflow.is_file() else None))
+    jobs = workflow_jobs(workflow.read_text(encoding='utf-8') if workflow.is_file() else None)
+    errors.extend(audit_ci_prerequisites(registry, jobs))
+    errors.extend(audit_windows_hook_proof(registry, jobs))
     baseline = root / 'docs/需求.md'
     if baseline.is_file():
         requirements = set(re.findall(r'^\| ((?:SUP|GW|TASK|NOT|AUTO|SEC|OPS)-\d+) \|', baseline.read_text(), re.M))
@@ -752,6 +793,32 @@ class RegistryTests(unittest.TestCase):
             self.assertIn('CI prerequisite: workflow is missing', audit(registry, set(), root))
         self.assertEqual((ROOT / '.github/workflows/build.yml').read_text(encoding='utf-8'),
                          original)
+
+
+    def test_windows_hook_proof_requires_a_native_and_required_workflow_step(self):
+        prefix = 'jobs:\n  windows:\n    runs-on: windows-latest\n    steps:\n'
+        setup = "      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.12'\n"
+        proof = '      - run: python scripts/automation/windows_hook.py\n'
+        core = '      - run: ' + shlex.join(self.registry['checks']['go.core']['command']) + '\n'
+        self.assertEqual(audit_windows_hook_proof(self.registry, workflow_jobs(prefix + setup + proof + core)), [])
+        missing_step = 'Windows hook proof: missing required registered command in the Windows job'
+        missing_setup = 'Windows hook proof: missing earlier Python setup'
+        variants = {
+            'removed': (prefix + setup, missing_step),
+            'wrong_job': (prefix + setup + '  macos:\n    steps:\n' + setup + proof, missing_step),
+            'different_command': (prefix + setup + proof.replace('python ', 'python3 '), missing_step),
+            'conditional': (prefix + setup + proof + '        if: false\n', missing_step),
+            'optional': (prefix + setup + proof + '        continue-on-error: true\n', missing_step),
+            'late_python': (prefix + proof + setup, missing_setup),
+            'after_core_suite': (prefix + setup + core + proof,
+                                 'Windows hook proof: must run before the Windows core suite'),
+            'conditional_python': (prefix + setup + '        if: false\n' + proof, missing_setup),
+            'wrong_runner': (prefix.replace('windows-latest', 'ubuntu-latest') + setup + proof,
+                             'Windows hook proof: missing unconditional Windows runner'),
+        }
+        for name, (workflow, expected) in variants.items():
+            with self.subTest(variant=name):
+                self.assertEqual(audit_windows_hook_proof(self.registry, workflow_jobs(workflow)), [expected])
 
 
 if __name__ == '__main__':

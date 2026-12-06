@@ -14,12 +14,12 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 本地 BUG-049 修正 GW-13 消融证据判定。Windows job 增加 `plan.windows-hook` 专项步骤，核对四条用例逐条运行和通过。本机验证选全通过、漏选一条失败；两处本地改动均待目标平台 CI 回执。 |
+| 最近的改动 | `beb2cefe` 修正 BUG-049 的消融证据判定，并将 `plan.windows-hook-proof` 接入 Windows job。原生专项四条用例逐条 RUN/PASS，零失败、零跳过。BUG-049 已由同一运行的 macOS 消融回执关闭。[运行 47668349204](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47668349204) 工作树补了专项步骤的登记审计和按文件识别用例，本机验证通过，改动待 CI。 GW-12 增加已上报用量断流回归。本机隔离反例分别捕获重复派发和预算漏计，等待新版 CI。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `52fd2b4a` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包的 `ci` 200/200、`package` 3/3，`gw13.reserveablation`、`gw13.tokenablation` 均为 passed，`failed_or_blocked` 为空。[运行 47657929554](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47657929554) |
+| 最近完整回执 | `beb2cefe` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包的 `ci` 200/200、`package` 3/3，`gw13.reserveablation`、`gw13.tokenablation` 均为 passed，`failed_or_blocked` 为空。[运行 47668349204](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47668349204) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 205 条。`fast` 180、`ci` 200、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 1。 |
-| 未修 bug | BUG-020、BUG-038、BUG-040、BUG-049。BUG-049 本机复验通过，等待对应提交的 macOS CI 证据包。其他环境前置和已知证据见 §6。 |
+| 检查项 | 206 条。`fast` 180、`ci` 200、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。

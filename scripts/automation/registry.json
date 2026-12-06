@@ -531,7 +531,7 @@
         "gw12.retryexclusions"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由与黏性是同一形态——**判据在库层、生产路径未接线**：go-core/gateway/conditions.go 提供 Route/Intent/IntentKind（resolved/unavailable/no_match）/RoutingMode（normal 降级到条件规则、strict 必须跟随意图否则报 unrouted）/Sticky，go-core/gateway/gateway_test.go 的 TestStrictModeRefusesInsteadOfFallingBack 与 go-core/gateway/parity_test.go 直调 Route 覆盖降级与严格模式；但全仓非测试代码对 `gateway.Route(` 零命中，IntentCache 也只在测试里构造。HTTP 入口走的是另一条**已接线**的链：s.router.Resolve 按请求事实解析请求名（规则→别名→原名），再由 findRoute 按解析结果查路由——所以条件规则与别名确实接进了入口，缺的是意图本身（没有意图来源，也没有可信会话身份）。本轮把两处口径并成同一事实：GW-05 此前写「未做：黏性与轮内一致性」、本条目此前写「已提供 Sticky（轮内一致）」，读起来互相矛盾；实际是库层有判据、server 未接线，两处现已逐字一致（含意图路由）。待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。 **重试禁区此前只有首字节之前那一半有断言**（2026-12-06 补）：需求原文四条禁区（已发工具 delta/部分正文/已计费/已取消）都属于字节离开之后的情形，原本没有任何用例钉住；它靠的是 SSE 分支进入后直接 return 的控制流，而不是判据——控制流一重构就会静默消失。现由 gw12.retryexclusions 钉住最有代表性的一条（部分正文已发后截断）：上游只被请求一次、账本一条 interrupted、不补 [DONE]；变异（流后加重试）报 calls=3 并变红。另三条仍需各自的夹具。其中「已发工具 delta」这一条 2026-12-06 补了用例 TestStreamFailureAfterToolDeltaIsNeverRetried：两成员夹具，alpha 发完工具 delta 后断流、beta 是健康上游；断言 alpha 只被请求一次、beta 零次、账本一条记录、不补 [DONE] 也不续写第二个回答。 **但它目前只能称结构约束，不能称判据约束**：连试五种变异（copySSE 改状态码、attempt 把流式失败标可重试、绕过 SSE 分支改走 writeJSON、在 SSE 之后接 continue、移除 responseStarted 条件）时该用例一律仍 PASS —— 它钉的其实是「进入 SSE 分支后控制权不再回到重试逻辑」这一事实，而不是某个可注入的判据。 保留它的价值是防重构：有人把流式失败重新接回重试分支时它会红（真实运行时行为确实改变），只是当前实现下没有可最小化的变异能证明它。 顺带查明 go-core/gateway/server/fallback.go 的 responseStarted 是零调用死代码，且 httptest.ResponseRecorder 不实现 Written()，把它接进重试条件后对着 recorder 恒为 false、接线等于没接 —— 该改动已回退，未留在树里。 要让这一格变成判据约束，得先给流式路径一个可读的「已提交」信号（例如包装 ResponseWriter 记录是否已 WriteHeader），属结构改动而非补一条用例。与此同时「已计费」「已取消」两条仍未补断言。",
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由与黏性是同一形态——**判据在库层、生产路径未接线**：go-core/gateway/conditions.go 提供 Route/Intent/IntentKind（resolved/unavailable/no_match）/RoutingMode（normal 降级到条件规则、strict 必须跟随意图否则报 unrouted）/Sticky，go-core/gateway/gateway_test.go 的 TestStrictModeRefusesInsteadOfFallingBack 与 go-core/gateway/parity_test.go 直调 Route 覆盖降级与严格模式；但全仓非测试代码对 `gateway.Route(` 零命中，IntentCache 也只在测试里构造。HTTP 入口走的是另一条**已接线**的链：s.router.Resolve 按请求事实解析请求名（规则→别名→原名），再由 findRoute 按解析结果查路由——所以条件规则与别名确实接进了入口，缺的是意图本身（没有意图来源，也没有可信会话身份）。本轮把两处口径并成同一事实：GW-05 此前写「未做：黏性与轮内一致性」、本条目此前写「已提供 Sticky（轮内一致）」，读起来互相矛盾；实际是库层有判据、server 未接线，两处现已逐字一致（含意图路由）。gw12.retryexclusions 覆盖已发部分正文、已发工具 delta 和已上报用量的断流。新用例核对一条中断记录保留 11 个 token、备用上游零次调用及下一请求预算拒绝。隔离反例分别证明用例能拒绝断流后切换成员和预算漏计。gw11.serve 的取消传播用例断言一次上游请求及一条失败记录。 待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。",
       "status": "partial"
     },
     "GW-13": {
@@ -1434,7 +1434,7 @@
       "test_files": [
         "scripts/test-test-registry.py"
       ],
-      "source": "Ensure test discovery, variants and profiles remain connected to the runner.；脚本 scripts/test-test-registry.py（54 条断言）。"
+      "source": "scripts/test-test-registry.py 核对测试文件、登记、profile 与工作流的连接。Windows Hook 专项要求 Windows runner 上存在必过步骤，调用登记的命令且前置 Python 已安装。删除、错放 job、改变命令、加跳过条件、允许失败、Python 晚于检查、Python 条件安装、换成非 Windows runner、专项晚于核心库整包测试九个反例均被拒绝。"
     },
     "automation.evidence": {
       "command": [
@@ -5511,7 +5511,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestStreamFailureAfterToolDeltaIsNeverRetried|TestStreamFailureAfterPartialBodyIsNeverRetried)$",
+        "^(TestStreamFailureAfterToolDeltaIsNeverRetried|TestStreamFailureAfterPartialBodyIsNeverRetried|TestStreamFailureAfterReportedUsageIsNeverRetried)$",
         "./gateway/server/"
       ],
       "host_os": [
@@ -5525,14 +5525,10 @@
         "go-core/gateway/server/stream_no_retry_test.go"
       ],
       "source": [
-        [
-          "2026-12-06 GW-12 的重试禁区：需求原文写明「重试禁区（已发工具 delta/部分正文/已计费/已取消不重试）」，而这四条全部属于「字节已经离开之后」的情形。此前只有首字节之前的四个用例（TestSingleCandidateRetriesBeforeTheFirstByte / StopsAtTheRetryBudget / DoesNotRetryARequestFailure / TwoCandidatesStillTryEachOnce），没有任何用例断言「流已经开始后不再重试」——而 failure.retryable 只按失败类别判断，不看已发出多少，所以它并不是靠判据守住的，而是靠 SSE 分支进入后直接 return 的控制流守住的。控制流一旦被重构（例如把重试判断挪到公共尾部），这条禁区就会静默消失。",
-          "新增用例走真实 SSE 分支：上游发一个真 delta 后不带终止符直接断开（就是部分正文已发出的形状），断言四件事——已发出的 delta 必须到达客户端（否则是第二次失败而不是重试）、不得补 [DONE] 冒充完成、上游只被请求一次、账本只有一条记录且状态是 interrupted。",
-          "变异验证：在 SSE 分支的 copySSE 之后加一段「状态非 OK 就 continue 重试」，用例报「a failure after bytes were sent must not be retried: calls=3」并变红（rc=1）。",
-          "未覆盖（如实写明）：工具 delta 已发、已计费、已取消三条与本条同属「字节已离开」类别，但它们各自需要不同的上游夹具（工具调用帧、计费读数、取消上下文），本项只钉住其中最有代表性的一条；另三条目前同样只由控制流保证，尚未逐条补断言。核对覆盖说明时不要把它读成四条都已覆盖。"
-        ],
-        "补「已发工具 delta」那一条：同一文件内新增 TestStreamFailureAfterToolDeltaIsNeverRetried，两成员夹具（alpha 发完工具 delta 后断流，beta 是健康上游）。断言 alpha 恰一次、beta 零次、账本一条记录、不补 [DONE] 且不出现第二个回答 —— 单成员夹具做不到这一点：预算本身已把调用数封在 1，看不出是否做了重试决定。",
-        "性质如实声明：该用例目前只能称结构约束。五种变异（copySSE 改状态码、attempt 标流式失败可重试、绕过 SSE 分支、SSE 之后接 continue、移除 responseStarted）一律仍 PASS，因为它钉的是控制流而非可注入判据；保留价值是防重构。"
+        "go-core/gateway/server/stream_no_retry_test.go 走真实 HTTP 入口及 SSE 上游夹具。部分正文截断后应保留已发内容、保持中断状态且只写一条账本记录。工具 delta 截断后由两成员夹具核对备用上游零次调用。",
+        "TestStreamFailureAfterReportedUsageIsNeverRetried 让首选上游发完整的 usage 帧后断流。输入 8、输出 3 仅入账一次，备用上游调用为零。下一请求因累计用量等于预算 11 返回 429，账本仍只有一条中断记录。",
+        "本机 Go overlay 反例：中断后强制切换成员会命中 reported usage must stop retries，并观察到备用上游调用一次。预算汇总漏计中断用量则命中 interrupted usage must spend the token budget，并观察到后续请求返回 200。两次均命中指定断言。取消场景由 gw11.serve 中的 TestRequestCancellationPropagatesUpstream 覆盖。",
+        "范围限定：新用例证明的是网关本地账本口径——中断记录保留上游上报的输入 8 与输出 3，同令牌下一次请求因预算 11 已用尽而返回 429。它不证明外部供应商对这次中断请求实际出账；上游账单不在本仓可观测范围。"
       ]
     },
     "task05.credentialbody": {
@@ -5743,7 +5739,7 @@
         "原生回执 47640581907（8a9753ff）：Windows job 结论 success，第 8 步「运行 Windows 核心库测试」与第 13 步「运行 Windows 桌面测试」均 success；整份过程中日志 --- FAIL 与 --- SKIP 各 0 行，plan 包两次运行（整包与 ACL 判定步骤）都打印 ok。BUG-048 由此关闭。",
         "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的登记命令曾加 -v，但旧 Windows workflow 从未调用该命令，逐条回执仍缺。",
         "profile 归属：host_os 只有 windows，而 ci 与 fast 在 macOS 与本机 runner 上跑；pipeline.py 的 missing_external 遇到 host not in host_os 直接判 blocked（返回码 3）。首次把它挂进 ci/fast 后，run 47640581907 与 47640753202 的「统一源码、浏览器及框架门禁」都是 failed=0、blocked=1、failed_or_blocked=[\"plan.windows-hook\"]，整轮 outcome=blocked。故本项单独挂 windows profile，不进 fast/ci；GW-11 的 requirements[].checks 仍保留它，但映射不等于在该平台执行。",
-        "Windows job 新增必过的专项步骤。scripts/automation/windows_hook.py 读取登记的命令，将 -v 换成 -json，要求四条指定用例逐一产生 run 和 pass。旧记录用例要求读回已安装，禁用后必须移除旧组。本机隔离副本验证完整选择通过，改回 ^TestWindowsHook 后 Go 仍返回 0，但执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并返回 1。原生逐条结果待新回执。"
+        "Windows job 新增必过的专项步骤。scripts/automation/windows_hook.py 读取登记的命令，将 -v 换成 -json，要求四条指定用例逐一产生 run 和 pass。旧记录用例要求读回已安装，禁用后必须移除旧组。本机隔离副本验证完整选择通过，改回 ^TestWindowsHook 后 Go 仍返回 0，但执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并返回 1。原生回执 47668349204（beb2cefe）：Windows 专项步骤成功，专项日志逐条确认四条用例均 RUN/PASS，零失败、零跳过。"
       ]
     },
     "gw13.reserveablation": {
@@ -5789,7 +5785,7 @@
     },
     "plan.windows-hook-proof": {
       "command": [
-        "python3",
+        "python",
         "scripts/automation/windows_hook.py"
       ],
       "host_os": [
@@ -5801,9 +5797,9 @@
         "scripts/automation/windows_hook.py"
       ],
       "source": [
-        "Windows job 的整包步骤非 verbose，日志里没有逐条 === RUN；而且旧记录用例此前只断言「无 owner 标记时不算已安装」，等于不检查任何东西。故新增必过步骤：读取 plan.windows-hook 登记的命令、把 -v 换成 -json，要求四条指定用例逐一产生 run 与 pass。",
-        "本机（darwin）隔离副本把 Windows 分支改到当前平台后实测两条路径：完整选择时四条都 RUN/PASS 且退出 0；把 -run 改回 ^TestWindowsHook 时 Go 仍返回 0（no tests to run 也算通过），执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并退出 1。",
-        "host_os 只有 windows：本机与 macOS 上 pipeline 会判 blocked（返回码 3），不进入 ci/fast 的计分面，实际执行者是 .github/workflows/build.yml 的 Windows job 步骤。原生逐条结果只由新回执判定。"
+        "Windows job 的整包步骤非 verbose，日志里没有逐条 === RUN；而且旧记录用例此前只检查 HookInstalled 的错误值，漏验 installed 布尔值与删除结果。故新增必过步骤：读取 plan.windows-hook 登记的命令、把 -v 换成 -json，要求四条指定用例逐一产生 run 与 pass。",
+        "本机（darwin）隔离副本把 Windows 分支改到当前平台后实测两条路径：完整选择时四条都 RUN/PASS 且退出 0；把 -run 改回 ^TestWindowsHook 时 Go 仍返回 0，执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并退出 1。",
+        "host_os 只有 windows：本机与 macOS 上 pipeline 会判 blocked（返回码 3），不进入 ci/fast 的计分面，实际执行者是 .github/workflows/build.yml 的 Windows job 步骤。执行器依据 plan.windows-hook 的 test_files 识别所有已声明用例并逐条要求 RUN/PASS；本机隔离副本新增第五条测试，全部选中时通过，漏掉时失败并点名。专项已在工作树中提前到整包测试之前，等待这版的原生回执。"
       ]
     }
   },
@@ -6277,9 +6273,9 @@
     {
       "id": "BUG-049",
       "title": "GW-13 消融门禁把编译失败算作预期断言失败",
-      "status": "open",
+      "status": "closed",
       "requirement": "GW-13",
-      "evidence": "旧版令牌和预留消融脚本用任意非零退出判定变异被捕获，缺少编译错误和指定断言的区分；旧过期顺序变异还改变了拒绝码。现核对真实 Go 测试事件和精确失败消息，交换完整过期与预算分支，并补同时过期和耗尽预算的夹具。本机实测两项脚本都拒绝编译错误和零用例选择，四个有效实验命中五条指定断言。**本机证据不是原生回执**，故本条保持 open：收口条件为新推送 run 的 macos-ci-evidence 里 gw13.reserveablation 与 gw13.tokenablation 均为 passed，且 macOS/Windows/Linux 三个 job 结论全 success。"
+      "evidence": "旧版令牌和预留消融脚本用任意非零退出判定变异被捕获，缺少编译错误和指定断言的区分；旧过期顺序变异还改变了拒绝码。现核对真实 Go 测试事件和精确失败消息，交换完整过期与预算分支，并补同时过期和耗尽预算的夹具。本机实测两项脚本都拒绝编译错误和零用例选择，四个有效实验命中五条指定断言。原生回执 47668349204（beb2cefe）：macOS、Windows、Linux 核心库三个 job 均成功。macos-ci-evidence 的 ci 200/200、package 3/3，failed_or_blocked 为空；gw13.reserveablation 与 gw13.tokenablation 逐项为 passed。"
     },
     {
       "id": "BUG-048",

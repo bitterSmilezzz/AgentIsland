@@ -161,6 +161,11 @@ jobs:
         # run's ≥91-item failure list; the suite below is the authority.
         continue-on-error: true
         run: go -C go-core test -count=1 -v -run "TestNotifyLedger|TestWindowsLedger|TestExclusiveAcquireAcrossProcesses|TestEveryRegisteredKindSurvivesTheLedger|TestUnregisteredKindIsRefusedWithoutPoisoningTheLedger|TestKindlessEventIsNotPersistedButKeepsTheLedgerHealthy|TestWriteBoundaryNeverProjectsAnUnrestorableKind|TestEvictedBodiesKeepTheirIdentitiesAcrossRestart|TestEvictedKindlessEventLeavesNoIdentityBehind|TestQueueSoakAtAFixedRate" ./events/ ./gateway/gatewaylock/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 运行 Windows plan hook 专项测试
+        run: python scripts/automation/windows_hook.py
       - name: 运行 Windows 核心库测试
         run: go -C go-core test -count=1 ./...
       - name: 打印 Windows 的 ACL 与可执行判定
@@ -183,8 +188,3 @@ jobs:
         run: go -C go-desktop vet ./...
       - name: 运行 Windows 桌面测试
         run: go -C go-desktop test -count=1 ./...
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: 运行 Windows plan hook 专项测试
-        run: python scripts/automation/windows_hook.py

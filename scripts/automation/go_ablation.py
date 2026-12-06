@@ -23,7 +23,14 @@ def run_gateway_tests(
     outcomes = {}
     output = {name: [] for name in expected}
     for line in run.stdout.splitlines():
-        event = json.loads(line)
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            issues.append("non-JSON Go test output")
+            continue
+        if not isinstance(event, dict) or not isinstance(event.get("Action"), str):
+            issues.append("invalid Go test event")
+            continue
         action = event["Action"]
         name = event.get("Test")
         if action == "build-fail" or event.get("FailedBuild"):
