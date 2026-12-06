@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"agentisland.local/core/redact"
@@ -196,5 +197,34 @@ func TestEarlierMappingSurvivesAFailedWrite(t *testing.T) {
 	loaded, err := Open(dir, key).Snapshot()
 	if err != nil || loaded["[[PHONE_1]]"] != samplePhone {
 		t.Fatalf("the previous mapping no longer restores: %+v, %v", loaded, err)
+	}
+}
+
+// TestMappingDirectoryIsPrivateToTheUser pins the boundary the sealed bytes
+// cannot provide on their own. The mapping is encrypted, but the directory
+// that holds it is what decides who may read, copy or replace the file:
+// widening it to 0o755 left every existing test green, so nothing was guarding
+// the one permission that makes the encryption worth anything locally.
+func TestMappingDirectoryIsPrivateToTheUser(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "redact")
+	store := Open(dir, []byte("test-key"))
+	if _, err := store.Add(map[string]string{"[[EMAIL_1]]": "synthetic-value-1"}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("the store must create its directory: %v", err)
+	}
+	// The store runs on POSIX and Windows; only POSIX carries group/other bits,
+	// so the assertion is limited to the platforms where the mode means something.
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("the mapping directory must not be readable by group or other: %v", info.Mode().Perm())
+	}
+	mapping, err := os.Stat(filepath.Join(dir, FileName))
+	if err != nil {
+		t.Fatalf("the sealed file must exist: %v", err)
+	}
+	if runtime.GOOS != "windows" && mapping.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("the sealed mapping must not be readable by group or other: %v", mapping.Mode().Perm())
 	}
 }
