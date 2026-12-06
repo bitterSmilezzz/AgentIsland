@@ -6305,6 +6305,13 @@
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
     {
+      "id": "BUG-050",
+      "title": "我误建了与既有检查项重复声明的 not01.notifyintake",
+      "status": "closed",
+      "requirement": "NOT-01",
+      "evidence": "add7e4a5 里新增了一个名为 not01.notifyintake 的检查项，声明 test_files=[go-desktop/internal/uiassets/notify_latency_test.go]；而 not01.intakelatency 早已登记同一文件，登记门禁的 audit 报出「duplicate check ids for go-desktop/internal/uiassets/notify_latency_test.go: not01.intakelatency, not01.notifyintake」。根因是我先前用 \"notifyintake\" 这个键名判断是否存在，而未核对覆盖说明里写的是名字、登记里用的是另一个 id。修法：删除该重复项及其在 ci/fast 与 NOT-01.checks 中的引用，并把覆盖说明里那句「各有独立登记检查项」一并回退 —— 保留它会让读者以为入队延迟是新补的覆盖。已在 514cf67b 撤回；本机 test-test-registry 27 项 OK、89 个 go 检查项均可选中。口径：add7e4a5 被紧随的 514cf67b 取代，没有独立 CI 回执，故本条只据本机门禁与树内容判定，不主张它曾有一次红运行。"
+    },
+    {
       "id": "BUG-049",
       "title": "GW-13 消融门禁把编译失败算作预期断言失败",
       "status": "closed",
