@@ -344,9 +344,10 @@
       "title": "Provider、API key、订阅及认证适配",
       "checks": [
         "gw01.refreshui",
-        "gw01.connectionsui"
+        "gw01.connectionsui",
+        "gw01.authgate"
       ],
-      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。待做：认证探测",
+      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。待做：接入设置界面的「测试连接」入口。认证探测本体已落地（gw01.authgate）：refresh_token 交换、按声明路径取余额与套餐、传输策略在发字节前判定，四处隔离变异均被拒；界面入口尚未接线。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -5802,6 +5803,35 @@
         "host_os 只有 windows：本机与 macOS 上 pipeline 会判 blocked（返回码 3），不进入 ci/fast 的计分面，实际执行者是 .github/workflows/build.yml 的 Windows job 步骤。执行器依据 plan.windows-hook 的 test_files 识别所有已声明用例并逐条要求 RUN/PASS；本机隔离副本新增第五条测试，全部选中时通过，漏掉时失败并点名。专项已在工作树中提前到整包测试之前，等待这版的原生回执。",
         "原生回执 47680608012（22f67d57）：Windows job 第 9 步（专项）先于第 10 步（核心库整包）执行且均 success；专项日志逐条确认四条用例 RUN/PASS，FAIL 与 SKIP 均为 0。"
       ]
+    },
+    "gw01.authgate": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestProbe|TestExchangeRefreshToken)",
+        "./connections/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/connections/probe_test.go"
+      ],
+      "source": [
+        "GW-01 待做的「认证探测」：Go 侧此前只有表单层。新增 go-core/connections/probe.go，对已保存连接做只读探测——按 RFC 6749 用 refresh_token 换 access_token，再按用户声明的点分隔路径取余额与套餐。",
+        "传输策略复用保存路径同一个 transportPolicy：令牌端点、余额端点、相对路径所依附的 base URL 全部在写第一个字节前判定，明文远程一律拒绝、回环 http 放行；交换令牌与 access token 只放表单/请求头，不进 URL。",
+        "诚实规则：缺失的余额或套餐是 nil 而不是 0（0 是一个读数，缺失不是）；读数存在但不可解析是错误，与「没给」分开。余额接受 JSON 数字与十进制字符串两种形态（多家服务用字符串上报）。",
+        "隔离变异四处均命中指定断言：去掉令牌端点策略、去掉额度端点策略、把缺失余额折成 0、拒绝字符串读数。第一版变异有两处不可编译（未使用变量），已换成可编译形态后才计入证据。",
+        "凭证边界：RefreshTokenFunc 由调用方注入，本包不读环境或钥匙串；测试用闭包返回夹具值，不触及真实凭据。"
+      ]
     }
   },
   "agents": {
@@ -6004,7 +6034,8 @@
       "task10.mcpbridge",
       "not05.secretset",
       "gw13.reserveablation",
-      "gw13.tokenablation"
+      "gw13.tokenablation",
+      "gw01.authgate"
     ],
     "browser": [
       "not01.latencyui",
@@ -6220,7 +6251,8 @@
       "task10.mcpbridge",
       "not05.secretset",
       "gw13.reserveablation",
-      "gw13.tokenablation"
+      "gw13.tokenablation",
+      "gw01.authgate"
     ],
     "client": [
       "task04.claudeplanclient"
