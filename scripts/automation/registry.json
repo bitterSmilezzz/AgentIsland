@@ -465,9 +465,10 @@
       "title": "MCP、Skills、Memory 与上下文",
       "checks": [
         "task10.mcp",
-        "task10.memory"
+        "task10.memory",
+        "task10.mcpui"
       ],
-      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。 BUG-043 的固定时间戳夹具已获 macOS 门禁回执。 待做：跨设备记忆同步——先确定同步单位、冲突语义、凭据与加密边界。",
+      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。 BUG-043 的固定时间戳夹具已获 macOS 门禁回执。 **MCP 配置界面此前零覆盖**（2026-12-06 补）：app/ui/js/mcp-page.js 是 MCP 编辑的整个用户界面，但没有任何检查项覆盖它，task10.mcp 只覆盖 Go 侧三个包。现由 task10.mcpui 钉住三句行为承诺（读取配置不启动服务器、凭据只填环境变量名、写配置不重启客户端）与三类字段上限；五处变异各自被拒。 待做：跨设备记忆同步——先确定同步单位、冲突语义、凭据与加密边界。",
       "status": "partial"
     },
     "TASK-11": {
@@ -5545,6 +5546,29 @@
         "变异验证：分别删掉 progress 路径与 version 路径的 KnownPrivate 检查，各自被对应子用例拒绝（报 a credential-shaped body must be refused，分别落在 progress / new_version 子测试）。",
         "范围说明（重要）：KnownPrivate 只识别 sk-、sk_、ghp_、github_pat_、akia、xoxb- 六种前缀，不含 Google 的 AIza 形态——第一版用例把 AIza 写进断言后失败，那是测试假设写错、不是产品缺陷，已改正。「可识别」是一个比「所有可能的密钥格式」更窄的承诺，本项只验证前者。"
       ]
+    },
+    "task10.mcpui": {
+      "command": [
+        "node",
+        "scripts/test-mcp-page.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-mcp-page.mjs"
+      ],
+      "source": [
+        "2026-12-06 登记缺口：app/ui/js/mcp-page.js 是 MCP 配置的整个用户界面（158 行，含 pageMcp 与 hydrateMcp），全仓没有任何检查项覆盖它，也没有测试文件引用它。task10.mcp 只覆盖 Go 侧（mcp/ prompts/ skillspackage/）。这个页面上三句有行为含义的声明，删掉不会有任何门禁变红。",
+        "新增首个前端门禁，钉住三句承诺与三类形状：读取本机配置不启动 MCP 服务器；凭据只填环境变量名（字段标签与文案，且不得出现 password 字段）；运行中的客户端需要重新读取配置（写配置不重启客户端，页面不能暗示会）。",
+        "形状类判据：名称 80、URL 2048、args 131072 与 Go 侧上限一致（表单接受后端会拒绝的长度，表现为「保存按钮什么都没发生」）；不得出现启动控件或「启动服务器」字样；预览面板初始隐藏，确认写入与取消两个控件都存在。",
+        "变异五处各自被不同断言拒绝：把「不启动」改成「并启动」、删掉「只填写凭据变量名」、把「需要重新读取配置」改成「会自动生效」、加一个 data-mcp-launch 启动按钮、把 maxlength 80 改成 120。",
+        "范围：只覆盖 pageMcp 的渲染契约，不含 hydrateMcp 的交互（那需要真实 DOM 与 invoke 桩，属浏览器门禁范围，本机缺运行时）。"
+      ]
     }
   },
   "agents": {
@@ -5739,7 +5763,8 @@
       "gw10.credentialfiles",
       "gw10.mcpcredentials",
       "gw12.retryexclusions",
-      "task05.credentialbody"
+      "task05.credentialbody",
+      "task10.mcpui"
     ],
     "browser": [
       "not01.latencyui",
@@ -5947,7 +5972,8 @@
       "gw10.credentialfiles",
       "gw10.mcpcredentials",
       "gw12.retryexclusions",
-      "task05.credentialbody"
+      "task05.credentialbody",
+      "task10.mcpui"
     ],
     "client": [
       "task04.claudeplanclient"
