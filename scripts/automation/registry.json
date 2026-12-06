@@ -3150,7 +3150,8 @@
         "过期只接受 RFC 3339 或日期，其它写法拒收而不是猜；到期时间与 now 比较用 >= ，到点即拒绝。",
         "变异验证（隔离副本六条，均实测变红）：过期不拒绝、预算不拒绝、模型白名单不拒绝、范围条目不生效、无标记条目当范围，分别由 TestTokenAllowsAndRefuses 的对应用例与 TestAddressPrefixDoesNotMatchNeighbours 变红。",
         "未做：价格表与费用折算、分组级预算、令牌级账本导出（下一片）。",
-        "「*」通配补断言（2026-12-07）：配置里每个令牌都用 AllowModels [\"*\"]，但没有任何用例断言它必须放行任意模型 —— 把 modelAllowed 的 \"allowed == \\\"*\\\"\" 分支删掉后，整个 gateway 包仍全绿（服务器夹具用 \"*\" 只是顺带，请求名恰好能被字面匹配）。新增 TestWildcardModelListAdmitsAnyModel：四个不同模型名逐一放行，另加一条负对照（具体名单不放过未列模型）。两处变异（删分支、把通配恒假）各自命中该断言，报 a wildcard list must admit \"claude-sonnet-4\": token_model_denied。"
+        "「*」通配补断言（2026-12-07）：配置里每个令牌都用 AllowModels [\"*\"]，但没有任何用例断言它必须放行任意模型 —— 把 modelAllowed 的 \"allowed == \\\"*\\\"\" 分支删掉后，整个 gateway 包仍全绿（服务器夹具用 \"*\" 只是顺带，请求名恰好能被字面匹配）。新增 TestWildcardModelListAdmitsAnyModel：四个不同模型名逐一放行，另加一条负对照（具体名单不放过未列模型）。两处变异（删分支、把通配恒假）各自命中该断言，报 a wildcard list must admit \"claude-sonnet-4\": token_model_denied。",
+        "原生回执 47697631029（ff5e50c9）：三平台 job 均 success，macos-ci-evidence 的 ci 202/202、package 3/3，failed_or_blocked 为空，本项与 gateway.goparity、gw06.retry 逐项 passed。"
       ]
     },
     "gw13.budget": {
@@ -5883,7 +5884,8 @@
         "这轮反复踩到同一类错误：用例通过不等于断言被执行。同仓可以有两条链（Resolver.Resolve 走 resolve.go、RouteWithMode 走 conditions.go），把用例写在没被实现调用的那条上，改被测代码时用例照样绿。",
         "scripts/mutation-scan.py 用 go test -overlay 在临时副本里改被测代码，再跑该包测试：红 = 这段被守住，绿 = 没有任何断言守着它。锚点匹配不到时返回 null 而不是 false，死锚点与未守护分开。",
         "scripts/test-mutation-scan.py 是本轮的自检：两处已知被守住的变异（令牌 \"*\" 分支、首规则 break）都必须检出 guarded。实际扫描正是靠它发现通配那处是绿的——删掉 allowed == \"*\" 后整个 gateway 包仍全绿，随后补了 TestWildcardModelListAdmitsAnyModel 才转红。",
-        "范围限定：本项只自检扫描器本身可用。全仓逐个检查项的消融仍只有 gw13.* 与 automation.snapshot 那几项，不要把本项读成「全部断言已验证」。"
+        "范围限定：本项只自检扫描器本身可用。全仓逐个检查项的消融仍只有 gw13.* 与 automation.snapshot 那几项，不要把本项读成「全部断言已验证」。",
+        "原生回执 47698878628（4e2e89b3）：三平台 job 均 success，macos-ci-evidence 的 ci 203/203、package 3/3，failed_or_blocked 为空，本项逐项 passed。"
       ]
     }
   },

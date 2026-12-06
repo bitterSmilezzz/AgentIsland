@@ -14,7 +14,7 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `158a5aec` 为 GW-05 的「首规则」补断言：两条同时匹配的规则必须由声明顺序第一条胜，镜像顺序再验一次。已并入 gateway.goparity，隔离变异命中该断言。三平台全绿：[47694851885](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47694851885) |
+| 最近的改动 | `4e2e89b3` 把变异扫描固化为 scripts/mutation-scan.py + 自检检查项；`ff5e50c9` 用它扫出令牌「*」通配无断言，补 TestWildcardModelListAdmitsAnyModel 后变异转红。两轮均三平台全绿：[47698878628](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47698878628) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `c92d6694` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 201/201、`package` 3/3，`failed_or_blocked` 为空；`gw01.authgate`、`gw12.retryexclusions`、`gw13.tokenablation`、`gw13.reserveablation` 逐项 passed。[运行 47685622367](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47685622367) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
