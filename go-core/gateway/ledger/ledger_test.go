@@ -172,3 +172,52 @@ func TestEnforceRemovesOldSegments(t *testing.T) {
 		t.Fatal("old segment must be removed")
 	}
 }
+
+// TestEnforceRemovesSegmentsUntilUnderTheByteBudget pins the half of the bound
+// the age case cannot reach: a journal that is young but too large must be
+// trimmed from the oldest segment. Deleting the total>=MaxBytes accumulator
+// (total += 0) left the whole package green, because the only existing case
+// removes by age — a ledger that never trims by size grows until the disk says
+// no, and every request after that fails.
+func TestEnforceRemovesSegmentsUntilUnderTheByteBudget(t *testing.T) {
+	l, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two fresh segments whose combined size exceeds the byte budget. Their
+	// mtimes are now, so the age rule cannot be what removes them.
+	first, second := l.pathFor(1), l.pathFor(2)
+	half := MaxBytes/2 + 1
+	for _, path := range []string{first, second} {
+		if err := os.WriteFile(path, bytes.Repeat([]byte("x"), int(half)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := l.Enforce(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// The byte rule removes oldest-first until the total fits, so exactly one
+	// segment goes: the budget is MaxBytes and each segment is half of it plus a byte.
+	if _, err := os.Stat(first); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the oldest segment must be removed to fit the byte budget")
+	}
+	if _, err := os.Stat(second); err != nil {
+		t.Fatalf("the newest segment must survive: %v", err)
+	}
+	// And the rule stops as soon as it fits: a single segment under the budget
+	// is not removed just because the loop reached it.
+	l2, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	small := l2.pathFor(1)
+	if err := os.WriteFile(small, bytes.Repeat([]byte("x"), 1024), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := l2.Enforce(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(small); err != nil {
+		t.Fatalf("a segment inside the budget must survive: %v", err)
+	}
+}

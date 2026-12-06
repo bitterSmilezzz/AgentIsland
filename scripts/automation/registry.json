@@ -2814,7 +2814,8 @@
         "2026-11-29 B1 第二批：两段式请求账本——intent 在响应头前 fsync、result 流末写；",
         "intent 无 result 读时判 incomplete（不冒充成功）；未知 schema 版本隔离到 quarantine 并拒绝服务；",
         "轮转 ledger-<seq>.jsonl（intent/result 可跨段配对）；单条 ≤2 KiB、总量 ≤64 MiB 或 7 天；导出 JSONL。",
-        "8 条测试含负例。磁盘满行为与不完全用量口径随 B1 收尾接线。"
+        "8 条测试含负例。磁盘满行为与不完全用量口径随 B1 收尾接线。",
+        "账本容量淘汰补断言（2026-12-07，变异扫描发现）：Enforce 有两条淘汰规则（按年龄、按总字节），但只有 TestEnforceRemovesOldSegments 覆盖了按年龄那条。把 total += info.Size() 改成 total += 0 后整个 ledger 包仍全绿 —— 也就是说账本可以无限长到 MaxBytes(64MiB) 之上，只要每段都还年轻。新增 TestEnforceRemovesSegmentsUntilUnderTheByteBudget：两段各 MaxBytes/2+1 且 mtime 为当前，断言最旧段被移除、最新段存活；另加一例断言预算内的段不会被误删。两处变异（累计清零、去掉提前 break）各自命中不同断言。"
       ]
     },
     "gw11.cli": {
