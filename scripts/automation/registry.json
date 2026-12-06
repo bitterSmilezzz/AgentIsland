@@ -5734,7 +5734,8 @@
         "运行正则改为 ^TestWindows，原先的 ^TestWindowsHook 选不到这条新用例（Go 的 -run 按名字前缀匹配）——加用例而不同步正则，等于新断言从不执行。",
         "平台边界：本机那次是改构建约束的模拟执行，不等于原生回执；Windows 原生结论只由 d9d8586a 之后的新回执判定。",
         "原生回执 47640581907（8a9753ff）：Windows job 结论 success，第 8 步「运行 Windows 核心库测试」与第 13 步「运行 Windows 桌面测试」均 success；整份过程中日志 --- FAIL 与 --- SKIP 各 0 行，plan 包两次运行（整包与 ACL 判定步骤）都打印 ok。BUG-048 由此关闭。",
-        "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的命令因此加了 -v，使新回执能逐条列出 === RUN / --- PASS，把「这条断言真的执行了」变成可核对的事实。"
+        "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的命令因此加了 -v，使新回执能逐条列出 === RUN / --- PASS，把「这条断言真的执行了」变成可核对的事实。",
+        "profile 归属：host_os 只有 windows，而 ci 与 fast 在 macOS 与本机 runner 上跑；pipeline.py 的 missing_external 遇到 host not in host_os 直接判 blocked（返回码 3）。首次把它挂进 ci/fast 后，run 47640581907 与 47640753202 的「统一源码、浏览器及框架门禁」都是 failed=0、blocked=1、failed_or_blocked=[\"plan.windows-hook\"]，整轮 outcome=blocked。故本项单独挂 windows profile，不进 fast/ci；GW-11 的 requirements[].checks 仍保留它，但映射不等于在该平台执行。"
       ]
     }
   },
@@ -5936,8 +5937,7 @@
       "task04.claudeplanui",
       "gw14.consolepanel",
       "task10.mcpbridge",
-      "not05.secretset",
-      "plan.windows-hook"
+      "not05.secretset"
     ],
     "browser": [
       "not01.latencyui",
@@ -6151,8 +6151,7 @@
       "task04.claudeplanui",
       "gw14.consolepanel",
       "task10.mcpbridge",
-      "not05.secretset",
-      "plan.windows-hook"
+      "not05.secretset"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -6195,6 +6194,9 @@
       "pkg01.regressions",
       "pkg01.bundle",
       "pkg01.dist"
+    ],
+    "windows": [
+      "plan.windows-hook"
     ]
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",

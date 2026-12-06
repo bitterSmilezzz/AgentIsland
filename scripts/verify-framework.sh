@@ -110,7 +110,10 @@ note "external-prerequisite profiles (passed or explicitly unverified)"
 # Package is macOS-only. On macOS, a failed build or signature fails the verifier.
 run_profile package yes --check-timeout 600
 # Client verification requires an explicit opt-in and a pinned Claude Code CLI.
-for p in client; do
+# Windows is the mirror image: its only check targets host_os=windows, so every
+# other platform must report it as unverified rather than run it. "yes" means
+# blocked counts as unverified; it never counts as a pass.
+for p in client windows; do
   run_profile "$p" yes
 done
 
