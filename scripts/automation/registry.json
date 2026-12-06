@@ -268,10 +268,11 @@
       "checks": [
         "gw10.prompts",
         "gw10.skillspkg",
-        "gw10.extmatrix"
+        "gw10.extmatrix",
+        "gw10.credentialfiles"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 三项门禁覆盖：gw10.prompts（Instructions 与提示词）、gw10.skillspkg（技能包）、gw10.extmatrix（扩展适配矩阵与实现双向核对）。Rust 侧唯一独有项是 rust.default 全量套件。跨子系统的原生核心库回归由 AUTO-01 的 go.core 跟踪。 待做：Windows 上技能包管理为功能缺口——skillspackage 的 handle-relative 文件层（openat/mkdirat）只在 darwin 与 linux 存在，Windows 走 go-core/skillspackage/files_other.go 并统一返回 ErrUnsupportedPlatform。已按平台不支持实现并按平台区分断言（用例在无文件层平台断言 errors.Is(err, ErrUnsupportedPlatform) 后结束，不跳过，--- SKIP 仍为 0）；这是能力缺口不是等价实现，解封条件＝真写一套 Windows 句柄相对文件层（x/sys/windows 已在依赖里，events、gatewaylock、projectauth 有可参考的句柄与 DACL 用法）。该路线的产品决策来自一次问卷 60 秒超时自动选中（推荐项），不是用户的明确回答，用户仍可改选「实现 Windows 句柄层」。",
+      "coverage_note": "partial — Go 三项门禁覆盖：gw10.prompts（Instructions 与提示词）、gw10.skillspkg（技能包）、gw10.extmatrix（扩展适配矩阵与实现双向核对）。Rust 侧唯一独有项是 rust.default 全量套件。跨子系统的原生核心库回归由 AUTO-01 的 go.core 跟踪。 待做：Windows 上技能包管理为功能缺口——skillspackage 的 handle-relative 文件层（openat/mkdirat）只在 darwin 与 linux 存在，Windows 走 go-core/skillspackage/files_other.go 并统一返回 ErrUnsupportedPlatform。已按平台不支持实现并按平台区分断言（用例在无文件层平台断言 errors.Is(err, ErrUnsupportedPlatform) 后结束，不跳过，--- SKIP 仍为 0）；这是能力缺口不是等价实现，解封条件＝真写一套 Windows 句柄相对文件层（x/sys/windows 已在依赖里，events、gatewaylock、projectauth 有可参考的句柄与 DACL 用法）。该路线的产品决策来自一次问卷 60 秒超时自动选中（推荐项），不是用户的明确回答，用户仍可改选「实现 Windows 句柄层」。 **技能包拒绝凭据文件的规则原先无人守卫**（2026-12-06 补）：go-core/skillspackage/tree.go 的 credentialName 列了 auth.json / credentials.json / credentials / id_rsa / id_ed25519 并在 walk 里拒绝复制，但该包没有任何用例断言它。现由 gw10.credentialfiles 覆盖：五个名字逐个拒绝且文案点明「凭据」、无凭据的同形包必须能扫描（负对照）、隐藏文件同样拒绝；三处变异各自被不同断言拒绝。这是 SEC-01「密钥不进仓库」在技能包侧的落点。",
       "status": "partial"
     },
     "OPS-01": {
@@ -5424,6 +5425,34 @@
       "command_env": {
         "NOT06_UPDATE_SEMANTICS_GATE": "1"
       }
+    },
+    "gw10.credentialfiles": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestScanRefusesCredentialFiles$|^TestScanRefusesHiddenFilesToo$",
+        "./skillspackage/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/skillspackage/credential_files_test.go"
+      ],
+      "source": [
+        "2026-12-06 SEC-01「密钥不进对话/日志/仓库」在技能包侧的落点：go-core/skillspackage/tree.go 的 credentialName 列了五个名字（auth.json、credentials.json、credentials、id_rsa、id_ed25519）并在 walk 里拒绝复制，但本包**没有任何用例断言它**——删掉整个分支或少写一个名字，测试结果不变。这正是「重构时静默消失的规则」的形状。",
+        "新增两条用例：五个文件名逐个拒绝且拒绝文案要点明「凭据」；同名形状但不含凭据文件的包必须能扫描（负对照，否则「每次都失败」也会让循环通过）。另把点文件规则一并钉住（隐藏文件同样拒绝复制）。",
+        "变异验证三处，各自被不同断言拒绝：从 switch 里删掉 id_rsa → 报「id_rsa must not be copied into a skill package」；把整个 switch 收成空名 → 报「auth.json must not be copied into a skill package」；去掉 HasPrefix(name, \".\") → 报「a hidden file must not be copied into a skill package」。",
+        "平台：Scan 经 openDirectory 进入句柄相对文件层，Windows 上没有该层，故用例先走 platformGate —— 无文件层的平台断言 errors.Is(err, ErrUnsupportedPlatform) 后结束，不跳过（--- SKIP 仍为 0）。"
+      ]
     }
   },
   "agents": {
@@ -5614,7 +5643,8 @@
       "task04.ordering",
       "not01.queuesoak",
       "sec01.gatewaytls",
-      "not06.updatesemantics"
+      "not06.updatesemantics",
+      "gw10.credentialfiles"
     ],
     "browser": [
       "not01.latencyui",
@@ -5818,7 +5848,8 @@
       "not01.intakelatency",
       "not01.crashrecovery",
       "sec01.gatewaytls",
-      "not06.updatesemantics"
+      "not06.updatesemantics",
+      "gw10.credentialfiles"
     ],
     "client": [
       "task04.claudeplanclient"
