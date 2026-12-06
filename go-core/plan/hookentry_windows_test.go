@@ -62,18 +62,24 @@ func TestWindowsHookEntryUsesPowerShellForAScript(t *testing.T) {
 // stay recognisable and removable: an upgrade that orphaned it would leave a hook
 // the tool can no longer take out.
 func TestWindowsHookStillRecognisesAPOSIXShapedOwnerRecord(t *testing.T) {
-	legacy := HookEntry("'C:\\Tools\\agentisland.exe' --claude-plan-hook")
+	const command = "'C:\\Tools\\agentisland.exe' --claude-plan-hook"
 	value := map[string]any{"hooks": map[string]any{"PreToolUse": []any{
 		map[string]any{"matcher": "ExitPlanMode", "hooks": []any{map[string]any{
-			"type": "command", "command": "'C:\\Tools\\agentisland.exe' --claude-plan-hook", "timeout": float64(5),
+			"type": "command", "command": command, "timeout": float64(5),
 		}}},
 	}}}
-	if _, err := HookInstalled(value, &Owner{SchemaVersion: 1, Command: "'C:\\Tools\\agentisland.exe' --claude-plan-hook"}, "'C:\\Tools\\agentisland.exe' --claude-plan-hook"); err != nil {
-		// A legacy entry that is the only reserved hook is owned by whoever wrote it;
-		// with no owner marker it is a conflict, which is the pre-existing contract.
-		t.Fatalf("installed check on a lone legacy hook: %v", err)
+	owner := &Owner{SchemaVersion: 1, Command: command}
+	if installed, err := HookInstalled(value, owner, command); err != nil || !installed {
+		t.Fatalf("legacy hook must read back as installed: %v %v", installed, err)
 	}
-	_ = legacy
+	removed, err := EditHooks(value, false, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := hookGroups(removed)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("disabling must remove the legacy hook group: %v %v", rows, err)
+	}
 }
 
 // The entry the store writes has to stay readable by the store itself. On

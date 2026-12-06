@@ -515,7 +515,8 @@
         "gw11.credential",
         "gw11.sqldsn",
         "gw11.tooling",
-        "plan.windows-hook"
+        "plan.windows-hook",
+        "plan.windows-hook-proof"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。**原生套件失败面已清零**：d1edf6db（47429599904）实测 Windows 核心库 0 项、Windows 桌面 0 项、macOS 0 项，两个 job 与 macOS 的 Go 测试 step 结论均为 success，--- SKIP 为 0。回溯口径：核心库在 47374080303（59144824）实测 25 项失败（当时桌面步骤被跳过），f0ce053 起核心库 0 项（job 级 success），桌面步骤首次执行并暴露 18 项，经 833eda55（47394171864）修复后降至 10 项（消失 8 项 skillspackage、新增 0、SKIP 为 0），余 10 项为无关族；经 1002baa8（47408598598）修复后按两步实测为**核心库 0 项、桌面 2 项**（10 -> 2，消失 8、新增 0，SKIP 为 0），余 TestCapturedPlanBodyReachesTheBoundPlanGate 与 TestSkillsInspectCommand，已由 ed83ff7b 修、待回执；旧数字只覆盖核心库，不可与跨两步口径直接比较（39 -> 26 -> 25；26 那一版消失 13、新增 0，25 这一版再消失 1、新增 0，两版 SKIP 均为 0）；按包分组现余 skillspackage 25，gitworktree 族 3 项全部关闭（merge 归因 2 项 + 注册比较 1 项，后者由 sameDirectory 按 os.SameFile 比文件身份获原生证明）。消失的 13 = projectauth 2 + sessioncatalog 9 + gitworktree 2，根因分别是宿主 filepath.IsAbs 冒充策略的 macOS 路径语义、agents.codexRollout 只按 / 取基名、merge 失败被错报为 merge_conflict_aborted（实为 CI 无提交身份时 merge --no-ff 退出 128，已隔离复现并让失败携带 git stderr 与退出码、只对 exit 1 走 abort）。剩余的 gitworktree 1 项（TestCreateMakesADetachedWorktreeAtTheRequestedBase）由 0a934ae8 的路径归一尝试修正，但 EvalSymlinks 在 Windows 不展开 8.3 短名、该法不可靠，已改回按文件身份比较（sameDirectory：可 Stat 时用 os.SameFile，目录已删时比父目录身份加 basename）；该实现与其回归用例均无原生回执，只能称结构性正确。plan 5 项与 skills 2 项已获原生证明并从失败面消失，属历史证明、不计入当前 26。计数序列：91 → 46 → 41 → 47 → 45 → 39。已修的根因（获原生证明）：go-core/plan/config_store.go:93 的 Mode()&0o111 在 Windows 恒假，已收敛到 go-core/plan/filemode_windows.go；projectauth 的 2 项已定位到 go-core/projectauth/validate.go 的 validateProjects 用宿主 filepath.IsAbs 判 macOS 策略路径，改走 POSIX 语义；sessioncatalog 的 9 项已定位到 agents.codexRollout 的基名取法。其余族只按错误原话分组，尚未逐项定性。 go-core/installed 的 CLI 探测已按平台分流（001f5cff）：go-core/installed/executable_posix.go 看执行位，go-core/installed/executable_windows.go 改看扩展名并按 .exe/.com/.bat/.cmd/.ps1 枚举候选名——原实现用裸名字 Stat 且执行位恒假，Windows 上每个已安装 CLI 都被读成不存在。`!info.IsDir()` 留在共享调用点，因为 POSIX 目录默认带 0111，平台谓词单判权限会把同名目录报成程序；回归用例 TestScanCLIsDistinguishesADirectoryFromAProgram 守住该条件，变异去掉后用例红。Windows 侧结论仍只以原生回执为准。 Windows 的可执行后缀校验已接入 go-core/plan/filemode_windows.go。go-core/plan/config_store.go 仍按 POSIX 规则生成「单引号包裹的路径 + 一个参数」这一条 shell form 字符串。Claude Code 官方文档写明：Windows 上没有 Git Bash 时 shell form 由 PowerShell 执行，PowerShell 遇到只由引号包裹的 command 会打印出来而不执行，官方把它列为已知故障；官方给出的修复路径是「.exe 放进 command、参数放进 args 走 exec form（2.1.139 起）并加 onFailure=block」与「.ps1/.cmd/.bat 设 shell=powershell 且在引号路径前加 &」。go-core/plan/filemode_windows.go 放行 .exe/.com/.bat/.cmd/.ps1，而 exec form 只认可直接启动的真程序，故改造须按后缀分流；改动跨 go-core/plan/config_store.go 的 command()、go-core/plan/config.go 的 HookEntry/HookInstalled/EditHooks，以及 go-core/plan/config_apply.go 与 go-core/plan/config_restore.go 共 9 处消费点，并影响 Owner 记录与 revision 哈希，需一次性完成且保住旧格式的识别、移除与恢复。现有真实客户端门禁 scripts/test-claude-plan-client.py 只在 macOS 运行。 skills 的 2 名已获原生证明（47316594559 / a29b5123，47 到 45、0 新增、SKIP 为 0）：根因是夹具把 Windows 路径拼进 TOML 基本字符串、反斜杠被当转义起点，而同仓 go-core/skills/apply_test.go:97 本来就用单引号字面量，两处写法不一致正是该 bug 存在的原因。 Windows 技能包文件层的缺口与当前拒绝语义见 GW-10。 plan 捕获的平台身份已实现（待原生回执判定）：新增 go-core/plan/identity_linux.go（stat 的 Dev/Ino）与 go-core/plan/identity_windows.go（句柄取 VolumeSerialNumber 与 FileIndex、创建时间取 CreationTime），go-core/plan/identity_other.go 收缩为 !darwin && !linux && !windows；四个平台文件统一到 platformIdentity(info, path) 一个入口，全部字段取自同一次读取——Windows 分三次开句柄会在替换间隔里混出两个文件的字段，恰是该机制要检测的情形，故不设缓存。go-core/plan/source.go 的 identityOfInfo 现在同时接收 os.FileInfo 与真实路径：Windows 的 os.FileInfo.Name 只有基名，用它开句柄会失败并留下全零身份。三平台构建与本机 plan 测试通过，GOOS=linux 与 GOOS=windows 的 go vet 干净；Windows 侧改用 FILE_READ_ATTRIBUTES 打开句柄（desired access 传 0 时 GetFileInformationByHandle 在某些文件系统上会被拒，留下全零身份而交叉编译看不出来）。**37420a7（47443058541）的 Windows 核心库与桌面两步均 success、0 失败，plan 捕获在 Windows 上走真实分支由此获原生证明。** Linux 核心库原生验收**已取得回执并解封**（2026-12-06）：.github/workflows/build.yml 的 linux-core job 在 47601737685（7f46f3d3）里「运行 Linux 核心库测试」与「检查 Linux plan 捕获并发」两步均 success，整份日志 --- FAIL 与 --- SKIP 均为 0、54 个包级 ok 行、日志非空；上一份 47574831448（bcc6ee53）同样三步全绿。故该项不再是待做，后续由 CI 常态守着。**三平台全绿回执**（47601737685 / 7f46f3d3，2026-12-06）：Windows、Linux 核心库、macOS 三个 job 结论均为 success（macOS 31 个步骤无非成功项）；下载的 macos-ci-evidence 里 ci profile 186/186 项 passed、package 3/3 项 passed，两份的 failed_or_blocked 均为空，selected_checks 与 checks 逐项一致即无漏跑。该回执覆盖 BUG-042 的结构性改动与 4ca2f037 之前的登记改动。 ed83ff7b（47411200573）实测核心库 1 项、桌面三步 skipped：该 1 项是回归——把平台谓词塞进 verifiable() 使纯判据依赖宿主，已改回纯判据并把能力判断移到 resolveSource。 **macOS job 曾长期红、现已关闭**：47383889334、47394171864、47411200573、47413465048 的 macOS job 均为 failure（失败步骤「Go 测试」，长期只有 TestMergeReportsTheCauseInsteadOfAContradictoryAbort）。根因是我引入的：git 的身份回退无法确定性移除（实测把 GIT_* 身份变量全清、global 与 system config 置空、并设 user.useConfigOnly=true 后，merge 在 macOS 仍以 0 退出），故「假设无身份」的用例在主平台必然失败。修法改为 helper-process 假 git（把测试二进制复制成 git/git.exe，以 AGENTISLAND_FAKE_GIT 标记重执行）确定性触发 exit 128 与真实诊断；PATH 用 os.PathListSeparator 拼接，Windows 用 git.exe。变异 conflicted() 恒真后该用例变红，证明分类确被执行。**a9f285a3（47422981670）的 macOS job 结论为 success，该 1 项已获原生证明关闭。** installed 的 CLI 探测已获原生证明：47458594877（001f5cff）的 Windows job 八步全 success（含运行 Windows 核心库测试与桌面测试），即按扩展名枚举候选名与扩展名判可执行的实现在目标平台上通过。 Windows ACL 相关历史回执及自建文件修复见 BUG-040。 待决：Windows 文件所有者与 DACL 的隐私边界——当前要求所有者为当前用户，基本 allow 的 trustee 允许当前用户、SYSTEM 与 Administrators，其他 allow 类型拒绝。CI 已证明管理员令牌创建的普通文件可能由 Administrators 所有。 解封条件＝先在需求或 ADR 里定下 Windows 的私密边界，再据此调整 go-core/plan/filemode_windows.go 的 systemTrustee 与对应 Windows 用例。 待验：真实钥匙串生命周期、真实上游 E2E、Windows 上 plan 捕获的客户端执行。待做：Windows DPAPI 待接。 plan.windows-hook 覆盖 Windows 上 hook 条目按后缀分流（exec form 与 PowerShell shell form）及旧记录识别。 三平台全绿回执（2026-12-06，run 47645359440 / 4d2a0aaf）：macOS、Windows、Linux 核心库三个 job 结论均为 success，逐 job 取全部步骤无任何非 success 项；macOS 的「统一源码、浏览器及框架门禁」failed=0、blocked=0、total=198、outcome=passed、failed_or_blocked 为空；Windows 的「运行 Windows 核心库测试」与「运行 Windows 桌面测试」两步 success；三份 job 日志均非空（58479/31895/21627 字节），--- FAIL 与 --- SKIP 各 0 行，故零命中不是空扫描。这条把两件事一起钉住：plan.windows-hook 移出 ci 后不再阻塞 macOS，且 automation.verifier 的夹具修正生效。",
@@ -3591,9 +3592,8 @@
         "未做：币种与汇率、会话或项目维度计费、价格历史版本、跨进程预留（当前预留是进程内状态）。",
         "清理 Reservation.settled 死字段：重复结算的保障从来都是 claims map 在首次 settle 时删除条目，字段从未被读写却让读者以为有第二道防线。删掉它并在 Settle 注释里写清真正的保障；TestSettlementReleasesTheClaim 既有用例已经覆盖重复结算不释放他人的 claim。",
         "【跨检查项重叠】TestTokensAre 与 TestUndeclaredBudgetNever 前缀还会选中 token_test.go / reserve_test.go 里的用例，token_test.go 归 gw13.token。本检查项关心在途预留与结算，token 关心令牌准入，靠本说明区分。",
-        "2026-12-06 加强并取证：TestRecordedAndInFlightAreAddedTogether 原夹具是 Reserve(30, 80, 100)，recorded=80 与 estimate=30 两条判据都能拒绝它，因此分不出是「把在途算进去」还是「已记录本就超预算」在起作用——实测把 estimate 那一半去掉后该用例仍 PASS。现改为 Reserve(90, 20, 100)：recorded 20 远低于预算、在途为零，只有把两者相加才会拒绝；另补一例 recorded=0 但在途 60 再请 50，只有 in-flight 那一半能拒绝。",
-        "可重复运行的消融证据：scripts/ablate-gw13-reserve.py 在临时副本里把 Reserve 的两道判据整块替换成「只看已记录用量」（这正是该账本被引入时要防的原始 bug），跑上述两条用例，两条都变红且失败消息分别为 reserve_test.go:20 的 the second claim must be refused, not admitted on the recorded spend alone 与 :41 的 recorded and estimate must be combined before deciding；基线在未修改树上通过。",
-        "口径说明：该脚本按门禁现有 field 语义（mutant_false_green=true 表示「去掉该能力后检查仍通过」）会返回非 0，因为本例的正确现象是「去掉就变红」——这恰好说明贪不到空洞覆盖，故未把本项登记为 discriminating_by，只把证据写在这里。两道判据本身互相冗余（任一即可拒绝常规用例），单行消融仍 PASS 属预期，不是缺陷。"
+        "2026-12-06 加强预留用例：已记账 30、在途占用 40、新请求预估 31，任意两项合计都在预算 100 以内，三项合计 101 须拒绝；新请求预估为 30 时恰好用满预算，须允许。",
+        "scripts/test-gw13-reserve-ablation.py 将两道预算判断整体替换为只看已记账用量，核对上述用例与 TestTwoInFlightRequestsCannotBothCrossTheBudget 各自的失败断言。"
       ]
     },
     "gw03.multimodal": {
@@ -5741,8 +5741,9 @@
         "运行正则改为 ^TestWindows，原先的 ^TestWindowsHook 选不到这条新用例（Go 的 -run 按名字前缀匹配）——加用例而不同步正则，等于新断言从不执行。",
         "平台边界：本机那次是改构建约束的模拟执行，不等于原生回执；Windows 原生结论只由 d9d8586a 之后的新回执判定。",
         "原生回执 47640581907（8a9753ff）：Windows job 结论 success，第 8 步「运行 Windows 核心库测试」与第 13 步「运行 Windows 桌面测试」均 success；整份过程中日志 --- FAIL 与 --- SKIP 各 0 行，plan 包两次运行（整包与 ACL 判定步骤）都打印 ok。BUG-048 由此关闭。",
-        "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的命令因此加了 -v，使新回执能逐条列出 === RUN / --- PASS，把「这条断言真的执行了」变成可核对的事实。",
-        "profile 归属：host_os 只有 windows，而 ci 与 fast 在 macOS 与本机 runner 上跑；pipeline.py 的 missing_external 遇到 host not in host_os 直接判 blocked（返回码 3）。首次把它挂进 ci/fast 后，run 47640581907 与 47640753202 的「统一源码、浏览器及框架门禁」都是 failed=0、blocked=1、failed_or_blocked=[\"plan.windows-hook\"]，整轮 outcome=blocked。故本项单独挂 windows profile，不进 fast/ci；GW-11 的 requirements[].checks 仍保留它，但映射不等于在该平台执行。"
+        "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的登记命令曾加 -v，但旧 Windows workflow 从未调用该命令，逐条回执仍缺。",
+        "profile 归属：host_os 只有 windows，而 ci 与 fast 在 macOS 与本机 runner 上跑；pipeline.py 的 missing_external 遇到 host not in host_os 直接判 blocked（返回码 3）。首次把它挂进 ci/fast 后，run 47640581907 与 47640753202 的「统一源码、浏览器及框架门禁」都是 failed=0、blocked=1、failed_or_blocked=[\"plan.windows-hook\"]，整轮 outcome=blocked。故本项单独挂 windows profile，不进 fast/ci；GW-11 的 requirements[].checks 仍保留它，但映射不等于在该平台执行。",
+        "Windows job 新增必过的专项步骤。scripts/automation/windows_hook.py 读取登记的命令，将 -v 换成 -json，要求四条指定用例逐一产生 run 和 pass。旧记录用例要求读回已安装，禁用后必须移除旧组。本机隔离副本验证完整选择通过，改回 ^TestWindowsHook 后 Go 仍返回 0，但执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并返回 1。原生逐条结果待新回执。"
       ]
     },
     "gw13.reserveablation": {
@@ -5761,9 +5762,8 @@
         "scripts/test-gw13-reserve-ablation.py"
       ],
       "source": [
-        "gw13.reserve 的消融证据，每次门禁都会真的跑一遍，而不是只在文档里声明「用例能拒错」。脚本在临时副本里把 Reserve 的两道判据整块换成「只看已记录用量」（这正是并发预算预留被引入时要防的原始 bug），再跑两条用例：基线在未修改树上通过，变异后两条都失败并各自打出设计好的消息（reserve_test.go:20 的 the second claim must be refused, not admitted on the recorded spend alone、:41 的 recorded and estimate must be combined before deciding）。",
-        "口径：payload 里字段名是 ledger_removal_red 而不是 mutant_false_green。前者为 true 表示「去掉该能力后检查变红」，后者在本仓既有语义里表示「去掉该能力后检查仍通过」。本项的正确现象是前者，若硬套后者会读成「这一格是空的」，与实测相反，故不套用。",
-        "两道判据互相冗余（任一即可拒绝常规用例），所以单行消融仍会通过，属预期而非缺陷；脚本注释与这里都写明，避免下一个人把它误判成「删一行就假绿」。"
+        "脚本用同一组测试先核对基线通过，再在隔离副本中把预留判断替换为只看已记账用量。必须观察到两条指定用例各自命中预期失败消息。",
+        "scripts/automation/go_ablation.py 核对 Go JSON 测试事件和预期断言消息。编译失败、缺少测试结果和零用例选择均不能成为拒错证据。"
       ]
     },
     "gw13.tokenablation": {
@@ -5782,9 +5782,28 @@
         "scripts/test-gw13-token-ablation.py"
       ],
       "source": [
-        "gw13.token 的消融证据，每次门禁都会真跑：在三个独立副本里分别拆掉一道判据，再跑那三条用例。",
-        "三处均能被抓到（defence_removal_red 全为 true、mutant_returncode 全为 1）：(1) 把 p.Used >= p.Budget 放宽成 >，恰好落在额度上的请求应被拒绝而非放行；(2) 把过期检查挪到预算之后，过期令牌必须报过期而不是模型拒绝；(3) 去掉 p.Budget != 0 守卫，零预算会被读成「已花完」而不是「未声明」。",
-        "与前两轮的 gw13.reserveablation 同口径：payload 用 defence_removal_red 而不是 mutant_false_green——后者在本仓语义是「去掉能力后检查仍通过」，本项要证明的是相反方向。三条都红，说明这一格的三个判据各自被真实断言保护，未发现空洞覆盖。"
+        "基线须通过三条指定断言。三个隔离实验分别验证到达预算上限即拒绝、同时过期且预算耗尽时优先报告过期、预算未声明时仍可使用。",
+        "过期优先级实验交换两个完整判断分支，保留各自的拒绝码。变异须让 TestTokenAllowsAndRefuses/expired_and_budget_reached 观测到 token_budget_exceeded 并命中预期断言。",
+        "scripts/automation/go_ablation.py 核对各指定用例的 Go JSON 事件与断言消息，拒绝编译失败和零用例选择作为证据。"
+      ]
+    },
+    "plan.windows-hook-proof": {
+      "command": [
+        "python3",
+        "scripts/automation/windows_hook.py"
+      ],
+      "host_os": [
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/automation/windows_hook.py"
+      ],
+      "source": [
+        "Windows job 的整包步骤非 verbose，日志里没有逐条 === RUN；而且旧记录用例此前只断言「无 owner 标记时不算已安装」，等于不检查任何东西。故新增必过步骤：读取 plan.windows-hook 登记的命令、把 -v 换成 -json，要求四条指定用例逐一产生 run 与 pass。",
+        "本机（darwin）隔离副本把 Windows 分支改到当前平台后实测两条路径：完整选择时四条都 RUN/PASS 且退出 0；把 -run 改回 ^TestWindowsHook 时 Go 仍返回 0（no tests to run 也算通过），执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并退出 1。",
+        "host_os 只有 windows：本机与 macOS 上 pipeline 会判 blocked（返回码 3），不进入 ci/fast 的计分面，实际执行者是 .github/workflows/build.yml 的 Windows job 步骤。原生逐条结果只由新回执判定。"
       ]
     }
   },
@@ -6249,11 +6268,19 @@
       "pkg01.dist"
     ],
     "windows": [
-      "plan.windows-hook"
+      "plan.windows-hook",
+      "plan.windows-hook-proof"
     ]
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
+    {
+      "id": "BUG-049",
+      "title": "GW-13 消融门禁把编译失败算作预期断言失败",
+      "status": "open",
+      "requirement": "GW-13",
+      "evidence": "旧版令牌和预留消融脚本用任意非零退出判定变异被捕获，缺少编译错误和指定断言的区分；旧过期顺序变异还改变了拒绝码。现核对真实 Go 测试事件和精确失败消息，交换完整过期与预算分支，并补同时过期和耗尽预算的夹具。本机实测两项脚本都拒绝编译错误和零用例选择，四个有效实验命中五条指定断言。**本机证据不是原生回执**，故本条保持 open：收口条件为新推送 run 的 macos-ci-evidence 里 gw13.reserveablation 与 gw13.tokenablation 均为 passed，且 macOS/Windows/Linux 三个 job 结论全 success。"
+    },
     {
       "id": "BUG-048",
       "title": "Windows exec form 的 hook 装得上却读不回：reserved 计数只读 command 不读 args",

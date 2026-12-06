@@ -20,6 +20,7 @@ func TestTokenAllowsAndRefuses(t *testing.T) {
 		expect string
 	}{
 		{"expired", func(p *TokenPolicy) {}, "m", "127.0.0.1", now + 1000, TokenExpired},
+		{"expired and budget reached", func(p *TokenPolicy) { p.Used = 100 }, "m", "127.0.0.1", now + 1000, TokenExpired},
 		{"budget reached", func(p *TokenPolicy) { p.Used = 100 }, "m", "127.0.0.1", now, TokenBudgetExceeded},
 		{"budget exceeded", func(p *TokenPolicy) { p.Used = 200 }, "m", "127.0.0.1", now, TokenBudgetExceeded},
 		{"model denied", func(p *TokenPolicy) {}, "other", "127.0.0.1", now, TokenModelDenied},

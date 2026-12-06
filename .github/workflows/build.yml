@@ -183,3 +183,8 @@ jobs:
         run: go -C go-desktop vet ./...
       - name: 运行 Windows 桌面测试
         run: go -C go-desktop test -count=1 ./...
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 运行 Windows plan hook 专项测试
+        run: python scripts/automation/windows_hook.py

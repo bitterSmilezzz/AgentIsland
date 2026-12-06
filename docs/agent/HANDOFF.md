@@ -14,12 +14,12 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `4d2a0aaf` 修 `automation.verifier` 的夹具（`windows` profile 加入 opt-in 循环后计数断言过期）；`f5667091` 把只适用 Windows 的 `plan.windows-hook` 移出 `ci`/`fast`、单列 `windows` profile；`8a9753ff` 修 `d9d8586a` 引入的 hook 读回回归（BUG-048）。三平台全绿：[47645359440](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47645359440)。 |
+| 最近的改动 | 本地 BUG-049 修正 GW-13 消融证据判定。Windows job 增加 `plan.windows-hook` 专项步骤，核对四条用例逐条运行和通过。本机验证选全通过、漏选一条失败；两处本地改动均待目标平台 CI 回执。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `4d2a0aaf` 的 macOS、Windows、Linux 核心库三个 job 均 success，逐 job 全部步骤无任何非 success 项；macOS 门禁 `failed=0`、`blocked=0`、`total=198`、`outcome=passed`、`failed_or_blocked` 为空；三份日志非空且 `--- FAIL` 与 `--- SKIP` 各 0 行。[运行 47645359440](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47645359440) |
+| 最近完整回执 | `52fd2b4a` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包的 `ci` 200/200、`package` 3/3，`gw13.reserveablation`、`gw13.tokenablation` 均为 passed，`failed_or_blocked` 为空。[运行 47657929554](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47657929554) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 203 条。`fast` 179、`ci` 199、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。新增的 `plan.windows-hook` 只在 Windows 原生运行（`host_os: ["windows"]`）。 |
-| 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。BUG-048（Windows exec form 的 hook 读不回）已由 `8a9753ff` 的 Windows 原生回执关闭，见 registry。 |
+| 检查项 | 205 条。`fast` 180、`ci` 200、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 1。 |
+| 未修 bug | BUG-020、BUG-038、BUG-040、BUG-049。BUG-049 本机复验通过，等待对应提交的 macOS CI 证据包。其他环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
