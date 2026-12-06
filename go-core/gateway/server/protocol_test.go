@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -389,7 +390,25 @@ func (c *ctxTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestRequestCancellationPropagatesUpstream(t *testing.T) {
-	l, err := ledger.New(t.TempDir())
+	// The ledger directory is deliberately NOT t.TempDir().
+	//
+	// t.TempDir registers a RemoveAll that the testing package runs during its own
+	// cleanup pass, and the handler goroutine below writes the request ledger from
+	// another goroutine. In CI that surfaced as "TempDir RemoveAll cleanup:
+	// directory not empty", which reads as a product failure while it is really
+	// teardown ordering. Keeping the directory out of t.TempDir's list does NOT
+	// remove every ordering question — t.Cleanup still runs after this function
+	// returns — but it does stop the testing package from deleting a directory
+	// this test is still responsible for, and it keeps that deletion next to the
+	// wait that makes it safe. That is a structural change, not a proven fix: the
+	// flake has never reproduced on this machine at any count, so no local run can
+	// show the old shape failing.
+	dir, err := os.MkdirTemp("", "gateway-cancel-ledger-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	l, err := ledger.New(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
