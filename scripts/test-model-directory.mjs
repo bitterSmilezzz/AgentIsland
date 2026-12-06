@@ -128,3 +128,22 @@ assert.deepEqual(calls,['services','services','extensions']);
 assert.equal(panels.filter(panel=>!panel.hidden).length,1);
 assert.equal(panels.find(panel=>!panel.hidden).dataset.modelPanel,'extensions');
 console.log('PASS: category keyboard navigation, focus, current-category no-op, input/IME/modifier preservation, confirmation protection and single binding');
+
+// GW-02 需求原文是「配置目标与运行证据分开」：界面必须把「这里显示的是配置」与
+// 「是否真能生成、跑的是哪个模型」分开放。这两句声明此前只存在于渲染函数里，
+// 三个门禁脚本对它们零断言——删掉也不会变红。下面把声明连同它们不该出现的位置
+// 一起钉住，判据是文案本身：改成含糊说法（例如把「不发起生成请求」删掉换成
+// 「已就绪」）这里就红。
+const declaredHtml = modelDirectoryHtml({ revision: 'fixture' }, profiles, true, 'interfaces');
+assert.match(declaredHtml, /手动读取会访问所列地址，不发起生成请求/,
+  '接口视图必须声明手动读取不发起生成请求，否则「配置目标」会被读成「已能生成」');
+assert.match(declaredHtml, /认证仅显示变量名/,
+  '接口视图必须声明认证只显示变量名，否则截图会被当成凭据已注入');
+assert.match(modelDirectoryHtml({ revision: 'fixture' }, profiles, true, 'models'), /运行中的会话保持当前模型/,
+  '模型视图必须声明改配置不影响运行中的会话，否则「配置目标」会被读成「当前运行模型」');
+// 反向判据：没有可读档位时不许出现「配置目标」徽标——那是「已确实在用」的措辞，
+// 空目录里给出它就是把没测量说成已生效。
+const emptyHtml = modelDirectoryHtml({}, [], true, 'models');
+assert.doesNotMatch(emptyHtml, /配置目标/, 'no readable profile must not be labelled as a configured target');
+assert.match(emptyHtml, /尚未指定模型/, 'empty catalog must say so instead of implying a target');
+console.log('PASS: configuration target stays separate from generation evidence (declarations pinned both ways)');

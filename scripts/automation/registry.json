@@ -219,7 +219,7 @@
         "gw02.profilepage"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 四项门禁覆盖 Rust 侧全部判据：gw02.modeldir（模型目录自定义 ID 与映射）、gw02.ifacemodels（档位与目录标识白名单）、gw02.profileui（形状断言）、gw02.profilepage（真浏览器回填与提交体）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。",
+      "coverage_note": "partial — Go 四项门禁覆盖 Rust 侧全部判据：gw02.modeldir（模型目录自定义 ID 与映射）、gw02.ifacemodels（档位与目录标识白名单）、gw02.profileui（形状断言）、gw02.profilepage（真浏览器回填与提交体）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。**「配置目标与运行证据分开」已补上可拒错断言**（2026-12-06）：需求原文要求把「显示的是配置」与「是否真能生成、跑的是哪个模型」分开放，界面早有声明文案（接口视图的「手动读取会访问所列地址，不发起生成请求」与「认证仅显示变量名」、模型视图的「运行中的会话保持当前模型」），但 gw02.modeldir 对它们**零断言**——删掉也不会变红。现已在 scripts/test-model-directory.mjs 末尾钉住三条声明，并加两条反向判据（无可读档位时不得出现「配置目标」徽标、空目录必须说「尚未指定模型」）。隔离副本三处变异各自被不同断言拒绝：删接口声明报「接口视图必须声明…」；把模型声明改写成「配置目标即为当前模型」报「模型视图必须声明…」；把空目录文案换成「已配置并生效」报未匹配 /尚未指定模型/。",
       "status": "partial"
     },
     "GW-07": {
