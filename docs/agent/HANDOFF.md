@@ -16,10 +16,10 @@
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 最近的改动 | `ed6ffe63` 修复 BUG-045 的凭据保存入口；`eb6ee069` 让取消用例在上游入场后同步收尾。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `eb6ee069` 的 Windows、Linux 核心库与 macOS job 均成功。macOS 证据包中 `ci` 198/198、`package` 3/3，检查清单与结果逐项一致，`gw11.serve` 已通过。[运行 47623001866](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47623001866) |
+| 最近完整回执 | `4654725e` 的 Windows、Linux 核心库与 macOS job 均成功。证据包中 `ci` 198/198、`package` 3/3，检查清单与结果逐项一致，`gw11.serve` 已通过。[运行 47624948008](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624948008) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 202 条。`fast` 178、`ci` 198、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
-| 未修 bug | BUG-020、BUG-029、BUG-038、BUG-040、BUG-042。环境前置和已知证据见 §6。 |
+| 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
@@ -111,17 +111,17 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 - **NOT-02 异步 DSN 退信**：本构建明确收不到（`go-core/remote/notifier.go` 注释自陈），需常驻 DSN 接收端。
 - **GW-14 真实通知通道端到端**：本机无任何通道凭据；SMTP 只支持 465 隐式 TLS（ADR 0005，有意收窄）。
 
-## 6. 环境前置与五条未修 bug
+## 6. 环境前置与已复验缺陷
 
 | 项 | 现状 | 缺了会怎样 |
 | :--- | :--- | :--- |
 | `playwright` | 需 `npm i playwright` | 浏览器回归门禁**明确失败**，不跳过。本机 2026-12-06 实测 `~/Library/Caches/ms-playwright` 已不存在（`CHROMIUM_MISSING`），因此六项浏览器门禁本机无法复跑，只能靠 CI |
 | 隔离 VM | 来宾 macOS 27.0.1，宿主 27.2.1 | **BUG-020**：原生 VM 验收阻塞；不得放宽 `require_matching_builds`。解封要用户在来宾装系统更新（需管理员密码），用户操作 |
-| Rust 夹具再生 | 本机没有已安装的工具链。归档 Build 可手动触发，已确认运行检出 `9522ebe`。 | **BUG-029**：归档 `ci` 的 `gateway.goparity` 先重新生成十份夹具，再逐字节比较。主线 `eb6ee069` 的十份夹具与归档一致，本机 Go 对拍已通过，远端再生结果待收取。[运行 47624483489](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624483489) |
+| Rust 夹具再生 | 可通过 `gh workflow run build.yml --ref archive/rust-final-2026-11-29` 触发。 | **BUG-029 已关闭**。归档 `9522ebe` 的 `gateway.goparity` 重新生成十份夹具并逐字节比对通过。主线 `4654725e` 的十份夹具与归档相同。归档整轮因其他检查失败。[运行 47624483489](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624483489) |
 | Windows 原生运行 | 只有 CI 的 Windows runner | **BUG-038**（进程采样/完成历史/终止与窗口排列）与 **BUG-040** 的外部文件信任边界都只能在 Windows 原生证实；本机无法验证 PEB 读取。BUG-040 的判据之外还有一条**待拍板**：是否接受 `BUILTIN\Administrators` 群组所有的外部 `plan` 配置 |
 | Claude 订阅 | 未配置 | `client` profile 始终 blocked（`task04.claudeplanclient`）——这是「未验证」，不是「通过」 |
 
-**BUG-042 仍开放**。当前 `TestRequestCancellationPropagatesUpstream` 等上游进入传输层后再取消入站请求。handler 同步返回后先核对账本，再由 `t.TempDir` 清理目录。本机竞态模式连续 100 轮通过，断开上下文传播的反例被用例拒绝。原来的 CI 偶发清理错误仍缺复现证据。
+**BUG-042 已关闭**。取消用例由上游传输入场触发取消，同步等 handler 完成并核对账本后清理。本机竞态模式连续 100 轮通过，断开上下文传播的反例命中断言。同一份用例在 `eb6ee069` 和 `4654725e` 上两次原生三平台通过。历史失败保留在需求状态中。[初验](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47623001866) · [复验](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624948008)
 
 三条 planned 需求（NOT-03 运营商短信、NOT-04 手机推送、TASK-09 多机云执行）都需要外部环境。
 
@@ -178,5 +178,5 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 
 1. 先对齐工作树提交与 CI 回执，再根据 `scripts/automation/registry.json` 与 [需求状态](../需求状态.md) 选择当前切片。
 2. 受管理运行需要先定执行体和授权边界，其后推进 TASK-02、TASK-03、TASK-05、TASK-08。更新器形态与非账单会话身份各有独立的待决条件。[待决项对照](../spec/待决项对照.md)
-3. BUG-020 的原生 VM 验收需要与宿主 build 一致的来宾。BUG-029 的冻结真值再生需要归档 Rust 工具链。BUG-038 需要 Windows 桌面原生验收，BUG-040 的外部所有者信任范围需先定。BUG-042 保留偶发失败记录，收口应验证处理退出与目录清理的先后关系。
+3. BUG-020 的原生 VM 验收需要与宿主 build 一致的来宾。BUG-038 需要 Windows 桌面原生验收，BUG-040 的外部所有者信任范围需先定。
 4. 无需额外前置的工作仍可从生产入口推进。已有覆盖说明与实际执行范围不一致时，使用隔离夹具验证正常路径和拒绝分支，再更新登记。
