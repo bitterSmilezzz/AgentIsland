@@ -43,15 +43,33 @@ func TestQueueRejectsDuplicateIdentity(t *testing.T) {
 	}
 }
 
+// TestQueueConcurrentReadersAndWriters runs readers and writers at once and then
+// asserts the invariants that must survive the race.
+//
+// Why the assertions matter: until 2026-12-06 this test only pushed, read and called
+// group.Wait(). Nothing was checked afterwards, so a queue that silently dropped
+// every event, overran its capacity window or double-counted an identity would still
+// have passed — the test's name claimed precisely what it did not verify. A race-free
+// test that asserts nothing is how a concurrency bug survives a green suite.
+//
+// The invariants are the ones the queue promises elsewhere: the pending window never
+// exceeds pendingCap, and an identity pushed repeatedly never occupies more than one
+// slot (the ledger's de-duplication rests on that).
 func TestQueueConcurrentReadersAndWriters(t *testing.T) {
 	q := NewQueue()
+	const (
+		workers   = 4
+		perWorker = 100
+		// Each worker pushes this many distinct ids, cycled, so every id repeats.
+		distinct = 20
+	)
 	var group sync.WaitGroup
-	for worker := 0; worker < 4; worker++ {
+	for worker := 0; worker < workers; worker++ {
 		group.Add(1)
 		go func(worker int) {
 			defer group.Done()
-			for index := 0; index < 100; index++ {
-				_ = q.Push(Event{ID: string(rune('a' + worker*20 + index%20))})
+			for index := 0; index < perWorker; index++ {
+				_ = q.Push(Event{ID: string(rune('a' + worker*distinct + index%distinct))})
 				_ = q.Head()
 				_, _ = q.Find("a")
 				_ = q.PendingCount()
@@ -60,6 +78,28 @@ func TestQueueConcurrentReadersAndWriters(t *testing.T) {
 		}(worker)
 	}
 	group.Wait()
+
+	// The pending window is bounded by pendingCap no matter how much concurrency
+	// arrived, because past that the queue evicts instead of growing.
+	if pending := q.PendingCount(); pending > pendingCap {
+		t.Fatalf("pending window overran its cap: %d > %d", pending, pendingCap)
+	}
+	// Recent answers what a reader would see, so it cannot report more than the cap.
+	if recent := len(q.Recent()); recent > pendingCap {
+		t.Fatalf("recent view overran the pending cap: %d > %d", recent, pendingCap)
+	}
+	// Every event that is still pending must be distinct: the id is the identity, and
+	// a duplicate means the same event was counted twice.
+	seen := map[string]bool{}
+	for _, event := range q.Recent() {
+		if seen[event.ID] {
+			t.Fatalf("the same identity appears twice in the pending window: %q", event.ID)
+		}
+		seen[event.ID] = true
+	}
+	if len(seen) == 0 {
+		t.Fatalf("%d pushes produced no pending events at all", workers*perWorker)
+	}
 }
 
 func TestQueueSnapshotKeepsAnIndependentHead(t *testing.T) {
