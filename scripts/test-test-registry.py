@@ -31,6 +31,46 @@ def discover(root):
     return found
 
 
+def audit_declared_files_are_committed(root, registry):
+    """Every test_files entry must exist in the committed HEAD tree.
+
+    This is deliberately NOT the rule that was withdrawn earlier. That one used
+    `git ls-files` — the index — and therefore failed ordinary work-in-progress
+    (a file you have staged but not committed is a normal state, not a defect)
+    while still being unable to prove the remote CI could run it.
+
+    Two things are different here:
+      - The question is "is this in HEAD", not "is this staged". Uncommitted work
+        stays green; only a file that was *never* committed is reported.
+      - It exists because a real defect got through: a new test file named
+        policy_credentials_test.go was matched by `.gitignore`'s `*credentials*`
+        rule, so it was never added. `git status` looked clean, every local gate
+        passed, and CI would have failed looking for a check whose test file did
+        not exist. The registry was already pointing at it.
+
+    Chinese filenames force two details: `core.quotepath=false` (otherwise git
+    octal-escapes them and the comparison misses real entries) and `-z` with NUL
+    separation (otherwise a quoted name could contain a newline and split into
+    two apparent entries).
+    """
+    try:
+        listing = subprocess.run(
+            ['git', '-c', 'core.quotepath=false', 'ls-tree', '-r', '-z', '--name-only', 'HEAD'],
+            cwd=root, capture_output=True, text=True)
+    except OSError as error:
+        return [f'cannot read the committed tree: {error}']
+    if listing.returncode != 0:
+        # No HEAD (fresh repository) or git unavailable: say so rather than pass.
+        return [f'cannot read the committed tree: {listing.stderr.strip() or listing.returncode}']
+    committed = {name for name in listing.stdout.split('\0') if name}
+    errors = []
+    for cid, entry in registry['checks'].items():
+        for path in entry.get('test_files') or []:
+            if path not in committed:
+                errors.append(f'{cid} declares a test file that is not committed: {path}')
+    return errors
+
+
 def audit_ci_prerequisites(registry, workflow):
     """Check the repository's explicit job/step/run layout, not arbitrary YAML/shell.
 
@@ -220,6 +260,10 @@ def audit(registry, discovered, root=ROOT):
     # 而它会把正常的未提交开发状态判成代码失败，让每次本地反馈都红，直到提交范围敲定。
     # 「干净检出能否跑通」是分发完整性问题，只能由远端 Actions 的真实结果回答。
     #
+    # The withdrawn rule (see docs/测试自动化交付.md 的 automation.tracked) asked git
+    # whether a file was *staged*. This one asks whether it is in the commit, which
+    # is the question that caught the .gitignore-swallowed test file.
+    errors.extend(audit_declared_files_are_committed(root, registry))
     workflow = root / '.github/workflows/build.yml'
     errors.extend(audit_ci_prerequisites(
         registry, workflow.read_text(encoding='utf-8') if workflow.is_file() else None))
