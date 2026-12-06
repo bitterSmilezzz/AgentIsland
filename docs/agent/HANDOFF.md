@@ -14,13 +14,12 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| HEAD | `8fca519e`，与 `origin/main` 同步，工作树干净 |
-| 版本 | `VERSION` = `0.1.0`；v0.1.0 已于 2026-11-29 作为 GitHub Release 发布 |
-| 门禁 | **ALL VERIFIED**：`ci` passed、`package` passed；`client` blocked（外部前置缺失，不算通过） |
-| 需求 | done 2 / partial 40 / planned 3（45 条） |
-| 检查项 | 190 条；profile 触达数：fast 166 / ci 186 / browser 12 / protocol 8 / package 3 / automation 21 / client 1 |
-| 未修 bug | 5 条：BUG-020、BUG-029、BUG-038、BUG-040、BUG-042（见 §6，全部是外部环境或待拍板） |
-| 可自行推进的实体工作 | 已基本挖尽。2026-12-05/06 两轮把能自证的部分做成了门禁：NOT-01 的 HTTP 受理 p95 与崩溃恢复、Windows ACL 族、Linux 核心库 job。剩余落在外部/取证/决策/不做四类阻塞里（见 [`docs/spec/未做项论证.md`](../spec/未做项论证.md)） |
+| 最近的测试改动 | `571c4e56` 已推送，对应 [CI 47618318312](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47618318312)。使用 `git status -sb` 查看接手时的分支状态。 |
+| 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
+| 最近完整回执 | `f7672bdb` 的 Windows、Linux 核心库与 macOS job 均成功。macOS 证据包中 `ci` 196/196、`package` 3/3，检查清单与结果逐项一致。[CI 47615827816](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47615827816) |
+| 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
+| 检查项 | 201 条。`fast` 177、`ci` 197、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
+| 未修 bug | BUG-020、BUG-029、BUG-038、BUG-040、BUG-042。环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
@@ -95,17 +94,12 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | `c077e17` | 修正 `task07.gitworktree` 的 `host_os`（纯 Go 包不该只限 darwin） |
 | `753c31b` / `ed08c2f` / `106025f` | 检查项范围审计从 20 项降到 0，收窄过宽正则边界 |
 
-## 4. 可以立即动手的实现型缺口（不需外部条件）
+## 4. Go 主线最近的回归覆盖
 
-按「不依赖用户拍板」筛出来的，剩下的都在决策后面：
-
-| 项 | 落点 | 备注 |
-| :--- | :--- | :--- |
-| GW-08 / GW-13 登记校准 | 覆盖说明 | 会话维度按 ADR 0061 写成「已定案不做 + 解封条件」，别再写成开放前置 |
-| 第六节：非账单会话身份 | `docs/spec/待决项对照.md` | 见 §2 末 |
-| SUP-01 编译后二进制分派 | 门禁 | 需先能在门禁里复用 `pkg01.bundle` 的构建产物；argv 解析层已由 `sup01.clidispatch` 覆盖 |
-| TASK-06 审查内容质量 | 自动化管线 | 闭环机制与形状门禁都已落地（`task06.reviewloop` 跑 `scripts/test-review-loop-contract.py`，口径见 `docs/spec/审查闭环口径.md`）。缺的是**真实审查 driver**：当前固定 `deterministic-mock`，真实 driver 被 `trusted_authorization_policy_unconfigured` 拦住，属 ADR 0040 授权边界——**这是决策，不是缺数据结构** |
-| OPS-01 分段判据 | `scripts/` 侧 | 与 ADR 0019「稳定高占用不扣分」口径要一起定，别单独加结论 |
+- GW-12 新增部分正文已发后截断的回归。上游只调用一次，账本记一条 `interrupted`，客户端收到已发正文，流没有结束标记。工具增量、已计费和已取消的路径仍缺逐条回归。
+- TASK-04 新增临时正文定时失效与方案采集界面的渲染测试。界面测试使用 Node 夹具，真实 WebView 与 Claude 客户端另按各自的门禁验收。
+- GW-14 新增前端观测面板读数渲染测试。空样本隐藏比率，已测得的零显示 `0.0%`，非有限值显示 `—`。
+- TASK-10 新增 MCP 预览及确认写入的桌面桥接测试。六类拒绝与预览阶段均保留目标配置原字节，确认后核对写入回执与备份。`571c4e56` 本机竞态测试连跑十次通过，其远端结果以 §0 所链 run 为准。
 
 ## 5. 还没查清的外部/取证项
 
@@ -182,24 +176,9 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | `docs/adr/README.md` | ADR 索引（含 0046 迁移、0061 账单分组键信任） |
 | `docs/workbench/implementation/` | 46 篇实施方案（Rust 时代设计，部分尚未移植） |
 
-## 10. 建议的下一步顺序
+## 10. 接手顺序
 
-**先说结论**：不依赖用户拍板或外部环境的实现型工作**已经挖尽**（2026-12-06 逐条复核）。
-证据是 `docs/spec/未做项论证.md` 的四类分档：外部 6 条、取证 8 条、决策 12 条、不做 5 条，
-其末节「还剩什么是本仓现在就能做的」结论为**没有无阻塞的实体项**；本轮又把两件「能自证」的事
-（NOT-01 的 HTTP 受理 p95、崩溃恢复）补成了门禁，并清掉一处登记漂移，候选确实见底。
-
-再做下去只有三种选择，**都必须先问用户**：
-
-1. **拿决策**。§2 的三条（受管理运行执行什么、更新器形态、非账单会话身份）各卡住一批需求；
-   第六节的会话身份还额外卡住 GW-05/GW-08/GW-12/SEC-02。**不要自己替用户选**——
-   `docs/spec/待决项对照.md` 里已有取舍表与推荐项，把表摆给用户即可。
-2. **拿权限/环境**。BUG-020 要用户在来宾装系统更新（管理员密码）；BUG-029 要装 Rust 工具链；
-   BUG-038/BUG-040 只能在 Windows 原生证实。这三件都要用户明确同意，尤其装 Rust 会改变本机环境。
-3. **继续做「把已做成的写准」这一类**。本仓反复栽在文档与登记漂移上（本轮又抓到一处：
-   `docs/spec/未做项论证.md` 已写「已解封」而 registry 仍写「待收取回执」）。
-   每轮收尾都值得跑一遍下面这套：生成器 `--write` 与不带参数两模式、`test-test-registry.py`、
-   `test-undone-coverage.py`、`report-check-scope.py`、`scan-secrets.sh`、`git diff --check`。
-
-接手时先跑一次门禁确认基线绿，再动任何文件。**本机缺 Playwright 浏览器运行时，
-六项浏览器门禁在本机必然失败**——那不是回归，别去「修」它。
+1. 先对齐工作树提交与 CI 回执，再根据 `scripts/automation/registry.json` 与 [需求状态](../需求状态.md) 选择当前切片。
+2. 受管理运行需要先定执行体和授权边界，其后推进 TASK-02、TASK-03、TASK-05、TASK-08。更新器形态与非账单会话身份各有独立的待决条件。[待决项对照](../spec/待决项对照.md)
+3. BUG-020 的原生 VM 验收需要与宿主 build 一致的来宾。BUG-029 的冻结真值再生需要归档 Rust 工具链。BUG-038 需要 Windows 桌面原生验收，BUG-040 的外部所有者信任范围需先定。BUG-042 保留偶发失败记录，收口应验证处理退出与目录清理的先后关系。
+4. 无需额外前置的工作仍可从生产入口推进。已有覆盖说明与实际执行范围不一致时，使用隔离夹具验证正常路径和拒绝分支，再更新登记。
