@@ -674,6 +674,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			failure.cool(s, route.Model, index)
 			// Only a retryable class may try another member, and only while the
 			// client has seen nothing: a 400 travels to the client unchanged.
+			//
 			if !failure.retryable || r.Context().Err() != nil {
 				http.Error(w, "upstream error", failure.status)
 				return

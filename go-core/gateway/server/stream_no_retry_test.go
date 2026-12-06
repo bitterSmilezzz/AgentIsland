@@ -67,3 +67,69 @@ func TestStreamFailureAfterPartialBodyIsNeverRetried(t *testing.T) {
 		t.Fatalf("a truncated stream is interrupted, not %q", entries[0].Status)
 	}
 }
+
+// TestStreamFailureAfterToolDeltaIsNeverRetried pins the retry exclusion the
+// requirement names first and nothing asserted before this: a tool delta that
+// has already reached the client must not be replayed.
+//
+// The partial-body case beside this one covers text, and text and a tool call
+// travel as different frames: a tool delta carries the call id and arguments,
+// so a retry would hand the caller a second call it may execute twice. The
+// exclusion cannot be inferred from the text case — the assertion has to name
+// the tool frame, otherwise a regression that only drops tool deltas would
+// still pass.
+// TestStreamFailureAfterToolDeltaIsNeverRetried pins the retry exclusion the
+// requirement names first: a tool delta that has already reached the client
+// must not be replayed.
+//
+// Two members are on purpose. With one member the retry budget already caps
+// calls at one, so `calls == 1` would hold even if the handler wrongly decided
+// to retry — a single-member probe cannot tell the two apart (verified: three
+// different mutants still passed). Here beta is a healthy upstream that would
+// answer if the request were retried, so `calls` on alpha is the actual
+// decision, and beta's zero count proves the request never moved on.
+//
+// Text and a tool call travel as different frames: a tool delta carries the
+// call id and arguments, so a replay would hand the caller a second call it
+// may execute twice. The text case beside this one cannot stand in for it.
+func TestStreamFailureAfterToolDeltaIsNeverRetried(t *testing.T) {
+	var textCalls, betaCalls int
+	alpha := probeWithHandler(t, "alpha", func(w http.ResponseWriter, r *http.Request) {
+		textCalls++
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_7\",\"type\":\"function\",\"function\":{\"name\":\"lookup\",\"arguments\":\"{\\\"id\\\":\\\"4\\\"}\"}}]}}]}\n\n"))
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		// End without a terminator: the upstream dropped after the tool delta.
+	})
+	beta := probeWithHandler(t, "beta", func(w http.ResponseWriter, r *http.Request) {
+		betaCalls++
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"second\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	})
+	s := newTestServer(t, selectionConfig([]*upstreamProbe{alpha, beta}, gateway.StrategyOrder))
+	w := ask(t, s, streamAsk)
+	// The tool delta that already left must be handed on, not withheld.
+	for _, want := range []string{"call_7", "lookup"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("the tool delta that was already streamed must reach the client: missing %q in %q", want, w.Body.String())
+		}
+	}
+	if strings.Contains(w.Body.String(), "[DONE]") || strings.Contains(w.Body.String(), "second") {
+		t.Fatalf("a truncated stream must not be continued or finished off: %q", w.Body.String())
+	}
+	if textCalls != 1 {
+		t.Fatalf("the failing member must be asked exactly once: %d", textCalls)
+	}
+	if betaCalls != 0 {
+		t.Fatalf("a failure after a tool delta must not fail over to another member: beta calls=%d", betaCalls)
+	}
+	entries := reconcile(t, s)
+	if len(entries) != 1 {
+		t.Fatalf("one attempt must be one ledger record: %d %+v", len(entries), entries)
+	}
+}

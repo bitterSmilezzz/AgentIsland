@@ -530,7 +530,7 @@
         "gw12.retryexclusions"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由与黏性是同一形态——**判据在库层、生产路径未接线**：go-core/gateway/conditions.go 提供 Route/Intent/IntentKind（resolved/unavailable/no_match）/RoutingMode（normal 降级到条件规则、strict 必须跟随意图否则报 unrouted）/Sticky，go-core/gateway/gateway_test.go 的 TestStrictModeRefusesInsteadOfFallingBack 与 go-core/gateway/parity_test.go 直调 Route 覆盖降级与严格模式；但全仓非测试代码对 `gateway.Route(` 零命中，IntentCache 也只在测试里构造。HTTP 入口走的是另一条**已接线**的链：s.router.Resolve 按请求事实解析请求名（规则→别名→原名），再由 findRoute 按解析结果查路由——所以条件规则与别名确实接进了入口，缺的是意图本身（没有意图来源，也没有可信会话身份）。本轮把两处口径并成同一事实：GW-05 此前写「未做：黏性与轮内一致性」、本条目此前写「已提供 Sticky（轮内一致）」，读起来互相矛盾；实际是库层有判据、server 未接线，两处现已逐字一致（含意图路由）。待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。 **重试禁区此前只有首字节之前那一半有断言**（2026-12-06 补）：需求原文四条禁区（已发工具 delta/部分正文/已计费/已取消）都属于字节离开之后的情形，原本没有任何用例钉住；它靠的是 SSE 分支进入后直接 return 的控制流，而不是判据——控制流一重构就会静默消失。现由 gw12.retryexclusions 钉住最有代表性的一条（部分正文已发后截断）：上游只被请求一次、账本一条 interrupted、不补 [DONE]；变异（流后加重试）报 calls=3 并变红。另三条仍需各自的夹具，尚未逐条补断言，不要在覆盖说明里读成四条都已覆盖。",
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由与黏性是同一形态——**判据在库层、生产路径未接线**：go-core/gateway/conditions.go 提供 Route/Intent/IntentKind（resolved/unavailable/no_match）/RoutingMode（normal 降级到条件规则、strict 必须跟随意图否则报 unrouted）/Sticky，go-core/gateway/gateway_test.go 的 TestStrictModeRefusesInsteadOfFallingBack 与 go-core/gateway/parity_test.go 直调 Route 覆盖降级与严格模式；但全仓非测试代码对 `gateway.Route(` 零命中，IntentCache 也只在测试里构造。HTTP 入口走的是另一条**已接线**的链：s.router.Resolve 按请求事实解析请求名（规则→别名→原名），再由 findRoute 按解析结果查路由——所以条件规则与别名确实接进了入口，缺的是意图本身（没有意图来源，也没有可信会话身份）。本轮把两处口径并成同一事实：GW-05 此前写「未做：黏性与轮内一致性」、本条目此前写「已提供 Sticky（轮内一致）」，读起来互相矛盾；实际是库层有判据、server 未接线，两处现已逐字一致（含意图路由）。待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。 **重试禁区此前只有首字节之前那一半有断言**（2026-12-06 补）：需求原文四条禁区（已发工具 delta/部分正文/已计费/已取消）都属于字节离开之后的情形，原本没有任何用例钉住；它靠的是 SSE 分支进入后直接 return 的控制流，而不是判据——控制流一重构就会静默消失。现由 gw12.retryexclusions 钉住最有代表性的一条（部分正文已发后截断）：上游只被请求一次、账本一条 interrupted、不补 [DONE]；变异（流后加重试）报 calls=3 并变红。另三条仍需各自的夹具。其中「已发工具 delta」这一条 2026-12-06 补了用例 TestStreamFailureAfterToolDeltaIsNeverRetried：两成员夹具，alpha 发完工具 delta 后断流、beta 是健康上游；断言 alpha 只被请求一次、beta 零次、账本一条记录、不补 [DONE] 也不续写第二个回答。 **但它目前只能称结构约束，不能称判据约束**：连试五种变异（copySSE 改状态码、attempt 把流式失败标可重试、绕过 SSE 分支改走 writeJSON、在 SSE 之后接 continue、移除 responseStarted 条件）时该用例一律仍 PASS —— 它钉的其实是「进入 SSE 分支后控制权不再回到重试逻辑」这一事实，而不是某个可注入的判据。 保留它的价值是防重构：有人把流式失败重新接回重试分支时它会红（真实运行时行为确实改变），只是当前实现下没有可最小化的变异能证明它。 顺带查明 go-core/gateway/server/fallback.go 的 responseStarted 是零调用死代码，且 httptest.ResponseRecorder 不实现 Written()，把它接进重试条件后对着 recorder 恒为 false、接线等于没接 —— 该改动已回退，未留在树里。 要让这一格变成判据约束，得先给流式路径一个可读的「已提交」信号（例如包装 ResponseWriter 记录是否已 WriteHeader），属结构改动而非补一条用例。与此同时「已计费」「已取消」两条仍未补断言。",
       "status": "partial"
     },
     "GW-13": {
@@ -5506,7 +5506,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestStreamFailureAfterPartialBodyIsNeverRetried$",
+        "^(TestStreamFailureAfterToolDeltaIsNeverRetried|TestStreamFailureAfterPartialBodyIsNeverRetried)$",
         "./gateway/server/"
       ],
       "host_os": [
@@ -5525,7 +5525,9 @@
           "新增用例走真实 SSE 分支：上游发一个真 delta 后不带终止符直接断开（就是部分正文已发出的形状），断言四件事——已发出的 delta 必须到达客户端（否则是第二次失败而不是重试）、不得补 [DONE] 冒充完成、上游只被请求一次、账本只有一条记录且状态是 interrupted。",
           "变异验证：在 SSE 分支的 copySSE 之后加一段「状态非 OK 就 continue 重试」，用例报「a failure after bytes were sent must not be retried: calls=3」并变红（rc=1）。",
           "未覆盖（如实写明）：工具 delta 已发、已计费、已取消三条与本条同属「字节已离开」类别，但它们各自需要不同的上游夹具（工具调用帧、计费读数、取消上下文），本项只钉住其中最有代表性的一条；另三条目前同样只由控制流保证，尚未逐条补断言。核对覆盖说明时不要把它读成四条都已覆盖。"
-        ]
+        ],
+        "补「已发工具 delta」那一条：同一文件内新增 TestStreamFailureAfterToolDeltaIsNeverRetried，两成员夹具（alpha 发完工具 delta 后断流，beta 是健康上游）。断言 alpha 恰一次、beta 零次、账本一条记录、不补 [DONE] 且不出现第二个回答 —— 单成员夹具做不到这一点：预算本身已把调用数封在 1，看不出是否做了重试决定。",
+        "性质如实声明：该用例目前只能称结构约束。五种变异（copySSE 改状态码、attempt 标流式失败可重试、绕过 SSE 分支、SSE 之后接 continue、移除 responseStarted）一律仍 PASS，因为它钉的是控制流而非可注入判据；保留价值是防重构。"
       ]
     },
     "task05.credentialbody": {
