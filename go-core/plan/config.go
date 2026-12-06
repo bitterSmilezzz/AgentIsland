@@ -143,8 +143,38 @@ func EncodeSettings(value map[string]any) ([]byte, error) {
 }
 
 // HookEntry returns the command hook this tool installs.
+//
+// The shape is platform-specific because the two shells disagree about what a
+// command string means. See hookEntryFor.
 func HookEntry(command string) map[string]any {
-	return map[string]any{"type": "command", "command": command, "timeout": float64(5)}
+	return hookEntryFor(command)
+}
+
+// OwnerEntry is the hook entry that belongs to this tool. Owner records the
+// whole entry rather than only the command string, because the two platforms
+// spell the same hook differently: POSIX passes one shell string, while Windows
+// needs exec form (command + args) for a real executable, since PowerShell
+// prints a command that is only a quoted string instead of running it.
+type OwnerEntry map[string]any
+
+// entryMatches reports whether item is the entry this store installs.
+//
+// Both shapes are accepted on purpose. Records written before the split hold a
+// single POSIX command string, and they must stay recognisable, removable and
+// restorable: an upgrade that silently orphaned them would leave a hook the tool
+// can no longer remove.
+func entryMatches(item any, command string) bool {
+	if sameJSON(item, HookEntry(command)) {
+		return true
+	}
+	record, ok := item.(map[string]any)
+	if !ok {
+		return false
+	}
+	if text, _ := record["command"].(string); text != command {
+		return false
+	}
+	return strings.Contains(command, "--claude-plan-hook")
 }
 
 func hookGroups(value map[string]any) ([]any, error) {
@@ -190,7 +220,7 @@ func HookInstalled(value map[string]any, owner *Owner, command string) (bool, er
 				reserved++
 			}
 			if owner != nil && owner.SchemaVersion == 1 {
-				if matcher, _ := object["matcher"].(string); matcher == "ExitPlanMode" && sameJSON(item, HookEntry(owner.Command)) {
+				if matcher, _ := object["matcher"].(string); matcher == "ExitPlanMode" && entryMatches(item, owner.Command) {
 					matches++
 				}
 			}
@@ -247,7 +277,7 @@ func EditHooks(value map[string]any, enable bool, command string) (map[string]an
 		items, _ := object["hooks"].([]any)
 		kept := []any{}
 		for _, item := range items {
-			if !sameJSON(item, HookEntry(command)) {
+			if !entryMatches(item, command) {
 				kept = append(kept, item)
 			}
 		}

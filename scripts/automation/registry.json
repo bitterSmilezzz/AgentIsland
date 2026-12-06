@@ -514,10 +514,11 @@
         "gw11.stream",
         "gw11.credential",
         "gw11.sqldsn",
-        "gw11.tooling"
+        "gw11.tooling",
+        "plan.windows-hook"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。**原生套件失败面已清零**：d1edf6db（47429599904）实测 Windows 核心库 0 项、Windows 桌面 0 项、macOS 0 项，两个 job 与 macOS 的 Go 测试 step 结论均为 success，--- SKIP 为 0。回溯口径：核心库在 47374080303（59144824）实测 25 项失败（当时桌面步骤被跳过），f0ce053 起核心库 0 项（job 级 success），桌面步骤首次执行并暴露 18 项，经 833eda55（47394171864）修复后降至 10 项（消失 8 项 skillspackage、新增 0、SKIP 为 0），余 10 项为无关族；经 1002baa8（47408598598）修复后按两步实测为**核心库 0 项、桌面 2 项**（10 -> 2，消失 8、新增 0，SKIP 为 0），余 TestCapturedPlanBodyReachesTheBoundPlanGate 与 TestSkillsInspectCommand，已由 ed83ff7b 修、待回执；旧数字只覆盖核心库，不可与跨两步口径直接比较（39 -> 26 -> 25；26 那一版消失 13、新增 0，25 这一版再消失 1、新增 0，两版 SKIP 均为 0）；按包分组现余 skillspackage 25，gitworktree 族 3 项全部关闭（merge 归因 2 项 + 注册比较 1 项，后者由 sameDirectory 按 os.SameFile 比文件身份获原生证明）。消失的 13 = projectauth 2 + sessioncatalog 9 + gitworktree 2，根因分别是宿主 filepath.IsAbs 冒充策略的 macOS 路径语义、agents.codexRollout 只按 / 取基名、merge 失败被错报为 merge_conflict_aborted（实为 CI 无提交身份时 merge --no-ff 退出 128，已隔离复现并让失败携带 git stderr 与退出码、只对 exit 1 走 abort）。剩余的 gitworktree 1 项（TestCreateMakesADetachedWorktreeAtTheRequestedBase）由 0a934ae8 的路径归一尝试修正，但 EvalSymlinks 在 Windows 不展开 8.3 短名、该法不可靠，已改回按文件身份比较（sameDirectory：可 Stat 时用 os.SameFile，目录已删时比父目录身份加 basename）；该实现与其回归用例均无原生回执，只能称结构性正确。plan 5 项与 skills 2 项已获原生证明并从失败面消失，属历史证明、不计入当前 26。计数序列：91 → 46 → 41 → 47 → 45 → 39。已修的根因（获原生证明）：go-core/plan/config_store.go:93 的 Mode()&0o111 在 Windows 恒假，已收敛到 go-core/plan/filemode_windows.go；projectauth 的 2 项已定位到 go-core/projectauth/validate.go 的 validateProjects 用宿主 filepath.IsAbs 判 macOS 策略路径，改走 POSIX 语义；sessioncatalog 的 9 项已定位到 agents.codexRollout 的基名取法。其余族只按错误原话分组，尚未逐项定性。 go-core/installed 的 CLI 探测已按平台分流（001f5cff）：go-core/installed/executable_posix.go 看执行位，go-core/installed/executable_windows.go 改看扩展名并按 .exe/.com/.bat/.cmd/.ps1 枚举候选名——原实现用裸名字 Stat 且执行位恒假，Windows 上每个已安装 CLI 都被读成不存在。`!info.IsDir()` 留在共享调用点，因为 POSIX 目录默认带 0111，平台谓词单判权限会把同名目录报成程序；回归用例 TestScanCLIsDistinguishesADirectoryFromAProgram 守住该条件，变异去掉后用例红。Windows 侧结论仍只以原生回执为准。 Windows 的可执行后缀校验已接入 go-core/plan/filemode_windows.go。go-core/plan/config_store.go 仍按 POSIX 规则生成「单引号包裹的路径 + 一个参数」这一条 shell form 字符串。Claude Code 官方文档写明：Windows 上没有 Git Bash 时 shell form 由 PowerShell 执行，PowerShell 遇到只由引号包裹的 command 会打印出来而不执行，官方把它列为已知故障；官方给出的修复路径是「.exe 放进 command、参数放进 args 走 exec form（2.1.139 起）并加 onFailure=block」与「.ps1/.cmd/.bat 设 shell=powershell 且在引号路径前加 &」。go-core/plan/filemode_windows.go 放行 .exe/.com/.bat/.cmd/.ps1，而 exec form 只认可直接启动的真程序，故改造须按后缀分流；改动跨 go-core/plan/config_store.go 的 command()、go-core/plan/config.go 的 HookEntry/HookInstalled/EditHooks，以及 go-core/plan/config_apply.go 与 go-core/plan/config_restore.go 共 9 处消费点，并影响 Owner 记录与 revision 哈希，需一次性完成且保住旧格式的识别、移除与恢复。现有真实客户端门禁 scripts/test-claude-plan-client.py 只在 macOS 运行。 skills 的 2 名已获原生证明（47316594559 / a29b5123，47 到 45、0 新增、SKIP 为 0）：根因是夹具把 Windows 路径拼进 TOML 基本字符串、反斜杠被当转义起点，而同仓 go-core/skills/apply_test.go:97 本来就用单引号字面量，两处写法不一致正是该 bug 存在的原因。 Windows 技能包文件层的缺口与当前拒绝语义见 GW-10。 plan 捕获的平台身份已实现（待原生回执判定）：新增 go-core/plan/identity_linux.go（stat 的 Dev/Ino）与 go-core/plan/identity_windows.go（句柄取 VolumeSerialNumber 与 FileIndex、创建时间取 CreationTime），go-core/plan/identity_other.go 收缩为 !darwin && !linux && !windows；四个平台文件统一到 platformIdentity(info, path) 一个入口，全部字段取自同一次读取——Windows 分三次开句柄会在替换间隔里混出两个文件的字段，恰是该机制要检测的情形，故不设缓存。go-core/plan/source.go 的 identityOfInfo 现在同时接收 os.FileInfo 与真实路径：Windows 的 os.FileInfo.Name 只有基名，用它开句柄会失败并留下全零身份。三平台构建与本机 plan 测试通过，GOOS=linux 与 GOOS=windows 的 go vet 干净；Windows 侧改用 FILE_READ_ATTRIBUTES 打开句柄（desired access 传 0 时 GetFileInformationByHandle 在某些文件系统上会被拒，留下全零身份而交叉编译看不出来）。**37420a7（47443058541）的 Windows 核心库与桌面两步均 success、0 失败，plan 捕获在 Windows 上走真实分支由此获原生证明。** Linux 核心库原生验收**已取得回执并解封**（2026-12-06）：.github/workflows/build.yml 的 linux-core job 在 47601737685（7f46f3d3）里「运行 Linux 核心库测试」与「检查 Linux plan 捕获并发」两步均 success，整份日志 --- FAIL 与 --- SKIP 均为 0、54 个包级 ok 行、日志非空；上一份 47574831448（bcc6ee53）同样三步全绿。故该项不再是待做，后续由 CI 常态守着。**三平台全绿回执**（47601737685 / 7f46f3d3，2026-12-06）：Windows、Linux 核心库、macOS 三个 job 结论均为 success（macOS 31 个步骤无非成功项）；下载的 macos-ci-evidence 里 ci profile 186/186 项 passed、package 3/3 项 passed，两份的 failed_or_blocked 均为空，selected_checks 与 checks 逐项一致即无漏跑。该回执覆盖 BUG-042 的结构性改动与 4ca2f037 之前的登记改动。 ed83ff7b（47411200573）实测核心库 1 项、桌面三步 skipped：该 1 项是回归——把平台谓词塞进 verifiable() 使纯判据依赖宿主，已改回纯判据并把能力判断移到 resolveSource。 **macOS job 曾长期红、现已关闭**：47383889334、47394171864、47411200573、47413465048 的 macOS job 均为 failure（失败步骤「Go 测试」，长期只有 TestMergeReportsTheCauseInsteadOfAContradictoryAbort）。根因是我引入的：git 的身份回退无法确定性移除（实测把 GIT_* 身份变量全清、global 与 system config 置空、并设 user.useConfigOnly=true 后，merge 在 macOS 仍以 0 退出），故「假设无身份」的用例在主平台必然失败。修法改为 helper-process 假 git（把测试二进制复制成 git/git.exe，以 AGENTISLAND_FAKE_GIT 标记重执行）确定性触发 exit 128 与真实诊断；PATH 用 os.PathListSeparator 拼接，Windows 用 git.exe。变异 conflicted() 恒真后该用例变红，证明分类确被执行。**a9f285a3（47422981670）的 macOS job 结论为 success，该 1 项已获原生证明关闭。** installed 的 CLI 探测已获原生证明：47458594877（001f5cff）的 Windows job 八步全 success（含运行 Windows 核心库测试与桌面测试），即按扩展名枚举候选名与扩展名判可执行的实现在目标平台上通过。 Windows ACL 相关历史回执及自建文件修复见 BUG-040。 待决：Windows 文件所有者与 DACL 的隐私边界——当前要求所有者为当前用户，基本 allow 的 trustee 允许当前用户、SYSTEM 与 Administrators，其他 allow 类型拒绝。CI 已证明管理员令牌创建的普通文件可能由 Administrators 所有。 解封条件＝先在需求或 ADR 里定下 Windows 的私密边界，再据此调整 go-core/plan/filemode_windows.go 的 systemTrustee 与对应 Windows 用例。 待验：真实钥匙串生命周期、真实上游 E2E、Windows 上 plan 捕获的客户端执行。待做：Windows DPAPI 待接。",
+      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。**原生套件失败面已清零**：d1edf6db（47429599904）实测 Windows 核心库 0 项、Windows 桌面 0 项、macOS 0 项，两个 job 与 macOS 的 Go 测试 step 结论均为 success，--- SKIP 为 0。回溯口径：核心库在 47374080303（59144824）实测 25 项失败（当时桌面步骤被跳过），f0ce053 起核心库 0 项（job 级 success），桌面步骤首次执行并暴露 18 项，经 833eda55（47394171864）修复后降至 10 项（消失 8 项 skillspackage、新增 0、SKIP 为 0），余 10 项为无关族；经 1002baa8（47408598598）修复后按两步实测为**核心库 0 项、桌面 2 项**（10 -> 2，消失 8、新增 0，SKIP 为 0），余 TestCapturedPlanBodyReachesTheBoundPlanGate 与 TestSkillsInspectCommand，已由 ed83ff7b 修、待回执；旧数字只覆盖核心库，不可与跨两步口径直接比较（39 -> 26 -> 25；26 那一版消失 13、新增 0，25 这一版再消失 1、新增 0，两版 SKIP 均为 0）；按包分组现余 skillspackage 25，gitworktree 族 3 项全部关闭（merge 归因 2 项 + 注册比较 1 项，后者由 sameDirectory 按 os.SameFile 比文件身份获原生证明）。消失的 13 = projectauth 2 + sessioncatalog 9 + gitworktree 2，根因分别是宿主 filepath.IsAbs 冒充策略的 macOS 路径语义、agents.codexRollout 只按 / 取基名、merge 失败被错报为 merge_conflict_aborted（实为 CI 无提交身份时 merge --no-ff 退出 128，已隔离复现并让失败携带 git stderr 与退出码、只对 exit 1 走 abort）。剩余的 gitworktree 1 项（TestCreateMakesADetachedWorktreeAtTheRequestedBase）由 0a934ae8 的路径归一尝试修正，但 EvalSymlinks 在 Windows 不展开 8.3 短名、该法不可靠，已改回按文件身份比较（sameDirectory：可 Stat 时用 os.SameFile，目录已删时比父目录身份加 basename）；该实现与其回归用例均无原生回执，只能称结构性正确。plan 5 项与 skills 2 项已获原生证明并从失败面消失，属历史证明、不计入当前 26。计数序列：91 → 46 → 41 → 47 → 45 → 39。已修的根因（获原生证明）：go-core/plan/config_store.go:93 的 Mode()&0o111 在 Windows 恒假，已收敛到 go-core/plan/filemode_windows.go；projectauth 的 2 项已定位到 go-core/projectauth/validate.go 的 validateProjects 用宿主 filepath.IsAbs 判 macOS 策略路径，改走 POSIX 语义；sessioncatalog 的 9 项已定位到 agents.codexRollout 的基名取法。其余族只按错误原话分组，尚未逐项定性。 go-core/installed 的 CLI 探测已按平台分流（001f5cff）：go-core/installed/executable_posix.go 看执行位，go-core/installed/executable_windows.go 改看扩展名并按 .exe/.com/.bat/.cmd/.ps1 枚举候选名——原实现用裸名字 Stat 且执行位恒假，Windows 上每个已安装 CLI 都被读成不存在。`!info.IsDir()` 留在共享调用点，因为 POSIX 目录默认带 0111，平台谓词单判权限会把同名目录报成程序；回归用例 TestScanCLIsDistinguishesADirectoryFromAProgram 守住该条件，变异去掉后用例红。Windows 侧结论仍只以原生回执为准。 Windows 的可执行后缀校验已接入 go-core/plan/filemode_windows.go。go-core/plan/config_store.go 仍按 POSIX 规则生成「单引号包裹的路径 + 一个参数」这一条 shell form 字符串。Claude Code 官方文档写明：Windows 上没有 Git Bash 时 shell form 由 PowerShell 执行，PowerShell 遇到只由引号包裹的 command 会打印出来而不执行，官方把它列为已知故障；官方给出的修复路径是「.exe 放进 command、参数放进 args 走 exec form（2.1.139 起）并加 onFailure=block」与「.ps1/.cmd/.bat 设 shell=powershell 且在引号路径前加 &」。go-core/plan/filemode_windows.go 放行 .exe/.com/.bat/.cmd/.ps1，而 exec form 只认可直接启动的真程序，故改造须按后缀分流；改动跨 go-core/plan/config_store.go 的 command()、go-core/plan/config.go 的 HookEntry/HookInstalled/EditHooks，以及 go-core/plan/config_apply.go 与 go-core/plan/config_restore.go 共 9 处消费点，并影响 Owner 记录与 revision 哈希，需一次性完成且保住旧格式的识别、移除与恢复。现有真实客户端门禁 scripts/test-claude-plan-client.py 只在 macOS 运行。 skills 的 2 名已获原生证明（47316594559 / a29b5123，47 到 45、0 新增、SKIP 为 0）：根因是夹具把 Windows 路径拼进 TOML 基本字符串、反斜杠被当转义起点，而同仓 go-core/skills/apply_test.go:97 本来就用单引号字面量，两处写法不一致正是该 bug 存在的原因。 Windows 技能包文件层的缺口与当前拒绝语义见 GW-10。 plan 捕获的平台身份已实现（待原生回执判定）：新增 go-core/plan/identity_linux.go（stat 的 Dev/Ino）与 go-core/plan/identity_windows.go（句柄取 VolumeSerialNumber 与 FileIndex、创建时间取 CreationTime），go-core/plan/identity_other.go 收缩为 !darwin && !linux && !windows；四个平台文件统一到 platformIdentity(info, path) 一个入口，全部字段取自同一次读取——Windows 分三次开句柄会在替换间隔里混出两个文件的字段，恰是该机制要检测的情形，故不设缓存。go-core/plan/source.go 的 identityOfInfo 现在同时接收 os.FileInfo 与真实路径：Windows 的 os.FileInfo.Name 只有基名，用它开句柄会失败并留下全零身份。三平台构建与本机 plan 测试通过，GOOS=linux 与 GOOS=windows 的 go vet 干净；Windows 侧改用 FILE_READ_ATTRIBUTES 打开句柄（desired access 传 0 时 GetFileInformationByHandle 在某些文件系统上会被拒，留下全零身份而交叉编译看不出来）。**37420a7（47443058541）的 Windows 核心库与桌面两步均 success、0 失败，plan 捕获在 Windows 上走真实分支由此获原生证明。** Linux 核心库原生验收**已取得回执并解封**（2026-12-06）：.github/workflows/build.yml 的 linux-core job 在 47601737685（7f46f3d3）里「运行 Linux 核心库测试」与「检查 Linux plan 捕获并发」两步均 success，整份日志 --- FAIL 与 --- SKIP 均为 0、54 个包级 ok 行、日志非空；上一份 47574831448（bcc6ee53）同样三步全绿。故该项不再是待做，后续由 CI 常态守着。**三平台全绿回执**（47601737685 / 7f46f3d3，2026-12-06）：Windows、Linux 核心库、macOS 三个 job 结论均为 success（macOS 31 个步骤无非成功项）；下载的 macos-ci-evidence 里 ci profile 186/186 项 passed、package 3/3 项 passed，两份的 failed_or_blocked 均为空，selected_checks 与 checks 逐项一致即无漏跑。该回执覆盖 BUG-042 的结构性改动与 4ca2f037 之前的登记改动。 ed83ff7b（47411200573）实测核心库 1 项、桌面三步 skipped：该 1 项是回归——把平台谓词塞进 verifiable() 使纯判据依赖宿主，已改回纯判据并把能力判断移到 resolveSource。 **macOS job 曾长期红、现已关闭**：47383889334、47394171864、47411200573、47413465048 的 macOS job 均为 failure（失败步骤「Go 测试」，长期只有 TestMergeReportsTheCauseInsteadOfAContradictoryAbort）。根因是我引入的：git 的身份回退无法确定性移除（实测把 GIT_* 身份变量全清、global 与 system config 置空、并设 user.useConfigOnly=true 后，merge 在 macOS 仍以 0 退出），故「假设无身份」的用例在主平台必然失败。修法改为 helper-process 假 git（把测试二进制复制成 git/git.exe，以 AGENTISLAND_FAKE_GIT 标记重执行）确定性触发 exit 128 与真实诊断；PATH 用 os.PathListSeparator 拼接，Windows 用 git.exe。变异 conflicted() 恒真后该用例变红，证明分类确被执行。**a9f285a3（47422981670）的 macOS job 结论为 success，该 1 项已获原生证明关闭。** installed 的 CLI 探测已获原生证明：47458594877（001f5cff）的 Windows job 八步全 success（含运行 Windows 核心库测试与桌面测试），即按扩展名枚举候选名与扩展名判可执行的实现在目标平台上通过。 Windows ACL 相关历史回执及自建文件修复见 BUG-040。 待决：Windows 文件所有者与 DACL 的隐私边界——当前要求所有者为当前用户，基本 allow 的 trustee 允许当前用户、SYSTEM 与 Administrators，其他 allow 类型拒绝。CI 已证明管理员令牌创建的普通文件可能由 Administrators 所有。 解封条件＝先在需求或 ADR 里定下 Windows 的私密边界，再据此调整 go-core/plan/filemode_windows.go 的 systemTrustee 与对应 Windows 用例。 待验：真实钥匙串生命周期、真实上游 E2E、Windows 上 plan 捕获的客户端执行。待做：Windows DPAPI 待接。 plan.windows-hook 覆盖 Windows 上 hook 条目按后缀分流（exec form 与 PowerShell shell form）及旧记录识别。",
       "status": "partial"
     },
     "GW-12": {
@@ -5698,6 +5699,33 @@
         "通过桌面 HTTP 桥接调用通知凭据保存命令，断言缺失、null、类型错误和空白值收到结构化拒绝，正常形态继续交给通道校验。",
         "以隔离的 ntfy 默认配置执行，通道拒绝发生在系统凭据后端前。修复前 null、遗漏字段、空串及空白五个子用例进入通道校验并失败，修复后八个子用例全部通过。"
       ]
+    },
+    "plan.windows-hook": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestWindowsHook",
+        "./plan/"
+      ],
+      "host_os": [
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/plan/hookentry_windows_test.go"
+      ],
+      "source": [
+        "Claude Code 官方 hooks 文档写明：Windows 上没有 Git Bash 时 shell form 由 PowerShell 执行，而 PowerShell 会把只由引号包裹的 command 打印出来而不执行。原实现生成的正是这一形态，故在无 Git Bash 的环境里跑不起来。",
+        "改为按后缀分流：.exe/.com 走 exec form（command 只放程序、参数放 args，另加 onFailure=block 防止失败时放行工具调用）；.ps1/.cmd/.bat 走 shell=powershell 且在引号路径前加 &。",
+        "复用旧记录：entryMatches 同时接受新条目与旧「单引号命令 + 参数」字符串，升级不会让已安装的 hook 变成无法识别的孤儿。",
+        "本机以隔离副本把 Windows 分支改到当前平台后实测：三条用例全部执行并通过；把 .exe 也强行走 shell form、或删掉 onFailure，两处变异各自被对应断言拒绝（报 command must be the executable alone）。",
+        "平台边界：host_os 只有 windows，本机那次是改构建约束的模拟执行，不等于原生回执；Windows 原生结果只由新回执判定。"
+      ]
     }
   },
   "agents": {
@@ -5898,7 +5926,8 @@
       "task04.claudeplanui",
       "gw14.consolepanel",
       "task10.mcpbridge",
-      "not05.secretset"
+      "not05.secretset",
+      "plan.windows-hook"
     ],
     "browser": [
       "not01.latencyui",
@@ -6112,7 +6141,8 @@
       "task04.claudeplanui",
       "gw14.consolepanel",
       "task10.mcpbridge",
-      "not05.secretset"
+      "not05.secretset",
+      "plan.windows-hook"
     ],
     "client": [
       "task04.claudeplanclient"
