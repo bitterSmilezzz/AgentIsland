@@ -260,3 +260,32 @@ func TestUnknownSupportIsNotUsable(t *testing.T) {
 func uint64Ptr(value uint64) *uint64 {
 	return &value
 }
+
+// TestFirstMatchingRuleWins pins the requirement's 首规则 literally. The case
+// beside it uses a single rule, so it proves a matching rule wins over an
+// alias — not that the *first* of several matching rules wins. Two rules with
+// identical conditions, different targets, and the mirror image in the
+// opposite order: only a resolver that reads declaration order can satisfy
+// both halves.
+func TestFirstMatchingRuleWins(t *testing.T) {
+	image := true
+	context := "hello"
+	facts := Facts{HasImage: &image, Context: &context}
+	if !(Rule{Name: "x", Conditions: []Condition{{Kind: ConditionHasImage, Expected: true}}}).Matches(facts) {
+		t.Fatal("the fixture facts must satisfy the condition, or nothing below is tested")
+	}
+	first := Route([]Rule{
+		{Name: "first", Conditions: []Condition{{Kind: ConditionHasImage, Expected: true}}, Target: "a"},
+		{Name: "second", Conditions: []Condition{{Kind: ConditionHasImage, Expected: true}}, Target: "b"},
+	}, facts, Intent{Kind: IntentUnavailable}, 1, &Sticky{})
+	if first.Target != "a" || first.Source != "rule:first" {
+		t.Fatalf("the declared-first matching rule must win: %+v", first)
+	}
+	reversed := Route([]Rule{
+		{Name: "second", Conditions: []Condition{{Kind: ConditionHasImage, Expected: true}}, Target: "b"},
+		{Name: "first", Conditions: []Condition{{Kind: ConditionHasImage, Expected: true}}, Target: "a"},
+	}, facts, Intent{Kind: IntentUnavailable}, 1, &Sticky{})
+	if reversed.Target != "b" || reversed.Source != "rule:second" {
+		t.Fatalf("the answer must follow the declaration order, not a fixed preference: %+v", reversed)
+	}
+}
