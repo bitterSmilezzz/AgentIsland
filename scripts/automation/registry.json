@@ -1545,7 +1545,7 @@
       "test_files": [
         "scripts/test-framework-verifier.py"
       ],
-      "source": "Fast verifier regressions: real shell/common, isolated fake suite entry points.；脚本 scripts/test-framework-verifier.py（41 条断言）。"
+      "source": "Fast verifier regressions: real shell/common, isolated fake suite entry points.；脚本 scripts/test-framework-verifier.py（41 条断言）。 独立回归（2026-12-06）：把 plan.windows-hook 移出 ci 后，macOS 门禁 run 47642570201（f5667091）不再有 blocked 项（failed 0 / blocked 0 / total 198），但立刻暴露本项失败——本机 python3 scripts/test-framework-verifier.py 复现同一失败：断言 hard-code 了「1 suites/profiles blocked / unverified」，而 windows 加入 opt-in 循环后真实输出是 2。 两处根因都在测试夹具：STUB 的 pipeline.py 分支只给 ci|package 返回 passed，其余一律 blocked；断言把 client 是唯一条目的时代写死成数字 1。已把 windows 显式写进 STUB 分支，并把断言改为「报告的数量必须等于实际打印的 UNVERIFIED 行数」与「client 与 windows 都必须出现在 for p in 循环里」两条固定契约。 第一版改法是错的，已改掉：曾用 re.findall 从 verify-framework.sh 自身推导期望数量，于是把 windows 从循环删掉时期望值跟着变，MUTANT_RC 仍是 0（自证式判据）。现版两处变异均被拒：删 windows 得 RC=1；让 blocked 分支不打印 UNVERIFIED 也得 RC=1；恢复后 RC=0。"
     },
     "automation.snapshot": {
       "command": [

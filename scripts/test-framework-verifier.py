@@ -7,6 +7,7 @@ No Go build, actual gates, opt-in changes or shared-repository writes.
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -38,8 +39,14 @@ case "$tool:${1:-}" in
   bash:scripts/scan-secrets.sh) key=scan-secrets.sh; text='扫描通过' ;;
   python*:scripts/automation/pipeline.py)
     key=$3
-    if [ "$key" = ci ] || [ "$key" = package ]; then text='{"outcome":"passed"}';
-    else text='{"outcome":"blocked"}'; rc=3; fi ;;
+    # ci/package/windows run unattended in CI; client and windows are opt-in and
+    # report blocked off their own platform. Listing windows here keeps the fixture
+    # honest: a profile nobody teaches the stub about looks like a stray run.
+    case "$key" in
+      ci|package) text='{"outcome":"passed"}' ;;
+      windows) text='{"outcome":"blocked"}'; rc=3 ;;
+      *) text='{"outcome":"blocked"}'; rc=3 ;;
+    esac ;;
   python*:scripts/*.py)
     key=${1##*/}; key=${key%.py}; text=OK
     [ -f "$root/$1" ] || exit 2 ;;
@@ -148,7 +155,21 @@ class FrameworkVerifierTests(unittest.TestCase):
         }
         self.assert_passes()
         self.assertIn("UNVERIFIED: client prerequisites unavailable", self.output)
-        self.assertIn("1 suites/profiles blocked / unverified", self.output)
+        # The reported count must match the UNVERIFIED lines actually printed, so
+        # a profile silently dropped from the loop cannot be hidden by the
+        # summary number. Deriving the expected count from the same script would
+        # be self-certifying: deleting `windows` from the loop would move the
+        # expectation with it and still pass (verified by mutation).
+        printed = self.output.count("UNVERIFIED:")
+        self.assertIn(f"{printed} suites/profiles blocked / unverified", self.output)
+        # Fixed contract, read from the script but not derived from it: both
+        # opt-in profiles must be invoked. `windows` is the mirror of `client` —
+        # its only check targets host_os=windows, so every other platform must
+        # report it unverified instead of running it.
+        verifier = (SCRIPTS / "verify-framework.sh").read_text(encoding="utf-8")
+        for profile in ("client", "windows"):
+            self.assertRegex(verifier, rf"for p in [^;]*\b{profile}\b[^;]*;\s*do",
+                             f"verifier must invoke the {profile} profile")
         self.assertIn("ALL VERIFIED (available checks only", self.output)
 
     def test_exit_three_from_an_ordinary_suite_still_fails(self):
