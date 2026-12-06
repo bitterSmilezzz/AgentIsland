@@ -518,10 +518,11 @@
       "checks": [
         "gw04.select",
         "gw12.fallback",
-        "gw12.context"
+        "gw12.context",
+        "gw12.retryexclusions"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由与黏性是同一形态——**判据在库层、生产路径未接线**：go-core/gateway/conditions.go 提供 Route/Intent/IntentKind（resolved/unavailable/no_match）/RoutingMode（normal 降级到条件规则、strict 必须跟随意图否则报 unrouted）/Sticky，go-core/gateway/gateway_test.go 的 TestStrictModeRefusesInsteadOfFallingBack 与 go-core/gateway/parity_test.go 直调 Route 覆盖降级与严格模式；但全仓非测试代码对 `gateway.Route(` 零命中，IntentCache 也只在测试里构造。HTTP 入口走的是另一条**已接线**的链：s.router.Resolve 按请求事实解析请求名（规则→别名→原名），再由 findRoute 按解析结果查路由——所以条件规则与别名确实接进了入口，缺的是意图本身（没有意图来源，也没有可信会话身份）。本轮把两处口径并成同一事实：GW-05 此前写「未做：黏性与轮内一致性」、本条目此前写「已提供 Sticky（轮内一致）」，读起来互相矛盾；实际是库层有判据、server 未接线，两处现已逐字一致（含意图路由）。待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。",
+      "coverage_note": "partial — 选路确定性、暂停拒绝、账本与实际上游一致、未知读数不折成 0（gw04.select）、首字节前 fallback、429 冷却与连续失败摘除（gw12.fallback）、条件规则与模型别名（gw12.context）均已落地。意图路由与黏性是同一形态——**判据在库层、生产路径未接线**：go-core/gateway/conditions.go 提供 Route/Intent/IntentKind（resolved/unavailable/no_match）/RoutingMode（normal 降级到条件规则、strict 必须跟随意图否则报 unrouted）/Sticky，go-core/gateway/gateway_test.go 的 TestStrictModeRefusesInsteadOfFallingBack 与 go-core/gateway/parity_test.go 直调 Route 覆盖降级与严格模式；但全仓非测试代码对 `gateway.Route(` 零命中，IntentCache 也只在测试里构造。HTTP 入口走的是另一条**已接线**的链：s.router.Resolve 按请求事实解析请求名（规则→别名→原名），再由 findRoute 按解析结果查路由——所以条件规则与别名确实接进了入口，缺的是意图本身（没有意图来源，也没有可信会话身份）。本轮把两处口径并成同一事实：GW-05 此前写「未做：黏性与轮内一致性」、本条目此前写「已提供 Sticky（轮内一致）」，读起来互相矛盾；实际是库层有判据、server 未接线，两处现已逐字一致（含意图路由）。待做：把 Sticky 接进 HTTP 面（前置是可信会话身份）、客户端接管。 **重试禁区此前只有首字节之前那一半有断言**（2026-12-06 补）：需求原文四条禁区（已发工具 delta/部分正文/已计费/已取消）都属于字节离开之后的情形，原本没有任何用例钉住；它靠的是 SSE 分支进入后直接 return 的控制流，而不是判据——控制流一重构就会静默消失。现由 gw12.retryexclusions 钉住最有代表性的一条（部分正文已发后截断）：上游只被请求一次、账本一条 interrupted、不补 [DONE]；变异（流后加重试）报 calls=3 并变红。另三条仍需各自的夹具，尚未逐条补断言，不要在覆盖说明里读成四条都已覆盖。",
       "status": "partial"
     },
     "GW-13": {
@@ -5484,6 +5485,36 @@
         "未覆盖：TLS/代理等 http 传输的其他字段不在本项；本项只证明「凭据不能进配置」这条规则被执行。",
         "文件命名注意：.gitignore 第 37 行的 *credentials* 会把 policy_credentials_test.go 当作凭据文件排除，git status 因此看起来干净而文件其实从未入库（CI 会因找不到该文件而失败）。这是本仓既有陷阱（同文件第 40 行注释就记着 v0.0.119 首次发版因此漏过文件），故改名为 policy_credential_args_test.go，而不是去放宽忽略规则。"
       ]
+    },
+    "gw12.retryexclusions": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestStreamFailureAfterPartialBodyIsNeverRetried$",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/stream_no_retry_test.go"
+      ],
+      "source": [
+        [
+          "2026-12-06 GW-12 的重试禁区：需求原文写明「重试禁区（已发工具 delta/部分正文/已计费/已取消不重试）」，而这四条全部属于「字节已经离开之后」的情形。此前只有首字节之前的四个用例（TestSingleCandidateRetriesBeforeTheFirstByte / StopsAtTheRetryBudget / DoesNotRetryARequestFailure / TwoCandidatesStillTryEachOnce），没有任何用例断言「流已经开始后不再重试」——而 failure.retryable 只按失败类别判断，不看已发出多少，所以它并不是靠判据守住的，而是靠 SSE 分支进入后直接 return 的控制流守住的。控制流一旦被重构（例如把重试判断挪到公共尾部），这条禁区就会静默消失。",
+          "新增用例走真实 SSE 分支：上游发一个真 delta 后不带终止符直接断开（就是部分正文已发出的形状），断言四件事——已发出的 delta 必须到达客户端（否则是第二次失败而不是重试）、不得补 [DONE] 冒充完成、上游只被请求一次、账本只有一条记录且状态是 interrupted。",
+          "变异验证：在 SSE 分支的 copySSE 之后加一段「状态非 OK 就 continue 重试」，用例报「a failure after bytes were sent must not be retried: calls=3」并变红（rc=1）。",
+          "未覆盖（如实写明）：工具 delta 已发、已计费、已取消三条与本条同属「字节已离开」类别，但它们各自需要不同的上游夹具（工具调用帧、计费读数、取消上下文），本项只钉住其中最有代表性的一条；另三条目前同样只由控制流保证，尚未逐条补断言。核对覆盖说明时不要把它读成四条都已覆盖。"
+        ]
+      ]
     }
   },
   "agents": {
@@ -5676,7 +5707,8 @@
       "sec01.gatewaytls",
       "not06.updatesemantics",
       "gw10.credentialfiles",
-      "gw10.mcpcredentials"
+      "gw10.mcpcredentials",
+      "gw12.retryexclusions"
     ],
     "browser": [
       "not01.latencyui",
@@ -5882,7 +5914,8 @@
       "sec01.gatewaytls",
       "not06.updatesemantics",
       "gw10.credentialfiles",
-      "gw10.mcpcredentials"
+      "gw10.mcpcredentials",
+      "gw12.retryexclusions"
     ],
     "client": [
       "task04.claudeplanclient"
