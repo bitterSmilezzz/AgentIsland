@@ -75,3 +75,30 @@ func TestWindowsHookStillRecognisesAPOSIXShapedOwnerRecord(t *testing.T) {
 	}
 	_ = legacy
 }
+
+// The entry the store writes has to stay readable by the store itself. On
+// Windows exec form the flag lives in "args", so a check that only reads
+// "command" counts no reserved entry: enabling then reports success while the
+// next read says nothing is installed, and disabling refuses as "ownership".
+// POSIX cannot catch this, because there the flag is inside the command string.
+func TestWindowsInstalledHookStaysRecognisableToTheStore(t *testing.T) {
+	const command = "'C:\\Tools\\agentisland.exe' --claude-plan-hook"
+	value := map[string]any{"hooks": map[string]any{"PreToolUse": []any{}}}
+	edited, err := EditHooks(value, true, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &Owner{SchemaVersion: 1, Command: command}
+	installed, err := HookInstalled(edited, owner, command)
+	if err != nil || !installed {
+		t.Fatalf("a hook this store just wrote must read back as installed: %v %v", installed, err)
+	}
+	removed, err := EditHooks(edited, false, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := HookInstalled(removed, owner, command)
+	if err != nil || after {
+		t.Fatalf("disable must take its own entry out: %v %v", after, err)
+	}
+}

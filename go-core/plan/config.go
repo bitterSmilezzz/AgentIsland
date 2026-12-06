@@ -174,7 +174,7 @@ func entryMatches(item any, command string) bool {
 	if text, _ := record["command"].(string); text != command {
 		return false
 	}
-	return strings.Contains(command, "--claude-plan-hook")
+	return strings.Contains(command, receiverFlag)
 }
 
 func hookGroups(value map[string]any) ([]any, error) {
@@ -197,6 +197,27 @@ func hookGroups(value map[string]any) ([]any, error) {
 	return rows, nil
 }
 
+// receiverFlag is the argument that makes a hook entry ours.
+const receiverFlag = "--claude-plan-hook"
+
+// carriesReceiverFlag reports whether an entry invokes the receiver, in either
+// half of the shape. Windows exec form keeps the flag in "args" and puts only
+// the program path in "command", so reading "command" alone would miss every
+// hook this tool installs there — it counted zero reserved entries, and an
+// installed hook then reported itself as absent.
+func carriesReceiverFlag(entry map[string]any) bool {
+	if text, _ := entry["command"].(string); strings.Contains(text, receiverFlag) {
+		return true
+	}
+	argv, _ := entry["args"].([]any)
+	for _, item := range argv {
+		if text, _ := item.(string); strings.Contains(text, receiverFlag) {
+			return true
+		}
+	}
+	return false
+}
+
 // HookInstalled reports whether exactly one owned hook is installed. Unknown
 // extra hooks carrying the receiver flag are an ownership conflict.
 func HookInstalled(value map[string]any, owner *Owner, command string) (bool, error) {
@@ -216,7 +237,7 @@ func HookInstalled(value map[string]any, owner *Owner, command string) (bool, er
 		}
 		for _, item := range items {
 			entry, _ := item.(map[string]any)
-			if text, _ := entry["command"].(string); strings.Contains(text, "--claude-plan-hook") {
+			if carriesReceiverFlag(entry) {
 				reserved++
 			}
 			if owner != nil && owner.SchemaVersion == 1 {

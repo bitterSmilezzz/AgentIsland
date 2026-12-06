@@ -18,9 +18,44 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def host_platform() -> str:
+    """The platform name the registry uses in host_os."""
+    if sys.platform.startswith("darwin"):
+        return "darwin"
+    if sys.platform.startswith("win"):
+        return "windows"
+    return "linux"
+
+
+def names_in_declared_files(files: list[str], pattern: str) -> list[str]:
+    """Test names a pattern selects, read from the declared files.
+
+    Used when the check targets a platform this machine is not. `go test -list
+    <run>` can only answer for the host: a file guarded by //go:build windows
+    compiles to nothing here, so every Windows-only check would look empty.
+    Reading the declared files keeps the question answerable without pretending
+    the test ran — the caller reports it as a static match, not as a selection.
+    """
+    try:
+        regex = re.compile(pattern)
+    except re.error:
+        return []
+    found = []
+    for name in files:
+        path = ROOT / name
+        if not path.exists():
+            continue
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            match = re.match(r"func\s+(Test\w+)\(", line)
+            if match and regex.search(match.group(1)):
+                found.append(match.group(1))
+    return sorted(set(found))
 
 
 def go_checks(registry: dict) -> list[tuple[str, list[str], str, list[str]]]:
@@ -54,7 +89,19 @@ def main() -> int:
         return 1
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     empty = []
+    foreign = []
+    here = host_platform()
     for cid, base, pattern, packages in go_checks(registry):
+        check = registry["checks"][cid]
+        targets = check.get("host_os") or []
+        if targets and here not in targets:
+            # The pattern belongs to another platform; the host cannot select it.
+            names = names_in_declared_files(check.get("test_files") or [], pattern)
+            if names:
+                foreign.append((cid, here, sorted(set(targets)), len(names)))
+            else:
+                empty.append((cid, pattern))
+            continue
         args = ["go", *base, "test", "-list", pattern, *packages]
         try:
             result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=120)
@@ -72,6 +119,9 @@ def main() -> int:
         print()
         print("这种绿是最贵的：它看起来像覆盖，实际什么都没断言。请修 -run 模式，或改用整包运行。")
         return 1
+    for cid, here, targets, count in foreign:
+        print(f"  - {cid}: 目标平台 {targets} 不在本机（{here}），按声明的 {count} 个测试名静态核对；"
+              f"真正的选择只在该平台的原生回执里成立")
     print(f"检查项 -run 模式检查通过：{len(go_checks(registry))} 个 go 检查项都选得到测试")
     return 0
 
