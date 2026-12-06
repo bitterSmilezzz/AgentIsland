@@ -5380,7 +5380,8 @@
         "变异验证：把 EnablePersistence 的恢复循环整段跳过（return nil）后，本用例报 restored 0 events from the killed process, want 5，MUTANT_RC=1，撤销后整包 ok。",
         "子进程刻意用 time.After 等待而不是裸 select{}：选后所有 goroutine 睡眠会让 Go 运行时以 fatal deadlock 退出，那会变成「进程自己死了」，父进程就观测不到它要测的 kill。",
         "范围：只覆盖「本进程被强杀」这一种；不覆盖磁盘损坏、账本被外部改写，那些由 persist_test.go 的坏文件与链接拒绝用例覆盖。",
-        "原生回执（2026-12-05，run 47574831448 / bcc6ee53）：Windows、Linux 核心库、macOS 三个 job 全 success，44 个步骤无任何非成功项。macOS 证据包的 ci profile 共 186 项全部 passed、failed_or_blocked=[]，且 selected_checks 与 checks 逐项一致（没有漏跑）；package profile 3 项亦 passed。该检查项在 ci 里耗时约 0.3s，与本地 0.18s 同量级。同轮 Windows 与 Linux job success，说明这条用例在目标平台也能跑通（子进程用标准库 exec，不依赖平台专有工具）。"
+        "原生回执（2026-12-05，run 47574831448 / bcc6ee53）：Windows、Linux 核心库、macOS 三个 job 全 success，44 个步骤无任何非成功项。macOS 证据包的 ci profile 共 186 项全部 passed、failed_or_blocked=[]，且 selected_checks 与 checks 逐项一致（没有漏跑）；package profile 3 项亦 passed。该检查项在 ci 里耗时约 0.3s，与本地 0.18s 同量级。同轮 Windows 与 Linux job success，说明这条用例在目标平台也能跑通（子进程用标准库 exec，不依赖平台专有工具）。",
+        "原生回执 47688201149（514cf67b）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 201/201、package 3/3，failed_or_blocked 为空，本项与 not01.intakelatency、gw01.authgate 逐项为 passed。"
       ],
       "test_files": [
         "go-core/events/crash_recovery_test.go"
