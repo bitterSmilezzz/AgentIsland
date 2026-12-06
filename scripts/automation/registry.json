@@ -315,9 +315,10 @@
       "title": "应用自身的检查更新与自动更新",
       "checks": [
         "not06.update-state",
-        "not06.update-panel"
+        "not06.update-panel",
+        "not06.updatesemantics"
       ],
-      "coverage_note": "partial — Go 两项门禁：not06.update-state 与 not06.update-panel（只有显式点击才检查/安装/重启、安装完成不自动重启、进度未知不编数字、签名拒绝须显式关闭、跳过版本持久化与恢复、旧挂载回包不覆盖新状态）。Rust 侧 not06.skipversion 与 not06.update-signature 的**判据**在 Go 侧有等价实现：go-core/update 的 CanSkipVersion/IsSkippedVersion 与 UpdaterReason 的签名拒绝映射，state_test 覆盖「跳过一个版本不能顺带静音下一个」。真正缺的是**网络更新器**：go-core/update/update.go 的包注释写明网络更新器未移植，NoUpdaterReason 报「更新服务未接入本构建」，因此需求里的「清单资产名与端点一致」没有主体可验。Rust 侧靠 Tauri 的 latest.json 加同名资产，且有过把清单改名成 AgentIsland-<版本>.latest.json 导致端点永久 404、自动更新在首次发版就静默失效的事故记录。待做：网络更新器与清单核对",
+      "coverage_note": "partial — Go 两项门禁：not06.update-state 与 not06.update-panel（只有显式点击才检查/安装/重启、安装完成不自动重启、进度未知不编数字、签名拒绝须显式关闭、跳过版本持久化与恢复、旧挂载回包不覆盖新状态）。Rust 侧 not06.skipversion 与 not06.update-signature 的**判据**在 Go 侧有等价实现：go-core/update 的 CanSkipVersion/IsSkippedVersion 与 UpdaterReason 的签名拒绝映射，state_test 覆盖「跳过一个版本不能顺带静音下一个」。真正缺的是**网络更新器**：go-core/update/update.go 的包注释写明网络更新器未移植，NoUpdaterReason 报「更新服务未接入本构建」，因此需求里的「清单资产名与端点一致」没有主体可验。Rust 侧靠 Tauri 的 latest.json 加同名资产，且有过把清单改名成 AgentIsland-<版本>.latest.json 导致端点永久 404、自动更新在首次发版就静默失效的事故记录。待做：网络更新器与清单核对 **Go 侧跳过语义与签名拒绝原先没有归属本需求的检查项**（2026-12-06 补）：CanSkipVersion / IsSkippedVersion / UpdaterReason 的真用例一直在 go-core/update/state_test.go，但 NOT-06 只挂了两个前端脚本，Go 那部分只被 go.core 的全量回归间接跑到（按「事实只声明一次」该算 AUTO-01 的回归项）。现由 not06.updatesemantics 覆盖：数字序版本比较、只能跳过更新版本、签名失败折成「已拒绝安装」、安装必须在成功检查之后且重启必须在成功安装之后。仍未做的是网络更新器本身，故「清单资产名与端点一致」依旧无主体可验。",
       "audit_ref": "docs/testing/测试自动化交付.md",
       "status": "partial"
     },
@@ -5392,6 +5393,37 @@
         "隔离副本三条有效变异各自被不同断言拒绝：下限降到 TLS 1.0 → 报「TLS floor is 0x301, want 0x303」且行为用例报「a TLS 1.0-only upstream must not be accepted」；加 InsecureSkipVerify → 报「upstream TLS must keep verifying certificates」；删掉 New 里的 Transport 接线 → 接线断言报错。另一次把 TLSClientConfig 置 nil 的变异只换来编译失败（crypto/tls 未使用），不计入。",
         "未验范围：未对真实外部上游做 E2E（需凭据），也不证明代理或下游客户端侧的 TLS 配置。"
       ]
+    },
+    "not06.updatesemantics": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestPromptAndSkipDecisions|TestUpdaterReasonCollapsesToActionableCategories|TestInstallAndRestartStayBehindTheirPredecessors|TestSkipPersistsOnlyTheVersionACheckOffered|TestSemverComparisonIsNumericNotLexical)$",
+        "./update/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/update/state_test.go"
+      ],
+      "source": [
+        "2026-12-06 NOT-06 的登记缺口：CanSkipVersion / IsSkippedVersion / UpdaterReason 的签名拒绝映射早就有真用例（go-core/update/state_test.go），但 NOT-06 的检查项原本只有两个前端脚本（not06.update-state 跑 scripts/test-update-state.mjs、not06.update-panel 跑真浏览器），Go 侧这部分只被 go.core 的跨子系统全量回归间接跑到——按「事实只声明一次」的口径，那是 AUTO-01 的回归项，不归属 NOT-06，于是本需求的跳过语义与签名拒绝没有自己的追踪项。",
+        "覆盖需求原文的四条：版本比较按数字而非字典序（TestSemverComparisonIsNumericNotLexical）；降级与跳过（TestPromptAndSkipDecisions、TestSkipPersistsOnlyTheVersionACheckOffered——只能跳过比当前更新的版本）；签名校验失败拒绝（TestUpdaterReasonCollapsesToActionableCategories 把 signature/verify/minisign 折成「更新包签名校验失败，已拒绝安装」）；不在用户不知情时重启（TestInstallAndRestartStayBehindTheirPredecessors：安装必须在成功检查之后、重启必须在成功安装之后）。",
+        "未覆盖（如实写明）：网络更新器本身仍未移植（NoUpdaterReason 报「更新服务未接入本构建」），所以「清单资产名与端点一致」仍无主体可验，那条仍是待决项（docs/spec/待决项对照.md 第五节）；本项只证明状态机与拒绝分类正确，不证明能从网络拿到清单。",
+        "command_env 只作变体标记：go-core/update/state_test.go 已由 go.core 的全量回归声明，注册表要求一个测试文件只归一个检查项，带 command_env 的变体是唯一合法的共用口子（与 not05.notifier、not02.latencyconsistency 同一形态）。变体让 NOT-06 有归属自己的追踪项，同时不把该文件从全量回归里摘掉。"
+      ],
+      "command_env": {
+        "NOT06_UPDATE_SEMANTICS_GATE": "1"
+      }
     }
   },
   "agents": {
@@ -5581,7 +5613,8 @@
       "not01.ledgerresidue",
       "task04.ordering",
       "not01.queuesoak",
-      "sec01.gatewaytls"
+      "sec01.gatewaytls",
+      "not06.updatesemantics"
     ],
     "browser": [
       "not01.latencyui",
@@ -5784,7 +5817,8 @@
       "not01.queuesoak",
       "not01.intakelatency",
       "not01.crashrecovery",
-      "sec01.gatewaytls"
+      "sec01.gatewaytls",
+      "not06.updatesemantics"
     ],
     "client": [
       "task04.claudeplanclient"
