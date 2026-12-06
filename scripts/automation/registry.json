@@ -555,10 +555,11 @@
         "gw14.alert",
         "gw14.interrupted",
         "gw14.denominator",
-        "gw14.console"
+        "gw14.console",
+        "gw14.consolepanel"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。Web 控制台已落地为本仓的真实载体（gw14.console）：设置页新增只读观测面板，读数复用 CLI 的 gateway stats（同一套 Observation/Sliding，不是第二套算术），呈现请求数、错误率、延迟分位、错误分类与四个滑动窗口；未测量时比率保持缺省并渲染成「—」，空账本不填 0。它不是对外 Web 入口——那一条已按 GW-09 的定案明确不做。OTLP 导出侧已有接收端验收：go-core/otlp/otlp_test.go 的 TestExportPostsAggregatesWithoutAuthorization 起真实 httptest 服务端接收请求、校验四个基础指标齐全且无 Authorization 头，go-core/otlp/denominator_test.go 另有同型——此前把它记为「缺 collector」是错的，接收端可以由本机起而不是必须有外部 collector。真实通知通道端到端**已有本机验收**：gw14.alert 的 TestAlertFireSendsThroughNotifierAndConsumesWindow 从阈值评估一路走到真实 HTTP 接收端（httptest.NewServer）并断言收到的 body；go-core/remote/send_test.go 用真实 NewNotifier() + httptest 覆盖受理、永久拒绝、重定向不跟随与业务码回执。此前把这一项归为「外部（缺通道凭据）」是错的——接收端可以由本机起，不需要外部服务。**需求原文里还有一格从未落地、此前也没被登记**（2026-12-06 核实）：docs/spec/需求.md 第 74 行的 GW-14 列了「playground」，而全仓大小写不敏感检索（app/、go-core/、go-desktop/、scripts/）零命中，测试矩阵的 GW-14 场景行也没有这一格——也就是说它既没实现，也没进矩阵，覆盖说明还写着「没验的只有两件」，等于把它静默丢了。这不是「缺断言」而是**未做功能**，已登记进 docs/spec/未做项论证.md 的决策节：playground 要发真实上游请求，前置是 SEC-02 的审批队列与凭据边界口径（ADR 0009），本构建没有交互通道，所以先要一条决策而不是先写代码。仍然没验的只有两件，都属于外部或平台限制：真实第三方平台的回执（需凭据）、SMTP 通道（只支持 465 隐式 TLS，本地自签服务端会被证书校验拒绝，见 ADR 0005）。",
+      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。Web 控制台已落地为本仓的真实载体（gw14.console）：设置页新增只读观测面板，读数复用 CLI 的 gateway stats（同一套 Observation/Sliding，不是第二套算术），呈现请求数、错误率、延迟分位、错误分类与四个滑动窗口；未测量时比率保持缺省并渲染成「—」，空账本不填 0。它不是对外 Web 入口——那一条已按 GW-09 的定案明确不做。OTLP 导出侧已有接收端验收：go-core/otlp/otlp_test.go 的 TestExportPostsAggregatesWithoutAuthorization 起真实 httptest 服务端接收请求、校验四个基础指标齐全且无 Authorization 头，go-core/otlp/denominator_test.go 另有同型——此前把它记为「缺 collector」是错的，接收端可以由本机起而不是必须有外部 collector。真实通知通道端到端**已有本机验收**：gw14.alert 的 TestAlertFireSendsThroughNotifierAndConsumesWindow 从阈值评估一路走到真实 HTTP 接收端（httptest.NewServer）并断言收到的 body；go-core/remote/send_test.go 用真实 NewNotifier() + httptest 覆盖受理、永久拒绝、重定向不跟随与业务码回执。此前把这一项归为「外部（缺通道凭据）」是错的——接收端可以由本机起，不需要外部服务。**需求原文里还有一格从未落地、此前也没被登记**（2026-12-06 核实）：docs/spec/需求.md 第 74 行的 GW-14 列了「playground」，而全仓大小写不敏感检索（app/、go-core/、go-desktop/、scripts/）零命中，测试矩阵的 GW-14 场景行也没有这一格——也就是说它既没实现，也没进矩阵，覆盖说明还写着「没验的只有两件」，等于把它静默丢了。这不是「缺断言」而是**未做功能**，已登记进 docs/spec/未做项论证.md 的决策节：playground 要发真实上游请求，前置是 SEC-02 的审批队列与凭据边界口径（ADR 0009），本构建没有交互通道，所以先要一条决策而不是先写代码。仍然没验的只有两件，都属于外部或平台限制：真实第三方平台的回执（需凭据）、SMTP 通道（只支持 465 隐式 TLS，本地自签服务端会被证书校验拒绝，见 ADR 0005）。 **Web 控制台的渲染层此前零覆盖**（2026-12-06 补）：Go 侧已证明 measured 与 nil 的数据语义，但 app/ui/js/gateway-observation.js 把 nil 印成 0.0% 这类失效没有测试；现由 gw14.consolepanel 覆盖六组判据（未测量禁止任何百分比、已测量的真零必须印出、NaN 落破折号、未配置独立文案、读取失败播报、只读与不跨窗口平均声明），四处变异各自被拒。",
       "status": "partial"
     },
     "GW-15": {
@@ -5618,6 +5619,30 @@
         "过程中修掉两处自己写错的断言，值得记：第一版要求 blocked 禁用「每一个」按钮，结果 refresh 未禁用而红——那是实现有意为之，错在测试；第一版测可写性用了 installed=false，而该组合下按钮本来就跳过，删掉 config.writable 仍然通过，等于没测到。两处都是「测试看起来在测、其实没测」。",
         "范围：只覆盖 planControls 与 pageClaudePlan 的渲染契约，不含 hydrateClaudePlan 的交互（需要真实 DOM 与 invoke 桩，属浏览器门禁，本机缺运行时）。"
       ]
+    },
+    "gw14.consolepanel": {
+      "command": [
+        "node",
+        "scripts/test-gateway-observation-panel.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-gateway-observation-panel.mjs"
+      ],
+      "source": [
+        "2026-12-06 GW-14 的 Web 控制台渲染层：app/ui/js/gateway-observation.js 的顶部注释写着一条规则——每个可能缺失的数字渲染成破折号，绝不渲染成 0，因为「0% 错误率」和「没有样本」在表格里长得一样、含义相反。",
+        "Go 侧 TestGatewayObservationDistinguishesZeroFromUnmeasured 已证明数据层的 measured 与 nil 语义；但渲染层此前没有任何测试，二者是两个不同的失效：数据正确却印成 0.0%，和给错数据是同一个谎。",
+        "新增门禁穿过绑定装的点击处理器（summaryHtml 是私有函数，只能经此进入），用 window.__TAURI__ 桩返回构造好的 view。六组判据：未测量时禁止出现任何百分比（不是「不许 0.0%」，而是完全不许），并要求文案点明「尚无样本」与「不等于没有错误」；已测量且真为零时必须印出 0.0%（对照，否则前一条会被「永不印百分比」蒙混）；非有限值同样落到破折号且不得出现 NaN；未配置是独立文案而非空表；读取失败要播报且正文保持隐藏；区块本身声明只读与不跨窗口平均。",
+        "变异四处各自被不同断言拒绝：把 nil 渲染成 0.0%、未测量时仍印速率、让 NaN 直接进表格、把读取失败播报吞成空串。",
+        "过程中发现并修掉一处自我掩盖：第一条断言原本写成「不得出现 0.0%」，但那条会先被下面的非有限值用例吸收，导致它自己从未独立生效。改成「不得出现任何百分比」后，它测的是 measured:false 这一分支本身。",
+        "范围：只覆盖渲染与读取失败路径，不含真实账本端点（Go 侧已有 httptest 接收端验收）。"
+      ]
     }
   },
   "agents": {
@@ -5815,7 +5840,8 @@
       "task05.credentialbody",
       "task10.mcpui",
       "task04.artifactlifetime",
-      "task04.claudeplanui"
+      "task04.claudeplanui",
+      "gw14.consolepanel"
     ],
     "browser": [
       "not01.latencyui",
@@ -6026,7 +6052,8 @@
       "task05.credentialbody",
       "task10.mcpui",
       "task04.artifactlifetime",
-      "task04.claudeplanui"
+      "task04.claudeplanui",
+      "gw14.consolepanel"
     ],
     "client": [
       "task04.claudeplanclient"
