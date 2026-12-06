@@ -30,15 +30,31 @@ func TestTwoInFlightRequestsCannotBothCrossTheBudget(t *testing.T) {
 // reads only one of the two halves admits an overspend.
 func TestRecordedAndInFlightAreAddedTogether(t *testing.T) {
 	ledger := NewReservationLedger()
-	// 80 already recorded out of 100, a claim of 30 would pass the budget.
-	if _, ok := ledger.Reserve("t", 30, 80, 100); ok {
-		t.Fatal("recorded and in-flight must be combined before deciding")
+	// recorded 20 of 100: the claim itself (90) is what crosses the budget.
+	// The numbers are chosen so only the recorded+estimate test can refuse:
+	// recorded alone (20) is far below the budget, and in-flight alone is zero,
+	// so a check that forgets either half admits this claim. The previous
+	// fixture used 30 against 80 recorded, where BOTH halves refused for the
+	// same reason and the case could not tell them apart — an ablation that
+	// dropped `estimate > budget-recorded` still passed it.
+	if _, ok := ledger.Reserve("t", 90, 20, 100); ok {
+		t.Fatal("recorded and estimate must be combined before deciding")
 	}
 	if ReserveInFlight(80, 30) != 110 {
 		t.Fatalf("in-flight total: %d", ReserveInFlight(80, 30))
 	}
-	// A claim that fits is admitted.
-	if _, ok := ledger.Reserve("t", 20, 80, 100); !ok {
+	// The other half: nothing recorded, a claim already held. Only the in-flight
+	// test refuses this one, so dropping the held check is caught here.
+	if first, ok := ledger.Reserve("t", 60, 0, 100); !ok {
+		t.Fatal("the first claim must fit")
+	} else {
+		_ = first
+	}
+	if _, ok := ledger.Reserve("t", 50, 0, 100); ok {
+		t.Fatal("in-flight plus the new claim must cross the budget")
+	}
+	// A claim that fits both halves is admitted.
+	if _, ok := ledger.Reserve("t", 20, 20, 100); !ok {
 		t.Fatal("a claim that fits must be admitted")
 	}
 }

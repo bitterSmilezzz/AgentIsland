@@ -543,7 +543,8 @@
         "gw13.bill",
         "gw13.reserve",
         "gw13.singleinstance",
-        "gw13.address"
+        "gw13.address",
+        "gw13.reserveablation"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 令牌四要素与分组、令牌组共享额度（gw13.groupquota，按请求时冻结的组标识汇总）、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费已定案不做（ADR 0061：账单分组键必须可信且请求时冻结，客户端自报的 header 不能当账单键；解封条件是桌面壳签发的会话令牌）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。",
@@ -3588,7 +3589,10 @@
         "变异验证（隔离副本）：去掉入口的预留闸后，并发用例与两条预算用例同时变红，证明该用例区分的是预留行为而非时序巧合。",
         "未做：币种与汇率、会话或项目维度计费、价格历史版本、跨进程预留（当前预留是进程内状态）。",
         "清理 Reservation.settled 死字段：重复结算的保障从来都是 claims map 在首次 settle 时删除条目，字段从未被读写却让读者以为有第二道防线。删掉它并在 Settle 注释里写清真正的保障；TestSettlementReleasesTheClaim 既有用例已经覆盖重复结算不释放他人的 claim。",
-        "【跨检查项重叠】TestTokensAre 与 TestUndeclaredBudgetNever 前缀还会选中 token_test.go / reserve_test.go 里的用例，token_test.go 归 gw13.token。本检查项关心在途预留与结算，token 关心令牌准入，靠本说明区分。"
+        "【跨检查项重叠】TestTokensAre 与 TestUndeclaredBudgetNever 前缀还会选中 token_test.go / reserve_test.go 里的用例，token_test.go 归 gw13.token。本检查项关心在途预留与结算，token 关心令牌准入，靠本说明区分。",
+        "2026-12-06 加强并取证：TestRecordedAndInFlightAreAddedTogether 原夹具是 Reserve(30, 80, 100)，recorded=80 与 estimate=30 两条判据都能拒绝它，因此分不出是「把在途算进去」还是「已记录本就超预算」在起作用——实测把 estimate 那一半去掉后该用例仍 PASS。现改为 Reserve(90, 20, 100)：recorded 20 远低于预算、在途为零，只有把两者相加才会拒绝；另补一例 recorded=0 但在途 60 再请 50，只有 in-flight 那一半能拒绝。",
+        "可重复运行的消融证据：scripts/ablate-gw13-reserve.py 在临时副本里把 Reserve 的两道判据整块替换成「只看已记录用量」（这正是该账本被引入时要防的原始 bug），跑上述两条用例，两条都变红且失败消息分别为 reserve_test.go:20 的 the second claim must be refused, not admitted on the recorded spend alone 与 :41 的 recorded and estimate must be combined before deciding；基线在未修改树上通过。",
+        "口径说明：该脚本按门禁现有 field 语义（mutant_false_green=true 表示「去掉该能力后检查仍通过」）会返回非 0，因为本例的正确现象是「去掉就变红」——这恰好说明贪不到空洞覆盖，故未把本项登记为 discriminating_by，只把证据写在这里。两道判据本身互相冗余（任一即可拒绝常规用例），单行消融仍 PASS 属预期，不是缺陷。"
       ]
     },
     "gw03.multimodal": {
@@ -5739,6 +5743,27 @@
         "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的命令因此加了 -v，使新回执能逐条列出 === RUN / --- PASS，把「这条断言真的执行了」变成可核对的事实。",
         "profile 归属：host_os 只有 windows，而 ci 与 fast 在 macOS 与本机 runner 上跑；pipeline.py 的 missing_external 遇到 host not in host_os 直接判 blocked（返回码 3）。首次把它挂进 ci/fast 后，run 47640581907 与 47640753202 的「统一源码、浏览器及框架门禁」都是 failed=0、blocked=1、failed_or_blocked=[\"plan.windows-hook\"]，整轮 outcome=blocked。故本项单独挂 windows profile，不进 fast/ci；GW-11 的 requirements[].checks 仍保留它，但映射不等于在该平台执行。"
       ]
+    },
+    "gw13.reserveablation": {
+      "command": [
+        "python3",
+        "scripts/test-gw13-reserve-ablation.py"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-gw13-reserve-ablation.py"
+      ],
+      "source": [
+        "gw13.reserve 的消融证据，每次门禁都会真的跑一遍，而不是只在文档里声明「用例能拒错」。脚本在临时副本里把 Reserve 的两道判据整块换成「只看已记录用量」（这正是并发预算预留被引入时要防的原始 bug），再跑两条用例：基线在未修改树上通过，变异后两条都失败并各自打出设计好的消息（reserve_test.go:20 的 the second claim must be refused, not admitted on the recorded spend alone、:41 的 recorded and estimate must be combined before deciding）。",
+        "口径：payload 里字段名是 ledger_removal_red 而不是 mutant_false_green。前者为 true 表示「去掉该能力后检查变红」，后者在本仓既有语义里表示「去掉该能力后检查仍通过」。本项的正确现象是前者，若硬套后者会读成「这一格是空的」，与实测相反，故不套用。",
+        "两道判据互相冗余（任一即可拒绝常规用例），所以单行消融仍会通过，属预期而非缺陷；脚本注释与这里都写明，避免下一个人把它误判成「删一行就假绿」。"
+      ]
     }
   },
   "agents": {
@@ -5939,7 +5964,8 @@
       "task04.claudeplanui",
       "gw14.consolepanel",
       "task10.mcpbridge",
-      "not05.secretset"
+      "not05.secretset",
+      "gw13.reserveablation"
     ],
     "browser": [
       "not01.latencyui",
@@ -6153,7 +6179,8 @@
       "task04.claudeplanui",
       "gw14.consolepanel",
       "task10.mcpbridge",
-      "not05.secretset"
+      "not05.secretset",
+      "gw13.reserveablation"
     ],
     "client": [
       "task04.claudeplanclient"
