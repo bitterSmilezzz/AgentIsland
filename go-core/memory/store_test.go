@@ -309,3 +309,52 @@ func TestRecallKeepsTimestampOrderWithoutATiebreakerByID(t *testing.T) {
 		t.Fatalf("the kept note must be the first in recall order: %+v, first text %q", selection, first[0].Text)
 	}
 }
+
+// TestOversizedDocumentIsRefusedInBothDirections pins the two MaxBytes checks.
+// A memory store that grows without limit is the failure mode the constant
+// exists for, and neither direction had a case: removing either check left this
+// package green.
+//
+// Each direction needs its own fixture shape, and the first attempt got both
+// wrong: a padded JSON body is refused earlier by DisallowUnknownFields, and a
+// single long entry is refused earlier by Remember's MaxEntryBytes. Either
+// fixture passes while the size check it claims to test never runs.
+func TestOversizedDocumentIsRefusedInBothDirections(t *testing.T) {
+	// Read side: a document whose only fields are the declared ones, made large
+	// by many entries rather than an unknown padding field. Written as raw JSON
+	// so the loader sees exactly what this fixture produced.
+	root := t.TempDir()
+	store := Store{Dir: root}
+	document := Document{Version: Version}
+	piece := strings.Repeat("z", MaxEntryBytes)
+	for written := 0; written < MaxBytes; written += len(piece) {
+		document.Entries = append(document.Entries, Entry{ID: fmt.Sprintf("id-%08d", written), Topic: "t", Text: piece, AtMS: 1})
+	}
+	body, err := json.MarshalIndent(document, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(body) <= MaxBytes {
+		t.Fatalf("fixture must exceed MaxBytes, got %d", len(body))
+	}
+	if err := os.WriteFile(store.path(), body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Load(); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("an oversized document must be refused as corrupt, got %v", err)
+	}
+	if after, err := os.ReadFile(store.path()); err != nil || len(after) != len(body) {
+		t.Fatal("refusing to load is not licence to rewrite the file")
+	}
+
+	// Write side: Save takes a Document directly, so a caller assembling many
+	// entries — not Remember-ing one at a time — is exactly who reaches the
+	// limit. Remember cannot: it refuses any single entry past MaxEntryBytes.
+	fresh := Store{Dir: t.TempDir()}
+	if err := fresh.Save(document); err == nil {
+		t.Fatal("a document over MaxBytes must not be saved")
+	}
+	if _, err := os.Stat(fresh.path()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a refused save must not publish a file")
+	}
+}
