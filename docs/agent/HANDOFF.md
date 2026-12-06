@@ -14,7 +14,7 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `0b763d1c` 修复 BUG-046 的共享禁用列表与 BUG-047 的采集回调绑定顺序。三平台 job 均成功，证据包中 `ci` 198/198、`package` 3/3，报告用例所属检查已通过。[运行 47630630201](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47630630201) |
+| 最近的改动 | `21e3490c` 校准 NOT-06/GW-10/GW-11/TASK-12 的待验与待做登记；`c92d5063` 记录 Claude Code Windows hook 的 shell 与 exec form 边界。两份提交的 Windows 与 Linux 已通过，macOS 收尾中。[47635355187](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47635355187) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `0b763d1c` 的 Windows、Linux 核心库与 macOS job 均成功。证据包中 `ci` 198/198、`package` 3/3，`failed_or_blocked` 为空，`selected_checks` 与 `checks` 逐项一致。[运行 47630630201](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47630630201) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
