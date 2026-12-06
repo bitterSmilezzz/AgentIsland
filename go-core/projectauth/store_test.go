@@ -5,6 +5,7 @@ package projectauth
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -167,5 +168,30 @@ func TestStoreReconfirmationDiscardsUntrustedGrants(t *testing.T) {
 	}
 	if _, err := decodeAnchor(anchor.raw); err != nil {
 		t.Fatalf("new anchor: %v", err)
+	}
+}
+
+// TestAnchorRejectsADifferentEpoch pins the field that makes an anchor a
+// *version* anchor rather than a byte cache. A record whose digest happens to
+// match but whose epoch differs belongs to another policy lineage — replaying it
+// is exactly the rollback BUG-019 was about. Comparing epoch was untested:
+// removing `document.Epoch != record.Epoch` left this package green.
+func TestAnchorRejectsADifferentEpoch(t *testing.T) {
+	document := Document{FormatVersion: FormatVersion, Epoch: policyEpoch, Revision: 4, Projects: map[string]Grant{}}
+	body, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same bytes, same revision, different lineage: only the epoch differs.
+	record := anchorRecord{FormatVersion: 1, Epoch: "30000000-0000-4000-8000-0000000000ff", Revision: 4,
+		PolicyDigest: sha256.Sum256(body), Phase: anchorCommitted}
+	if _, err := record.verifyPolicy(body); !errors.Is(err, ErrAnchorMismatch) {
+		t.Fatalf("an anchor from another epoch must be refused, got %v", err)
+	}
+	// And the matching epoch still works: the case must not be refusing everything.
+	good := anchorRecord{FormatVersion: 1, Epoch: policyEpoch, Revision: 4,
+		PolicyDigest: sha256.Sum256(body), Phase: anchorCommitted}
+	if _, err := good.verifyPolicy(body); err != nil {
+		t.Fatalf("an anchor with the matching epoch must verify: %v", err)
 	}
 }
