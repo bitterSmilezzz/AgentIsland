@@ -126,3 +126,35 @@ func TestTwoCandidatesStillTryEachOnce(t *testing.T) {
 		t.Fatalf("a multi-candidate route must not retry the first member: first=%d", first)
 	}
 }
+
+// TestFailedAttemptIsNeverBilled keeps GW-06's "不重复计费" honest at the one
+// place it could break: the retry path writes a record for every attempt, and a
+// failure record that carried usage would charge the caller for work the
+// upstream never finished. The failing stub reports a usage envelope on purpose —
+// a healthy upstream that returns no body cannot tell "we ignored it" from
+// "there was nothing to ignore".
+func TestFailedAttemptIsNeverBilled(t *testing.T) {
+	var calls int
+	// A retryable status with a usage envelope: the shape a proxy in front of the
+	// upstream produces when it bills the attempt and then fails it.
+	failing := probeWithHandler(t, "billed-failure", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"overloaded","usage":{"prompt_tokens":900,"completion_tokens":100}}`))
+	})
+	s := newTestServer(t, selectionConfig([]*upstreamProbe{failing}, gateway.StrategyOrder))
+	w := ask(t, s, chatAsk)
+	if w.Code == http.StatusOK {
+		t.Fatalf("a failing upstream must not answer OK: %q", w.Body.String())
+	}
+	entries := reconcile(t, s)
+	if len(entries) != calls {
+		t.Fatalf("every attempt needs its own record: entries=%d calls=%d", len(entries), calls)
+	}
+	for _, entry := range entries {
+		if len(entry.Usage) != 0 {
+			t.Fatalf("a failed attempt must record no billable usage: %+v", entry)
+		}
+	}
+}

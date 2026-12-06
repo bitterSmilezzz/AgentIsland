@@ -4993,7 +4993,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestSingleCandidate|^TestTwoCandidatesStillTryEachOnce)",
+        "^(TestSingleCandidate|TestTwoCandidatesStillTryEachOnce|TestFailedAttemptIsNeverBilled)",
         "./gateway/server/"
       ],
       "host_os": [
@@ -5011,7 +5011,8 @@
         "实现：selection 增加 pickOrRetry(model, tried, retryIndex)，retryIndex >= 0 时复用该候选；server 失败分支在「单候选 且 failure.retryable 且 retriesUsed < gateway.MaxRetriesPerCandidate」时重试同一候选。多候选保持原语义——既有用例钉的都是多候选场景。",
         "资格判定复用既有 gateway.Classify 的结果（attempt 已把它写进 failure.retryable），不引入第二套分类：throttled 不自动重试（对端已说明何时回来），credential/request 类重试买不到不同结果。",
         "隔离变异 3/3 变红（另两处变异无效并已查明原因）：去掉重试条件 → TestSingleCandidateRetriesBeforeTheFirstByte 红；去掉预算上限 → TestSingleCandidateStopsAtTheRetryBudget 报 calls=1281 want at most 3；同时消融外层 retryable 提前返回与内层条件 → TestSingleCandidateDoesNotRetryARequestFailure 报 calls=3。",
-        "预算测试带 10 秒 context 截止：不加时间上界时，预算失效会表现为挂死而不是断言失败，难以判读。"
+        "预算测试带 10 秒 context 截止：不加时间上界时，预算失效会表现为挂死而不是断言失败，难以判读。",
+        "「不重复计费」补断言（2026-12-07）：首字节前重试会为每次尝试写一条账本记录，失败分支原本不写 Usage，但没有任何用例钉住它 —— 若有人给失败记录补上上游回带的用量，调用方会为一次没跑完的请求付费。新增 TestFailedAttemptIsNeverBilled：上游以 503 返回并附带 900/100 的用量信封（代理在前、上游失败时的真实形态），断言每条记录都是失败且不含任何可计费用量。隔离变异（给失败 Result 加上 Usage）命中该断言，报 a failed attempt must record no billable usage。"
       ]
     },
     "automation.checkselection": {
