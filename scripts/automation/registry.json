@@ -5855,7 +5855,8 @@
         "覆盖说明可以写「由 X 覆盖」，而 X 可能根本不在登记里。BUG-050 就是这种情形：NOT-01 写着由 not01.notifyintake 覆盖，实际 id 叫 not01.intakelatency，那一格从来没有被门禁执行过。读者会以为它已被守住。",
         "扫描 requirements[].coverage_note 里「由 <name> 覆盖」的形态，name 不在 checks 里即失败，并明确指出应改成实际 id 或补登记。只认紧跟「覆盖」的完整 id，避免把「由 A 与 B 覆盖」里的连接词当成名字。",
         "两个反例均被拒：把 NOT-01 的说明改回 not01.notifyintake 时报出该条；在 GW-12 说明里编造 gw12.nonexistent 时报出该条。真实树通过（45 条需求）。",
-        "范围限定：只查覆盖说明。指向文件名的引用（如 reserve_test.go）不在本项范围，由 test-test-registry 的 test_files 校验另行覆盖。"
+        "范围限定：只查覆盖说明。指向文件名的引用（如 reserve_test.go）不在本项范围，由 test-test-registry 的 test_files 校验另行覆盖。",
+        "原生回执 47690148638（99142235）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 202/202、package 3/3，failed_or_blocked 为空，本项与 not01.crashrecovery、gw01.authgate 逐项为 passed。"
       ]
     }
   },

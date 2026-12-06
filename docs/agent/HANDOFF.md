@@ -14,7 +14,7 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `514cf67b` 补登记 not01.crashrecovery（说明声称已覆盖但登记里没有），并撤回我误建的重复项（BUG-050）；`02929d5a`+`c92d6694` 实现 GW-01 认证探测。三平台全绿：[47688201149](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47688201149) |
+| 最近的改动 | `99142235` 新增门禁 automation.coverageclaims：覆盖说明里「由 X 覆盖」的 X 必须在登记里存在（BUG-050 的同类复发防线），并把 NOT-01 的误名改成 not01.intakelatency。三平台全绿：[47690148638](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47690148638) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `c92d6694` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 201/201、`package` 3/3，`failed_or_blocked` 为空；`gw01.authgate`、`gw12.retryexclusions`、`gw13.tokenablation`、`gw13.reserveablation` 逐项 passed。[运行 47685622367](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47685622367) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
