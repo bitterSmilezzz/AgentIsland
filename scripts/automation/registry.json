@@ -310,9 +310,10 @@
     "NOT-05": {
       "title": "策略、升级与交付状态",
       "checks": [
-        "not05.notifier"
+        "not05.notifier",
+        "not05.secretset"
       ],
-      "coverage_note": "partial — 通知策略与交付状态已落地并指向真实用例（not05.notifier）：渠道开关、静默时段、去重（并发共享一次发送）、节流、重试与永久／限流分类、故障升级（连续 3 次失败）、逐条具名抑制原因、交付三态分开（unknown／accepted／bounced，accepted 的 Label 固定为「已受理，未确认送达」，从不声称送达）；GUI 侧的策略配置入口已完成并已挂 remote 路由（app/ui/js/views.js 的 hydrateRemote）：九个事件开关、节流秒数、静默起止、只在人不在时发、无输入判定、渠道选择、发送测试、入队延迟诊断、高级模板与签名；发送记录（hydrateRemoteHistory）逐条显示 Go 侧给的 deliveryLabel，故障升级槽在高级设置之外可见——三处都刻意不把「已受理」说成「已送达」；明确不做：「收到／已读」两态无法追踪——现有平台不提供送达与已读回执（go-core/remote/view.go 的 Limitations 已写明「平台受理不代表手机收到或已读」），系统只声称已受理、不伪造；若要补这两态，须先接入提供已读回执的通道，属另一子系统；旧说明里的「通知中心页」属 NOT-01（即时事件与通知中心）范围，不在 NOT-05，已移出本需求。",
+      "coverage_note": "partial — 通知策略与交付状态已落地并指向真实用例（not05.notifier）：渠道开关、静默时段、去重（并发共享一次发送）、节流、重试与永久／限流分类、故障升级（连续 3 次失败）、逐条具名抑制原因、交付三态分开（unknown／accepted／bounced，accepted 的 Label 固定为「已受理，未确认送达」，从不声称送达）；GUI 侧的策略配置入口已完成并已挂 remote 路由（app/ui/js/views.js 的 hydrateRemote）：九个事件开关、节流秒数、静默起止、只在人不在时发、无输入判定、渠道选择、发送测试、入队延迟诊断、高级模板与签名；发送记录（hydrateRemoteHistory）逐条显示 Go 侧给的 deliveryLabel，故障升级槽在高级设置之外可见——三处都刻意不把「已受理」说成「已送达」；明确不做：「收到／已读」两态无法追踪——现有平台不提供送达与已读回执（go-core/remote/view.go 的 Limitations 已写明「平台受理不代表手机收到或已读」），系统只声称已受理、不伪造；若要补这两态，须先接入提供已读回执的通道，属另一子系统；旧说明里的「通知中心页」属 NOT-01（即时事件与通知中心）范围，不在 NOT-05，已移出本需求。 通知凭据保存入口的参数约束由 not05.secretset 守护。缺少非空值时在进入通道校验前拒绝，删除继续由独立命令处理（BUG-045）。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -5671,6 +5672,32 @@
         "通过桌面 HTTP 桥接调用 mcp_preview 与 mcp_apply，核对预览绑定配置修订与操作。缺配置目录、缺备份目录、错误参数、错误操作、陈旧修订与不匹配的预览均被明确拒绝。预览和拒绝路径保留配置原字节且不生成备份。确认写入后读回目标与原件备份。",
         "隔离的 Go 覆盖层把桥接输入的 planId 改成 plan_id 后，使用真实界面字段的确认调用返回 400，命中写入回执断言。"
       ]
+    },
+    "not05.secretset": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRemoteSecretSetRequiresANonBlankValue$",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/remote_secret_test.go"
+      ],
+      "source": [
+        "通过桌面 HTTP 桥接调用通知凭据保存命令，断言缺失、null、类型错误和空白值收到结构化拒绝，正常形态继续交给通道校验。",
+        "以隔离的 ntfy 默认配置执行，通道拒绝发生在系统凭据后端前。修复前 null、遗漏字段、空串及空白五个子用例进入通道校验并失败，修复后八个子用例全部通过。"
+      ]
     }
   },
   "agents": {
@@ -5870,7 +5897,8 @@
       "task04.artifactlifetime",
       "task04.claudeplanui",
       "gw14.consolepanel",
-      "task10.mcpbridge"
+      "task10.mcpbridge",
+      "not05.secretset"
     ],
     "browser": [
       "not01.latencyui",
@@ -6083,7 +6111,8 @@
       "task04.artifactlifetime",
       "task04.claudeplanui",
       "gw14.consolepanel",
-      "task10.mcpbridge"
+      "task10.mcpbridge",
+      "not05.secretset"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -6435,6 +6464,13 @@
       "status": "closed",
       "requirement": "AUTO-01",
       "evidence": "run 47458594877（001f5cff）的 macOS job 在「统一源码、浏览器及框架门禁」步骤红：184 项里只有 automation.break 失败。取证：该 run 的 macos-ci-evidence artifact 未过期，下载后 run.json 给出确切失败——returncode=1:python_traceback:FileNotFoundError: [Errno 2] No such file or directory: break-meta-aod05a1c/child.pid。此前只称「隔离 worktree 本机通过、不可复现」，现已有断言原文。根因：go-core 无关，问题在 scripts/test-automation-break.py 的 assert_child_stopped 无条件读 child.pid。后代夹具可能还没写出该文件就被超时预算（用例传 timeout=0.3）杀掉，于是读文件抛 FileNotFoundError，把「夹具没来得及建立」误报成「后代没被清理」。同仓 scripts/test-automation-driver.py 的 assert_tree_gone 注释已记录过同一形态（「pid 文件可能还没写出……那时直接读会 FileNotFoundError，把夹具被杀误报成后代没被清理」），本条是同类问题在另一套件里的复发。修复（本机已验）：assert_child_stopped 先等到 wait 秒；文件仍未出现时改按 ps -axo pid=,stat=,args= 扫本用例自己的哨兵，哨兵 break-webhook-<12 hex> 由 setUp 为每个用例单独生成并写进后代 argv，因此扫不到就说明确实没有幸存者；不用全局固定签名，因为 break 与 break-snapshot 在 ci profile 里并发跑，全局签名会把别人的后代认成本用例的。验证：python3 scripts/test-automation-break.py 21 tests OK；另做正反两向对照——哨兵存活且无 pidfile 时新判据报出幸存进程行并拒绝，后代已杀掉时通过。收口条件：新的 CI 回执里 automation.break 为 success，且相邻若干提交不再出现该失败；在此之前本条不关闭。 修复提交 1e18f710（47525303482）及后续提交 59adcfc0（47534429147）的 macos-ci-evidence 均显示 184 项全部通过，automation.break 单项通过。"
+    },
+    {
+      "id": "BUG-045",
+      "title": "通知凭据保存请求缺值或为空时会进入删除路径",
+      "status": "closed",
+      "requirement": "NOT-05",
+      "evidence": "桌面桥接把省略或 null 的 value 当成空串，空串交给核心层后表示删除。界面保存空白时保留现有凭据，删除有专用命令。已在桥接入口拒绝缺失、null 与空白值，保留核心层既有兼容语义。隔离的 ntfy 夹具修复前五个子用例进入通道校验，修复后八个子用例均通过。夹具未访问真实钥匙串。"
     }
   ]
 }

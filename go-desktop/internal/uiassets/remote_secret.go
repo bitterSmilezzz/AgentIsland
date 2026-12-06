@@ -3,6 +3,7 @@ package uiassets
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"agentisland.local/core/remote"
 	"agentisland.local/core/settings"
@@ -21,15 +22,16 @@ func (a *API) remoteSecretSet(w http.ResponseWriter, args json.RawMessage) {
 	var input struct {
 		Value *string `json:"value"`
 	}
-	if json.Unmarshal(args, &input) != nil {
+	if json.Unmarshal(args, &input) != nil || input.Value == nil {
 		writeJSON(w, remote.SecretResult{Kind: "refused", Reason: "参数无效"})
 		return
 	}
-	value := ""
-	if input.Value != nil {
-		value = *input.Value
+	// The settings page uses a separate command for explicit deletion.
+	if strings.TrimSpace(*input.Value) == "" {
+		writeJSON(w, remote.SecretResult{Kind: "refused", Reason: "凭据不能为空，请使用单独的删除操作。"})
+		return
 	}
-	writeJSON(w, remote.SetSecret(a.remoteChannel(), value))
+	writeJSON(w, remote.SetSecret(a.remoteChannel(), *input.Value))
 }
 
 func (a *API) remoteSecretDelete(w http.ResponseWriter) {
