@@ -435,6 +435,45 @@ class RegistryTests(unittest.TestCase):
                 errors.append(cid + ': -run matches no test in any declared file')
         self.assertEqual(errors, [])
 
+    def test_package_wide_checks_name_a_package_that_has_tests(self):
+        # The sibling rule above covers commands that filter with -run. A command
+        # without -run can fail the same way for a different reason: if the package
+        # it names loses its last test file, "go test ./pkg/" prints
+        # "no test files" and exits 0 — the check keeps reporting success while
+        # running nothing.
+        #
+        # task07.workspace, task10.mcp and task12.tasks are exactly this shape: they
+        # declare no test_files and name whole package directories instead. That is
+        # legitimate (those packages are the contract), but it is also the shape that
+        # silently empties out, so the directory has to still contain a test file.
+        errors = []
+        for cid, entry in self.registry['checks'].items():
+            command = entry.get('command') or []
+            if not command or command[0] != 'go' or 'test' not in command:
+                continue
+            if '-run' in command:
+                continue
+            # Only arguments that look like package paths carry this claim.
+            packages = [part for part in command if part.startswith('./') and part.endswith('/')]
+            if not packages:
+                continue
+            # Resolve the module root from -C, because './x/' is relative to it.
+            module_root = ROOT
+            if '-C' in command:
+                index = command.index('-C')
+                if index + 1 < len(command):
+                    module_root = ROOT / command[index + 1]
+            for package in packages:
+                directory = module_root / package
+                if not directory.is_dir():
+                    errors.append(f'{cid}: package {package} does not exist')
+                    continue
+                has_test = any(p.name.endswith('_test.go') for p in directory.rglob('*_test.go')) \
+                    if directory.is_dir() else False
+                if not has_test:
+                    errors.append(f'{cid}: package {package} contains no test file')
+        self.assertEqual(errors, [])
+
     def test_every_check_is_reached_by_the_full_verifier(self):
         # A check no invoked profile carries is coverage that never happens.
         # Derive the invoked set from the script itself (comments stripped, since
