@@ -14,9 +14,9 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `8a9753ff` 修 Windows exec form 的 hook 装得上却读不回（`d9d8586a` 引入的回归，见 BUG-048），并让 `test-check-selection.py` 认非本机平台的检查项。前一轮 `d9d8586a` 按后缀分流 hook 形态，其 Windows job 因该回归失败于 `TestConfigStoreEnableDisableWithBackup`（完整失败名 1 项、`--- SKIP` 0）。[47638398731](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47638398731) |
+| 最近的改动 | `4d2a0aaf` 修 `automation.verifier` 的夹具（`windows` profile 加入 opt-in 循环后计数断言过期）；`f5667091` 把只适用 Windows 的 `plan.windows-hook` 移出 `ci`/`fast`、单列 `windows` profile；`8a9753ff` 修 `d9d8586a` 引入的 hook 读回回归（BUG-048）。三平台全绿：[47645359440](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47645359440)。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `0b763d1c` 的 Windows、Linux 核心库与 macOS job 均成功。证据包中 `ci` 198/198、`package` 3/3，`failed_or_blocked` 为空，`selected_checks` 与 `checks` 逐项一致。[运行 47630630201](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47630630201) |
+| 最近完整回执 | `4d2a0aaf` 的 macOS、Windows、Linux 核心库三个 job 均 success，逐 job 全部步骤无任何非 success 项；macOS 门禁 `failed=0`、`blocked=0`、`total=198`、`outcome=passed`、`failed_or_blocked` 为空；三份日志非空且 `--- FAIL` 与 `--- SKIP` 各 0 行。[运行 47645359440](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47645359440) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 203 条。`fast` 179、`ci` 199、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。新增的 `plan.windows-hook` 只在 Windows 原生运行（`host_os: ["windows"]`）。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。BUG-048（Windows exec form 的 hook 读不回）已由 `8a9753ff` 的 Windows 原生回执关闭，见 registry。 |
