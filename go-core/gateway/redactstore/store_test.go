@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"agentisland.local/core/redact"
@@ -226,5 +227,27 @@ func TestMappingDirectoryIsPrivateToTheUser(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && mapping.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("the sealed mapping must not be readable by group or other: %v", mapping.Mode().Perm())
+	}
+}
+
+// TestOversizedSealedMappingIsRefused pins the other bound in saveLocked. The
+// sealed bytes are already unreadable to an attacker, so a size limit is not a
+// privacy control — it is what keeps a runaway mapping from writing a file the
+// rest of the system cannot load. Removing the check left every test here green,
+// which is why it needs its own case.
+func TestOversizedSealedMappingIsRefused(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "redact")
+	store := Open(dir, []byte("test-key"))
+	// One entry whose sealed form cannot fit: the limit is on the sealed bytes,
+	// so the fixture only has to be large enough to cross it, not exactly sized.
+	value := strings.Repeat("x", MaxBytes)
+	entries := map[string]string{"[[HUGE_1]]": value}
+	if _, err := store.Add(entries); err == nil {
+		t.Fatal("a sealed mapping over MaxBytes must be refused, not written")
+	}
+	// And nothing was published: a refused save must not leave a half-written file
+	// the next process would read as the whole mapping.
+	if _, err := os.Stat(filepath.Join(dir, FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a refused save must not publish a file")
 	}
 }
