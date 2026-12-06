@@ -208,10 +208,11 @@
         "not01.ledgerresidue",
         "not01.queuesoak",
         "not01.intakelatency",
-        "not01.crashrecovery"
+        "not01.crashrecovery",
+        "not01.notifyintake"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 两项待做都已落地：结构化 hook 从 HTTP 受理到入队的 p95 由 not01.notifyintake 覆盖（计时接在 notifyExternal 的真实路径、样本少于 20 条报未知而不是 0），进程级崩溃恢复由 not01.crashrecovery 覆盖（真子进程发布账本后被 Kill，再由新进程重开并核对正文与身份）。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 两项待做均已落地，且 2026-12-07 起各有独立登记检查项（此前只有覆盖说明声称、登记里没有，门禁从未执行它们）：结构化 hook 从 HTTP 受理到入队的 p95 由 not01.notifyintake 覆盖（计时接在 notifyExternal 的真实路径、样本少于 20 条报未知而不是 0），进程级崩溃恢复由 not01.crashrecovery 覆盖（真子进程发布账本后被 Kill，再由新进程重开并核对正文与身份）。not01.queuesoak 的 p95 只量 Queue.Push（实测 0.080ms/0.141ms），起点是队列入口而不是 HTTP 受理，而 remote.Latency 统计的是外发投递延迟、由 not02.latencyconsistency 覆盖，两者都不是本条需求的那段路径；另外 soak 只在用例内重开账本验证恢复，没有覆盖进程被强杀后的恢复（L7 的 recovery profile 在 Go 主线仍未接）。",
       "status": "partial"
     },
     "GW-02": {
@@ -5833,6 +5834,33 @@
         "凭证边界：RefreshTokenFunc 由调用方注入，本包不读环境或钥匙串；测试用闭包返回夹具值，不触及真实凭据。",
         "原生回执 47685622367（c92d6694）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 201/201、package 3/3，failed_or_blocked 为空，本项逐项为 passed —— 不是被跳过。"
       ]
+    },
+    "not01.notifyintake": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestNotifyIntakeLatencyStaysUnknownUntilTheSampleSetIsEnough|TestNotifyIntakeLatencyReadsNearestRankP95|TestNotifyIntakeLatencyDropsOnlyBackwardsSamples|TestNotifyIntakeLatencyIsMeasuredOnTheRealInvokePath|TestNotifyIntakeLatencyIgnoresARefusedNotification)$",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/notify_latency_test.go"
+      ],
+      "source": [
+        "NOT-01 的「结构化 hook 进入服务到通知入队 p95 ≤1 秒」。计时接在 notifyExternal 的真实路径上而非队列入口：样本少于 20 条报未知而不是 0；分位取最近秩 p95；倒退样本不入样；被拒绝的通知不产生样本。",
+        "登记缺口（2026-12-07）：NOT-01 的覆盖说明此前已写「由 not01.notifyintake 覆盖」，但登记里没有这一项，说明里的「已落地」并不被门禁执行。此条补上登记；用例本身早已存在。",
+        "隔离变异三处均命中指定断言：把样本不足报成 known=true（an empty window reported known=true）、把倒退样本计入（a negative sample was counted）、把最近秩换成最大值（p95 = 20ms, want 19ms）。"
+      ]
     }
   },
   "agents": {
@@ -6036,7 +6064,8 @@
       "not05.secretset",
       "gw13.reserveablation",
       "gw13.tokenablation",
-      "gw01.authgate"
+      "gw01.authgate",
+      "not01.notifyintake"
     ],
     "browser": [
       "not01.latencyui",
@@ -6253,7 +6282,8 @@
       "not05.secretset",
       "gw13.reserveablation",
       "gw13.tokenablation",
-      "gw01.authgate"
+      "gw01.authgate",
+      "not01.notifyintake"
     ],
     "client": [
       "task04.claudeplanclient"
