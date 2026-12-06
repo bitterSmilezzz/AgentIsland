@@ -190,10 +190,11 @@
         "task04.claudeplanclient",
         "task05.localcontentui",
         "task01.detailnav",
-        "task08.go_desktop"
+        "task08.go_desktop",
+        "task04.artifactlifetime"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
+      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。**临时正文生命周期此前零覆盖**（2026-12-06 补）：app/ui/js/artifact-lifetime.js 决定采集正文何时失效，全仓没有测试引用；现由 task04.artifactlifetime 覆盖五条失效路径与销毁，三处有效变异各自被拒。过程中还修掉一处自己写错的定时器驱动（一次跳表导致「过期」与「轮询」互相掩盖）。 待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
       "status": "partial"
     },
     "NOT-01": {
@@ -5569,6 +5570,30 @@
         "变异五处各自被不同断言拒绝：把「不启动」改成「并启动」、删掉「只填写凭据变量名」、把「需要重新读取配置」改成「会自动生效」、加一个 data-mcp-launch 启动按钮、把 maxlength 80 改成 120。",
         "范围：只覆盖 pageMcp 的渲染契约，不含 hydrateMcp 的交互（那需要真实 DOM 与 invoke 桩，属浏览器门禁范围，本机缺运行时）。"
       ]
+    },
+    "task04.artifactlifetime": {
+      "command": [
+        "node",
+        "scripts/test-artifact-lifetime.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-artifact-lifetime.mjs"
+      ],
+      "source": [
+        "2026-12-06 登记缺口：app/ui/js/artifact-lifetime.js 决定临时可读的采集正文何时失效（过期、来源不可用、复核失败、采集变化事件、页面隐藏、销毁），全仓没有任何测试引用它。它的头部写了一条容易在看起来正确时被破坏的规则：A viewed capture keeps the original cache deadline; revalidation never renews it。",
+        "新增门禁覆盖五条路径：过期定时器独立清空正文（不依赖轮询）；复核成功不续期（跨过原始截止时间仍然失效）；来源不可用立即清空且用服务端措辞；复核抛异常也清空（无法核实不等于仍然有效）；采集变化事件立即失效；销毁会清掉两个定时器并摘掉监听。",
+        "过程中修掉一处自己写错的驱动：第一版把时钟一次跳到终点再跑所有到期的定时器，于是「到期在 6000 的轮询」与「到期在 10000 的过期」同时触发，删掉过期定时器的变异照样通过——测试看似在测过期，其实什么都没测。改成按时间顺序逐个推进后，该变异立刻变红。",
+        "变异验证（有效三处，各自命中不同断言）：删掉过期定时器 → 报 the deadline the server gave must end readability on its own, without a poll；来源不可用时只改文案不清空 → 报 an unavailable capture must be hidden；采集变化事件改成空函数 → 报 a change event must invalidate at once。",
+        "如实写明局限：试作的第四处（让轮询重新排一个更晚的过期定时器，即真正意义上的续期）没有找到自然的实现写法，故未作为证据；不续期这一条目前只由「跨过原始截止时间后必须失效」的断言守着，而不是由一个能精确模拟续期的变异守着。",
+        "范围：只覆盖模块自身的状态机，不含它被哪个页面挂载（那属浏览器门禁，本机缺运行时）。"
+      ]
     }
   },
   "agents": {
@@ -5764,7 +5789,8 @@
       "gw10.mcpcredentials",
       "gw12.retryexclusions",
       "task05.credentialbody",
-      "task10.mcpui"
+      "task10.mcpui",
+      "task04.artifactlifetime"
     ],
     "browser": [
       "not01.latencyui",
@@ -5973,7 +5999,8 @@
       "gw10.mcpcredentials",
       "gw12.retryexclusions",
       "task05.credentialbody",
-      "task10.mcpui"
+      "task10.mcpui",
+      "task04.artifactlifetime"
     ],
     "client": [
       "task04.claudeplanclient"
