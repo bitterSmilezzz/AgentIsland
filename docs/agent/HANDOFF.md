@@ -14,7 +14,7 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | `4e2e89b3` 把变异扫描固化为 scripts/mutation-scan.py + 自检检查项；`ff5e50c9` 用它扫出令牌「*」通配无断言，补 TestWildcardModelListAdmitsAnyModel 后变异转红。两轮均三平台全绿：[47698878628](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47698878628) |
+| 最近的改动 | 变异扫描连挖四处未守护点并各补断言：账本容量淘汰（`869c7cee`）、脱敏映射目录权限（`894919a3`）、封存体积上限（`40971e3c`）。三轮均三平台全绿，`ci` 203/203、`gw08.ledger` 与 `sec02.redact` 逐项 passed。[47701325895](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47701325895) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `c92d6694` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 201/201、`package` 3/3，`failed_or_blocked` 为空；`gw01.authgate`、`gw12.retryexclusions`、`gw13.tokenablation`、`gw13.reserveablation` 逐项 passed。[运行 47685622367](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47685622367) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
