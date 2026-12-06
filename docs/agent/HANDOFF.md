@@ -14,9 +14,9 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | BUG-046 移除并发报告共享的禁用列表，BUG-047 将采集回调改为启动时绑定。本机竞态模式下，报告连跑 100 次、方案正文回读连跑 10 次通过。上一轮两项结案登记 `bdc9229e` 的 CI 已通过。[运行 47627604756](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47627604756) |
+| 最近的改动 | `0b763d1c` 修复 BUG-046 的共享禁用列表与 BUG-047 的采集回调绑定顺序。三平台 job 均成功，证据包中 `ci` 198/198、`package` 3/3，报告用例所属检查已通过。[运行 47630630201](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47630630201) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `4654725e` 的 Windows、Linux 核心库与 macOS job 均成功。证据包中 `ci` 198/198、`package` 3/3，检查清单与结果逐项一致，`gw11.serve` 已通过。[运行 47624948008](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624948008) |
+| 最近完整回执 | `0b763d1c` 的 Windows、Linux 核心库与 macOS job 均成功。证据包中 `ci` 198/198、`package` 3/3，`failed_or_blocked` 为空，`selected_checks` 与 `checks` 逐项一致。[运行 47630630201](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47630630201) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 202 条。`fast` 178、`ci` 198、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。环境前置和已知证据见 §6。 |
