@@ -16,7 +16,7 @@
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 最近的测试改动 | `571c4e56` 已推送，对应 [CI 47618318312](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47618318312)。使用 `git status -sb` 查看接手时的分支状态。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `f7672bdb` 的 Windows、Linux 核心库与 macOS job 均成功。macOS 证据包中 `ci` 196/196、`package` 3/3，检查清单与结果逐项一致。[CI 47615827816](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47615827816) |
+| 最近完整回执 | `571c4e56` 的 Windows、Linux 核心库与 macOS job 均成功。macOS 证据包中 `ci` 197/197、`package` 3/3，检查清单与结果逐项一致，`task10.mcpbridge` 已通过。[CI 47618318312](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47618318312) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 201 条。`fast` 177、`ci` 197、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
 | 未修 bug | BUG-020、BUG-029、BUG-038、BUG-040、BUG-042。环境前置和已知证据见 §6。 |
