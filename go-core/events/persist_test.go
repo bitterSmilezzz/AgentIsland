@@ -189,3 +189,31 @@ func TestNotifyLedgerHandlesConcurrentEnqueues(t *testing.T) {
 		t.Fatalf("concurrent restore: head=%+v pending=%d restored=%d", head, pending, restored.RestoredCount())
 	}
 }
+
+// TestNotifyLedgerRefusesAFileOverTheSizeLimit pins the bound that keeps a
+// bloated ledger from being decoded at all. Removing `info.Size() >
+// ledgerMaxBytes` left every case here green — the malformed-file case stops
+// earlier, at JSON parsing, so nothing exercised the size rule. The distinction
+// matters: a file over the limit is not "corrupt", it is too big to trust, and
+// the original bytes must stay untouched either way.
+func TestNotifyLedgerRefusesAFileOverTheSizeLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify-ledger.json")
+	// Just over the limit, and valid JSON, so the only thing that can reject it
+	// is the size rule itself.
+	padding := strings.Repeat("x", ledgerMaxBytes)
+	original := []byte(`{"schema_version":1,"identities":[],"pending":[],"padding":"` + padding + `"}`)
+	writeLedgerFixture(t, path, original)
+	queue := NewQueue()
+	t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+	if err := queue.EnablePersistence(path); err == nil || err.Error() != "通知账本超过大小上限" {
+		t.Fatalf("a ledger over the size limit must be refused, got %v", err)
+	}
+	// The bytes stay as they were: refusing to read is not licence to rewrite.
+	body, err := os.ReadFile(path)
+	if err != nil || len(body) != len(original) {
+		t.Fatalf("the oversized ledger was changed: %d bytes, %v", len(body), err)
+	}
+	if status := queue.PersistenceStatus(); !status.Blocked || status.Healthy || status.Error == "" {
+		t.Fatalf("blocked status: %+v", status)
+	}
+}
