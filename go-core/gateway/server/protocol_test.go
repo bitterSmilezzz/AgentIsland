@@ -3,10 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -379,68 +379,51 @@ func TestNewRoutesRecordIntentAndResult(t *testing.T) {
 	}
 }
 
-// ctxTransport records whether the outbound request carried a cancelable
-// context and blocks until it is canceled, like a slow upstream would.
-type ctxTransport struct{ canceled chan struct{} }
-
-func (c *ctxTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	defer close(c.canceled)
-	<-req.Context().Done()
-	return nil, req.Context().Err()
-}
-
 func TestRequestCancellationPropagatesUpstream(t *testing.T) {
-	// The ledger directory is deliberately NOT t.TempDir().
-	//
-	// t.TempDir registers a RemoveAll that the testing package runs during its own
-	// cleanup pass, and the handler goroutine below writes the request ledger from
-	// another goroutine. In CI that surfaced as "TempDir RemoveAll cleanup:
-	// directory not empty", which reads as a product failure while it is really
-	// teardown ordering. Keeping the directory out of t.TempDir's list does NOT
-	// remove every ordering question — t.Cleanup still runs after this function
-	// returns — but it does stop the testing package from deleting a directory
-	// this test is still responsible for, and it keeps that deletion next to the
-	// wait that makes it safe. That is a structural change, not a proven fix: the
-	// flake has never reproduced on this machine at any count, so no local run can
-	// show the old shape failing.
-	dir, err := os.MkdirTemp("", "gateway-cancel-ledger-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	l, err := ledger.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transport := &ctxTransport{canceled: make(chan struct{})}
-	s, err := New(testConfig("https://example.invalid"), l, func(string) (string, error) { return "secret", nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.client.Transport = transport
-	ctx, cancel := context.WithCancel(context.Background())
+	s := newTestServer(t, testConfig("https://example.invalid"))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	watchdog, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+
+	started, cancelDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(cancelDone)
+		select {
+		case <-started:
+			cancel()
+		case <-watchdog.Done():
+		}
+	}()
+
+	calls := 0
+	var upstreamErr error
+	s.client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			close(started)
+		}
+		select {
+		case <-req.Context().Done():
+			upstreamErr = req.Context().Err()
+			return nil, upstreamErr
+		case <-watchdog.Done():
+			return nil, watchdog.Err()
+		}
+	})
+
+	// Serve synchronously so the ledger's result write finishes before the test
+	// can return and testing can remove its temporary directory.
 	r := protocolReq("/v1/chat/completions", chatBody).WithContext(ctx)
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		cancel()
-	}()
-	handled := make(chan struct{})
-	go func() {
-		defer close(handled)
-		s.Handler().ServeHTTP(httptest.NewRecorder(), r)
-	}()
-	select {
-	case <-transport.canceled:
-	case <-time.After(2 * time.Second):
-		t.Fatal("outbound request context was not canceled")
+	s.Handler().ServeHTTP(httptest.NewRecorder(), r)
+	stop()
+	<-cancelDone
+
+	if calls != 1 || !errors.Is(upstreamErr, context.Canceled) {
+		t.Fatalf("one upstream attempt must observe cancellation: calls=%d, upstream context error=%v", calls, upstreamErr)
 	}
-	// Wait for the handler before returning: it writes the request ledger, and
-	// t.TempDir cleanup runs RemoveAll as soon as the test ends. Returning while the
-	// goroutine still holds the directory made this test flaky with
-	// "TempDir RemoveAll cleanup: directory not empty".
-	select {
-	case <-handled:
-	case <-time.After(2 * time.Second):
-		t.Fatal("handler did not return after the outbound context was canceled")
+	entries := reconcile(t, s)
+	if len(entries) != 1 || entries[0].Status != ledger.StatusFailed || entries[0].ErrorClass != "upstream_connection" {
+		t.Fatalf("the canceled attempt must be written before teardown: %+v", entries)
 	}
 }

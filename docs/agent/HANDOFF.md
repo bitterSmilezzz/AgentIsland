@@ -14,11 +14,11 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的测试改动 | `571c4e56` 已推送，对应 [CI 47618318312](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47618318312)。使用 `git status -sb` 查看接手时的分支状态。 |
+| 最近的凭据修复 | `ed6ffe63` 修复 BUG-045，保存凭据时先拒绝缺失与空白值。[CI 47621774457](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47621774457) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `571c4e56` 的 Windows、Linux 核心库与 macOS job 均成功。macOS 证据包中 `ci` 197/197、`package` 3/3，检查清单与结果逐项一致，`task10.mcpbridge` 已通过。[CI 47618318312](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47618318312) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 201 条。`fast` 177、`ci` 197、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
+| 检查项 | 202 条。`fast` 178、`ci` 198、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1。 |
 | 未修 bug | BUG-020、BUG-029、BUG-038、BUG-040、BUG-042。环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
@@ -121,9 +121,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | Windows 原生运行 | 只有 CI 的 Windows runner | **BUG-038**（进程采样/完成历史/终止与窗口排列）与 **BUG-040** 的外部文件信任边界都只能在 Windows 原生证实；本机无法验证 PEB 读取。BUG-040 的判据之外还有一条**待拍板**：是否接受 `BUILTIN\Administrators` 群组所有的外部 `plan` 配置 |
 | Claude 订阅 | 未配置 | `client` profile 始终 blocked（`task04.claudeplanclient`）——这是「未验证」，不是「通过」 |
 
-**BUG-042 的定性别写错**：`TestRequestCancellationPropagatesUpstream` 的账本目录已改成 `os.MkdirTemp` + `t.Cleanup`，
-但那只是**结构性改进**——`t.Cleanup` 仍在函数返回后执行，没有消除全部顺序问题；本机任何轮数（`-count` 20/60/200）
-都不复现该偶发，旧写法与新写法都通过，所以**不能用本机证据证明已修**。
+**BUG-042 仍开放**。当前 `TestRequestCancellationPropagatesUpstream` 等上游进入传输层后再取消入站请求。handler 同步返回后先核对账本，再由 `t.TempDir` 清理目录。本机竞态模式连续 100 轮通过，断开上下文传播的反例被用例拒绝。原来的 CI 偶发清理错误仍缺复现证据。
 
 三条 planned 需求（NOT-03 运营商短信、NOT-04 手机推送、TASK-09 多机云执行）都需要外部环境。
 
