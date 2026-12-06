@@ -14,7 +14,7 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 变异扫描第七处：记忆文档 MaxBytes 双向零覆盖（`0f006f89`）。该用例第二次才写对——首版两侧都被更早的校验先拒，属「用例通过但断言没执行」。两次运行三平台全绿，`ci` 203/203、`task10.memory` passed。[47707980008](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47707980008) |
+| 最近的改动 | 产出导出路径补首个用例并登记 `task05.artifactexport`（`3eb3347b`+`62952753`）；该用例的 POSIX 权限断言在 Windows 失败，加平台守卫后转绿（BUG-051，`0fbfea5d`）。三平台全绿，`ci` 204/204。[47712755764](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47712755764) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `c92d6694` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 201/201、`package` 3/3，`failed_or_blocked` 为空；`gw01.authgate`、`gw12.retryexclusions`、`gw13.tokenablation`、`gw13.reserveablation` 逐项 passed。[运行 47685622367](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47685622367) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |

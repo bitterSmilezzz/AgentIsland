@@ -5919,7 +5919,8 @@
         "TASK-05 的产出导出路径。go-core/tasks/artifact_export.go 两个函数此前零测试，而它是生产路径：go-desktop/internal/uiassets/ui.go 的下载按钮直接调 ExportArtifact。变异扫描把该文件每条判断逐个去掉，除目录权限外全部仍绿。",
         "三条用例：成功导出（正文写入、路径可读、目录不允许 group/other 读）；未知产出 id 必须带码拒绝而不是给空文件；导出目录是符号链接时必须拒绝。",
         "两处如实定性：(1) 去掉 ModeSymlink 判断后用例仍绿 —— os.Lstat 不跟随链接、IsDir() 已为假，符号判断是冗余第二道锁，不为它造伪证据；(2) 导出端的凭据/空白拒绝不可达，内容在 RecordProgress 阶段就被拦。",
-        "未覆盖：ref.Bytes > artifactDownloadLimit（10 MiB）那条上限，构造需要超大产出正文，本轮未补。"
+        "未覆盖：ref.Bytes > artifactDownloadLimit（10 MiB）那条上限，构造需要超大产出正文，本轮未补。",
+        "原生回执 47712755764（0fbfea5d）：三平台 job 均 success，macos-ci-evidence 的 ci 204/204、package 3/3，failed_or_blocked 为空，本项 passed。前一份回执 47710470061 的 Windows job 曾因我在用例里写死 POSIX 权限位而失败（BUG-051），加平台守卫后转绿。"
       ]
     }
   },
