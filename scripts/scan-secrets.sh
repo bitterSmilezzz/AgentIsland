@@ -142,69 +142,70 @@ put() {
 # 判定「文件不存在」→ 列表被判空 → 门禁报「什么都没扫」并拒绝提交。
 # 实测：只改中文名文档时 pre-commit 恒失败，而交互式全量扫描却是绿的——
 # 差别就在这条路径上。NUL 分隔没有转义，中文路径原样通过。
-file_list() {
-    if [[ "$1" == staged ]]; then
-        # 清单里**保留**删除项（不要 --diff-filter=ACM）：删掉文件本身不会引入任何
-        # 新内容，但「暂存区一个改动都没有」和「只暂存了删除」必须分开——
-        # 合并成一种就会让纯删除提交恒被拒（实测 exit 3「暂存区为空」）。
-        # 已删除的路径由 load_file_list 的 -e 过滤，不会进入扫描列表。
-        git diff --cached --name-only -z
-    else
-        # 只扫 git 认得的文件。.gitignore 排除的 .build/、dist/、artifacts/、.scratch/
-        # 本就不入库不交付，扫它们等于把门禁淹死在构建缓存里
-        git ls-files --cached --others --exclude-standard -z
+load_file_list() {
+    local item rc
+    git ls-files --cached --others --exclude-standard -z > "$FILES_RAW"
+    rc=$?
+    if [[ $rc -ne 0 ]]; then
+        echo "✗ 取文件列表失败（git 退出码 ${rc}），门禁不放行。" >&2
+        exit 3
+    fi
+    : > "$FILES" || exit 3
+    while IFS= read -r -d '' item; do
+        if [[ -n "$item" && -e "$item" ]]; then
+            printf '%s\0' "$item" >> "$FILES" || exit 3
+        fi
+    done < "$FILES_RAW"
+    if [[ ! -s "$FILES" ]]; then
+        echo "✗ 待扫文件列表为空：这个仓库里一个存在且被 git 认得的文件都没有。" >&2
+        echo "  这不是「没有敏感内容」，而是「什么都没扫」——门禁不放行。" >&2
+        exit 3
     fi
 }
 
-# 取待扫文件列表。git 自己失败或列表为空都必须失败——「没扫到文件」不是「没有敏感内容」。
-load_file_list() {
-    local mode="$1" raw rc
-    raw="$FILES_RAW"
-    file_list "$mode" > "$raw"
-    rc=$?
-    if [[ $rc -ne 0 ]]; then
-        echo "✗ 取文件列表失败（git 退出码 ${rc}）。目录不对还是仓库坏了？门禁不放行。" >&2
+load_staged_files() {
+    # Read the status and staged object ID together. With rename detection
+    # disabled, each raw record has exactly one path.
+    put "$FILES_RAW" git diff --cached --raw --no-abbrev --no-renames --ita-invisible-in-index -z --
+    if [[ ! -s "$FILES_RAW" ]]; then
+        echo "✗ 暂存区为空：没有已暂存的改动可扫。" >&2
         exit 3
     fi
-    # 只保留还存在于工作区的条目：git 跟踪但文件已删的（submodule 未初始化等）不是扫描失败。
-    # 输入是 NUL 分隔（见 file_list），按 NUL 读——按行读会把整串当成一个路径。
-    # 这里**不用 awk**：macOS 的 awk 对 `RS = "\0"` 支持不完整（实测 4 条只输出 1 条），
-    # 于是列表被静默截断。Bash 的 `read -d ''` 是可靠的 NUL 读法。
-    local item
-    : > "$FILES"
-    while IFS= read -r -d '' item; do
-        [[ -n "$item" && -e "$item" ]] && printf '%s\0' "$item" >> "$FILES"
-    done < "$raw"
-    # 先判「清单本身为空」（真的什么都没暂存 / 仓库里没有 git 认得的文件）。
-    # 这一步必须看 raw 而不是过滤后的 FILES：过滤会把删除项全部丢掉，
-    # 于是「只暂存了删除」会被误判成「暂存区为空」。
-    if [[ ! -s "$raw" ]]; then
-        # 「暂存区为空」与「仓库里什么都没有」是两回事，报错要分开——
-        # 否则 `--staged` 在还没 `git add` 时给出一句指向仓库的诊断，把人引错方向。
-        if [[ "$mode" == staged ]]; then
-            echo "✗ 暂存区为空：没有已暂存的改动可扫。" >&2
-            echo "  先 git add 再跑；或确认你是不是漏了 add。" >&2
-        else
-            echo "✗ 待扫文件列表为空：这个仓库里一个存在且被 git 认得的文件都没有。" >&2
-            echo "  这不是「没有敏感内容」，而是「什么都没扫」——门禁不放行。" >&2
+    local header item mode object status dest
+    local record='^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) ([AMDT])$'
+    mkdir "$RUN_TMP/index" || exit 3
+    : > "$FILES" || exit 3
+    while IFS= read -r -d '' header; do
+        if ! IFS= read -r -d '' item || [[ -z "$item" || ! "$header" =~ $record ]]; then
+            echo "✗ 无法读取暂存项的路径或对象，门禁不放行。" >&2
+            exit 3
         fi
+        mode="${BASH_REMATCH[1]}"
+        object="${BASH_REMATCH[2]}"
+        status="${BASH_REMATCH[3]}"
+        [[ "$status" == D ]] && continue
+        case "$mode" in
+            100644|100755|120000) ;;
+            *) echo "✗ 暂存项不是可扫描的文件对象，门禁不放行。" >&2; exit 3 ;;
+        esac
+        # Read blobs without checkout filters. A symlink becomes a regular
+        # fixture file containing its stored target text.
+        dest="$RUN_TMP/index/$item"
+        mkdir -p -- "${dest%/*}" || exit 3
+        git cat-file blob "$object" > "$dest" || exit 3
+        printf '%s\0' "$item" >> "$FILES" || exit 3
+    done < "$FILES_RAW"
+    if [[ -n "$header" ]]; then
+        echo "✗ 暂存清单末尾不完整，门禁不放行。" >&2
         exit 3
     fi
-    # 清单非空但过滤后为空：只可能是「暂存内容全是删除」。这不是失败，
-    # 也不是「没扫」——待扫集合本来就是空的，删除无法引入新内容。
-    # 调用方据此走「无新增内容」的通过路径。
-    [[ -s "$FILES" ]] && return 0
-    [[ "$mode" == staged ]] && return 0
-    echo "✗ 待扫文件列表为空：这个仓库里一个存在且被 git 认得的文件都没有。" >&2
-    echo "  这不是「没有敏感内容」，而是「什么都没扫」——门禁不放行。" >&2
-    exit 3
 }
 
 scan_worktree() {
     : > "$HITS" 2>/dev/null || { echo "✗ 初始化 $HITS 失败" >&2; exit 3; }
     local idx rule pat f content ln row match rest grep_rc
     local files=()
-    # `$FILES` 是 NUL 分隔（见 file_list 的注释），这里必须按 NUL 读：
+    # `$FILES` 是 NUL 分隔，这里必须按 NUL 读：
     # 按行读会把整串当成一个路径，`-f` 失败后 files 为空，
     # 于是「扫了但什么都没扫」——正是那条中文路径缺陷的另一半。
     while IFS= read -r -d '' f; do
@@ -333,7 +334,7 @@ report_history() {
 rc=0
 case "$MODE" in
     rebaseline)
-        load_file_list worktree
+        load_file_list
         scan_worktree
         put "$BASELINE" cat <<EOF
 # 由 scripts/scan-secrets.sh --rebaseline 生成：rule|path|行内容校验和
@@ -344,23 +345,25 @@ EOF
         echo "✓ 已重写 ${BASELINE}（$(wc -l < "$HITS" | tr -d ' ') 条）"
         exit 0
         ;;
-    worktree|staged)
-        load_file_list "$MODE"
-        # 到这里 FILES 可能为空且不报错，只有一种情形：staged 且暂存内容全是删除。
-        # load_file_list 已经证明清单非空，所以这不是「什么都没扫」。
-        if [[ ! -s "$FILES" ]]; then
-            echo "· 暂存内容只有删除：没有新增内容可扫（删除不会引入新内容）。"
-            echo "✓ 密钥/个人信息扫描通过"
-            exit 0
-        fi
+    worktree)
+        load_file_list
         scan_worktree
         report_worktree || rc=1
+        ;;
+    staged)
+        load_staged_files
+        if [[ -s "$FILES" ]]; then
+            (cd "$RUN_TMP/index" && scan_worktree) || exit 3
+            report_worktree || rc=1
+        else
+            echo "· 暂存内容只有删除：没有新增内容可扫。"
+        fi
         ;;
     history)
         report_history || rc=1
         ;;
     release)
-        load_file_list worktree
+        load_file_list
         scan_worktree
         report_worktree || rc=1
         report_history || rc=1

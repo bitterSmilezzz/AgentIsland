@@ -14,7 +14,7 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 两条代码缺陷都已修复关闭：BUG-052（拖入项目分组被静默忽略，依据归档 Rust 的 ChangeOwnership，`3ce3edb7`）与 BUG-053（非流式 Responses 丢弃 cache_write_tokens，依据同协议流式路径的一致性，`2603b9a3`）。两条都先取权威依据再改，未把待定口径当借口。三平台全绿，`ci` 219/219。 |
+| 最近的改动 | BUG-052（项目归属拖放）、BUG-053（非流式 Responses 缓存写入）和 BUG-054（桌面 Go 测试登记）均已关闭。BUG-055 的暂存脱敏扫描改为读取索引对象，纯删除可过，工作区后续改动不改变扫描结果。本机扫描器套件 47/47。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `8b701ca1` 的 macOS、Windows、Linux 核心库三个 job 均通过（含扫描器修复）。`ci` 219/219。[运行 47756295030](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47756295030) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |

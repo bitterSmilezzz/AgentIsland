@@ -6863,21 +6863,28 @@
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
     {
-      "id": "{{SECRET_yczsaq65}}",
+      "id": "BUG-055",
+      "title": "暂存脱敏扫描读取工作区版本，可能漏扫已索引内容",
+      "status": "closed",
+      "requirement": "SEC-01",
+      "evidence": "本机隔离 Git 仓库复现：暂存文件与工作区内容不一致时，旧扫描器错用工作区版本。文件在工作区缺失时还会误判为纯删除。改为用 Git 暂存差异中的对象 ID 读取 blob，仅对 Git 标为 D 的条目免扫。scripts/test-scan-secrets.sh 的三个对照场景修复前分别报 0、0、1，修复后分别报 1、1、0。纯删除、空暂存区以及混合提交的既有断言均通过。"
+    },
+    {
+      "id": "BUG-054",
       "title": "go-desktop 的 69 个 Go 测试文件挂在不跑 Go 测试的检查项名下，从未被门禁执行",
       "status": "closed",
       "requirement": "SUP-05",
       "evidence": "registry 的 sup05.uigoverned 声明了 69 个 go-desktop 测试文件（含 cmd/agentisland 与 internal/uiassets 的绝大多数），但它的 command 是 python3 scripts/test-go-desktop.py，只跑脚本不跑 go test；其余 13 个 go-desktop 检查项全是 -run 收窄到个别用例，internal/layoutnative 与 internal/selftest 两个含测试文件的包从未被任何项点名。实测 go -C go-desktop test -count=1 ./... 全树通过，说明这些用例本身是好的，但门禁从未执行它们——我在多轮里「补了用例即被守住」的判断在 go-desktop 一侧并不成立。已加 automation.godesktoptests 跑全树以止血；本条记录根因（归属声明与执行命令不匹配）。 修复：把 sup05.uigoverned 里 55 个 go-desktop 测试文件的归属转到 automation.godesktoptests（跑 go -C go-desktop test ./... 的那一项），只保留脚本类文件在原处；声明与执行命令因此一致。render-status 生成物随后重算。"
     },
     {
-      "id": "{{SECRET_2qrqgqv6}}",
+      "id": "BUG-053",
       "title": "非流式 Responses 回复的 cache_write_tokens 被丢弃，与同协议流式路径不一致",
       "status": "closed",
       "requirement": "GW-13",
       "evidence": "go-core/gateway/convert/usage.go:55 的 Responses 分支把 responseUsageSnapshot 的第 5 个参数（cacheWrite）写死为 0， 而同结构 responsesUsage.InputDetails.CacheWrite 字段就存在（responses.go:461-467）。 对照流式路径 go-core/gateway/convert/stream_responses.go:508，那里读取的是 InputDetails.CacheWrite， 因此同一协议、同一上游字段，非流式回包会少记 cache_write_tokens，流式不会。 后果：账本与 token 预算在非流式 Responses 请求上系统性低计缓存写入的输入侧花费； responseUsageSnapshot 内部的 cacheWrite <= input-cached 校验在非流式 Responses 路径上因此恒真，该防线也不可达。 复现：ResponseUsage(ProtocolResponses, {\"usage\":{\"input_tokens\":5,\"output_tokens\":1,\"input_tokens_details\":{\"cached_tokens\":4,\"cache_write_tokens\":9}}}) 返回 CacheWriteInputTokens=0， 而同一信封在流式路径被解析为 9；该差异由 go-core/gateway/convert/usage_test.go 的 TestResponseUsageRefusesSelfContradictoryCounts 暴露。 另注：Chat 协议没有 cache-write 字段，其 0 是常量而非丢弃，不属于本 bug。 修复（依据不在猜测里：go-core/gateway/convert/stream_responses.go:508 的流式路径读的就是 InputDetails.CacheWrite，而 stream.go:312 与 responses.go:506 都把 CacheWriteInputTokens 当真实字段向外输出，说明它是被设计成会传递的字段；归档 Rust 的 NormalizedUsage 只有四个字段、没有 cache write，因此这是 Go 新增能力上的漏传，不是有意省略）：usage.go 的 Responses 分支改为传 u.InputDetails.CacheWrite。validation：TestResponseUsageCountsResponsesCacheWrite 钉住字段存活与不可能的 cache write 被拒；两处变异变红（回退为 0、把 snapshot 的 cacheWrite 写死为 0）。"
     },
     {
-      "id": "{{SECRET_z2yejkdr}}",
+      "id": "BUG-052",
       "title": "看板拖入项目分组被静默忽略：resolveDrag 的 project_group 分支三条路径全部返回 errNoop",
       "status": "closed",
       "requirement": "TASK-01",

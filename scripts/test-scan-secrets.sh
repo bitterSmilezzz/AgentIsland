@@ -343,6 +343,24 @@ printf 'aws_access_key_id = AKIA%s\n' 'IOSFODNN7EXAMPLE' > "$FIXTURE/creds-aws.t
 git -C "$FIXTURE" add -- creds-aws.txt >/dev/null 2>&1
 run staged-deletion-with-secret bash scripts/scan-secrets.sh --staged
 check 'a secret staged together with a deletion is still caught' nonzero 'cred_prefix' "$RC" "$OUT"
+# 暂存区与工作区可以同时保存同一路径的不同版本。扫描必须取将被提交的版本。
+fixture staged-index-content
+staged_name='暂存 记录.txt'
+printf '%s@%s\n' synthetic example.com > "$FIXTURE/$staged_name" || exit 3
+git -C "$FIXTURE" add -- "$staged_name" || exit 3
+printf 'clean worktree version\n' > "$FIXTURE/$staged_name" || exit 3
+run staged-different-content bash scripts/scan-secrets.sh --staged
+check 'staged content is scanned even when the worktree version is clean' 1 "$staged_name" "$RC" "$OUT"
+rm -- "$FIXTURE/$staged_name" || exit 3
+run staged-missing-worktree bash scripts/scan-secrets.sh --staged
+check 'a path missing from the worktree still contributes its staged content' 1 '[email]' "$RC" "$OUT"
+
+fixture staged-clean-content
+git -C "$FIXTURE" add -- fixture.txt || exit 3
+printf '%s@%s\n' synthetic example.com > "$FIXTURE/fixture.txt" || exit 3
+run staged-clean-with-unstaged-hit bash scripts/scan-secrets.sh --staged
+check 'unstaged edits do not change the staged scan result' zero '扫描通过' "$RC" "$OUT"
+
 # 结构棘轮：脚本不得依赖任何固定的 /tmp 中间文件。唯一允许出现的是 TMPDIR 兜底
 # `${TMPDIR:-/tmp}`；注释先剥掉再查，所以这不是「文档里别写 /tmp」。
 code_only=$(sed 's/#.*//' "$SCANNER")
