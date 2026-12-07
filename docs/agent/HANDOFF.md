@@ -14,11 +14,11 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 变异扫描继续在零覆盖的生产文件上挖出未断言点并各补用例：导出与加密导入（`fa812bae`）、上下文报告合并（`825323aa`）、渲染地址白名单与脱敏总开关（`f790eb0e`）、看板列推导（`a04f1f74`）、模型名改写（`d08c12b4`）。同轮发现并登记 BUG-052：拖入项目分组被静默忽略；并修正两个检查项 id 被写成占位符字面量的问题（`4d28f309`），登记表新增 id 形状自检。三平台全绿，`ci` 210/210。[47720080258](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47720080258) |
+| 最近的改动 | 变异扫描继续在零覆盖的生产文件上挖出未断言点并各补用例：导出与加密导入（`fa812bae`）、上下文报告合并（`825323aa`）、渲染地址白名单与脱敏总开关（`f790eb0e`）、看板列推导（`a04f1f74`）、模型名改写（`d08c12b4`）、来源事件正文读取入口（`3369e639`）。同轮登记 BUG-052（拖入项目分组被静默忽略），并修正两个检查项 id 被写成占位符字面量的问题（`4d28f309`），登记表新增 id 形状自检。三平台全绿，`ci` 211/211。[47722434945](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47722434945) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `4d28f309` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 210/210、`package` 3/3，`failed_or_blocked` 为空；本轮新增的六条门禁（`gw09.providerexport`、`gw08.contextreportmerge`、`gw09.renderallowlist`、`sec02.previewsample`、`task01.boardderivation`、`gw11.modelrewrite`）逐项 passed。[运行 47720080258](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47720080258) |
+| 最近完整回执 | `f489a02d` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 211/211、`package` 3/3，`failed_or_blocked` 为空；本轮新增的七条门禁（`gw09.providerexport`、`gw08.contextreportmerge`、`gw09.renderallowlist`、`sec02.previewsample`、`task01.boardderivation`、`gw11.modelrewrite`、`task04.artifactread`）逐项 passed。[运行 47722434945](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47722434945) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 216 条。`fast` 190、`ci` 210、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 检查项 | 217 条。`fast` 191、`ci` 211、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040、BUG-052。环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
