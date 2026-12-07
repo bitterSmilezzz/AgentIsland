@@ -96,12 +96,19 @@ func resolveDrag(task *Task, currentColumn BoardColumn, sourceColumn, targetColu
 		if (task.ProjectID == nil && targetProject == nil) || (task.ProjectID != nil && targetProject != nil && *task.ProjectID == *targetProject) {
 			return errNoop
 		}
-		return errNoop
+		// Mirrors DragAction::ChangeOwnership: a drop on the project group is a
+		// change of ownership, not a no-op. Returning errNoop here made the
+		// caller's ProjectID write unreachable, so a drop silently did nothing
+		// and reported success.
+		return errOwnershipChange
 	}
 	return nil
 }
 
 var errNoop = errors.New("drag noop")
+
+// errOwnershipChange means the drop must move the task to another project.
+var errOwnershipChange = errors.New("drag ownership change")
 
 // BoardMoveProject mirrors tasks::Store::board_move_project.
 func (s WriteStore) BoardMoveProject(taskID string, sourceColumn BoardColumn, projectID *string, revision uint64, now int64) (Data, error) {
@@ -118,7 +125,11 @@ func (s WriteStore) BoardMoveProject(taskID string, sourceColumn BoardColumn, pr
 		if errors.Is(err, errNoop) {
 			return data, nil
 		}
-		return Data{}, err
+		// errOwnershipChange is the expected answer for this path: the caller
+		// performs the write below. Any other error is a refusal.
+		if !errors.Is(err, errOwnershipChange) {
+			return Data{}, err
+		}
 	}
 	if task.ProjectID == nil && projectID == nil {
 		return data, nil

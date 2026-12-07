@@ -181,7 +181,7 @@
         "task01.boardderivation"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 另有一条未修缺陷：拖入项目分组被静默忽略（{{SECRET_z2yejkdr}}），复现脚本 scripts/repro-board-move-project.py（故意不注册为检查项，修好前必然红）。",
+      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。",
       "status": "partial"
     },
     "TASK-04": {
@@ -5961,8 +5961,7 @@
       "source": [
         "TASK-01 看板列推导与状态匹配。go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 此前无任何测试引用，而 BoardColumnOf 是四条看板列的唯一来源（BoardMoveProject 与 BoardChangeStatus 都用它判断当前列）。",
         "两条用例：四列推导（无 run 为 queued、running、ready 为 finished、waiting 与 failed 进 attention、run id 不在库里回落 queued）、开放关注压过 running 而已解决关注不占 attention 列；statusMatchesColumn 的十三种状态与目标列组合，含 waiting 的四种 kind、ready 的 result_review、finished 接受 ready/cancelled 但不接受带 kind 的状态、以及 project_group 不是状态列。",
-        "变异验证（九处可编译变异全部变红）：run == nil 改成 run != nil、整条关注判断改成恒假、去掉 failed 进 attention、running 返回 finished、去掉 queued case、关注判断去掉 State == open、result_review 判断恒假、waiting 只认 answer、finished 去掉 cancelled。",
-        "已知缺陷不并入本项：resolveDrag 的项目分组分支三条路径全部返回 errNoop，拖入分组被静默忽略（{{SECRET_z2yejkdr}}）。复现脚本 scripts/repro-board-move-project.py 是独立工具，故意不注册为检查项——修好前它必然红，挂进任何被 verify-framework 调用的 profile 都会让门禁长期红。实测未修复时退出码 1、注入候选修复（return errNoop → return nil）后退出码 0。"
+        "变异验证（九处可编译变异全部变红）：run == nil 改成 run != nil、整条关注判断改成恒假、去掉 failed 进 attention、running 返回 finished、去掉 queued case、关注判断去掉 State == open、result_review 判断恒假、waiting 只认 answer、finished 去掉 cancelled。"
       ]
     },
     "gw11.modelrewrite": {
@@ -6880,9 +6879,9 @@
     {
       "id": "{{SECRET_z2yejkdr}}",
       "title": "看板拖入项目分组被静默忽略：resolveDrag 的 project_group 分支三条路径全部返回 errNoop",
-      "status": "open",
+      "status": "closed",
       "requirement": "TASK-01",
-      "evidence": "go-core/tasks/board.go 的 resolveDrag 在 targetColumn == ColumnProjectGroup 分支末三条 return 全部是 errNoop：目标项目不存在时返回 errNoop（应为 target_not_found）、同项目时 errNoop、其余情况仍 errNoop。BoardMoveProject 收到 errNoop 后直接 return data, nil，因此 data.Tasks[taskIndex].ProjectID = projectID 永不可达。实测：seed 一条 ProjectID=nil 的任务后调用 BoardMoveProject(task-one, ColumnQueued, &proj-one, <当前 revision>, 42)，返回 err=nil 且任务 ProjectID 仍为 nil（go-core/tasks/board_test.go 的 TestBoardMoveProjectMovesTheTaskIntoTheGroup 复现）。该命令在生产路径上：go-desktop/internal/uiassets/ui.go:483 的 task_board_move_project 直接转发到 store.BoardMoveProject。用户可见后果是拖到项目分组不生效也不报错。scripts/test-task-board-drag.mjs 只按源码字符串核对桥接与 no-op 广播，抓不到这条。"
+      "evidence": "go-core/tasks/board.go 的 resolveDrag 在 targetColumn == ColumnProjectGroup 分支末三条 return 全部是 errNoop：目标项目不存在时返回 errNoop（应为 target_not_found）、同项目时 errNoop、其余情况仍 errNoop。BoardMoveProject 收到 errNoop 后直接 return data, nil，因此 data.Tasks[taskIndex].ProjectID = projectID 永不可达。实测：seed 一条 ProjectID=nil 的任务后调用 BoardMoveProject(task-one, ColumnQueued, &proj-one, <当前 revision>, 42)，返回 err=nil 且任务 ProjectID 仍为 nil（go-core/tasks/board_test.go 的 TestBoardMoveProjectMovesTheTaskIntoTheGroup 复现）。该命令在生产路径上：go-desktop/internal/uiassets/ui.go:483 的 task_board_move_project 直接转发到 store.BoardMoveProject。用户可见后果是拖到项目分组不生效也不报错。scripts/test-task-board-drag.mjs 只按源码字符串核对桥接与 no-op 广播，抓不到这条。 修复（依据归档分支 archive/rust-final-2026-11-29 的 app/src-tauri/src/task_board_drag.rs:152-156：Rust 原实现在该分支返回 DragAction::ChangeOwnership，属 Go 移植引入的回归，不是待定产品口径）：resolveDrag 的 project_group 分支改返回 errOwnershipChange，BoardMoveProject 把它当作「继续执行写入」而不是退货。三重验证：(1) scripts/repro-board-move-project.py 由 FAIL 转 PASS；(2) go-core/tasks/board_test.go 三条用例（真改归属并 bump revision、同项目为 no-op 不动聚合 revision、目标项目不存在时报 target_not_found 且不写入）；(3) 三处变异全部变红：回退成 errNoop、跳过目标项目存在性校验、把归属信号当拒绝。"
     },
     {
       "id": "BUG-051",
