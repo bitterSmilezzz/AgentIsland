@@ -14,12 +14,12 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | BUG-052 修复并关闭（`3ce3edb7`）：先读归档分支 `archive/rust-final-2026-11-29` 的 `task_board_drag.rs:152-156` 拿到权威依据——Rust 原现在该分支返回 `DragAction::ChangeOwnership`，因此 Go 侧返回 `errNoop` 是移植回归。resolveDrag 改返回 `errOwnershipChange`，BoardMoveProject 据此执行写入；三条用例 + 三处变异证明。同轮还补了 RemoteEvent 守卫用例（`df250cbf`，nil notifier 去掉即 panic）。三平台全绿，`ci` 219/219。 |
+| 最近的改动 | 两条代码缺陷都已修复关闭：BUG-052（拖入项目分组被静默忽略，依据归档 Rust 的 ChangeOwnership，`3ce3edb7`）与 BUG-053（非流式 Responses 丢弃 cache_write_tokens，依据同协议流式路径的一致性，`2603b9a3`）。两条都先取权威依据再改，未把待定口径当借口。三平台全绿，`ci` 219/219。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `3ce3edb7` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 219/219，`failed_or_blocked` 为空。[运行 47747478843](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47747478843) |
+| 最近完整回执 | `2603b9a3` 的 macOS、Windows、Linux 核心库三个 job 均通过。`ci` 219/219，`failed_or_blocked` 为空。[运行 47751547774](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47751547774) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 225 条。`fast` 199、`ci` 219、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
-| 未修 bug | {{SECRET_2qrqgqv6}}、BUG-020、BUG-038、BUG-040。BUG-052 已修并关闭（依据归档 Rust 实现的 ChangeOwnership，属移植回归而非待定口径）。 |
+| 未修 bug | BUG-020、BUG-038、BUG-040——三条都卡在环境而非代码（见 §6）。BUG-052 与 BUG-053 均已修复关闭。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
