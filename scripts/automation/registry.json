@@ -340,9 +340,9 @@
         "gw09.gwmatrix",
         "gw09.tuicolumn",
         "gw09.providerexport",
-        "{{SECRET_nyvyvo2l}}"
+        "gw09.renderallowlist"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 {{SECRET_nyvyvo2l}} 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -505,10 +505,10 @@
         "sec02.redact",
         "sec02.preview",
         "task08.go_desktop",
-        "{{SECRET_k4dbrthh}}"
+        "sec02.previewsample"
       ],
       "audit_ref": "docs/workbench/redaction-subsystem.md",
-      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。样例预览已接入本地 CLI 和桌面设置（sec02.preview、task08.go_desktop）。桌面使用已保存的网关配置，显示改写文本和停用状态，离页清除样例与结果。Chromium 通过 Go 桥接检查未配置、启用、停用和离页清理。占位符编号只用于样例。命中位置已落地（sec02.preview）：引擎在改写后的文本上给出每处命中的起止（PreviewLine.start/end，按码点计而非字节，中文与 emoji 才不会切错），桌面用同一份出站文本切片把每处命中包成 mark——不复制第二份文本，所以显示的东西不可能与实际出站漂移；停用态一处都不标，因为那时没有发生改写。真实钥匙串生命周期验收进不了自动门禁，原因在 API 而不是在缺环境：读取走 SecKeychainFindGenericPassword（go-core/remote/secret_darwin.go），这个旧接口不支持 kSecUseAuthenticationUI，非交互进程访问非自身创建的条目会弹系统授权框——门禁里没人点，只能挂住或失败。现有三条用例（TestSetSecretValidationAndDeletion / TestSecretWriteFailureIsSurfaced / TestSecretReadOnlyForSendPath）只覆盖校验与失败路径，没有一条真连钥匙串，这是如实状态而不是漏测。要验只能在带用户交互的会话里手动跑一次「写入→读回→删除→确认已不存在」；若将来要自动化，需先改成支持 kSecUseAuthenticationUI 的 SecItemCopyMatching 并重新验证既有读写行为。逐请求预览的可落地子集已落地：CLI 的 gateway redact-preview --body 对一份真实请求体跑网关自己的改写路径（server.RedactJSON），因此能看到协议感知本身——只改 JSON 字符串值、数字与 key 不碰，非法 JSON 直接拒绝而不是声称改写成功；输出自报两条限制（占位符编号只用于样例、只预览这一份请求体）。仍本轮核清一处自造待办：需求第 70 行写的是「预览/白名单可退」，其中「预览」已实现（CLI 与桌面样例预览），「白名单可退」对应的就是 PolicyOff——该类不保护、原文出站（go-core/redact/redact.go 的 PolicyOff 注释 leaves the value untouched，go-core/redact/allowlist_test.go 用 TestPolicyOffKeepsTheValueInClear 钉住）。所以这一项**已完成**；我此前写成「按会话白名单」，把「按类」误读成「按会话」，需求里并没有「按会话」三个字。跨轮引用（占位符跨请求还原）确实需要可信会话身份，那是另一件事。设置页预览的总开关此前零断言（go-core/redact/preview.go 无测试引用），现由 {{SECRET_k4dbrthh}} 覆盖：关闭时原样返回且全部类别点名明文、开启时改写并计数，以及「未测量」与「未发现」由 LeavesInClear 区分。三处可编译变异各被拒。 待做：发送前拦截并确认（网关是无界面服务端，没有交互通道，要做需另立审批队列子系统）、跨轮引用（需真实会话身份）。",
+      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。样例预览已接入本地 CLI 和桌面设置（sec02.preview、task08.go_desktop）。桌面使用已保存的网关配置，显示改写文本和停用状态，离页清除样例与结果。Chromium 通过 Go 桥接检查未配置、启用、停用和离页清理。占位符编号只用于样例。命中位置已落地（sec02.preview）：引擎在改写后的文本上给出每处命中的起止（PreviewLine.start/end，按码点计而非字节，中文与 emoji 才不会切错），桌面用同一份出站文本切片把每处命中包成 mark——不复制第二份文本，所以显示的东西不可能与实际出站漂移；停用态一处都不标，因为那时没有发生改写。真实钥匙串生命周期验收进不了自动门禁，原因在 API 而不是在缺环境：读取走 SecKeychainFindGenericPassword（go-core/remote/secret_darwin.go），这个旧接口不支持 kSecUseAuthenticationUI，非交互进程访问非自身创建的条目会弹系统授权框——门禁里没人点，只能挂住或失败。现有三条用例（TestSetSecretValidationAndDeletion / TestSecretWriteFailureIsSurfaced / TestSecretReadOnlyForSendPath）只覆盖校验与失败路径，没有一条真连钥匙串，这是如实状态而不是漏测。要验只能在带用户交互的会话里手动跑一次「写入→读回→删除→确认已不存在」；若将来要自动化，需先改成支持 kSecUseAuthenticationUI 的 SecItemCopyMatching 并重新验证既有读写行为。逐请求预览的可落地子集已落地：CLI 的 gateway redact-preview --body 对一份真实请求体跑网关自己的改写路径（server.RedactJSON），因此能看到协议感知本身——只改 JSON 字符串值、数字与 key 不碰，非法 JSON 直接拒绝而不是声称改写成功；输出自报两条限制（占位符编号只用于样例、只预览这一份请求体）。仍本轮核清一处自造待办：需求第 70 行写的是「预览/白名单可退」，其中「预览」已实现（CLI 与桌面样例预览），「白名单可退」对应的就是 PolicyOff——该类不保护、原文出站（go-core/redact/redact.go 的 PolicyOff 注释 leaves the value untouched，go-core/redact/allowlist_test.go 用 TestPolicyOffKeepsTheValueInClear 钉住）。所以这一项**已完成**；我此前写成「按会话白名单」，把「按类」误读成「按会话」，需求里并没有「按会话」三个字。跨轮引用（占位符跨请求还原）确实需要可信会话身份，那是另一件事。设置页预览的总开关此前零断言（go-core/redact/preview.go 无测试引用），现由 sec02.previewsample 覆盖：关闭时原样返回且全部类别点名明文、开启时改写并计数，以及「未测量」与「未发现」由 LeavesInClear 区分。三处可编译变异各被拒。 待做：发送前拦截并确认（网关是无界面服务端，没有交互通道，要做需另立审批队列子系统）、跨轮引用（需真实会话身份）。",
       "status": "partial"
     },
     "GW-11": {
@@ -526,10 +526,10 @@
         "gw11.tooling",
         "plan.windows-hook",
         "plan.windows-hook-proof",
-        "{{SECRET_ae2pkh9w}}"
+        "gw11.modelrewrite"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。**原生套件失败面已清零**：d1edf6db（47429599904）实测 Windows 核心库 0 项、Windows 桌面 0 项、macOS 0 项，两个 job 与 macOS 的 Go 测试 step 结论均为 success，--- SKIP 为 0。回溯口径：核心库在 47374080303（59144824）实测 25 项失败（当时桌面步骤被跳过），f0ce053 起核心库 0 项（job 级 success），桌面步骤首次执行并暴露 18 项，经 833eda55（47394171864）修复后降至 10 项（消失 8 项 skillspackage、新增 0、SKIP 为 0），余 10 项为无关族；经 1002baa8（47408598598）修复后按两步实测为**核心库 0 项、桌面 2 项**（10 -> 2，消失 8、新增 0，SKIP 为 0），余 TestCapturedPlanBodyReachesTheBoundPlanGate 与 TestSkillsInspectCommand，已由 ed83ff7b 修、待回执；旧数字只覆盖核心库，不可与跨两步口径直接比较（39 -> 26 -> 25；26 那一版消失 13、新增 0，25 这一版再消失 1、新增 0，两版 SKIP 均为 0）；按包分组现余 skillspackage 25，gitworktree 族 3 项全部关闭（merge 归因 2 项 + 注册比较 1 项，后者由 sameDirectory 按 os.SameFile 比文件身份获原生证明）。消失的 13 = projectauth 2 + sessioncatalog 9 + gitworktree 2，根因分别是宿主 filepath.IsAbs 冒充策略的 macOS 路径语义、agents.codexRollout 只按 / 取基名、merge 失败被错报为 merge_conflict_aborted（实为 CI 无提交身份时 merge --no-ff 退出 128，已隔离复现并让失败携带 git stderr 与退出码、只对 exit 1 走 abort）。剩余的 gitworktree 1 项（TestCreateMakesADetachedWorktreeAtTheRequestedBase）由 0a934ae8 的路径归一尝试修正，但 EvalSymlinks 在 Windows 不展开 8.3 短名、该法不可靠，已改回按文件身份比较（sameDirectory：可 Stat 时用 os.SameFile，目录已删时比父目录身份加 basename）；该实现与其回归用例均无原生回执，只能称结构性正确。plan 5 项与 skills 2 项已获原生证明并从失败面消失，属历史证明、不计入当前 26。计数序列：91 → 46 → 41 → 47 → 45 → 39。已修的根因（获原生证明）：go-core/plan/config_store.go:93 的 Mode()&0o111 在 Windows 恒假，已收敛到 go-core/plan/filemode_windows.go；projectauth 的 2 项已定位到 go-core/projectauth/validate.go 的 validateProjects 用宿主 filepath.IsAbs 判 macOS 策略路径，改走 POSIX 语义；sessioncatalog 的 9 项已定位到 agents.codexRollout 的基名取法。其余族只按错误原话分组，尚未逐项定性。 go-core/installed 的 CLI 探测已按平台分流（001f5cff）：go-core/installed/executable_posix.go 看执行位，go-core/installed/executable_windows.go 改看扩展名并按 .exe/.com/.bat/.cmd/.ps1 枚举候选名——原实现用裸名字 Stat 且执行位恒假，Windows 上每个已安装 CLI 都被读成不存在。`!info.IsDir()` 留在共享调用点，因为 POSIX 目录默认带 0111，平台谓词单判权限会把同名目录报成程序；回归用例 TestScanCLIsDistinguishesADirectoryFromAProgram 守住该条件，变异去掉后用例红。Windows 侧结论仍只以原生回执为准。 Windows 的可执行后缀校验已接入 go-core/plan/filemode_windows.go。go-core/plan/config_store.go 仍按 POSIX 规则生成「单引号包裹的路径 + 一个参数」这一条 shell form 字符串。Claude Code 官方文档写明：Windows 上没有 Git Bash 时 shell form 由 PowerShell 执行，PowerShell 遇到只由引号包裹的 command 会打印出来而不执行，官方把它列为已知故障；官方给出的修复路径是「.exe 放进 command、参数放进 args 走 exec form（2.1.139 起）并加 onFailure=block」与「.ps1/.cmd/.bat 设 shell=powershell 且在引号路径前加 &」。go-core/plan/filemode_windows.go 放行 .exe/.com/.bat/.cmd/.ps1，而 exec form 只认可直接启动的真程序，故改造须按后缀分流；改动跨 go-core/plan/config_store.go 的 command()、go-core/plan/config.go 的 HookEntry/HookInstalled/EditHooks，以及 go-core/plan/config_apply.go 与 go-core/plan/config_restore.go 共 9 处消费点，并影响 Owner 记录与 revision 哈希，需一次性完成且保住旧格式的识别、移除与恢复。现有真实客户端门禁 scripts/test-claude-plan-client.py 只在 macOS 运行。 skills 的 2 名已获原生证明（47316594559 / a29b5123，47 到 45、0 新增、SKIP 为 0）：根因是夹具把 Windows 路径拼进 TOML 基本字符串、反斜杠被当转义起点，而同仓 go-core/skills/apply_test.go:97 本来就用单引号字面量，两处写法不一致正是该 bug 存在的原因。 Windows 技能包文件层的缺口与当前拒绝语义见 GW-10。 plan 捕获的平台身份已实现（待原生回执判定）：新增 go-core/plan/identity_linux.go（stat 的 Dev/Ino）与 go-core/plan/identity_windows.go（句柄取 VolumeSerialNumber 与 FileIndex、创建时间取 CreationTime），go-core/plan/identity_other.go 收缩为 !darwin && !linux && !windows；四个平台文件统一到 platformIdentity(info, path) 一个入口，全部字段取自同一次读取——Windows 分三次开句柄会在替换间隔里混出两个文件的字段，恰是该机制要检测的情形，故不设缓存。go-core/plan/source.go 的 identityOfInfo 现在同时接收 os.FileInfo 与真实路径：Windows 的 os.FileInfo.Name 只有基名，用它开句柄会失败并留下全零身份。三平台构建与本机 plan 测试通过，GOOS=linux 与 GOOS=windows 的 go vet 干净；Windows 侧改用 FILE_READ_ATTRIBUTES 打开句柄（desired access 传 0 时 GetFileInformationByHandle 在某些文件系统上会被拒，留下全零身份而交叉编译看不出来）。**37420a7（47443058541）的 Windows 核心库与桌面两步均 success、0 失败，plan 捕获在 Windows 上走真实分支由此获原生证明。** Linux 核心库原生验收**已取得回执并解封**（2026-12-06）：.github/workflows/build.yml 的 linux-core job 在 47601737685（7f46f3d3）里「运行 Linux 核心库测试」与「检查 Linux plan 捕获并发」两步均 success，整份日志 --- FAIL 与 --- SKIP 均为 0、54 个包级 ok 行、日志非空；上一份 47574831448（bcc6ee53）同样三步全绿。故该项不再是待做，后续由 CI 常态守着。**三平台全绿回执**（47601737685 / 7f46f3d3，2026-12-06）：Windows、Linux 核心库、macOS 三个 job 结论均为 success（macOS 31 个步骤无非成功项）；下载的 macos-ci-evidence 里 ci profile 186/186 项 passed、package 3/3 项 passed，两份的 failed_or_blocked 均为空，selected_checks 与 checks 逐项一致即无漏跑。该回执覆盖 BUG-042 的结构性改动与 4ca2f037 之前的登记改动。 ed83ff7b（47411200573）实测核心库 1 项、桌面三步 skipped：该 1 项是回归——把平台谓词塞进 verifiable() 使纯判据依赖宿主，已改回纯判据并把能力判断移到 resolveSource。 **macOS job 曾长期红、现已关闭**：47383889334、47394171864、47411200573、47413465048 的 macOS job 均为 failure（失败步骤「Go 测试」，长期只有 TestMergeReportsTheCauseInsteadOfAContradictoryAbort）。根因是我引入的：git 的身份回退无法确定性移除（实测把 GIT_* 身份变量全清、global 与 system config 置空、并设 user.useConfigOnly=true 后，merge 在 macOS 仍以 0 退出），故「假设无身份」的用例在主平台必然失败。修法改为 helper-process 假 git（把测试二进制复制成 git/git.exe，以 AGENTISLAND_FAKE_GIT 标记重执行）确定性触发 exit 128 与真实诊断；PATH 用 os.PathListSeparator 拼接，Windows 用 git.exe。变异 conflicted() 恒真后该用例变红，证明分类确被执行。**a9f285a3（47422981670）的 macOS job 结论为 success，该 1 项已获原生证明关闭。** installed 的 CLI 探测已获原生证明：47458594877（001f5cff）的 Windows job 八步全 success（含运行 Windows 核心库测试与桌面测试），即按扩展名枚举候选名与扩展名判可执行的实现在目标平台上通过。 Windows ACL 相关历史回执及自建文件修复见 BUG-040。 待决：Windows 文件所有者与 DACL 的隐私边界——当前要求所有者为当前用户，基本 allow 的 trustee 允许当前用户、SYSTEM 与 Administrators，其他 allow 类型拒绝。CI 已证明管理员令牌创建的普通文件可能由 Administrators 所有。 解封条件＝先在需求或 ADR 里定下 Windows 的私密边界，再据此调整 go-core/plan/filemode_windows.go 的 systemTrustee 与对应 Windows 用例。 待验：真实钥匙串生命周期、真实上游 E2E、Windows 上 plan 捕获的客户端执行。模型名改写此前零断言（go-core/gateway/convert/model.go 无测试引用），现由 {{SECRET_ae2pkh9w}} 覆盖：只改 model 字段其余语义不变、Gemini 正文逐字节透传、空目标名与非对象正文被拒。四处可编译变异各被拒。 待做：Windows DPAPI 待接。 plan.windows-hook 覆盖 Windows 上 hook 条目按后缀分流（exec form 与 PowerShell shell form）及旧记录识别。 三平台全绿回执（2026-12-06，run 47645359440 / 4d2a0aaf）：macOS、Windows、Linux 核心库三个 job 结论均为 success，逐 job 取全部步骤无任何非 success 项；macOS 的「统一源码、浏览器及框架门禁」failed=0、blocked=0、total=198、outcome=passed、failed_or_blocked 为空；Windows 的「运行 Windows 核心库测试」与「运行 Windows 桌面测试」两步 success；三份 job 日志均非空（58479/31895/21627 字节），--- FAIL 与 --- SKIP 各 0 行，故零命中不是空扫描。这条把两件事一起钉住：plan.windows-hook 移出 ci 后不再阻塞 macOS，且 automation.verifier 的夹具修正生效。",
+      "coverage_note": "partial — 本地四协议非流式与流式 HTTP 矩阵、协议保真拒绝、原样转发与非流式用量记账、服务端配置、CLI、单实例锁与两段式账本已接通；CLI 可从 ENV 或 macOS 钥匙串专用命名空间读取上游凭据。**原生套件失败面已清零**：d1edf6db（47429599904）实测 Windows 核心库 0 项、Windows 桌面 0 项、macOS 0 项，两个 job 与 macOS 的 Go 测试 step 结论均为 success，--- SKIP 为 0。回溯口径：核心库在 47374080303（59144824）实测 25 项失败（当时桌面步骤被跳过），f0ce053 起核心库 0 项（job 级 success），桌面步骤首次执行并暴露 18 项，经 833eda55（47394171864）修复后降至 10 项（消失 8 项 skillspackage、新增 0、SKIP 为 0），余 10 项为无关族；经 1002baa8（47408598598）修复后按两步实测为**核心库 0 项、桌面 2 项**（10 -> 2，消失 8、新增 0，SKIP 为 0），余 TestCapturedPlanBodyReachesTheBoundPlanGate 与 TestSkillsInspectCommand，已由 ed83ff7b 修、待回执；旧数字只覆盖核心库，不可与跨两步口径直接比较（39 -> 26 -> 25；26 那一版消失 13、新增 0，25 这一版再消失 1、新增 0，两版 SKIP 均为 0）；按包分组现余 skillspackage 25，gitworktree 族 3 项全部关闭（merge 归因 2 项 + 注册比较 1 项，后者由 sameDirectory 按 os.SameFile 比文件身份获原生证明）。消失的 13 = projectauth 2 + sessioncatalog 9 + gitworktree 2，根因分别是宿主 filepath.IsAbs 冒充策略的 macOS 路径语义、agents.codexRollout 只按 / 取基名、merge 失败被错报为 merge_conflict_aborted（实为 CI 无提交身份时 merge --no-ff 退出 128，已隔离复现并让失败携带 git stderr 与退出码、只对 exit 1 走 abort）。剩余的 gitworktree 1 项（TestCreateMakesADetachedWorktreeAtTheRequestedBase）由 0a934ae8 的路径归一尝试修正，但 EvalSymlinks 在 Windows 不展开 8.3 短名、该法不可靠，已改回按文件身份比较（sameDirectory：可 Stat 时用 os.SameFile，目录已删时比父目录身份加 basename）；该实现与其回归用例均无原生回执，只能称结构性正确。plan 5 项与 skills 2 项已获原生证明并从失败面消失，属历史证明、不计入当前 26。计数序列：91 → 46 → 41 → 47 → 45 → 39。已修的根因（获原生证明）：go-core/plan/config_store.go:93 的 Mode()&0o111 在 Windows 恒假，已收敛到 go-core/plan/filemode_windows.go；projectauth 的 2 项已定位到 go-core/projectauth/validate.go 的 validateProjects 用宿主 filepath.IsAbs 判 macOS 策略路径，改走 POSIX 语义；sessioncatalog 的 9 项已定位到 agents.codexRollout 的基名取法。其余族只按错误原话分组，尚未逐项定性。 go-core/installed 的 CLI 探测已按平台分流（001f5cff）：go-core/installed/executable_posix.go 看执行位，go-core/installed/executable_windows.go 改看扩展名并按 .exe/.com/.bat/.cmd/.ps1 枚举候选名——原实现用裸名字 Stat 且执行位恒假，Windows 上每个已安装 CLI 都被读成不存在。`!info.IsDir()` 留在共享调用点，因为 POSIX 目录默认带 0111，平台谓词单判权限会把同名目录报成程序；回归用例 TestScanCLIsDistinguishesADirectoryFromAProgram 守住该条件，变异去掉后用例红。Windows 侧结论仍只以原生回执为准。 Windows 的可执行后缀校验已接入 go-core/plan/filemode_windows.go。go-core/plan/config_store.go 仍按 POSIX 规则生成「单引号包裹的路径 + 一个参数」这一条 shell form 字符串。Claude Code 官方文档写明：Windows 上没有 Git Bash 时 shell form 由 PowerShell 执行，PowerShell 遇到只由引号包裹的 command 会打印出来而不执行，官方把它列为已知故障；官方给出的修复路径是「.exe 放进 command、参数放进 args 走 exec form（2.1.139 起）并加 onFailure=block」与「.ps1/.cmd/.bat 设 shell=powershell 且在引号路径前加 &」。go-core/plan/filemode_windows.go 放行 .exe/.com/.bat/.cmd/.ps1，而 exec form 只认可直接启动的真程序，故改造须按后缀分流；改动跨 go-core/plan/config_store.go 的 command()、go-core/plan/config.go 的 HookEntry/HookInstalled/EditHooks，以及 go-core/plan/config_apply.go 与 go-core/plan/config_restore.go 共 9 处消费点，并影响 Owner 记录与 revision 哈希，需一次性完成且保住旧格式的识别、移除与恢复。现有真实客户端门禁 scripts/test-claude-plan-client.py 只在 macOS 运行。 skills 的 2 名已获原生证明（47316594559 / a29b5123，47 到 45、0 新增、SKIP 为 0）：根因是夹具把 Windows 路径拼进 TOML 基本字符串、反斜杠被当转义起点，而同仓 go-core/skills/apply_test.go:97 本来就用单引号字面量，两处写法不一致正是该 bug 存在的原因。 Windows 技能包文件层的缺口与当前拒绝语义见 GW-10。 plan 捕获的平台身份已实现（待原生回执判定）：新增 go-core/plan/identity_linux.go（stat 的 Dev/Ino）与 go-core/plan/identity_windows.go（句柄取 VolumeSerialNumber 与 FileIndex、创建时间取 CreationTime），go-core/plan/identity_other.go 收缩为 !darwin && !linux && !windows；四个平台文件统一到 platformIdentity(info, path) 一个入口，全部字段取自同一次读取——Windows 分三次开句柄会在替换间隔里混出两个文件的字段，恰是该机制要检测的情形，故不设缓存。go-core/plan/source.go 的 identityOfInfo 现在同时接收 os.FileInfo 与真实路径：Windows 的 os.FileInfo.Name 只有基名，用它开句柄会失败并留下全零身份。三平台构建与本机 plan 测试通过，GOOS=linux 与 GOOS=windows 的 go vet 干净；Windows 侧改用 FILE_READ_ATTRIBUTES 打开句柄（desired access 传 0 时 GetFileInformationByHandle 在某些文件系统上会被拒，留下全零身份而交叉编译看不出来）。**37420a7（47443058541）的 Windows 核心库与桌面两步均 success、0 失败，plan 捕获在 Windows 上走真实分支由此获原生证明。** Linux 核心库原生验收**已取得回执并解封**（2026-12-06）：.github/workflows/build.yml 的 linux-core job 在 47601737685（7f46f3d3）里「运行 Linux 核心库测试」与「检查 Linux plan 捕获并发」两步均 success，整份日志 --- FAIL 与 --- SKIP 均为 0、54 个包级 ok 行、日志非空；上一份 47574831448（bcc6ee53）同样三步全绿。故该项不再是待做，后续由 CI 常态守着。**三平台全绿回执**（47601737685 / 7f46f3d3，2026-12-06）：Windows、Linux 核心库、macOS 三个 job 结论均为 success（macOS 31 个步骤无非成功项）；下载的 macos-ci-evidence 里 ci profile 186/186 项 passed、package 3/3 项 passed，两份的 failed_or_blocked 均为空，selected_checks 与 checks 逐项一致即无漏跑。该回执覆盖 BUG-042 的结构性改动与 4ca2f037 之前的登记改动。 ed83ff7b（47411200573）实测核心库 1 项、桌面三步 skipped：该 1 项是回归——把平台谓词塞进 verifiable() 使纯判据依赖宿主，已改回纯判据并把能力判断移到 resolveSource。 **macOS job 曾长期红、现已关闭**：47383889334、47394171864、47411200573、47413465048 的 macOS job 均为 failure（失败步骤「Go 测试」，长期只有 TestMergeReportsTheCauseInsteadOfAContradictoryAbort）。根因是我引入的：git 的身份回退无法确定性移除（实测把 GIT_* 身份变量全清、global 与 system config 置空、并设 user.useConfigOnly=true 后，merge 在 macOS 仍以 0 退出），故「假设无身份」的用例在主平台必然失败。修法改为 helper-process 假 git（把测试二进制复制成 git/git.exe，以 AGENTISLAND_FAKE_GIT 标记重执行）确定性触发 exit 128 与真实诊断；PATH 用 os.PathListSeparator 拼接，Windows 用 git.exe。变异 conflicted() 恒真后该用例变红，证明分类确被执行。**a9f285a3（47422981670）的 macOS job 结论为 success，该 1 项已获原生证明关闭。** installed 的 CLI 探测已获原生证明：47458594877（001f5cff）的 Windows job 八步全 success（含运行 Windows 核心库测试与桌面测试），即按扩展名枚举候选名与扩展名判可执行的实现在目标平台上通过。 Windows ACL 相关历史回执及自建文件修复见 BUG-040。 待决：Windows 文件所有者与 DACL 的隐私边界——当前要求所有者为当前用户，基本 allow 的 trustee 允许当前用户、SYSTEM 与 Administrators，其他 allow 类型拒绝。CI 已证明管理员令牌创建的普通文件可能由 Administrators 所有。 解封条件＝先在需求或 ADR 里定下 Windows 的私密边界，再据此调整 go-core/plan/filemode_windows.go 的 systemTrustee 与对应 Windows 用例。 待验：真实钥匙串生命周期、真实上游 E2E、Windows 上 plan 捕获的客户端执行。模型名改写此前零断言（go-core/gateway/convert/model.go 无测试引用），现由 gw11.modelrewrite 覆盖：只改 model 字段其余语义不变、Gemini 正文逐字节透传、空目标名与非对象正文被拒。四处可编译变异各被拒。 待做：Windows DPAPI 待接。 plan.windows-hook 覆盖 Windows 上 hook 条目按后缀分流（exec form 与 PowerShell shell form）及旧记录识别。 三平台全绿回执（2026-12-06，run 47645359440 / 4d2a0aaf）：macOS、Windows、Linux 核心库三个 job 结论均为 success，逐 job 取全部步骤无任何非 success 项；macOS 的「统一源码、浏览器及框架门禁」failed=0、blocked=0、total=198、outcome=passed、failed_or_blocked 为空；Windows 的「运行 Windows 核心库测试」与「运行 Windows 桌面测试」两步 success；三份 job 日志均非空（58479/31895/21627 字节），--- FAIL 与 --- SKIP 各 0 行，故零命中不是空扫描。这条把两件事一起钉住：plan.windows-hook 移出 ci 后不再阻塞 macOS，且 automation.verifier 的夹具修正生效。",
       "status": "partial"
     },
     "GW-12": {
@@ -5984,62 +5984,6 @@
         "变异验证（五处可编译变异全部变红）：去掉单 agent 的 index >= ContextRowLimit、去掉合并的 len(merged.Rows) > ContextRowLimit、把 merged.MatchedTokens += merged.OtherMatchedTokens 归零、把合并排序的权重分支改成恒假、把合并的溢出折加改成 += 0。"
       ]
     },
-    "{{SECRET_nyvyvo2l}}": {
-      "command": [
-        "go",
-        "-C",
-        "go-core",
-        "test",
-        "-count=1",
-        "-run",
-        "^TestFeishuWebhookAcceptsOnly|^TestOneBotURLAcceptsOnly|^TestSMTMPasswordIsMasked|^TestCustomHTTPKeyNever",
-        "./render/"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "test_files": [
-        "go-core/render/request_test.go"
-      ],
-      "source": [
-        "GW-09 的渲染地址白名单与预览遮蔽。go-core/render/request.go 此前无任何测试引用，而 FeishuCredentials 在 im.go 的 Feishu 分支、OneBotURL 在 remote/status.go 的通道校验里都是生产路径：前者决定机器人凭据只发往何处，后者决定消息发往哪个本机桥；RenderRequest 的 maskedPreview 分支是界面上「这些字节会离开本机」的唯一来源。",
-        "四条用例：飞书只接受 https + open.feishu.cn + 443 + 无 userinfo/query/fragment + 字母数字 hook id + 正确路径段（十种改写各自被拒，含域名后缀欺骗与带凭据地址）；OneBot 只接受 http/https 无 userinfo/query/fragment 的纯地址并去掉尾斜杠；SMTP 口令在预览里必须是掩码、真实请求里必须是原值、无凭据时不编造目标；自定义 HTTP 的 key 在预览的 URL 与正文里都不得出现。",
-        "变异验证（六处可编译变异全部变红）：去掉飞书 host 判断、去掉 port 判断、去掉 hook id 字符集判断、把路径前缀 CutPrefix 放宽成 \"/\"、去掉 OneBot 的 userinfo/query/fragment 判断、把 SMTP 口令掩码分支改成恒假。",
-        "两处如实定性，不造伪用例：(1) 把 parsed.Scheme == \"https\" 改成 true 后仍绿——port == \"443\" 与 open.feishu.cn 的 Hostname 判断已使 http 地址落空（http 默认端口不是 443），这是防线重叠而非未断言。(2) OneBot 的控制字符循环是冗余第二道锁——实测 url.Parse 对任何控制字符都返回 invalid control character in URL，更早一层已拒。"
-      ]
-    },
-    "{{SECRET_k4dbrthh}}": {
-      "command": [
-        "go",
-        "-C",
-        "go-core",
-        "test",
-        "-count=1",
-        "-run",
-        "^TestPreviewSampleHonours|^TestPreviewSampleSeparates",
-        "./redact/"
-      ],
-      "host_os": [
-        "darwin",
-        "linux",
-        "windows"
-      ],
-      "requires_live_service": false,
-      "requires_spending": false,
-      "test_files": [
-        "go-core/redact/preview_sample_test.go"
-      ],
-      "source": [
-        "SEC-02 的设置页脱敏预览总开关。go-core/redact/preview.go 的 PreviewSample 此前零测试引用，而它是 cmd/agentisland-core/redactpreview.go 的唯一入口：用户在设置里看到的「这些会被改写、这些会原样发出」全部由它生成。",
-        "两条用例：总开关关闭时文本必须原样返回、Total 与 Lines 为 0、所有声明类别都列进 InClear；开启时样本里的邮箱必须被改写且计入 Total、没有类别留在明文。另一条钉住「未测量」与「未发现」的区分：策略为 off 的类别 Matched=0 且 LeavesInClear=true，策略开启但样本里不存在的类别 Matched=0 且 LeavesInClear=false。",
-        "变异验证（三处可编译变异全部变红）：把 if !enabled 改成恒假（开关失效）、改成恒真（永远返回明文）、把 LeavesInClear: policy == PolicyOff 改成恒假（off 类别不再被点名）。",
-        "未覆盖：PreviewLine 的 Count 字段恒为 1（按 span 逐条产出），合并计数语义不在本项断言范围内。"
-      ]
-    },
     "task01.boardderivation": {
       "command": [
         "go",
@@ -6068,7 +6012,7 @@
         "已知缺陷不并入本项：resolveDrag 的项目分组分支三条路径全部返回 errNoop，拖入分组被静默忽略（{{SECRET_z2yejkdr}}）。复现脚本 scripts/repro-board-move-project.py 是独立工具，故意不注册为检查项——修好前它必然红，挂进任何被 verify-framework 调用的 profile 都会让门禁长期红。实测未修复时退出码 1、注入候选修复（return errNoop → return nil）后退出码 0。"
       ]
     },
-    "{{SECRET_ae2pkh9w}}": {
+    "gw11.modelrewrite": {
       "command": [
         "go",
         "-C",
@@ -6094,6 +6038,62 @@
         "四条用例：只改 model 一个字段，其余字段解析后与原值一致（逐个比对 messages/temperature 等）；Gemini 正文必须逐字节原样返回且不出现模型名（它的模型在 URL 路径里，正文带上会被上游判为与路径冲突）；空目标名被拒；非 JSON 对象正文（数组、null、字符串、数字、非 JSON、空串）全部被拒，而普通对象会被补上 model 字段。",
         "变异验证（四处可编译变异全部变红）：去掉空模型名判断、去掉 Gemini 透传分支、去掉 fields == nil 判断（null 正文会得到空 map 再被写成 model 字段）、把 model 键名改成 modelX。",
         "已知边界：改写用 encoding/json 往返，因此键顺序与空白不保留（map 序列化按字典序）。这是该函数的设计行为，用例断言的是字段语义而非字节排列。"
+      ]
+    },
+    "gw09.renderallowlist": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestFeishuWebhookAcceptsOnly|^TestOneBotURLAcceptsOnly|^TestSMTMPasswordIsMasked|^TestCustomHTTPKeyNever",
+        "./render/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/render/request_test.go"
+      ],
+      "source": [
+        "GW-09 的渲染地址白名单与预览遮蔽。go-core/render/request.go 此前无任何测试引用，而 FeishuCredentials 在 im.go 的 Feishu 分支、OneBotURL 在 remote/status.go 的通道校验里都是生产路径：前者决定机器人凭据只发往何处，后者决定消息发往哪个本机桥；RenderRequest 的 maskedPreview 分支是界面上「这些字节会离开本机」的唯一来源。",
+        "四条用例：飞书只接受 https + open.feishu.cn + 443 + 无 userinfo/query/fragment + 字母数字 hook id + 正确路径段（十种改写各自被拒，含域名后缀欺骗与带凭据地址）；OneBot 只接受 http/https 无 userinfo/query/fragment 的纯地址并去掉尾斜杠；SMTP 口令在预览里必须是掩码、真实请求里必须是原值、无凭据时不编造目标；自定义 HTTP 的 key 在预览的 URL 与正文里都不得出现。",
+        "变异验证（六处可编译变异全部变红）：去掉飞书 host 判断、去掉 port 判断、去掉 hook id 字符集判断、把路径前缀 CutPrefix 放宽成 \"/\"、去掉 OneBot 的 userinfo/query/fragment 判断、把 SMTP 口令掩码分支改成恒假。",
+        "两处如实定性，不造伪用例：(1) 把 parsed.Scheme == \"https\" 改成 true 后仍绿——port == \"443\" 与 open.feishu.cn 的 Hostname 判断已使 http 地址落空（http 默认端口不是 443），这是防线重叠而非未断言。(2) OneBot 的控制字符循环是冗余第二道锁——实测 url.Parse 对任何控制字符都返回 invalid control character in URL，更早一层已拒。"
+      ]
+    },
+    "sec02.previewsample": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestPreviewSampleHonours|^TestPreviewSampleSeparates",
+        "./redact/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/redact/preview_sample_test.go"
+      ],
+      "source": [
+        "SEC-02 的设置页脱敏预览总开关。go-core/redact/preview.go 的 PreviewSample 此前零测试引用，而它是 cmd/agentisland-core/redactpreview.go 的唯一入口：用户在设置里看到的「这些会被改写、这些会原样发出」全部由它生成。",
+        "两条用例：总开关关闭时文本必须原样返回、Total 与 Lines 为 0、所有声明类别都列进 InClear；开启时样本里的邮箱必须被改写且计入 Total、没有类别留在明文。另一条钉住「未测量」与「未发现」的区分：策略为 off 的类别 Matched=0 且 LeavesInClear=true，策略开启但样本里不存在的类别 Matched=0 且 LeavesInClear=false。",
+        "变异验证（三处可编译变异全部变红）：把 if !enabled 改成恒假（开关失效）、改成恒真（永远返回明文）、把 LeavesInClear: policy == PolicyOff 改成恒假（off 类别不再被点名）。",
+        "未覆盖：PreviewLine 的 Count 字段恒为 1（按 span 逐条产出），合并计数语义不在本项断言范围内。"
       ]
     }
   },
@@ -6304,10 +6304,10 @@
       "task05.artifactexport",
       "gw09.providerexport",
       "gw08.contextreportmerge",
-      "{{SECRET_nyvyvo2l}}",
-      "{{SECRET_k4dbrthh}}",
+      "gw09.renderallowlist",
+      "sec02.previewsample",
       "task01.boardderivation",
-      "{{SECRET_ae2pkh9w}}"
+      "gw11.modelrewrite"
     ],
     "browser": [
       "not01.latencyui",
@@ -6530,10 +6530,10 @@
       "task05.artifactexport",
       "gw09.providerexport",
       "gw08.contextreportmerge",
-      "{{SECRET_nyvyvo2l}}",
-      "{{SECRET_k4dbrthh}}",
+      "gw09.renderallowlist",
+      "sec02.previewsample",
       "task01.boardderivation",
-      "{{SECRET_ae2pkh9w}}"
+      "gw11.modelrewrite"
     ],
     "client": [
       "task04.claudeplanclient"

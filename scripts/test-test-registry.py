@@ -226,6 +226,13 @@ def audit_matrix_layers(registry, root):
 
 def audit(registry, discovered, root=ROOT):
     errors = []
+    # A check id is a stable handle quoted from coverage notes, commit messages and
+    # reviews. A hand-typed placeholder that never got substituted reads as a real
+    # id but matches nothing: {{gate}} looked correct in the diff and shipped in
+    # the registry twice. Enforce the shape instead of trusting the author.
+    for cid in registry['checks']:
+        if not re.match(r'^[a-z0-9][a-z0-9._-]*$', cid):
+            errors.append(f'check id is not a plain identifier: {cid}')
     declared = {p for entry in registry['checks'].values() for p in entry.get('test_files', [])}
     for path in sorted(discovered - declared):
         errors.append(f'unregistered test: {path}')
