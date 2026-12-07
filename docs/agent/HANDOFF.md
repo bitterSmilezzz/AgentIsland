@@ -14,11 +14,11 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 两轮变异扫描：先收口首轮扫描列出的候选（导出与加密导入 `fa812bae`、上下文报告合并 `825323aa`、渲染地址白名单与脱敏总开关 `f790eb0e`、看板列推导 `a04f1f74`、模型名改写 `d08c12b4`、产物读取入口 `3369e639`、调度快照 `4aff43cd`、TOML 表编辑 `51c7008a`），再全仓重扫补上预算估算 `7eb76ae9` 与 wirejson 序列化出口 `c83f5b58`。同轮登记 BUG-052（拖入项目分组被静默忽略）并加 id 形状自检（`4d28f309`）。三平台全绿，`ci` 215/215。[47731326873](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47731326873) |
+| 最近的改动 | 第三轮扫描：账单信封解析（`1d3a27a9`，并挖出 BUG-053：非流式 Responses 丢弃 cache_write_tokens）与 MCP 线格式（`8c8c5415`）。登记时我两次把检查项 id 写成占位符字面量，都被 `4d28f309` 加的 id 自检当场拒绝并修正（`8f4f4713`）；同轮还发现自己的提交链用 `&&` 会在门禁红时照样提交，已改为「全绿才提交」的显式判定。三平台全绿，`ci` 217/217。[47735584513](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47735584513) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `4e56e11c` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 216/216、`package` 3/3，`failed_or_blocked` 为空；`gw11.responseusage` passed。[运行 47733804471](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47733804471) |
+| 最近完整回执 | `8f4f4713` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 217/217、`package` 3/3，`failed_or_blocked` 为空；`gw11.responseusage`、`automation.mcpwire` passed。[运行 47735584513](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47735584513) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 222 条。`fast` 196、`ci` 216、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 检查项 | 223 条。`fast` 197、`ci` 217、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040、BUG-052、BUG-053。环境前置与证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
