@@ -16,7 +16,7 @@
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 最近的改动 | 两条代码缺陷都已修复关闭：BUG-052（拖入项目分组被静默忽略，依据归档 Rust 的 ChangeOwnership，`3ce3edb7`）与 BUG-053（非流式 Responses 丢弃 cache_write_tokens，依据同协议流式路径的一致性，`2603b9a3`）。两条都先取权威依据再改，未把待定口径当借口。三平台全绿，`ci` 219/219。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `2603b9a3` 的 macOS、Windows、Linux 核心库三个 job 均通过。`ci` 219/219，`failed_or_blocked` 为空。[运行 47751547774](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47751547774) |
+| 最近完整回执 | `8b701ca1` 的 macOS、Windows、Linux 核心库三个 job 均通过（含扫描器修复）。`ci` 219/219。[运行 47756295030](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47756295030) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 225 条。`fast` 199、`ci` 219、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040——三条都卡在环境而非代码（见 §6）。BUG-052 与 BUG-053 均已修复关闭。 |

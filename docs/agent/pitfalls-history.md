@@ -852,3 +852,7 @@ MCP、Skills、提示词管理容易把「写入完成」当「能力生效」�
 - Swift 轮次中的熄屏/无图形会话视觉验收、未注入的并发交错、清理窗口归因等是当时未验项；不据此断言当前 Rust 仍未完成。
 
 复查本篇可用 `git log --all --date=short --format='%h %ad %s'` 定位提交；从 CHANGELOG 按 `## [版本]` 读取完整段落，并连同后续撤回一起核对。本次只修改文档，未复跑历史业务测试、原生门禁或发版。回退时仅移除 `AGENTS.md` 本次工程纪律增补、还原 ADR 0014 的链接改动并删除本文件；保留开始任务前已有的 Playwright 说明及其他工作树改动。
+
+15. **`scan-secrets.sh --staged` 把「纯删除提交」误判成「暂存区为空」。** `file_list` 用 `--diff-filter=ACM` 过滤掉删除项，`load_file_list` 见过滤后为空就 `exit 3`，于是只要一次提交只含删除，pre-commit 恒拒。两者必须分开：清单本身为空才失败；清单非空但全被过滤（只可能是 deletion-only）应通过——删除不会引入新内容。修法：`file_list` 保留删除项、判空看 raw 清单、仅 staged 模式允许「过滤后为空」。回归用例在 `scripts/test-scan-secrets.sh`（41→44 条），变异回 `--diff-filter=ACM` 时恰有一条失败。
+16. **用 `shutil.copy2` 覆盖脚本做变异会丢执行位。** 变异脚本把 `scripts/scan-secrets.sh` 写回后权限从 755 变 644，pre-commit 钩子报 `Permission denied` 并误报成「有新命中」。改红线脚本后必须 `chmod 755` 并用 `git ls-files -s` 确认索引是 `100755`。
+17. **`git add <已删除路径>` 报 `pathspec did not match`。** 删除文件后要暂存得用 `git add -A <目录>` 或 `git rm --cached <路径>`；对已不存在的路径直接 `git add` 只会失败，看起来像「暂存没生效」。
