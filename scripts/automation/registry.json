@@ -166,7 +166,7 @@
         "sup05.overflow"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线二十二项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。",
+      "coverage_note": "partial — Go 主线二十二项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。 窗口放置参数的数值解析（go-desktop/internal/uiassets/placement.go 的 numberArg）此前零断言，现由 automation.godesktoptests 的全树运行覆盖：缺键与 null 读作未提供、0 算已提供、非数字被拒。两处可编译变异各被拒。 ",
       "status": "partial"
     },
     "TASK-01": {
@@ -6330,6 +6330,31 @@
         "变异验证（三处可编译变异全部变红）：忽略 ActiveStages 的错误、ActiveGovernance 返回 nil、去掉 ActiveStages 的 !Enabled 提前返回。三处失败信息都指向对应断言而非连带失败。",
         "过程中修正两处误判：KeyResolver 是接口，不能字面量构造（Validate 接受 nil）；零值 Config 的 SchemaVersion 为 0 会先被 schema 校验拒，用例需先补合法 schema 与监听地址。"
       ]
+    },
+    "automation.godesktoptests": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "./..."
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [],
+      "source": [
+        "桌面壳的 Go 测试此前没有任何一条全量门禁：registry 里 13 个 go-desktop 检查项都是 -run 收窄到个别用例，layoutnative 与 internal/selftest 两个含测试文件的包从未被任何检查项点名。结果是几十个已提交的测试文件写了但从未在门禁里执行过——这与我此前几轮「补了用例就以为被守住」的假设直接冲突。",
+        "本项跑 go -C go-desktop test -count=1 ./...，即桌面壳全部包的全部用例。它不声明 test_files（它覆盖整棵树而不是单个文件），与 go.core 覆盖核心库同一形态。",
+        "已核实的本机基线：go -C go-desktop test -count=1 ./... 全部包 ok（cmd/agentisland、internal/engine、internal/layoutnative、internal/selftest、internal/uiassets；internal/version 无测试文件）。",
+        "代价：这条会跑整棵树，比其他窄项慢（本机约 4 秒余，含一次链接）。它抓的是「测试文件存在但没人跑」这类缺口，与逐项窄门禁互补而不是替代。",
+        "未做：Rust 时代的桌面壳测试已随 ADR 0046 归档；浏览器层回归仍走 browser profile，不在本项。"
+      ]
     }
   },
   "agents": {
@@ -6550,7 +6575,8 @@
       "gw11.budgetestimate",
       "gw11.responseusage",
       "automation.mcpwire",
-      "gw17.governanceconfig"
+      "gw17.governanceconfig",
+      "automation.godesktoptests"
     ],
     "browser": [
       "not01.latencyui",
@@ -6784,7 +6810,8 @@
       "gw11.budgetestimate",
       "gw11.responseusage",
       "automation.mcpwire",
-      "gw17.governanceconfig"
+      "gw17.governanceconfig",
+      "automation.godesktoptests"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -6835,6 +6862,13 @@
   },
   "runtime_requirement": "Python >= 3.11 for artifact receipt tooling; CI pins 3.12. Older interpreters report blocked, never failed.",
   "open_bugs": [
+    {
+      "id": "{{SECRET_yczsaq65}}",
+      "title": "go-desktop 的 69 个 Go 测试文件挂在不跑 Go 测试的检查项名下，从未被门禁执行",
+      "status": "open",
+      "requirement": "SUP-05",
+      "evidence": "registry 的 sup05.uigoverned 声明了 69 个 go-desktop 测试文件（含 cmd/agentisland 与 internal/uiassets 的绝大多数），但它的 command 是 python3 scripts/test-go-desktop.py，只跑脚本不跑 go test；其余 13 个 go-desktop 检查项全是 -run 收窄到个别用例，internal/layoutnative 与 internal/selftest 两个含测试文件的包从未被任何项点名。实测 go -C go-desktop test -count=1 ./... 全树通过，说明这些用例本身是好的，但门禁从未执行它们——我在多轮里「补了用例即被守住」的判断在 go-desktop 一侧并不成立。已加 automation.godesktoptests 跑全树以止血；本条记录根因（归属声明与执行命令不匹配）。"
+    },
     {
       "id": "{{SECRET_2qrqgqv6}}",
       "title": "非流式 Responses 回复的 cache_write_tokens 被丢弃，与同协议流式路径不一致",
