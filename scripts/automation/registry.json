@@ -224,10 +224,11 @@
         "gw02.modeldir",
         "gw02.ifacemodels",
         "gw02.profileui",
-        "gw02.profilepage"
+        "gw02.profilepage",
+        "gw02.capabilityedit"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 四项门禁覆盖 Rust 侧全部判据：gw02.modeldir（模型目录自定义 ID 与映射）、gw02.ifacemodels（档位与目录标识白名单）、gw02.profileui（形状断言）、gw02.profilepage（真浏览器回填与提交体）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。**「配置目标与运行证据分开」已补上可拒错断言**（2026-12-06）：需求原文要求把「显示的是配置」与「是否真能生成、跑的是哪个模型」分开放，界面早有声明文案（接口视图的「手动读取会访问所列地址，不发起生成请求」与「认证仅显示变量名」、模型视图的「运行中的会话保持当前模型」），但 gw02.modeldir 对它们**零断言**——删掉也不会变红。现已在 scripts/test-model-directory.mjs 末尾钉住三条声明，并加两条反向判据（无可读档位时不得出现「配置目标」徽标、空目录必须说「尚未指定模型」）。隔离副本三处变异各自被不同断言拒绝：删接口声明报「接口视图必须声明…」；把模型声明改写成「配置目标即为当前模型」报「模型视图必须声明…」；把空目录文案换成「已配置并生效」报未匹配 /尚未指定模型/。",
+      "coverage_note": "partial — Go 四项门禁覆盖 Rust 侧全部判据：gw02.modeldir（模型目录自定义 ID 与映射）、gw02.ifacemodels（档位与目录标识白名单）、gw02.profileui（形状断言）、gw02.profilepage（真浏览器回填与提交体）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。**「配置目标与运行证据分开」已补上可拒错断言**（2026-12-06）：需求原文要求把「显示的是配置」与「是否真能生成、跑的是哪个模型」分开放，界面早有声明文案（接口视图的「手动读取会访问所列地址，不发起生成请求」与「认证仅显示变量名」、模型视图的「运行中的会话保持当前模型」），但 gw02.modeldir 对它们**零断言**——删掉也不会变红。现已在 scripts/test-model-directory.mjs 末尾钉住三条声明，并加两条反向判据（无可读档位时不得出现「配置目标」徽标、空目录必须说「尚未指定模型」）。隔离副本三处变异各自被不同断言拒绝：删接口声明报「接口视图必须声明…」；把模型声明改写成「配置目标即为当前模型」报「模型视图必须声明…」；把空目录文案换成「已配置并生效」报未匹配 /尚未指定模型/。 TOML 表编辑（配置写入的唯一实现）此前零断言，现由 gw02.capabilityedit 覆盖：span 校验、追加分隔、空路径与缺失表移除被拒、根字段就地替换与前置追加、双括号表与标量数组的区分。七处可编译变异各被拒。 ",
       "status": "partial"
     },
     "GW-07": {
@@ -6155,6 +6156,35 @@
         "一处自查记录：第一版用 idleWakeMS 常量算期望值，改常量时断言两边一起变、变异仍绿；已改为字面量 60000，拿被测常量做基准等于没钉。",
         "未覆盖：storedTask 的限流/预算/重叠队列在 tick 阶段的行为（runner_test.go 已有覆盖，不在本项范围）；快照对损坏 store 的拒绝路径由 store_test 侧覆盖。"
       ]
+    },
+    "gw02.capabilityedit": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestReplaceBoolRefuses|^TestAppendTableKeeps|^TestEditTableRefuses|^TestEditRootFields|^TestIsArrayOfTablesSeparates",
+        "./capabilities/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/capabilities/table_edit_test.go",
+        "go-core/capabilities/root_fields_test.go"
+      ],
+      "source": [
+        "TOML 表编辑是配置写入的唯一实现：go-core/provider/apply.go 调 EditRootFields 与 EditTable 写 provider 档位，go-core/mcp/preview.go 也调 EditTable。这组函数（EditTable/EditRootFields/ReplaceBool/AppendTable/IsArrayOfTables）此前在仓内测试里零引用。",
+        "七条断言：ReplaceBool 的 span 校验（同一 span 拿到已被改动的文本时必须拒绝，否则会按旧偏移写坏键）、非布尔值不得按布尔改写；AppendTable 的空文档与换行分隔（连续两次追加不得粘连）；EditTable 拒绝空路径（会给空文档、等于丢弃整份文件）与缺失表的移除（创建新表是允许路径）；EditRootFields 就地替换、新键追加、保留注释与其它表、新键必须写在首个表头之前（否则会静默归属到那张表）、重复编辑不产生重复键；IsArrayOfTables 区分双括号表头与含内联表的标量数组，nil 值不算。",
+        "变异验证（七处可编译变异全部变红）：把 ReplaceBool 的 span/长度/原文比对整段去掉、AppendTable 的空文档分支恒假、换行补全分支恒假、EditTable 的空路径判断恒假、EditRootFields 的就地替换判断恒假、新键追加判断恒假、IsArrayOfTables 去掉 arrayOfTables 判断。",
+        "未覆盖：editInline（内联表的改写）与 addTable 的祖先补全分支没有直接断言，它们只在 EditTable 的内部路径上被间接走到。"
+      ]
     }
   },
   "agents": {
@@ -6369,7 +6399,8 @@
       "task01.boardderivation",
       "gw11.modelrewrite",
       "task04.artifactread",
-      "ops01.schedulersnapshot"
+      "ops01.schedulersnapshot",
+      "gw02.capabilityedit"
     ],
     "browser": [
       "not01.latencyui",
@@ -6597,7 +6628,8 @@
       "task01.boardderivation",
       "gw11.modelrewrite",
       "task04.artifactread",
-      "ops01.schedulersnapshot"
+      "ops01.schedulersnapshot",
+      "gw02.capabilityedit"
     ],
     "client": [
       "task04.claudeplanclient"
