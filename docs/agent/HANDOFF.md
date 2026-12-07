@@ -14,12 +14,12 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 第三轮扫描：账单信封解析（`1d3a27a9`，并挖出 BUG-053：非流式 Responses 丢弃 cache_write_tokens）与 MCP 线格式（`8c8c5415`）。登记时我两次把检查项 id 写成占位符字面量，都被 `4d28f309` 加的 id 自检当场拒绝并修正（`8f4f4713`）；同轮还发现自己的提交链用 `&&` 会在门禁红时照样提交，已改为「全绿才提交」的显式判定。三平台全绿，`ci` 217/217。[47735584513](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47735584513) |
+| 最近的改动 | 第四轮：治理配置启停语义（`2bb2f2cd`）、窗口放置参数解析（`1d8d11b8`）。审计中发现并登记 BUG-054：`sup05.uigoverned` 声明了 69 个 go-desktop 测试文件却只跑 python 脚本，其余 go-desktop 检查项全是窄 `-run`，`internal/layoutnative` 与 `internal/selftest` 从未被点名——桌面壳的 Go 测试此前从未被门禁执行。已加 `automation.godesktoptests` 跑全树（`a175a89a`）。三平台全绿，`ci` 219/219。[47741479727](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47741479727) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `88d6dde6` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 218/218、`package` 3/3，`failed_or_blocked` 为空；`gw17.governanceconfig` passed。[运行 47738472142](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47738472142) |
+| 最近完整回执 | `a175a89a` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 219/219、`package` 3/3，`failed_or_blocked` 为空；`gw17.governanceconfig` 与 `automation.godesktoptests` passed。[运行 47741479727](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47741479727) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 224 条。`fast` 198、`ci` 218、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
-| 未修 bug | BUG-020、BUG-038、BUG-040、BUG-052、BUG-053。环境前置与证据见 §6。 |
+| 检查项 | 225 条。`fast` 199、`ci` 219、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 未修 bug | {{SECRET_yczsaq65}}、{{SECRET_2qrqgqv6}}、{{SECRET_z2yejkdr}}、BUG-020、BUG-038、BUG-040。BUG-054 是门禁结构缺口（go-desktop 的 Go 测试此前从未被执行）。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
