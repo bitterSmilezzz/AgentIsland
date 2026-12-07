@@ -16,10 +16,10 @@
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 最近的改动 | 第四轮：治理配置启停语义（`2bb2f2cd`）、窗口放置参数解析（`1d8d11b8`）。审计中发现并登记 BUG-054：`sup05.uigoverned` 声明了 69 个 go-desktop 测试文件却只跑 python 脚本，其余 go-desktop 检查项全是窄 `-run`，`internal/layoutnative` 与 `internal/selftest` 从未被点名——桌面壳的 Go 测试此前从未被门禁执行。已加 `automation.godesktoptests` 跑全树（`a175a89a`）。三平台全绿，`ci` 219/219。[47741479727](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47741479727) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `a175a89a` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 219/219、`package` 3/3，`failed_or_blocked` 为空；`gw17.governanceconfig` 与 `automation.godesktoptests` passed。[运行 47741479727](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47741479727) |
+| 最近完整回执 | `df250cbf` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 219/219、`package` 3/3，`failed_or_blocked` 为空；`automation.godesktoptests` passed。[运行 47744425420](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47744425420) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 225 条。`fast` 199、`ci` 219、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
-| 未修 bug | {{SECRET_yczsaq65}}、{{SECRET_2qrqgqv6}}、{{SECRET_z2yejkdr}}、BUG-020、BUG-038、BUG-040。BUG-054 是门禁结构缺口（go-desktop 的 Go 测试此前从未被执行）。 |
+| 未修 bug | {{SECRET_2qrqgqv6}}、{{SECRET_z2yejkdr}}、BUG-020、BUG-038、BUG-040。BUG-054 已关闭（根因修掉：55 个 go-desktop 测试文件归属转到真正执行它们的项）。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
