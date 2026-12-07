@@ -77,15 +77,3 @@ func (n *NotifyIntakeLatency) Report() (p95 time.Duration, samples int, known bo
 	}
 	return ordered[rank-1], samples, true
 }
-
-// StartNotifyIntake stamps the instant the request was accepted. It returns the
-// closure that records the enqueue side, so the two ends of the interval are
-// read from the same monotonic clock pair used by the caller.
-func (a *API) StartNotifyIntake() func() {
-	start := time.Now()
-	return func() {
-		if a.NotifyLatency != nil {
-			a.NotifyLatency.Observe(time.Since(start))
-		}
-	}
-}

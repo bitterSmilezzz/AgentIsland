@@ -525,6 +525,10 @@ func (a *API) now() time.Time {
 }
 
 func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
+	var intakeStartedAt time.Time
+	if a.NotifyLatency != nil {
+		intakeStartedAt = a.now()
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -948,7 +952,7 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case "notify_external":
-		a.notifyExternal(w, request.Args)
+		a.notifyExternal(w, request.Args, intakeStartedAt)
 		return
 	case "token_report_csv":
 		if a.TokenReportCSV == nil {

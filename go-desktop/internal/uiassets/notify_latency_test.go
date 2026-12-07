@@ -2,6 +2,7 @@ package uiassets
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,7 +15,7 @@ import (
 // notifyOnce drives one real /api/invoke notify_external call through the same
 // handler the desktop serves, so the measurement is exercised on the path the
 // requirement names rather than on a helper that merely looks like it.
-func notifyOnce(t *testing.T, api *API, id string) *httptest.ResponseRecorder {
+func notifyOnce(t *testing.T, api *API, id string, beforeRead func()) *httptest.ResponseRecorder {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{"cmd": "notify_external", "args": map[string]any{
 		"agent": "codex", "kind": "attention", "message": "需要确认 " + id, "detail": "详情",
@@ -24,9 +25,24 @@ func notifyOnce(t *testing.T, api *API, id string) *httptest.ResponseRecorder {
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/invoke", strings.NewReader(string(body)))
 	request.Header.Set("Content-Type", "application/json")
+	request.Body = &notifyIntakeBody{ReadCloser: request.Body, beforeRead: beforeRead}
 	response := httptest.NewRecorder()
 	Handler(api).ServeHTTP(response, request)
 	return response
+}
+
+// Advance the test clock once when the handler starts to read the body.
+type notifyIntakeBody struct {
+	io.ReadCloser
+	beforeRead func()
+}
+
+func (b *notifyIntakeBody) Read(p []byte) (int, error) {
+	if b.beforeRead != nil {
+		b.beforeRead()
+		b.beforeRead = nil
+	}
+	return b.ReadCloser.Read(p)
 }
 
 // TestNotifyIntakeLatencyStaysUnknownUntilTheSampleSetIsEnough pins the honest
@@ -88,26 +104,30 @@ func TestNotifyIntakeLatencyIsMeasuredOnTheRealInvokePath(t *testing.T) {
 	api := fixtureAPI(t, 0)
 	api.TaskEvents = events.NewQueue()
 	api.NotifyLatency = &NotifyIntakeLatency{}
+	clock := time.Unix(1_700_000_000, 0)
+	api.Now = func() time.Time { return clock }
+	const limit = time.Second
 	for i := 0; i < minNotifyLatencySamples; i++ {
-		response := notifyOnce(t, api, "intake")
-		if response.Code != http.StatusOK {
+		cost := limit
+		if i == minNotifyLatencySamples-1 {
+			cost = 2 * limit
+		}
+		response := notifyOnce(t, api, "intake", func() { clock = clock.Add(cost) })
+		if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != "true" {
 			t.Fatalf("notify %d: %d %s", i, response.Code, response.Body.String())
 		}
 	}
+	latest, pending, _ := api.TaskEvents.Snapshot()
+	if latest == nil || pending != minNotifyLatencySamples-1 {
+		t.Fatalf("expected %d distinct queued events, got %d pending", minNotifyLatencySamples, pending)
+	}
 	p95, samples, known := api.NotifyLatency.Report()
-	if !known {
-		t.Fatalf("the real invoke path produced no usable sample set: samples=%d", samples)
+	if !known || samples != minNotifyLatencySamples {
+		t.Fatalf("known=%v samples=%d, want %d HTTP samples", known, samples, minNotifyLatencySamples)
 	}
-	if samples != minNotifyLatencySamples {
-		t.Fatalf("samples=%d, want %d straight through the handler", samples, minNotifyLatencySamples)
+	if p95 != limit {
+		t.Fatalf("p95 = %v, want %v including HTTP body reads", p95, limit)
 	}
-	if p95 < 0 {
-		t.Fatalf("p95 = %v over %d real handler calls", p95, samples)
-	}
-	// A zero p95 is a real measurement, not a missing one: Windows' timer
-	// granularity can put all twenty calls inside one tick, and refusing zero here
-	// made the native run fail on the platform with the coarsest clock. What must
-	// not be zero is the sample count, which is asserted above.
 }
 
 // TestNotifyIntakeLatencyIgnoresARefusedNotification pins the boundary: a
