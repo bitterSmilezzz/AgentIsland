@@ -462,9 +462,10 @@
       "checks": [
         "task08.go_desktop",
         "task08.pagerender",
-        "task08.page"
+        "task08.page",
+        "ops01.schedulersnapshot"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），缺的是执行体——daemon 注入的是 schedule.NoExecutor，到期任务只会被记成 NotConfigured 并按 Abandon 收尾，所以「定时任务真的跑起来」今天不成立。这是产品决策而非缺环境，见 docs/spec/待决项对照.md 第四节。待做：真实执行体",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），缺的是执行体——daemon 注入的是 schedule.NoExecutor，到期任务只会被记成 NotConfigured 并按 Abandon 收尾，所以「定时任务真的跑起来」今天不成立。这是产品决策而非缺环境，见 docs/spec/待决项对照.md 第四节。调度视图读取此前零断言（go-core/internal/schedule/snapshot.go 无测试引用），现由 ops01.schedulersnapshot 覆盖：只有可调度状态驱动唤醒时间、无任务时回落到 60 秒空闲间隔、多个可唤醒任务取最早一个。三处可编译变异各被拒。 待做：真实执行体",
       "status": "partial"
     },
     "TASK-09": {
@@ -6125,6 +6126,35 @@
         "变异验证（七处可编译变异全部变红）：删两处入口守卫、各去掉 agent 判断、两处 kind 守卫分别收窄到只剩 answer、去掉 secret 判断。",
         "未覆盖：readSourceArtifact 的文件系统信任链（SameFile/目录链/尾部读取）需要构造真实目录与 os.Root 夹具，本轮未补。"
       ]
+    },
+    "ops01.schedulersnapshot": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSnapshotOnlyDrives|^TestSnapshotFallsBack|^TestSnapshotPicks",
+        "./internal/schedule/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/internal/schedule/snapshot_test.go"
+      ],
+      "source": [
+        "调度快照读取（go-core/internal/schedule/snapshot.go 的 ReadSnapshot）此前无任何测试引用，而它是调度视图的唯一来源：桌面面板走 go-desktop/internal/uiassets/ui.go:2547，CLI 走 go-core/cmd/agentisland-core/main.go:89。",
+        "三条用例：只有可被调度的状态（Active/BudgetExhausted）才驱动 next_wake_ms——暂停任务仍保留 next_occurrence 预览但不占唤醒时间，暂停后唤醒时间必须移到下一个可唤醒任务；没有可驱动任务时回落到 60 秒空闲间隔（外部改动需在一分钟内被发现）；多个可唤醒任务取最早的那个，而不是迭代顺序里的第一个或最后一个。",
+        "变异验证（三处可编译变异全部变红）：去掉 canWake 判断、把 idleWakeMS 改小、去掉最早唤醒的比较分支。",
+        "一处自查记录：第一版用 idleWakeMS 常量算期望值，改常量时断言两边一起变、变异仍绿；已改为字面量 60000，拿被测常量做基准等于没钉。",
+        "未覆盖：storedTask 的限流/预算/重叠队列在 tick 阶段的行为（runner_test.go 已有覆盖，不在本项范围）；快照对损坏 store 的拒绝路径由 store_test 侧覆盖。"
+      ]
     }
   },
   "agents": {
@@ -6338,7 +6368,8 @@
       "sec02.previewsample",
       "task01.boardderivation",
       "gw11.modelrewrite",
-      "task04.artifactread"
+      "task04.artifactread",
+      "ops01.schedulersnapshot"
     ],
     "browser": [
       "not01.latencyui",
@@ -6565,7 +6596,8 @@
       "sec02.previewsample",
       "task01.boardderivation",
       "gw11.modelrewrite",
-      "task04.artifactread"
+      "task04.artifactread",
+      "ops01.schedulersnapshot"
     ],
     "client": [
       "task04.claudeplanclient"
