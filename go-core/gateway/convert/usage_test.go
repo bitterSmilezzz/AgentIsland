@@ -99,3 +99,25 @@ func TestResponseUsageRefusesNumbersTheBudgetCannotTrust(t *testing.T) {
 		t.Fatalf("a contradictory total must be refused: %+v", usage)
 	}
 }
+// Responses declares cache writes in input_tokens_details. The streaming path
+// already read that field; the non-streaming path passed a hard-coded 0, so
+// every non-streaming Responses reply under-reported cache-write input and the
+// snapshot bound on it was unreachable (BUG-053).
+func TestResponseUsageCountsResponsesCacheWrite(t *testing.T) {
+	usage := ResponseUsage(gateway.ProtocolResponses, []byte(`{"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15,"input_tokens_details":{"cached_tokens":4,"cache_write_tokens":5}}}`))
+	if usage == nil {
+		t.Fatal("a valid envelope must be read")
+	}
+	if usage.CachedInputTokens != 4 {
+		t.Fatalf("cache read: %+v", usage)
+	}
+	if usage.CacheWriteInputTokens != 5 {
+		t.Fatalf("cache write must survive on the non-streaming path: %+v", usage)
+	}
+	// The bound is reachable again: a reply whose cache write exceeds what is
+	// left of the input is impossible and must be refused.
+	bad := ResponseUsage(gateway.ProtocolResponses, []byte(`{"usage":{"input_tokens":5,"output_tokens":1,"total_tokens":6,"input_tokens_details":{"cached_tokens":4,"cache_write_tokens":9}}}`))
+	if bad != nil {
+		t.Fatalf("an impossible cache write must be refused: %+v", bad)
+	}
+}

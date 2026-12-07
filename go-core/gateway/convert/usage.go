@@ -52,7 +52,11 @@ func ResponseUsage(protocol gateway.Protocol, body []byte) *Usage {
 			return nil
 		}
 		u := in.Usage
-		return responseUsageSnapshot(u.Input, u.Output, u.Total, u.InputDetails.Cached, 0, u.OutputDetails.Reasoning)
+		// Responses declares cache writes in input_tokens_details; the streaming
+		// path reads the same field (stream_responses.go), so passing 0 here
+		// under-reported cache-write input on every non-streaming Responses
+		// reply and made the snapshot's cache-write bound unreachable.
+		return responseUsageSnapshot(u.Input, u.Output, u.Total, u.InputDetails.Cached, u.InputDetails.CacheWrite, u.OutputDetails.Reasoning)
 	case gateway.ProtocolGemini:
 		var in struct {
 			Usage *geminiUsage `json:"usageMetadata"`

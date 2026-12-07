@@ -6872,9 +6872,9 @@
     {
       "id": "{{SECRET_2qrqgqv6}}",
       "title": "非流式 Responses 回复的 cache_write_tokens 被丢弃，与同协议流式路径不一致",
-      "status": "open",
+      "status": "closed",
       "requirement": "GW-13",
-      "evidence": "go-core/gateway/convert/usage.go:55 的 Responses 分支把 responseUsageSnapshot 的第 5 个参数（cacheWrite）写死为 0， 而同结构 responsesUsage.InputDetails.CacheWrite 字段就存在（responses.go:461-467）。 对照流式路径 go-core/gateway/convert/stream_responses.go:508，那里读取的是 InputDetails.CacheWrite， 因此同一协议、同一上游字段，非流式回包会少记 cache_write_tokens，流式不会。 后果：账本与 token 预算在非流式 Responses 请求上系统性低计缓存写入的输入侧花费； responseUsageSnapshot 内部的 cacheWrite <= input-cached 校验在非流式 Responses 路径上因此恒真，该防线也不可达。 复现：ResponseUsage(ProtocolResponses, {\"usage\":{\"input_tokens\":5,\"output_tokens\":1,\"input_tokens_details\":{\"cached_tokens\":4,\"cache_write_tokens\":9}}}) 返回 CacheWriteInputTokens=0， 而同一信封在流式路径被解析为 9；该差异由 go-core/gateway/convert/usage_test.go 的 TestResponseUsageRefusesSelfContradictoryCounts 暴露。 另注：Chat 协议没有 cache-write 字段，其 0 是常量而非丢弃，不属于本 bug。"
+      "evidence": "go-core/gateway/convert/usage.go:55 的 Responses 分支把 responseUsageSnapshot 的第 5 个参数（cacheWrite）写死为 0， 而同结构 responsesUsage.InputDetails.CacheWrite 字段就存在（responses.go:461-467）。 对照流式路径 go-core/gateway/convert/stream_responses.go:508，那里读取的是 InputDetails.CacheWrite， 因此同一协议、同一上游字段，非流式回包会少记 cache_write_tokens，流式不会。 后果：账本与 token 预算在非流式 Responses 请求上系统性低计缓存写入的输入侧花费； responseUsageSnapshot 内部的 cacheWrite <= input-cached 校验在非流式 Responses 路径上因此恒真，该防线也不可达。 复现：ResponseUsage(ProtocolResponses, {\"usage\":{\"input_tokens\":5,\"output_tokens\":1,\"input_tokens_details\":{\"cached_tokens\":4,\"cache_write_tokens\":9}}}) 返回 CacheWriteInputTokens=0， 而同一信封在流式路径被解析为 9；该差异由 go-core/gateway/convert/usage_test.go 的 TestResponseUsageRefusesSelfContradictoryCounts 暴露。 另注：Chat 协议没有 cache-write 字段，其 0 是常量而非丢弃，不属于本 bug。 修复（依据不在猜测里：go-core/gateway/convert/stream_responses.go:508 的流式路径读的就是 InputDetails.CacheWrite，而 stream.go:312 与 responses.go:506 都把 CacheWriteInputTokens 当真实字段向外输出，说明它是被设计成会传递的字段；归档 Rust 的 NormalizedUsage 只有四个字段、没有 cache write，因此这是 Go 新增能力上的漏传，不是有意省略）：usage.go 的 Responses 分支改为传 u.InputDetails.CacheWrite。validation：TestResponseUsageCountsResponsesCacheWrite 钉住字段存活与不可能的 cache write 被拒；两处变异变红（回退为 0、把 snapshot 的 cacheWrite 写死为 0）。"
     },
     {
       "id": "{{SECRET_z2yejkdr}}",
