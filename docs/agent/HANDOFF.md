@@ -14,11 +14,11 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | 变异扫描继续在零覆盖的生产文件上挖出未断言点并各补用例：导出与加密导入（`fa812bae`）、上下文报告合并（`825323aa`）、渲染地址白名单与脱敏总开关（`f790eb0e`）、看板列推导（`a04f1f74`）、模型名改写（`d08c12b4`）、来源事件正文读取入口（`3369e639`）、调度快照读取（`4aff43cd`）、TOML 表编辑（`51c7008a`）。同轮登记 BUG-052（拖入项目分组被静默忽略），并修正两个检查项 id 被写成占位符字面量的问题（`4d28f309`），登记表新增 id 形状自检（它当场拦下了我随后一条含大写字母的 id）。三平台全绿，`ci` 213/213。[47726719949](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47726719949) |
+| 最近的改动 | 两轮变异扫描：先收口首轮扫描列出的候选（导出与加密导入 `fa812bae`、上下文报告合并 `825323aa`、渲染地址白名单与脱敏总开关 `f790eb0e`、看板列推导 `a04f1f74`、模型名改写 `d08c12b4`、产物读取入口 `3369e639`、调度快照 `4aff43cd`、TOML 表编辑 `51c7008a`），再全仓重扫补上预算估算 `7eb76ae9` 与 wirejson 序列化出口 `c83f5b58`。同轮登记 BUG-052（拖入项目分组被静默忽略）并加 id 形状自检（`4d28f309`）。三平台全绿，`ci` 215/215。[47731326873](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47731326873) |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `61af5ec0` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 213/213、`package` 3/3，`failed_or_blocked` 为空；本轮新增的九条门禁（`gw09.providerexport`、`gw08.contextreportmerge`、`gw09.renderallowlist`、`sec02.previewsample`、`task01.boardderivation`、`gw11.modelrewrite`、`task04.artifactread`、`ops01.schedulersnapshot`、`gw02.capabilityedit`）逐项 passed。[运行 47726719949](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47726719949) |
+| 最近完整回执 | `7e4ee716` 的 macOS、Windows、Linux 核心库三个 job 均通过。macOS 证据包 `ci` 215/215、`package` 3/3，`failed_or_blocked` 为空；本轮新增的十一条门禁（`gw09.providerexport`、`gw08.contextreportmerge`、`gw09.renderallowlist`、`sec02.previewsample`、`task01.boardderivation`、`gw11.modelrewrite`、`task04.artifactread`、`task08.snapshotread`、`gw02.tomledit`、`automation.wirejson`、`gw11.budgetestimate`）逐项 passed。[运行 47731326873](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47731326873) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 219 条。`fast` 193、`ci` 213、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 检查项 | 221 条。`fast` 195、`ci` 215、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040、BUG-052。环境前置和已知证据见 §6。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
