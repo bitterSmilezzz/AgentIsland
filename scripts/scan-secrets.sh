@@ -144,7 +144,11 @@ put() {
 # 差别就在这条路径上。NUL 分隔没有转义，中文路径原样通过。
 file_list() {
     if [[ "$1" == staged ]]; then
-        git diff --cached --name-only --diff-filter=ACM -z
+        # 清单里**保留**删除项（不要 --diff-filter=ACM）：删掉文件本身不会引入任何
+        # 新内容，但「暂存区一个改动都没有」和「只暂存了删除」必须分开——
+        # 合并成一种就会让纯删除提交恒被拒（实测 exit 3「暂存区为空」）。
+        # 已删除的路径由 load_file_list 的 -e 过滤，不会进入扫描列表。
+        git diff --cached --name-only -z
     else
         # 只扫 git 认得的文件。.gitignore 排除的 .build/、dist/、artifacts/、.scratch/
         # 本就不入库不交付，扫它们等于把门禁淹死在构建缓存里
@@ -171,7 +175,10 @@ load_file_list() {
     while IFS= read -r -d '' item; do
         [[ -n "$item" && -e "$item" ]] && printf '%s\0' "$item" >> "$FILES"
     done < "$raw"
-    if [[ ! -s "$FILES" ]]; then
+    # 先判「清单本身为空」（真的什么都没暂存 / 仓库里没有 git 认得的文件）。
+    # 这一步必须看 raw 而不是过滤后的 FILES：过滤会把删除项全部丢掉，
+    # 于是「只暂存了删除」会被误判成「暂存区为空」。
+    if [[ ! -s "$raw" ]]; then
         # 「暂存区为空」与「仓库里什么都没有」是两回事，报错要分开——
         # 否则 `--staged` 在还没 `git add` 时给出一句指向仓库的诊断，把人引错方向。
         if [[ "$mode" == staged ]]; then
@@ -183,6 +190,14 @@ load_file_list() {
         fi
         exit 3
     fi
+    # 清单非空但过滤后为空：只可能是「暂存内容全是删除」。这不是失败，
+    # 也不是「没扫」——待扫集合本来就是空的，删除无法引入新内容。
+    # 调用方据此走「无新增内容」的通过路径。
+    [[ -s "$FILES" ]] && return 0
+    [[ "$mode" == staged ]] && return 0
+    echo "✗ 待扫文件列表为空：这个仓库里一个存在且被 git 认得的文件都没有。" >&2
+    echo "  这不是「没有敏感内容」，而是「什么都没扫」——门禁不放行。" >&2
+    exit 3
 }
 
 scan_worktree() {
@@ -331,6 +346,13 @@ EOF
         ;;
     worktree|staged)
         load_file_list "$MODE"
+        # 到这里 FILES 可能为空且不报错，只有一种情形：staged 且暂存内容全是删除。
+        # load_file_list 已经证明清单非空，所以这不是「什么都没扫」。
+        if [[ ! -s "$FILES" ]]; then
+            echo "· 暂存内容只有删除：没有新增内容可扫（删除不会引入新内容）。"
+            echo "✓ 密钥/个人信息扫描通过"
+            exit 0
+        fi
         scan_worktree
         report_worktree || rc=1
         ;;

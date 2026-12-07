@@ -306,6 +306,43 @@ else
     FAIL=$((FAIL+1))
 fi
 
+# `--staged` 的两种「看起来都是空」必须分开：
+#   1) 真的什么都没暂存      -> 失败（什么都没扫，不能放行）
+#   2) 暂存内容全是删除      -> 通过（删除不会引入新内容）
+# 这两条此前合并成一种：file_list 用 --diff-filter=ACM 过滤掉删除项，
+# load_file_list 见过滤后为空就报「暂存区为空」，于是纯删除提交恒被拒（exit 3）。
+fixture staged-deletion-only
+git -C "$FIXTURE" config user.email fixture@example.invalid
+git -C "$FIXTURE" config user.name fixture
+printf 'doomed\n' > "$FIXTURE/doomed.txt"
+git -C "$FIXTURE" add -- doomed.txt >/dev/null 2>&1
+git -C "$FIXTURE" -c core.hooksPath=/dev/null commit -qm doomed >/dev/null 2>&1
+git -C "$FIXTURE" rm -q -- doomed.txt >/dev/null 2>&1
+run staged-deletion-only bash scripts/scan-secrets.sh --staged
+check 'a staged deletion-only change passes (it adds no content)' zero '暂存内容只有删除' "$RC" "$OUT"
+
+fixture staged-truly-empty
+git -C "$FIXTURE" config user.email fixture@example.invalid
+git -C "$FIXTURE" config user.name fixture
+git -C "$FIXTURE" add -- fixture.txt >/dev/null 2>&1
+git -C "$FIXTURE" -c core.hooksPath=/dev/null commit -qm fixture >/dev/null 2>&1
+(cd "$FIXTURE" && git reset -q) || exit 3
+run staged-truly-empty bash scripts/scan-secrets.sh --staged
+check 'an empty index is still fatal (nothing was scanned)' 3 '暂存区为空' "$RC" "$OUT"
+
+# 负例：只暂存删除**不能**成为漏扫的通道——同时暂存一个新增的假凭据时，
+# 扫描必须照样抓住它。这条防止「删除-only 放行」被误读成「删除时可以不扫」。
+fixture staged-deletion-with-secret
+git -C "$FIXTURE" config user.email fixture@example.invalid
+git -C "$FIXTURE" config user.name fixture
+printf 'doomed\n' > "$FIXTURE/doomed.txt"
+git -C "$FIXTURE" add -- doomed.txt >/dev/null 2>&1
+git -C "$FIXTURE" -c core.hooksPath=/dev/null commit -qm doomed >/dev/null 2>&1
+git -C "$FIXTURE" rm -q -- doomed.txt >/dev/null 2>&1
+printf 'aws_access_key_id = AKIA%s\n' 'IOSFODNN7EXAMPLE' > "$FIXTURE/creds-aws.txt"
+git -C "$FIXTURE" add -- creds-aws.txt >/dev/null 2>&1
+run staged-deletion-with-secret bash scripts/scan-secrets.sh --staged
+check 'a secret staged together with a deletion is still caught' nonzero 'cred_prefix' "$RC" "$OUT"
 # 结构棘轮：脚本不得依赖任何固定的 /tmp 中间文件。唯一允许出现的是 TMPDIR 兜底
 # `${TMPDIR:-/tmp}`；注释先剥掉再查，所以这不是「文档里别写 /tmp」。
 code_only=$(sed 's/#.*//' "$SCANNER")
