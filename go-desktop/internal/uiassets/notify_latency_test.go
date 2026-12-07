@@ -130,6 +130,32 @@ func TestNotifyIntakeLatencyIsMeasuredOnTheRealInvokePath(t *testing.T) {
 	}
 }
 
+func TestNotifyIntakeLatencyCountsDistinctSameTickNotifications(t *testing.T) {
+	api := fixtureAPI(t, 0)
+	api.TaskEvents = events.NewQueue()
+	api.NotifyLatency = &NotifyIntakeLatency{}
+	fixed := time.Unix(1_700_000_000, 0)
+	api.Now = func() time.Time { return fixed }
+	for _, message := range []string{"first", "second"} {
+		response := notifyOnce(t, api, message, nil)
+		if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != "true" {
+			t.Fatalf("notify %s: %d %s", message, response.Code, response.Body.String())
+		}
+	}
+	first, pending, _ := api.TaskEvents.Snapshot()
+	if first == nil || pending != 1 {
+		t.Fatalf("expected two separately queued events at the same instant, got %d pending", pending)
+	}
+	api.TaskEvents.Ack()
+	second, _, _ := api.TaskEvents.Snapshot()
+	if second == nil || second.ID == first.ID {
+		t.Fatal("separately submitted events must have independent identities")
+	}
+	if _, samples, _ := api.NotifyLatency.Report(); samples != 2 {
+		t.Fatalf("expected two intake samples, got %d", samples)
+	}
+}
+
 // TestNotifyIntakeLatencyIgnoresARefusedNotification pins the boundary: a
 // notification the product rejects never entered the queue, so counting its
 // acceptance time would inflate the measurement with work that did not happen.

@@ -1,8 +1,8 @@
 package uiassets
 
 import (
+	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -59,8 +59,10 @@ func (a *API) notifyExternal(w http.ResponseWriter, body json.RawMessage, intake
 		return
 	}
 	now := a.now().UnixMilli()
+	// The submission has no source event ID. Allocate one independently of the
+	// clock so two distinct notifications in the same millisecond can coexist.
 	event := events.Event{
-		ID: fmt.Sprintf("deeplink-%d", now), AgentID: profile.ID, AgentName: profile.Name,
+		ID: "deeplink-" + rand.Text(), AgentID: profile.ID, AgentName: profile.Name,
 		EventType: deeplinkEventType(request.Kind), Timestamp: now, ExternallyDelivered: true,
 		Target: agents.Resolve(agents.Profile{ID: profile.ID, Bundles: profile.BundleIDs}, nil),
 	}
