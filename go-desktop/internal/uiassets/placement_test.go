@@ -1,6 +1,7 @@
 package uiassets
 
 import (
+	"encoding/json"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -144,5 +145,33 @@ func TestRepositionAfterDockEdgeChangeKeepsTheWindowSize(t *testing.T) {
 	}
 	if strings.TrimSpace(response.Body.String()) != "null" || settings.NewStore(api.SettingsDir).Load().DockEdge != "top" {
 		t.Fatalf("unknown edge must fall back to top")
+	}
+}
+// numberArg is the only place a placement argument becomes a number. A JSON
+// null must read as "not supplied" rather than as the value zero: writing zero
+// would silently move the window to the screen origin.
+func TestNumberArgTreatsNullAsNotSupplied(t *testing.T) {
+	args := map[string]json.RawMessage{
+		"null":   json.RawMessage("null"),
+		"value":  json.RawMessage("42.5"),
+		"zero":   json.RawMessage("0"),
+		"text":   json.RawMessage(`"nope"`),
+	}
+	for _, name := range []string{"absent", "null"} {
+		value, present, err := numberArg(args, name)
+		if err != nil || present || value != 0 {
+			t.Errorf("%s: must read as not supplied, got %v %v %v", name, value, present, err)
+		}
+	}
+	value, present, err := numberArg(args, "value")
+	if err != nil || !present || value != 42.5 {
+		t.Errorf("value: %v %v %v", value, present, err)
+	}
+	value, present, err = numberArg(args, "zero")
+	if err != nil || !present || value != 0 {
+		t.Errorf("zero is a supplied value, not an absence: %v %v %v", value, present, err)
+	}
+	if _, _, err := numberArg(args, "text"); err == nil {
+		t.Error("a non-number must be refused")
 	}
 }
