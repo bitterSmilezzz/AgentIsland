@@ -614,10 +614,11 @@
         "gw17.audit",
         "gw17.rewrite",
         "gw17.skips",
-        "gw17.tagtrace"
+        "gw17.tagtrace",
+        "gw17.governanceconfig"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）、字段级 body 改写（gw17.rewrite）、插件失败降级（gw17.skips：OnError=refuse 默认 / skip 显式，跳过逐阶段留痕，坏值加载期拒绝）、账本可追溯（gw17.tagtrace：tagged_by / rewrite_applied / rewrite_skipped 三种形态可区分）均已落地。按计划口径定性两项：MCP 网关只有范围列举无验收口径，不搭空壳；插件注册与市场在 gateway-feature-plan.md 中标为 P2，且其唯一明确验收点「插件失败降级明确」已由 gw17.skips 交付，本构建没有第三方扩展者、加注册机制只会把 switch 变成注册表而无收益——明确不做，若将来要接第三方再按 ADR 另立契约。TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。",
+      "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）、字段级 body 改写（gw17.rewrite）、插件失败降级（gw17.skips：OnError=refuse 默认 / skip 显式，跳过逐阶段留痕，坏值加载期拒绝）、账本可追溯（gw17.tagtrace：tagged_by / rewrite_applied / rewrite_skipped 三种形态可区分）均已落地。按计划口径定性两项：MCP 网关只有范围列举无验收口径，不搭空壳；插件注册与市场在 gateway-feature-plan.md 中标为 P2，且其唯一明确验收点「插件失败降级明确」已由 gw17.skips 交付，本构建没有第三方扩展者、加注册机制只会把 switch 变成注册表而无收益——明确不做，若将来要接第三方再按 ADR 另立契约。TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。 治理阶段的启停语义此前零断言，现由 gw17.governanceconfig 覆盖：重名阶段块在校验阶段被点名拒绝、enabled=false 时声明过的阶段不跑、启用时按声明顺序返回且不为 nil。三处可编译变异各被拒。 ",
       "status": "partial"
     }
   },
@@ -6301,6 +6302,34 @@
         "变异验证（五处可编译变异全部变红）：去掉 DisallowUnknownFields、未知 kind 回落到空 transport、Draft 缺项不再校验、http 的 url 不再必填、stdio 的 command/args/env_vars 不再必填。",
         "未覆盖：Scan/Apply 那一层对真实 mcp.json 的读写已有独立测试（internal/mcpconfig/policy_test.go 与 go-core/mcp 包），本项只钉线格式本身。"
       ]
+    },
+    "gw17.governanceconfig": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestGovernanceStagesAreValidated|^TestDisabledGovernanceKeeps|^TestEnabledGovernanceReports",
+        "./gateway/config/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/config/governance_test.go"
+      ],
+      "source": [
+        "治理配置的启停语义（go-core/gateway/config/governance.go 的 validateGovernance 与 ActiveGovernance）此前零断言：validate.go 的校验循环调前者点名出问题的块，server/governance.go:108 调后者取本次请求要跑的阶段。",
+        "三条用例：启用且重名的阶段块必须在配置校验阶段被拒并点名 governance.stages；enabled=false 时声明过的阶段必须完全不跑（Validate 干净通过、ActiveGovernance 为空）；启用时阶段列表按声明顺序返回且不为 nil——返回 nil 会让所有阶段静默失效而配置看起来合法。",
+        "变异验证（三处可编译变异全部变红）：忽略 ActiveStages 的错误、ActiveGovernance 返回 nil、去掉 ActiveStages 的 !Enabled 提前返回。三处失败信息都指向对应断言而非连带失败。",
+        "过程中修正两处误判：KeyResolver 是接口，不能字面量构造（Validate 接受 nil）；零值 Config 的 SchemaVersion 为 0 会先被 schema 校验拒，用例需先补合法 schema 与监听地址。"
+      ]
     }
   },
   "agents": {
@@ -6520,7 +6549,8 @@
       "automation.wirejson",
       "gw11.budgetestimate",
       "gw11.responseusage",
-      "automation.mcpwire"
+      "automation.mcpwire",
+      "gw17.governanceconfig"
     ],
     "browser": [
       "not01.latencyui",
@@ -6753,7 +6783,8 @@
       "automation.wirejson",
       "gw11.budgetestimate",
       "gw11.responseusage",
-      "automation.mcpwire"
+      "automation.mcpwire",
+      "gw17.governanceconfig"
     ],
     "client": [
       "task04.claudeplanclient"
