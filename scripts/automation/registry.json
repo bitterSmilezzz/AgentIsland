@@ -561,10 +561,11 @@
         "gw13.singleinstance",
         "gw13.address",
         "gw13.reserveablation",
-        "gw13.tokenablation"
+        "gw13.tokenablation",
+        "gw11.responseusage"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素与分组、令牌组共享额度（gw13.groupquota，按请求时冻结的组标识汇总）、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费已定案不做（ADR 0061：账单分组键必须可信且请求时冻结，客户端自报的 header 不能当账单键；解封条件是桌面壳签发的会话令牌）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。",
+      "coverage_note": "partial — 令牌四要素与分组、令牌组共享额度（gw13.groupquota，按请求时冻结的组标识汇总）、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费已定案不做（ADR 0061：账单分组键必须可信且请求时冻结，客户端自报的 header 不能当账单键；解封条件是桌面壳签发的会话令牌）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。 账单信封解析（ResponseUsage）此前无直接断言，现由 gw11.responseusage 覆盖：Messages 缓存计入总量、矛盾计数被拒、缺字段报 nil、四协议统一。四处变异各被拒；负值判断属防线重叠已如实登记。同轮发现 BUG-053（非流式 Responses 丢弃 cache_write_tokens）。 ",
       "status": "partial"
     },
     "GW-14": {
@@ -6242,6 +6243,35 @@
         "变异验证（四处可编译变异全部变红）：三处字段读取各自改成 0、把下界从 1 改成 8。",
         "一处如实定性：去掉 _ = bodyBytes 后仍绿——该参数只为文档说明存在，删掉不改变行为，属死参数而非未断言。"
       ]
+    },
+    "gw11.responseusage": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestResponseUsage",
+        "./gateway/convert/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/convert/usage_test.go"
+      ],
+      "source": [
+        "账单信封解析（go-core/gateway/convert/usage.go 的 ResponseUsage）此前没有直接断言。它在 native 透传时仍要为账本与 token 预算取数，且明确规定了「缺字段报 nil 不报 0」「数值自相矛盾报 nil」两条拒绝语义。",
+        "四条用例：Messages 的缓存读与缓存写必须计输入总量（少算会让预算看不到已花）、自相矛盾的计数（缓存读超过输入、推理超过输出、负输入、负输出）被拒、缺字段与 null 与非法 JSON 一律报 nil、四种协议都落到同一中性格式。",
+        "变异验证（四处可编译变异全部变红）：Messages 的缓存求和改回只算 input、Messages 的 Input/Output nil 守卫恒假、validResponsesStreamUsage 校验恒假、total 与求和不符的判断恒假。",
+        "一处如实定性：去掉 responseUsageSnapshot 的 *input < 0 || *output < 0 判断后仍绿——负值会先被 validResponsesStreamUsage 的 >= 0 条件拒，是真防线重叠而非未断言，未造伪用例。",
+        "同轮挖出 BUG-053：Responses 分支把 cacheWrite 参数写死为 0，而同协议流式路径读的是 InputDetails.CacheWrite，非流式回复的缓存写入花费被系统性少记。该缺陷因此也让 cacheWrite <= input-cached 这条校验在非流式路径不可达。已登记 open，未在本轮改代码。"
+      ]
     }
   },
   "agents": {
@@ -6459,7 +6489,8 @@
       "ops01.schedulersnapshot",
       "gw02.capabilityedit",
       "automation.wirejson",
-      "gw11.budgetestimate"
+      "gw11.budgetestimate",
+      "gw11.responseusage"
     ],
     "browser": [
       "not01.latencyui",
@@ -6690,7 +6721,8 @@
       "ops01.schedulersnapshot",
       "gw02.capabilityedit",
       "automation.wirejson",
-      "gw11.budgetestimate"
+      "gw11.budgetestimate",
+      "gw11.responseusage"
     ],
     "client": [
       "task04.claudeplanclient"
