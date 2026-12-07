@@ -16,7 +16,7 @@
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 最近的改动 | BUG-052（项目归属拖放）、BUG-053（非流式 Responses 缓存写入）和 BUG-054（桌面 Go 测试登记）均已关闭。BUG-055 的暂存脱敏扫描改为读取索引对象，纯删除可过，工作区后续改动不改变扫描结果。本机扫描器套件 47/47。NOT-01 将计时起点移到 HTTP handler 入口，并用受控时钟核对 20 条入队事件的 p95。同毫秒通知改用独立事件 ID 并纳入回归（BUG-056）。仍需真实来源及负载验收。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `8b701ca1` 的 macOS、Windows、Linux 核心库三个 job 均通过（含扫描器修复）。`ci` 219/219。[运行 47756295030](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47756295030) |
+| 最近完整回执 | `2ebf0aa4` 的 macOS、Windows、Linux 核心库三个 job 均 success。macOS 证据包 `ci` 219/219 全过、`failed_or_blocked` 为空；`sec01.scansecrets`、`not01.intakelatency`、`automation.godesktoptests` 逐项 passed。[运行 47765288603](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47765288603) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 225 条。`fast` 199、`ci` 219、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040——三条都卡在环境而非代码（见 §6）。BUG-052 与 BUG-053 均已修复关闭。 |
