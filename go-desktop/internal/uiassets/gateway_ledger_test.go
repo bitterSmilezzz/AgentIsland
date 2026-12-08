@@ -224,7 +224,7 @@ func TestGatewayLedgerWorkbenchBrowser(t *testing.T) {
 		"AGENTISLAND_GO_DESKTOP_SETTINGS="+filepath.Join(api.SettingsDir, "settings.json"),
 		"AGENTISLAND_GATEWAY_FIXTURE="+root)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("gateway ledger browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	} else {
 		t.Logf("%s", out)
 	}

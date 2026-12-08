@@ -142,7 +142,7 @@ func TestWorkbenchBrowserOpensAttentionTask(t *testing.T) {
 	cmd.Env = append(os.Environ(), "AGENTISLAND_GO_DESKTOP_URL="+server.URL)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("task navigation browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	}
 	t.Logf("%s", out)
 }

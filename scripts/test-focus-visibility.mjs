@@ -6,7 +6,31 @@ import {fileURLToPath} from 'node:url';
 
 // 焦点可见专项：键盘用户必须看得见自己在哪。
 // 只测「Tab 能到」不够（那由 sup05.keyboard 管）——这里测**到的那一刻有没有环**。
-const {chromium} = await import(process.env.TEST_BROWSER_MODULE || 'playwright');
+// Without the browser runtime this regression cannot answer either way, and the
+// pipeline treats exit 3 as "could not run" rather than "the code is broken".
+// Importing the module bare would throw and be read as a failure — the same
+// environment would then report failed here and blocked elsewhere.
+let chromium;
+try {
+  ({ chromium } = await import(process.env.TEST_BROWSER_MODULE || 'playwright'));
+} catch {
+  console.error('Browser prerequisite unavailable; this regression did not run.');
+  process.exit(3);
+}
+if (!chromium || typeof chromium.executablePath !== 'function') {
+  console.error('Browser module does not expose the Chromium runtime.');
+  process.exit(3);
+}
+// The package can be installed while its browser binary is not; launching then
+// throws "Executable doesn't exist", which reads as a failing regression. Check
+// the executable up front so the answer is "could not run", not "code is broken".
+try {
+  const { accessSync, constants } = await import('node:fs');
+  accessSync(process.env.TEST_CHROMIUM_PATH || chromium.executablePath(), constants.X_OK);
+} catch {
+  console.error('Chromium executable unavailable; this regression did not run.');
+  process.exit(3);
+}
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const server = createServer(async (req, res) => {
  try {

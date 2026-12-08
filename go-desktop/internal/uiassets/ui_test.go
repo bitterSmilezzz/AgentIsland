@@ -122,7 +122,7 @@ func TestWorkbenchBrowserPersistsScheduleEdits(t *testing.T) {
 	cmd.Env = append(os.Environ(), "AGENTISLAND_GO_DESKTOP_URL="+server.URL, "AGENTISLAND_GO_DESKTOP_STORE="+api.Store)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("desktop browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	}
 	t.Logf("%s", out)
 }
@@ -174,7 +174,7 @@ func TestWorkbenchBrowserPersistsTodos(t *testing.T) {
 		"AGENTISLAND_GO_DESKTOP_TODOS="+api.TodosDir+"/todos.json")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("todo browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	}
 	t.Logf("%s", out)
 }
@@ -213,7 +213,7 @@ redaction:
 		"AGENTISLAND_REDACT_PREVIEW_CONFIG="+configPath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("settings browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	}
 	t.Logf("%s", out)
 }
@@ -585,7 +585,7 @@ func TestWorkbenchBrowserPersistsWorkspaces(t *testing.T) {
 		"AGENTISLAND_GO_DESKTOP_WORKSPACES="+api.WorkspacesPath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("workspaces browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	}
 	t.Logf("%s", out)
 }
@@ -2511,7 +2511,7 @@ func TestWorkbenchBrowserPersistsChiefResources(t *testing.T) {
 		"AGENTISLAND_GO_DESKTOP_CHIEF_RESOURCES="+api.ChiefResourcesPath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("resource profiles browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	}
 	t.Logf("%s", out)
 }
@@ -2545,7 +2545,7 @@ func TestWorkbenchBrowserOpensSessionCatalog(t *testing.T) {
 	cmd.Env = append(os.Environ(), "AGENTISLAND_GO_DESKTOP_URL="+server.URL)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("session catalog browser check: %v\n%s", err, out)
+		browserBlocked(t, err, out)
 	}
 	t.Logf("%s", out)
 	select {
