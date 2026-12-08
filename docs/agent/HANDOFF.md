@@ -15,11 +15,11 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | GW-10 已验证图像请求边界、三类回复限额及响应前取消。内置治理重写的顺序、跳过和拒绝覆盖到真实图像入口，核对了上游正文和账本。可注册中间件链和阶段独立超时、预热启用仍待验。 |
+| 最近的改动 | 补四处零断言：任务归档写入（`task01.archivewrite`）、配置热加载后的令牌吊销（`sec01.tokenrotation`，真实缺陷——`ApplyConfig` 不重建 `s.tokens`，被删掉的密钥仍能过鉴权）、多屏选屏（`sup05.multiscreen`）与岛内快速中断（`sup05.islandmotion`）。另撤回 `docs/spec/未做项论证.md` 里已证伪的「40 项 partial 全部落在里面」，新增「断言层缺口」一节。GW-10 的可注册中间件链与预热启用仍待验。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `431ab7ee` 的 macOS `ci` 222/222，`failed_or_blocked` 为空，媒体与治理顺序门禁均通过。后续图像入口用例按本机证据记录。[GitHub Actions 回执](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48068710762) |
+| 最近完整回执 | `e5469220` 的 macOS `ci` 222/222、`package` 3/3，两份 `failed_or_blocked` 均为空，媒体与治理顺序门禁均通过。[GitHub Actions 回执](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48078755419) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 228 条。`fast` 202、`ci` 222。 |
+| 检查项 | 231 条。`fast` 205、`ci` 225。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { navigationActive, stageNavigation, resizeNavigation } from '../app/ui/js/island-navigation.js';
+import { captureNavigation, navigationActive, stageNavigation, resizeNavigation } from '../app/ui/js/island-navigation.js';
 
 // Browser WAAPI replaces Animation.finished with a new pending promise on cancel.
 // Exercise the real resize controller with that contract, rather than a resolved stub.
@@ -7,7 +7,7 @@ class Animation {
   constructor() { this.reset(); this.timer = setTimeout(() => this.resolve(), 20); }
   reset() { this.promise = new Promise((resolve, reject) => { this.resolve = resolve; this.reject = reject; }); }
   get finished() { return this.promise; }
-  cancel() { clearTimeout(this.timer); this.reject(new Error('cancelled')); this.reset(); }
+  cancel() { this.cancelled = true; clearTimeout(this.timer); this.reject(new Error('cancelled')); this.reset(); }
 }
 class Element {
   constructor(width, height) {
@@ -17,6 +17,9 @@ class Element {
   getBoundingClientRect() { return { width: this.width, height: this.height }; }
   querySelector(selector) { return selector === '.card-inner' ? this.inner : null; }
   querySelectorAll() { return []; }
+  cloneNode() { return new Element(this.width, this.height); }
+  setAttribute() {}
+  removeAttribute() {}
   appendChild(node) { this.children.push(node); }
   remove() { this.removed = true; }
   animate() { return new Animation(); }
@@ -60,3 +63,39 @@ await resizeNavigation(sampled, async (_, size) => Object.assign(window, { inner
 assert.equal(navigationActive(sampled), false);
 assert.equal(sampledCopy.removed, true);
 console.log('PASS: post-return sampling animates height without replaying content or moving focus');
+
+// Interrupt after the first geometry animation starts, before it settles.
+globalThis.matchMedia = () => ({ matches: false });
+const interruptedCard = new Element(330, 306);
+interruptedCard.inner = new Element(328, 138);
+const firstCopy = new Element(298, 304);
+let animation;
+const started = new Promise(resolve => {
+  interruptedCard.animate = () => {
+    animation = new Animation();
+    resolve();
+    return animation;
+  };
+});
+stageNavigation(interruptedCard, { copy: firstCopy, from: { width: 300, height: 306 }, route: 'tokenAnalytics', previous: 'list' });
+let obsoleteSettlements = 0;
+const superseded = resizeNavigation(interruptedCard,
+  async (_, size) => Object.assign(window, { innerWidth: size.width, innerHeight: size.height }),
+  () => true, () => obsoleteSettlements++);
+await Promise.race([started, superseded]);
+assert.ok(animation, 'the first geometry animation must start before interruption');
+assert.equal(navigationActive(interruptedCard), true);
+const visible = { width: 318, height: 222 };
+interruptedCard.getBoundingClientRect = () => visible;
+const captured = captureNavigation(interruptedCard, 'tokenAnalytics', 'settings');
+assert.ok(captured, 'the next navigation must capture the visible surface');
+assert.equal(captured.interrupted, true, 'a new navigation during an active animation must be marked interrupted');
+assert.deepEqual(captured.from, visible);
+assert.equal(animation.cancelled, true, 'the superseded geometry animation must be cancelled');
+assert.equal(firstCopy.removed, true, 'the superseded surface must be removed');
+assert.equal(navigationActive(interruptedCard), false);
+assert.equal(interruptedCard.dataset.islandNavigating, undefined);
+await superseded;
+assert.equal(obsoleteSettlements, 0);
+assert.equal(captureNavigation(interruptedCard, 'tokenAnalytics', 'settings').interrupted, false);
+console.log('PASS: fast island navigation cancels the previous transition and uses the visible geometry');
