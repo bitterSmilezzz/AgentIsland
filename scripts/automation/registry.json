@@ -187,10 +187,12 @@
         "task01.dragstatus",
         "task01.boardderivation",
         "task01.archivewrite",
-        "task01.crud"
+        "task01.crud",
+        "task01.attentionhandled",
+        "task01.observationprojection"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 待做：任务删除语义。 任务与项目的 CRUD 现由 task01.crud 覆盖（Create/Update/ProjectCreate/ProjectDelete 的成功与四类拒绝，四处可编译变异各被拒）；任务删除仍无实现，故本条仍为 partial。",
+      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 需处理事项处理与来源观测投影此前零用例（2026-12-09 补）：WriteStore.Handled 接在 go-desktop/internal/uiassets/ui.go 的 task_mark_handled、ProjectObservations 接在 go-desktop/internal/uiassets/observe_tasks.go 的采样快照写入，两条都是生产可达却从未被执行。现由 task01.attentionhandled 与 task01.observationprojection 覆盖：标记已处理把事项写成 resolved 且 ManualResolution=true、运行从 waiting 回到 queued，并显式断言绝不写成 accepted（错点一次不得冒充来源已批准）；重复点击是 source_expired 而非静默重放；同一观测事件重复到达零写入、收据按来源与指纹去重；未绑定来源、非法指纹、未知 agent、未观测状态、产物 kind 与事件 kind 不一致各自拒绝。变异共十一条（已处理五条、观测六条）逐条变红。 待做：任务删除语义。 任务与项目的 CRUD 现由 task01.crud 覆盖（Create/Update/ProjectCreate/ProjectDelete 的成功与四类拒绝，四处可编译变异各被拒）；任务删除仍无实现，故本条仍为 partial。",
       "status": "partial"
     },
     "TASK-04": {
@@ -458,9 +460,11 @@
       "checks": [
         "task05.localcontentui",
         "task05.credentialbody",
-        "task05.artifactexport"
+        "task05.artifactexport",
+        "task05.checklist",
+        "task05.versionrestore"
       ],
-      "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。**「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 待做：受管理历史密文段",
+      "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。验证清单与任意版本恢复此前在生产路径上零用例（2026-12-09 补）：ChecklistAdd/ChecklistMark 接在 go-desktop/internal/uiassets/ui.go 的两条 checklist 命令、RestoreArtifactVersion 接在 task_artifact_restore，三条入口都是生产可达，但全仓测试对它们零调用、包内覆盖率 0.0%。现由 task05.checklist 与 task05.versionrestore 覆盖：新增项初始 pending 且任务与运行各进一个 revision；三种合法状态可写、八种非法拼写被拒且文档逐字节不变；恢复旧版本是追加新 revision 并从 blob 读回原字节，不是回退也不是从文档抄标题。顺带修掉一处移植缺口：归档 Rust 的 mark_artifact_checklist_item 收 CheckStatus 枚举，非法状态在解码时就被拒，而 Go 侧收裸字符串原样落盘，界面会读回无法识别的行——新增 checklistStatusValid 只接受 pending/passed/failed。变异共七条（清单四处、恢复三处）逐条变红。 **「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 待做：受管理历史密文段",
       "status": "partial"
     },
     "TASK-06": {
@@ -6955,6 +6959,124 @@
         "七组用例：非法身份拒签、两次启动口令不同、错误口令先于进程失配被拒、口令对但进程不对仍拒、回写两侧空白被裁剪但大小写不容忍、票据调试文本不泄露口令。三处可编译变异各被具体用例拒绝：去掉 pid 判据、把两个判据顺序调换、去掉身份守卫。",
         "范围：进程 spawn、管道、10 秒握手时限与 SIGTERM→宽限→SIGKILL 的停止流程都要真正起子进程，随执行体形态而定，见 docs/spec/待决项对照.md 第四节。"
       ]
+    },
+    "task05.checklist": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestChecklistAddStartsPendingAndAdvancesBothOwners|TestChecklistMarkOnlyAcceptsTheThreeKnownStatuses|TestChecklistRefusalsAreDistinctAndLeaveTheDocumentAlone$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/checklist_test.go"
+      ],
+      "source": [
+        "2026-12-09 需求 TASK-05 要求「验证清单」。Go 侧 ChecklistAdd 与 ChecklistMark 两条写入口都接了生产路径（go-desktop/internal/uiassets/ui.go 的 task_artifact_checklist_add 与 task_artifact_checklist_mark），但此前整个仓库没有任何用例执行过它们：grep -rn ChecklistAdd/ChecklistMark 在 *_test.go 零命中，包内覆盖率 0.0%。",
+        "顺带修掉一处移植缺口：归档 Rust 的 mark_artifact_checklist_item 接收 artifact_version::CheckStatus 枚举，非法值在解码请求时就被拒；Go 侧接收裸字符串并原样写进 tasks.v1.json，于是 \"pending \"、\"passed!\"、\"待验\" 这类拼写会落盘，界面再读回成无法识别的行。新增 checklistStatusValid 只接受 pending/passed/failed，与归档枚举的三个变体一致。",
+        "用例按文件读回断言，不只看返回值：新增项只落在指定产物、初始为 pending、带 UUID、标题被 trim；任务与运行各进一个 revision 且 UpdatedMS 记录写入时刻；三种合法状态依次可写并最终落盘；八种非法拼写（空串、\"Pending\"、尾空格、前导空格、\"passed!\"、\"skipped\"、\"done\"、\"待验\"）逐个被拒为 invalid_input，且整份文档逐字节不变、旧状态不被覆盖。",
+        "拒绝阶梯各自可辨：未知任务、未知产物、未知条目都是 not_found；空标题与凭据形态标题都是 invalid_input；过期 revision 是 stale_revision；已归档任务是 invalid_input。「刷新」「先恢复任务」是不同动作，合并成同一句话会让界面提示错。",
+        "变异验证（四条，全部逐条核对 --- FAIL 与具名用例）：删掉状态校验 → TestChecklistMarkOnlyAcceptsTheThreeKnownStatuses；把 \" passed\" 加进允许集合 → 同一用例；把新条目默认写成 passed → TestChecklistAddStartsPendingAndAdvancesBothOwners；不再递增运行 revision → 同一用例。",
+        "没有做的事：条目上的 note 字段仍无写入口，界面也没有使用它；条目状态没有「已跳过」这一档，与归档 CheckStatus 保持一致。"
+      ]
+    },
+    "task01.attentionhandled": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestHandledResolvesTheGateAndRequeuesTheRun|TestHandledRefusesASecondClickAndAStaleSource$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/handled_test.go"
+      ],
+      "source": [
+        "2026-12-09 任务「需处理」事项的人工处理入口 WriteStore.Handled 接在 ui.go 的 task_mark_handled，生产可达但此前零用例、零覆盖率。",
+        "用例断言的是语义而不只是状态字符串：标记已处理把事项写成 resolved 且 ManualResolution=true（人工解决，不是来源验收），运行从 waiting 回到 queued。运行状态在断言里显式排除 accepted 与 ready——这是本项最关键的一条：错点一次「已处理」不得冒充来源已批准那次操作。任务与运行的 revision 各进一次，任务记录写入时刻，最后经 Summarize 断言该运行不再计入岛上的待处理数。",
+        "拒绝阶梯分开：同一事项第二次点击是 source_expired（不是 not_found，也不是静默重放），已不再是当前运行也是 source_expired，未知事项是 not_found，过期 revision 是 stale_revision。",
+        "变异验证（五条）：ManualResolution 改 false、运行留在 waiting、运行写成 accepted、允许已处理事项再处理、不校验 CurrentRunID —— 逐条被对应用例拒绝。",
+        "边界：本项不覆盖「来源工具里已处理但本地未标记」的回收路径，那条由 tasks 的 expired 分支承担，目前仍无用例。"
+      ]
+    },
+    "task01.observationprojection": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestProjectObservationsWritesOneReceiptPerEvent|TestProjectObservationsIsSilentOnARepeatedEvent|TestProjectObservationsIgnoresUnboundAndMalformedEvents$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/project_observation_test.go"
+      ],
+      "source": [
+        "2026-12-09 采样快照写进任务文档的唯一入口 WriteStore.ProjectObservations（go-desktop/internal/uiassets/observe_tasks.go 在释放采样锁后调用）此前零用例、零覆盖率。",
+        "三条判据都按文件读回：一次合格事件只在已绑定来源的任务上开一轮运行，产物带来源事件引用，收据记下来源与指纹；同一事件第二次到达必须完全静默（不新增运行、不新增 revision、文档逐字节不变），因为采样是按时轮询的，重复是常态；未绑定来源、空快照、非法指纹（长度不对或非小写十六进制）、未知 agent（只接受 codex 与 claude）、未观测状态（running 不算 ready）、产物 kind 与事件 kind 不一致、事件引用不是 64 位摘要——各自拒绝且不写盘。",
+        "每条坏事件都带一个合法 Artifact，只让被测字段非法：第一版用例没这么做，结果三条变异因为更早的「来源正文引用无效」抢先返回而存活——那是用例的漏洞，已改正后重跑变红。",
+        "变异验证（六条）：删掉收据去重、不写收据、丢掉产物上的事件引用、接受未知 agent、不校验指纹形状、接受未观测状态、不比对产物 kind、不校验事件引用形状——逐条被对应用例拒绝。其中「不写收据」第一版写成 if false 造成语法错误（build failed 不算变红），已重写为可编译的替换。",
+        "边界：收据容量上限（maxReceipts=20000）与产物容量上限的拒绝分支仍未被执行到，属容量类判据，不在本项范围。"
+      ]
+    },
+    "task05.versionrestore": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRestoreArtifactVersionAppendsTheOldBody|TestRestoreArtifactVersionRefusesWithoutTouchingTheDocument|TestRestoreRefusesAnArchivedTask$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/restore_test.go"
+      ],
+      "source": [
+        "2026-12-09 需求 TASK-05 要求「任意版本比较/恢复」。恢复入口 WriteStore.RestoreArtifactVersion 接在 ui.go 的 task_artifact_restore，此前零用例、零覆盖率。",
+        "恢复的语义是追加而不是回退：断言恢复后链上有三个版本、新版本 revision=3、仍挂在同一 logical_id 下、带正文引用，并且从 blob 按摘要读回的字节恰是旧版本正文（不是从文档里抄标题或占位）。文件读回确认写入落盘。",
+        "拒绝阶梯：过期 revision 是 stale_revision（并且额外断言「过期 revision + 未知产物」仍报 stale_revision，否则删掉 revision 检查后这条会落到 not_found，变异才看得见）；未知产物、未知任务都是 not_found；正文存储被删后报 io_error 且不新增版本；已归档任务报 invalid_input 且链上仍是两个版本。三次拒绝后整份文档逐字节不变。",
+        "变异验证（三条）：恢复时改从文档取正文而不是读 blob、删掉 revision 检查、正文读失败时用占位正文继续 —— 逐条被对应用例拒绝。",
+        "曾写错并撤回的一条：想用「给非链式产物挂 EventRef」构造 external_readonly_cannot_evolve 分支，但那种文档本身就过不了 Validate（EventRef 与 LocalContent 互斥），用例拿到的是「任务记录版本或关联不完整」而不是目标错误码。该分支的可构造路径在 CompareContent 侧已有断言，这里不重复，改为测归档拒绝。",
+        "边界：恢复不校验目标版本是否比当前版本旧或新——需求只说「任意版本」，没有「只能往前」的口径。"
+      ]
     }
   },
   "agents": {
@@ -7162,6 +7284,8 @@
       "automation.coverageclaims",
       "automation.mutationscan",
       "task05.artifactexport",
+      "task05.checklist",
+      "task05.versionrestore",
       "gw09.providerexport",
       "gw08.contextreportmerge",
       "gw09.renderallowlist",
@@ -7188,6 +7312,8 @@
       "sup05.edgeshape",
       "gw03.ingress",
       "task01.crud",
+      "task01.observationprojection",
+      "task01.attentionhandled",
       "gw08.costdisplay",
       "gw13.isoparse",
       "sup01.launch",
@@ -7418,6 +7544,8 @@
       "automation.coverageclaims",
       "automation.mutationscan",
       "task05.artifactexport",
+      "task05.checklist",
+      "task05.versionrestore",
       "gw09.providerexport",
       "gw08.contextreportmerge",
       "gw09.renderallowlist",
@@ -7444,6 +7572,8 @@
       "sup05.edgeshape",
       "gw03.ingress",
       "task01.crud",
+      "task01.observationprojection",
+      "task01.attentionhandled",
       "gw08.costdisplay",
       "gw13.isoparse",
       "sup01.launch",
@@ -7908,5 +8038,6 @@
       "requirement": "SUP-01",
       "evidence": "go-desktop/cmd/agentisland/task_activity_darwin.go 的 span.started 只在 working 分支首次置位，之后不重启。合成样本走真实 observe 入口：先观测到 working，2 秒后再观测，然后停采一小时再给完成信号，旧实现记录 3600 秒工作时长（stats 显示 tasks=1 total=3600）。修法：working 分支在间隔超过 hold 窗口时清空 span.started 重起；完成分支在同条件下把 seconds 置 0 不写入。回归 sup01.workgap 两条用例分别覆盖两半，两处变异各报 3600 与 3602 秒。"
     }
-  ]
+  ],
+  "profile_counts": null
 }
