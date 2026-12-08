@@ -464,7 +464,8 @@
         "task05.credentialbody",
         "task05.artifactexport",
         "task05.checklist",
-        "task05.versionrestore"
+        "task05.versionrestore",
+        "task05.comparepair"
       ],
       "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。验证清单与任意版本恢复此前在生产路径上零用例（2026-12-09 补）：ChecklistAdd/ChecklistMark 接在 go-desktop/internal/uiassets/ui.go 的两条 checklist 命令、RestoreArtifactVersion 接在 task_artifact_restore，三条入口都是生产可达，但全仓测试对它们零调用、包内覆盖率 0.0%。现由 task05.checklist 与 task05.versionrestore 覆盖：新增项初始 pending 且任务与运行各进一个 revision；三种合法状态可写、八种非法拼写被拒且文档逐字节不变；恢复旧版本是追加新 revision 并从 blob 读回原字节，不是回退也不是从文档抄标题。顺带修掉一处移植缺口：归档 Rust 的 mark_artifact_checklist_item 收 CheckStatus 枚举，非法状态在解码时就被拒，而 Go 侧收裸字符串原样落盘，界面会读回无法识别的行——新增 checklistStatusValid 只接受 pending/passed/failed。变异共七条（清单四处、恢复三处）逐条变红。 **「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 待做：受管理历史密文段",
       "status": "partial"
@@ -7166,6 +7167,35 @@
         "变异验证（四条）：ReadOnly 归档、ReadOnly 把坏文件当默认值、Load 停止归档、空目录去读相对路径 —— 逐条被对应用例拒绝。",
         "边界：本项只覆盖读路径的副作用，不覆盖字段 clamp 与 patch 守卫（已有 TestDirtyValuesAreClampedNotTrusted 与 TestPatchRefusesUnknownAndGuardedFields），也不覆盖写路径的原子发布（TestSaveIsAtomicAndArchivesCorruptFile 已有）。"
       ]
+    },
+    "task05.comparepair": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestComparePair",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/compare_pair_test.go"
+      ],
+      "source": [
+        "2026-12-09 TASK-05 要求「任意版本比较」。桌面命令 task_artifact_compare 的两条成功路径由 go-desktop/internal/uiassets/ui_test.go 驱动，但 tasks.LocalArtifactVersionPair 自身的拒绝分支没有被执行到：用 -coverpkg 采集该用例对 tasks 包的覆盖，compare.go:89（两个版本不属于同一逻辑产出）计数为 0。",
+        "这条不是细节：同一任务下的两条链是两份不同文档，把它们并排 diff 会把无关内容呈现成一份文档的历史。用例先证明同链两版能比较（带回两个 revision 与两个正文引用），再在同一任务下建第二条链，断言跨链比较报 source_mismatch。",
+        "另补 revision 守卫的次序：过期文档必须在解析任何版本之前就报 conflict，因此用「过期 revision + 未知产物」这一组合断言它仍报 conflict——若守卫被删，这条会落到 not_found，变异才看得见。",
+        "变异验证（三条）：跨链放行、跳过 revision 守卫、只解析第一个版本 —— 逐条被对应用例拒绝。",
+        "边界：本项只覆盖版本对的解析与拒绝，不覆盖 diff 的排版（CompareContent 与 LineDiff 已由 compare_test.go 的 wire 对拍覆盖）。"
+      ]
     }
   },
   "agents": {
@@ -7377,6 +7407,7 @@
       "automation.mutationscan",
       "task05.artifactexport",
       "task05.checklist",
+      "task05.comparepair",
       "task05.versionrestore",
       "gw09.providerexport",
       "gw08.contextreportmerge",
@@ -7640,6 +7671,7 @@
       "automation.mutationscan",
       "task05.artifactexport",
       "task05.checklist",
+      "task05.comparepair",
       "task05.versionrestore",
       "gw09.providerexport",
       "gw08.contextreportmerge",
