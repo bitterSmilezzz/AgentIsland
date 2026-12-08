@@ -102,6 +102,21 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 - GW-14 新增前端观测面板读数渲染测试。空样本隐藏比率，已测得的零显示 `0.0%`，非有限值显示 `—`。
 - TASK-10 新增 MCP 预览及确认写入的桌面桥接测试。六类拒绝与预览阶段均保留目标配置原字节，确认后核对写入回执与备份。`571c4e56` 本机竞态测试连跑十次通过，其远端结果以 §0 所链 run 为准。
 
+## 4.5 README「当前限制」的核实结论（2026-12-09）
+
+`README.md` 第 91 行起的「当前限制」逐条对着代码核过，**六条全部准确，没有需要删改的**：
+
+| 条目 | 核实依据 |
+| :--- | :--- |
+| macOS 唯一交付平台；Windows/Linux 与移动端未交付 | `go-desktop/cmd/agentisland/cli.go` 的命令表只有 `top`/`selftest`/`version` 与内部 hook，没有 `status --json` |
+| Web 不做 | `go-core/gateway/` 里没有 `POST /session`、`/notify`、`/event` 的处理器 |
+| 用量只能取本机会话记录 | 与 `go-core/annotations` 无关；云端用量本就不可由本地净消耗推导 |
+| 档位只改本机 Codex 配置、不验证可用性 | `go-core/provider/apply.go` 写 `model`/`model_provider`/`model_reasoning_effort`；界面声明在 `app/ui/js/models-page.js:51`（「认证仅显示变量名」「手动读取会访问所列地址，不发起生成请求」） |
+| 无后台云端同步；邮箱只支持 465 隐式 TLS | `go-core/remote/send.go:152` 明确拒绝端口不是 465 的目标（ADR 0005） |
+| 受管理运行执行体/更新器/会话身份未定案 | `go-core/cmd/agentisland-core/daemon.go:27` 仍注入 `schedule.NoExecutor{}` |
+
+> **教训**：我第一次用「不验证账号或模型可用性」这一整句去 grep，零命中，差点判定 README 措辞过期。真正存在的是同一段落的另外两句（「认证仅显示变量名」「不发起生成请求」）。**零命中不等于条目过期**——先找同段落里已知存在的锚点验证搜索范围，再判断。
+
 ## 5. 还没查清的外部/取证项
 
 见 [`docs/spec/未做项论证.md`](../spec/未做项论证.md) 的「外部」与「取证」两节，逐条给了依据与解封条件。要点：
