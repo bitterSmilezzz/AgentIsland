@@ -189,10 +189,11 @@
         "task01.archivewrite",
         "task01.crud",
         "task01.attentionhandled",
-        "task01.observationprojection"
+        "task01.observationprojection",
+        "task01.boardstatus"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 需处理事项处理与来源观测投影此前零用例（2026-12-09 补）：WriteStore.Handled 接在 go-desktop/internal/uiassets/ui.go 的 task_mark_handled、ProjectObservations 接在 go-desktop/internal/uiassets/observe_tasks.go 的采样快照写入，两条都是生产可达却从未被执行。现由 task01.attentionhandled 与 task01.observationprojection 覆盖：标记已处理把事项写成 resolved 且 ManualResolution=true、运行从 waiting 回到 queued，并显式断言绝不写成 accepted（错点一次不得冒充来源已批准）；重复点击是 source_expired 而非静默重放；同一观测事件重复到达零写入、收据按来源与指纹去重；未绑定来源、非法指纹、未知 agent、未观测状态、产物 kind 与事件 kind 不一致各自拒绝。变异共十一条（已处理五条、观测六条）逐条变红。 待做：任务删除语义。 任务与项目的 CRUD 现由 task01.crud 覆盖（Create/Update/ProjectCreate/ProjectDelete 的成功与四类拒绝，四处可编译变异各被拒）；任务删除仍无实现，故本条仍为 partial。",
+      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 看板拖拽改状态此前零用例（2026-12-09 补）：BoardChangeStatus 接在 go-desktop/internal/uiassets/ui.go 的 task_board_change_status，而 go-core/tasks/board_test.go 只覆盖了拖进项目分组。现由 task01.boardstatus 覆盖——拖放不得写成 accepted、同列拖放是 no-op（文档/任务/运行三层 revision 都不动）、只写落点列容纳得下的状态、四条拒绝阶梯各有其码；五条变异中四条变红，第五条（删掉 noop 短路）实测无副作用，原因已写进用例注释。 需处理事项处理与来源观测投影此前零用例（2026-12-09 补）：WriteStore.Handled 接在 go-desktop/internal/uiassets/ui.go 的 task_mark_handled、ProjectObservations 接在 go-desktop/internal/uiassets/observe_tasks.go 的采样快照写入，两条都是生产可达却从未被执行。现由 task01.attentionhandled 与 task01.observationprojection 覆盖：标记已处理把事项写成 resolved 且 ManualResolution=true、运行从 waiting 回到 queued，并显式断言绝不写成 accepted（错点一次不得冒充来源已批准）；重复点击是 source_expired 而非静默重放；同一观测事件重复到达零写入、收据按来源与指纹去重；未绑定来源、非法指纹、未知 agent、未观测状态、产物 kind 与事件 kind 不一致各自拒绝。变异共十一条（已处理五条、观测六条）逐条变红。 待做：任务删除语义。 任务与项目的 CRUD 现由 task01.crud 覆盖（Create/Update/ProjectCreate/ProjectDelete 的成功与四类拒绝，四处可编译变异各被拒）；任务删除仍无实现，故本条仍为 partial。",
       "status": "partial"
     },
     "TASK-04": {
@@ -7196,6 +7197,34 @@
         "变异验证（三条）：跨链放行、跳过 revision 守卫、只解析第一个版本 —— 逐条被对应用例拒绝。",
         "边界：本项只覆盖版本对的解析与拒绝，不覆盖 diff 的排版（CompareContent 与 LineDiff 已由 compare_test.go 的 wire 对拍覆盖）。"
       ]
+    },
+    "task01.boardstatus": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestBoardChangeStatus",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/board_status_test.go"
+      ],
+      "source": [
+        "2026-12-09 看板拖拽改状态的写入路径 WriteStore.BoardChangeStatus（go-desktop/internal/uiassets/ui.go 的 task_board_change_status）此前零用例：board_test.go 只覆盖了 BoardMoveProject（拖进项目分组）。",
+        "四条用例按文件读回：拖放不得把状态写成 accepted（界面写着「拖放只能记录本地进度」，这是它唯一的实现保证）；同列拖放是 no-op 且文档、任务、运行三层 revision 都不动；真拖放只写落点列容纳得下的状态——running 拖进 finished、没有 result_review 的 ready 拖进需处理列、queued 拖进已结束列三种配对各自被拒且零写；过期 revision、源列已变化、已归档任务、未知任务四条拒绝阶梯各有其码。",
+        "变异验证（五条，四条变红）：放行 accepted、跳过状态列配对、跳过 revision 守卫、跳过源列比对各自被对应用例拒绝。第五条「删掉 errNoop 短路」存活，且不是漏测：用探针实测变异后 initial=2、returned=2、runRevision=2，说明 recordProgress 在状态未变、无关口、无标题时本身就不写；短路只是省一次走查。真实调用方从不传 kind 或 title，没有能区分两种实现的断言，已写进用例注释。",
+        "边界：本项不覆盖拖进项目分组（task01.boardderivation 与 BoardMoveProject 的既有用例），也不覆盖前端 DOM 拖拽（task01.dragui / task01.dragstatus 走浏览器门禁）。"
+      ]
     }
   },
   "agents": {
@@ -7414,6 +7443,7 @@
       "gw09.renderallowlist",
       "sec02.previewsample",
       "task01.boardderivation",
+      "task01.boardstatus",
       "gw11.modelrewrite",
       "task04.artifactread",
       "ops01.schedulersnapshot",
@@ -7678,6 +7708,7 @@
       "gw09.renderallowlist",
       "sec02.previewsample",
       "task01.boardderivation",
+      "task01.boardstatus",
       "gw11.modelrewrite",
       "task04.artifactread",
       "ops01.schedulersnapshot",
