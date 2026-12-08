@@ -6587,7 +6587,8 @@
         "2026-12-08 macOS 的卡死判据用的是两张时间表（s.observed / s.high），没有采样间隔重置，也不区分进程身份；引擎里带这三条规则的 SustainedObservation 在生产代码零引用。CONTEXT 要求「进程退出、跨睡眠断点都使资格作废」，实际行为是：停采两分钟后仍会拿旧窗口直接判「卡死」，PID 复用或 CPU 计数器重置时会拿旧开始点判「不卡死」。",
         "修法：采样器改为按 profile 持有 processObservation{pid, start, engine.SustainedObservation}，每次有效 CPU 读数交给引擎的 Observe（含间隔重置、阈值含等号、低读数断连续），无效读数即丢弃窗口；进程身份变化或 CPU 计数器回退都从零开始。健康分只拿本拍有效的 CPU 读数，未测读数不再被当成 0%。",
         "用例走真实 snapshotSamples 与合成进程样本（同 antigravity_darwin_test.go 的做法）：连续四拍 10 秒高 CPU 后在 40 秒判卡死；三个子用例分别制造「间隔 60 秒」「PID 复用」「CPU 计数器重置」，都必须在那一刻判不出。旧实现三处各报 after Ns, interrupted observation must be unknown, got true/false。",
-        "未覆盖：真实系统睡眠与真实进程崩溃下的读数只能原生验收，本项是合成样本。"
+        "未覆盖：真实系统睡眠与真实进程崩溃下的读数只能原生验收，本项是合成样本。",
+        "对应缺陷 BUG-057。"
       ]
     }
   },
@@ -7501,6 +7502,13 @@
       "status": "closed",
       "requirement": "TASK-04",
       "evidence": "Darwin 监控循环每个 tick 都写 sampler.planCaptures 与 API.PlanCaptures，桌面桥接读取任务正文时直接读回调。现在两个消费者在启动时一次绑定到同一个懒解析函数，定时循环只读取。解析依旧由 Claude 运行时检查采集是否启用。go-desktop/internal/uiassets/observed_session_test.go 的正文绑定与回读路径本机 -race 连跑 10 次通过。该回读测试覆盖读取语义，回调读写竞态的修复依据为代码的绑定顺序。"
+    },
+    {
+      "id": "BUG-057",
+      "title": "采样器的卡死判据没有观测间隔重置，也不区分进程身份",
+      "status": "closed",
+      "requirement": "SUP-04",
+      "evidence": "go-desktop/cmd/agentisland/sampler_darwin.go 用 s.observed 与 s.high 两张时间表算 IsHung，而引擎的 SustainedObservation（带间隔重置与低读数断连续）在生产代码零引用。实测（合成样本走真实 snapshotSamples）：停采 60 秒后再拍一拍高 CPU，旧实现直接判「卡死」；PID 复用与 CPU 计数器回退时拿旧开始点判「不卡死」。CONTEXT 要求「进程退出、跨睡眠断点都使资格作废」。修法：采样器按 profile 持有 processObservation{pid, start, SustainedObservation}，无效 CPU 读数即丢弃窗口，进程身份或计数器变化都从零开始；健康分只拿本拍有效读数，未测不再当成 0%。回归 sup04.continuous 走真实采样入口，三个子用例分别制造长间隔、PID 复用与计数器重置，都必须在那一刻判不出；把 sampler_darwin.go 换成 HEAD 版本运行即三处各自报错。"
     }
   ]
 }
