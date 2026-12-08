@@ -203,9 +203,17 @@ func TestGovernanceRewriteSequenceAtImageIngress(t *testing.T) {
 			if forwarded.Model != "m" || forwarded.N != 3 || forwarded.Size != "512x512" {
 				t.Fatalf("upstream must see the last rewrite and keep the earlier size: %+v", forwarded)
 			}
+			// Only rewrite outcomes are part of this contract; route and
+			// guardrails tags may coexist in the same entry.
+			var rewrites []string
+			for _, tag := range entries[0].Tags {
+				if strings.HasPrefix(tag, governanceAppliedPrefix) || strings.HasPrefix(tag, governanceSkipPrefix) {
+					rewrites = append(rewrites, tag)
+				}
+			}
 			want := []string{"rewrite_applied:keep-size", "rewrite_applied:z-first", "rewrite_applied:a-last", "rewrite_skipped:conflict"}
-			if !slices.Equal(entries[0].Tags, want) {
-				t.Fatalf("ledger tags = %v, want %v", entries[0].Tags, want)
+			if !slices.Equal(rewrites, want) {
+				t.Fatalf("rewrite tags = %v, want %v (all tags: %v)", rewrites, want, entries[0].Tags)
 			}
 		})
 	}
