@@ -15,11 +15,11 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | BUG-052（项目归属拖放）、BUG-053（非流式 Responses 缓存写入）和 BUG-054（桌面 Go 测试登记）均已关闭。BUG-055 的暂存脱敏扫描改为读取索引对象，纯删除可过，工作区后续改动不改变扫描结果。本机扫描器套件 47/47。NOT-01 将计时起点移到 HTTP handler 入口，并用受控时钟核对 20 条入队事件的 p95。同毫秒通知改用独立事件 ID 并纳入回归（BUG-056）。仍需真实来源及负载验收。 |
+| 最近的改动 | GW-10 的图像请求边界、三类回复限额（JSON 图像/纯文本转录/二进制语音）与「上游接收请求后、响应开始前」的取消传播已由门禁覆盖，五处生产变异各被拒；中间件异常与超时及执行顺序、预热显式启用仍为待验。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `308fc64f` 的 Linux 核心库、Windows、macOS 三个 job 均 success；macOS 证据包 `ci` 220/220、`failed_or_blocked` 为空，`gw01.probewiring` 与 `gw01.authgate` passed。[运行 48053987565](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48053987565) |
+| 最近完整回执 | `297415c6` 三平台 job 均 success；macOS 证据包 `ci` 221/221、`failed_or_blocked` 为空，媒体门禁 passed。[运行 48062435490](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48062435490) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 226 条。`fast` 200、`ci` 220、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 检查项 | 227 条。`fast` 201、`ci` 221。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
