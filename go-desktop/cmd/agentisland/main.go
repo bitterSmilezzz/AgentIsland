@@ -189,6 +189,10 @@ func main() {
 		os.Exit(2)
 	}
 	api := &uiassets.API{Store: *store, BootRoute: *route, TodosDir: *todosDir, SettingsDir: *settingsDir, PromptsLibrary: *promptsLibrary, WorkspacesPath: *workspacesStore, ConnectionsPath: *connectionsStore, LayoutRulesPath: *layoutRules, LayoutJournalPath: *layoutJournal, TasksPath: *tasksStore, ChiefResourcesPath: *chiefResourcesStore, ProviderDir: *providerDir, ExportDir: *exportDir, InstructionBackupsDir: *instructionBackupsDir, CodexHome: *codexHome, AgentHome: *agentHome, ClaudeHome: *claudeHome, Version: currentVersion()}
+	// The connection probe borrows the keychain reader the notification path
+	// already uses: one credential backend, not a second convention for the
+	// same namespace.
+	api.KeychainLookup = func(name string) (string, bool) { return remote.SecretRead(name) }
 	if *receipt {
 		api.OnSnapshot = func(tasks int) {
 			fmt.Printf("UI_RECEIPT {\"command\":\"schedule_snapshot\",\"tasks\":%d}\n", tasks)

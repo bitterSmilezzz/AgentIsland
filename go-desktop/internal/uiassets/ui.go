@@ -2,6 +2,7 @@ package uiassets
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -79,16 +80,20 @@ type API struct {
 	// decision testable: the real probes follow the user's keyboard and
 	// mouse, so a gate that reads them only passes while nobody touches
 	// the machine.
-	Presence              func() remote.Presence
-	OnSnapshot            func(int)
-	BootRoute             string
-	TodosDir              string
-	SettingsDir           string
-	PromptsLibrary        string
-	ToolProfiles          []toolbudget.Profile
-	ToolUsage             toolbudget.Usage
-	WorkspacesPath        string
-	ConnectionsPath       string
+	Presence        func() remote.Presence
+	OnSnapshot      func(int)
+	BootRoute       string
+	TodosDir        string
+	SettingsDir     string
+	PromptsLibrary  string
+	ToolProfiles    []toolbudget.Profile
+	ToolUsage       toolbudget.Usage
+	WorkspacesPath  string
+	ConnectionsPath string
+	// KeychainLookup resolves a connection credential reference. It is a field
+	// so the probe's credential source stays injectable: a test supplies its
+	// own map, and the shell supplies the real keychain reader.
+	KeychainLookup        connections.KeychainLookup
 	LayoutRulesPath       string
 	LayoutJournalPath     string
 	TasksPath             string
@@ -2372,10 +2377,36 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, snapshot)
 		return
 	case "connection_test":
-		// The status probe is not ported: it needs the per-service read paths
-		// and the credential resolution rules. Refusing here is honest; answering
-		// "offline" would claim we asked the service when we did not.
-		writeError(w, http.StatusServiceUnavailable, "服务检测未接入本构建，无法读取服务状态")
+		if a.ConnectionsPath == "" {
+			writeError(w, http.StatusServiceUnavailable, "connection store is not configured")
+			return
+		}
+		var arguments struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(request.Args, &arguments); err != nil || arguments.ID == "" {
+			writeError(w, http.StatusBadRequest, "invalid connection arguments")
+			return
+		}
+		snapshot, err := connections.NewStore(a.ConnectionsPath).List()
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		chosen, found := connections.Item(snapshot, arguments.ID)
+		if !found {
+			writeError(w, http.StatusNotFound, "连接不存在")
+			return
+		}
+		// The probe still decides nothing about where a credential lives: this
+		// command supplies the keychain lookup, and the probe refuses with its own
+		// sentence when the reference is unset or the value is missing.
+		result, err := connections.ProbeWithDefaults(context.Background(), chosen, a.KeychainLookup)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, result)
 		return
 	case "update_current_version":
 		writeJSON(w, a.Version)

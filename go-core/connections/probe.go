@@ -61,7 +61,14 @@ func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Gett
 	defer cancel()
 
 	access := ""
-	if item.CredentialRef != nil && read != nil {
+	if item.CredentialRef != nil {
+		// A declared reference with no reader is a build problem, not a licence to
+		// ask anonymously: the request would go out with no credential at all and
+		// an upstream that answers it would be reported as a real reading. The
+		// refresh branch below already refuses the same shape for the same reason.
+		if read == nil {
+			return result, ErrNoCredentialStore
+		}
 		value, err := read(item.CredentialRef.Name)
 		if err != nil {
 			return result, fmt.Errorf("读取凭据 %s 失败", item.CredentialRef.Name)

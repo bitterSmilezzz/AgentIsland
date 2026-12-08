@@ -80,6 +80,19 @@ func (s Store) Get(id string, revision uint64) (Connection, error) {
 	return Connection{}, errors.New("连接已不存在")
 }
 
+// Item finds a connection by id in an already-loaded snapshot. It exists
+// because a probe reads: requiring the caller to pass a document revision
+// would make "test this connection" fail whenever any other row changed,
+// and the probe has no write to guard.
+func Item(snapshot Snapshot, id string) (Connection, bool) {
+	for _, item := range snapshot.Items {
+		if item.ID == id {
+			return item, true
+		}
+	}
+	return Connection{}, false
+}
+
 func (s Store) write(data Snapshot) error {
 	if err := validate(data); err != nil {
 		return err

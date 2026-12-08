@@ -788,9 +788,12 @@ func TestConnectionCommandsRoundTripThroughTheBridge(t *testing.T) {
 		t.Fatalf("plaintext credential endpoint: %d %s", refused.Code, refused.Body.String())
 	}
 
-	probe := call("connection_test", "{\"id\":\""+id+"\",\"expectedRevision\":1}")
-	if probe.Code != http.StatusServiceUnavailable || !strings.Contains(probe.Body.String(), "服务检测未接入") {
-		t.Fatalf("probe: %d %s", probe.Code, probe.Body.String())
+	// The probe is wired now. This connection declares no quota and no refresh,
+	// so the probe says there is nothing to ask instead of reporting a service
+	// state it never read. A refusal with its own sentence is the honest answer.
+	probe := call("connection_test", "{\"id\":\""+id+"\"}")
+	if probe.Code != http.StatusBadRequest || !strings.Contains(probe.Body.String(), "无可探测内容") {
+		t.Fatalf("probe without a declared source: %d %s", probe.Code, probe.Body.String())
 	}
 
 	removed := parse(call("connection_remove", "{\"id\":\""+id+"\",\"expectedRevision\":1}"))

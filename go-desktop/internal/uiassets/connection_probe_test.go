@@ -1,0 +1,156 @@
+package uiassets
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// GW-01 asked for a "test connection" entry. The probe itself had assertions
+// but no production caller: ProbeWithDefaults existed and nothing used it, and
+// the command answered 503 with its own comment saying the probe was not
+// ported. These cases drive the command end to end, so the wiring is the thing
+// under test — the probe's own rules stay covered by connections/probe_test.go.
+func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
+	api := fixtureAPI(t, 0)
+	api.ConnectionsPath = filepath.Join(t.TempDir(), "connections.v1.json")
+	call := func(command, args string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, "/api/invoke",
+			strings.NewReader("{\"cmd\":\""+command+"\",\"args\":"+args+"}"))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		Handler(api).ServeHTTP(response, request)
+		return response
+	}
+
+	// A loopback quota endpoint: the transport policy allows plaintext only
+	// there, and the point of this case is the wiring, not the policy.
+	seen := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"balance":12.5,"plan":"fixture-plan"}}`))
+	}))
+	defer server.Close()
+
+	config := `{"kind":"magpie","name":"本地网关","base_url":"http://127.0.0.1:8080/proxy",` +
+		`"credential_ref":{"kind":"environment","name":"FIXTURE_AUTH"},` +
+		`"auth":{"kind":"bearer"},"refresh":null,` +
+		`"quota":{"endpoint":"` + server.URL + `","balance_path":"data.balance","plan_path":"data.plan"},` +
+		`"enabled":true}`
+	saved := call("connection_save", "{\"config\":"+config+",\"expectedRevision\":0}")
+	if saved.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", saved.Code, saved.Body.String())
+	}
+	var snapshot struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(saved.Body.Bytes(), &snapshot); err != nil || len(snapshot.Items) != 1 {
+		t.Fatalf("save response: %v %s", err, saved.Body.String())
+	}
+	id := snapshot.Items[0].ID
+
+	// The lookup is the injection point: this command supplies the keychain
+	// reader, and the value never reaches the connection file.
+	lookups := []string{}
+	api.KeychainLookup = func(name string) (string, bool) {
+		lookups = append(lookups, name)
+		if name == "FIXTURE_AUTH" {
+			return "fixture-access-token", true
+		}
+		return "", false
+	}
+
+	probe := call("connection_test", "{\"id\":\""+id+"\"}")
+	if probe.Code != http.StatusOK {
+		t.Fatalf("probe: %d %s", probe.Code, probe.Body.String())
+	}
+	var result struct {
+		Balance   *float64 `json:"Balance"`
+		Unit      string   `json:"Unit"`
+		Plan      string   `json:"Plan"`
+		Refreshed bool     `json:"Refreshed"`
+	}
+	if err := json.Unmarshal(probe.Body.Bytes(), &result); err != nil {
+		t.Fatalf("probe response: %v %s", err, probe.Body.String())
+	}
+	if result.Balance == nil || *result.Balance != 12.5 {
+		t.Fatalf("the balance must come back as a reading: %+v", result)
+	}
+	if result.Plan != "fixture-plan" || result.Refreshed {
+		t.Fatalf("plan and refresh flag: %+v", result)
+	}
+	if len(lookups) != 1 || lookups[0] != "FIXTURE_AUTH" {
+		t.Fatalf("the probe must read exactly the declared reference, got %v", lookups)
+	}
+	if !strings.HasPrefix(seen, "Bearer ") {
+		t.Fatalf("the access token must travel as a bearer header, got %q", seen)
+	}
+	// The token itself must never be echoed into the connection document.
+	if on, err := os.ReadFile(api.ConnectionsPath); err != nil || strings.Contains(string(on), "fixture-access-token") {
+		t.Fatalf("the credential reached the connection file: %v", err)
+	}
+}
+
+// Three refusals, each with its own sentence, because the interface has to tell
+// "this connection declares nothing to ask" apart from "the credential is
+// missing" and "the connection is gone".
+func TestConnectionTestKeepsItsRefusalsDistinct(t *testing.T) {
+	api := fixtureAPI(t, 0)
+	api.ConnectionsPath = filepath.Join(t.TempDir(), "connections.v1.json")
+	call := func(command, args string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, "/api/invoke",
+			strings.NewReader("{\"cmd\":\""+command+"\",\"args\":"+args+"}"))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		Handler(api).ServeHTTP(response, request)
+		return response
+	}
+
+	probe := call("connection_test", "{\"id\":\"00000000-0000-0000-0000-000000000000\"}")
+	if probe.Code != http.StatusNotFound {
+		t.Fatalf("unknown connection: %d %s", probe.Code, probe.Body.String())
+	}
+	if missing := call("connection_test", "{}"); missing.Code != http.StatusBadRequest {
+		t.Fatalf("no id: %d %s", missing.Code, missing.Body.String())
+	}
+	api.ConnectionsPath = ""
+	if unconfigured := call("connection_test", "{\"id\":\"x\"}"); unconfigured.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no store: %d %s", unconfigured.Code, unconfigured.Body.String())
+	}
+	api.ConnectionsPath = filepath.Join(t.TempDir(), "connections.v1.json")
+
+	// Declares a quota but the lookup returns nothing: the probe must fail, not
+	// fall through to an unauthenticated request and report the upstream's 401.
+	config := `{"kind":"magpie","name":"本地网关","base_url":"http://127.0.0.1:8080/proxy",` +
+		`"credential_ref":{"kind":"environment","name":"ABSENT_REF"},` +
+		`"auth":{"kind":"bearer"},"refresh":null,` +
+		`"quota":{"endpoint":"http://127.0.0.1:9/quota","balance_path":"data.balance"},` +
+		`"enabled":true}`
+	saved := call("connection_save", "{\"config\":"+config+",\"expectedRevision\":0}")
+	if saved.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", saved.Code, saved.Body.String())
+	}
+	var snapshot struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(saved.Body.Bytes(), &snapshot); err != nil || len(snapshot.Items) != 1 {
+		t.Fatalf("save response: %v", err)
+	}
+	api.KeychainLookup = func(string) (string, bool) { return "", false }
+	refused := call("connection_test", "{\"id\":\""+snapshot.Items[0].ID+"\"}")
+	// The sentence names the reference: "读取凭据 ABSENT_REF 失败". The token
+	// exchange must never have run, which is the part that matters — asking the
+	// upstream without a token would surface its 401 and hide the real cause.
+	if refused.Code != http.StatusBadRequest || !strings.Contains(refused.Body.String(), "读取凭据") {
+		t.Fatalf("a missing credential: %d %s", refused.Code, refused.Body.String())
+	}
+}
