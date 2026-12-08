@@ -7256,12 +7256,12 @@
       "command": [
         "go",
         "-C",
-        "go-desktop",
+        "go-core",
         "test",
         "-count=1",
         "-run",
-        "^TestConnectionTest",
-        "./internal/uiassets/"
+        "^TestProbeClassifiesRefusalsByCause$",
+        "./connections/"
       ],
       "host_os": [
         "darwin",
@@ -7271,7 +7271,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-desktop/internal/uiassets/connection_probe_test.go"
+        "go-desktop/internal/uiassets/connection_probe_test.go",
+        "go-core/connections/probe_failure_test.go"
       ],
       "source": [
         "2026-12-09 GW-01 的「测试连接」入口此前是 503 加一句「服务检测未接入本构建」。探测本体（connections.Probe 与 ProbeWithDefaults）有断言，但接线层 ProbeWithDefaults 从未被任何非测试代码引用。",
@@ -7279,7 +7280,8 @@
         "顺带修掉一处缺陷：Probe 读凭据的条件是 item.CredentialRef != nil && read != nil，声明了引用却没有读取器时会把读取静默跳过，请求不带任何凭据发出去，上游若答了会被当成真实读数；refresh 分支对同一形态是拒绝的。现改为声明了引用就必须有读取器，否则 ErrNoCredentialStore，由 go-core/connections/credential_reader_test.go 单独钉住。",
         "用例端到端：回环 quota 端点 + 注入 lookup，余额与 plan 返回、lookup 只读声明的那一个引用、Authorization 是 Bearer、凭据值不落进连接文件；四条拒绝各自可辨（未知 id 404、缺 id 400、无连接库 503、凭据缺失 400 且不发请求）。",
         "变异验证（五条）：恢复 503、不注入 lookup、删掉 found 检查、删掉读取器检查、恢复 read != nil 的静默跳过 —— 逐条被具体断言拒绝。其中「不注入 lookup」与「删掉 found 检查」第一版因脚本 anchor 带转义没命中而显示存活，改成行级替换后才真正变红。",
-        "边界：本项只覆盖命令层接线与探测的调用，不覆盖探测本身的策略（transit policy、令牌交换、余额解析已由 connections/probe_test.go 覆盖），也不覆盖界面按钮（GW-01 仍缺「在哪一页提供入口」的界面契约）。"
+        "边界：本项只覆盖命令层接线与探测的调用，不覆盖探测本身的策略（transit policy、令牌交换、余额解析已由 connections/probe_test.go 覆盖），也不覆盖界面按钮（GW-01 仍缺「在哪一页提供入口」的界面契约）。",
+        "2026-12-09 修正上一轮的两处错误并补失败分类：回执形状改成界面读的键（connection_id / status / reason / checked_at_ms / balance.raw_text），凭据来源改为环境变量（schema 只接受 environment）。探测层新增 ProbeFailure 与 FailureOf，把 401、403、传输失败、凭据失败分成四个类别，由 go-core/connections/probe_failure_test.go 逐条钉住；六条可编译变异各被拒绝。"
       ]
     }
   },
