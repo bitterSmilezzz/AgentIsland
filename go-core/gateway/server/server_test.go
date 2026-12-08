@@ -72,6 +72,12 @@ func TestOrdinaryIngressRejectsBodiesBeforeForwarding(t *testing.T) {
 		wantStatus int
 	}{
 		{"malformed", valid[:len(valid)-1], http.StatusBadRequest},
+		// Three guards answer a bad body with the same 400: the decoder refuses it,
+		// an empty model name is refused, and a name that resolves to no route is
+		// refused. That is why this table cannot prove *which* guard fired — a
+		// mutation that drops the decoder error still returns 400 through the empty
+		// name. The status is the contract; the guard that produced it is not.
+		{"wrong field type", `{"model":123}`, http.StatusBadRequest},
 		{"exact limit", valid + strings.Repeat(" ", MaxBody-len(valid)), http.StatusOK},
 		{"over limit", valid + strings.Repeat(" ", MaxBody-len(valid)+1), http.StatusRequestEntityTooLarge},
 	} {
