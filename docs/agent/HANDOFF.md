@@ -19,7 +19,7 @@
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `e5469220` 的 macOS `ci` 222/222、`package` 3/3，两份 `failed_or_blocked` 均为空，媒体与治理顺序门禁均通过。[GitHub Actions 回执](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48078755419) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 235 条。`fast` 209、`ci` 229。 |
+| 检查项 | 236 条。`fast` 210、`ci` 230。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。

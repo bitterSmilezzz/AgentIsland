@@ -184,10 +184,11 @@
         "task01.dragui",
         "task01.dragstatus",
         "task01.boardderivation",
-        "task01.archivewrite"
+        "task01.archivewrite",
+        "task01.crud"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 CRUD 仍未逐项断言（create/update 有 go-core/tasks/artifacts_test.go 的 Update 一处，delete 全仓零实现），故本条仍为 partial。 待做：任务与项目的 CRUD 成功路径。",
+      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 待做：任务删除语义。 任务与项目的 CRUD 现由 task01.crud 覆盖（Create/Update/ProjectCreate/ProjectDelete 的成功与四类拒绝，四处可编译变异各被拒）；任务删除仍无实现，故本条仍为 partial。",
       "status": "partial"
     },
     "TASK-04": {
@@ -6648,6 +6649,34 @@
         "另抽出回执用的文件声明集中到本条；多条命令共用同一文件，故用 command_env 变体标记（与 sup04.separate 同一形态）。",
         "未覆盖并处已撤回：过深 JSON 的深度上限没有可命中的变异——测试里无法把「深度超限」与 JSON 其他不可解错误分开，因此不登记为已覆盖。"
       ]
+    },
+    "task01.crud": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestTaskAndProjectWritesRoundTripThroughTheDocument$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/crud_test.go"
+      ],
+      "source": [
+        "2026-12-08 任务与项目的 CRUD 此前只有 Create 被调用过，而且只当别的用例的夹具：它的拒绝路径、Update 改归属、ProjectCreate 与 ProjectDelete 的两道拒绝都没有断言。",
+        "用例走真实 WriteStore 并从磁盘重载核对：项目名与任务名都会去首尾空白；新任务 revision 1 且带创建时间；每次写都推进文档 revision；未知项目被拒；Update 把任务移出项目后文件里确实为 nil，旧 revision 的再次更新报 stale_revision；项目仍有任务时报 project_in_use，被其他项目依赖时报 still_depended_on，未知项目报 not_found；空名与超长名报 invalid_input；全部拒绝路径走完后任务数、项目数与 revision 原样不变。",
+        "四处可编译变异各被具体断言拒绝：移除 Create 的项目校验、移除 ProjectDelete 的依赖检查、移除 ProjectDelete 的在用检查、Update 不写归属于文件。前两处由多道防线中的另一道拦下，用例同时接受 not_found 与文档级拒绝并在注释里写明这一点。",
+        "未覆盖：任务删除。全仓没有 task_delete 实现，也没有对应界面命令，因此不是「缺断言」。"
+      ]
     }
   },
   "agents": {
@@ -6879,7 +6908,8 @@
       "sup04.separate",
       "sup04.continuous",
       "sup05.edgeshape",
-      "gw03.ingress"
+      "gw03.ingress",
+      "task01.crud"
     ],
     "browser": [
       "not01.latencyui",
@@ -7124,7 +7154,8 @@
       "sup04.separate",
       "sup04.continuous",
       "sup05.edgeshape",
-      "gw03.ingress"
+      "gw03.ingress",
+      "task01.crud"
     ],
     "client": [
       "task04.claudeplanclient"
