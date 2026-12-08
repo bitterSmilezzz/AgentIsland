@@ -65,6 +65,38 @@ func TestUnauthorizedRejected(t *testing.T) {
 	}
 }
 
+func TestOrdinaryIngressRejectsBodiesBeforeForwarding(t *testing.T) {
+	valid := "{\"model\":\"m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
+	for _, tc := range []struct {
+		name, body string
+		wantStatus int
+	}{
+		{"malformed", valid[:len(valid)-1], http.StatusBadRequest},
+		{"exact limit", valid + strings.Repeat(" ", MaxBody-len(valid)), http.StatusOK},
+		{"over limit", valid + strings.Repeat(" ", MaxBody-len(valid)+1), http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t, testConfig("https://example.invalid"))
+			calls := 0
+			s.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+				calls++
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{\"choices\":[]}"))}, nil
+			})
+			w := serveNoRedact(s, req(tc.body))
+			if w.Code != tc.wantStatus {
+				t.Fatalf("ingress body boundary: got HTTP %d, want %d", w.Code, tc.wantStatus)
+			}
+			expectedCalls := 0
+			if tc.wantStatus == http.StatusOK {
+				expectedCalls = 1
+			}
+			if entries := reconcile(t, s); calls != expectedCalls || len(entries) != expectedCalls {
+				t.Fatalf("upstream calls = %d, ledger entries = %d, want %d of each", calls, len(entries), expectedCalls)
+			}
+		})
+	}
+}
+
 func TestNonStreamingSuccess(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

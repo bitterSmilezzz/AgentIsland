@@ -1,10 +1,12 @@
 package server
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/ledger"
@@ -130,9 +132,43 @@ func TestStreamMessagesNativePassthrough(t *testing.T) {
 	}
 }
 
-// TestStreamWithoutTerminatorIsInterrupted pins the honest ending: an upstream
-// that stops without its terminator is interrupted, not a success, and the
-// client is not handed a clean terminator for a truncated answer.
+func TestStreamAcceptsOneByteUpstreamReads(t *testing.T) {
+	const native = "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\r\n\r\n" +
+		"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\r\n\r\n" +
+		"data: {\"choices\":[],\r\ndata: \"usage\":{\"prompt_tokens\":8,\"completion_tokens\":3}}\r\n\r\n" +
+		"data: [DONE]\r\n\r\n"
+	for _, tc := range []struct {
+		name, path, request string
+	}{
+		{"native", "/v1/chat/completions", `{"model":"m","stream":true,"messages":[{"role":"user","content":"hi"}]}`},
+		{"translated", "/v1/messages", messagesStreamBody},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t, protocolTestConfig("https://example.invalid", gateway.ProtocolChat))
+			s.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}},
+					Body: io.NopCloser(iotest.OneByteReader(strings.NewReader(native)))}, nil
+			})
+			w := serveNoRedact(s, protocolReq(tc.path, tc.request))
+			if w.Code != http.StatusOK {
+				t.Fatalf("single-byte reads: status %d %q", w.Code, w.Body.String())
+			}
+			body := w.Body.String()
+			if tc.name == "native" && body != native {
+				t.Fatalf("native stream bytes changed across CRLF and UTF-8 boundaries: %q", body)
+			}
+			if tc.name == "translated" && (!strings.Contains(body, `"text":"你好"`) || !strings.Contains(body, "event: message_stop")) {
+				t.Fatalf("translated stream lost text or its terminator across byte boundaries: %q", body)
+			}
+			entries := reconcile(t, s)
+			if len(entries) != 1 || entries[0].Status != ledger.StatusOK || entries[0].Usage["input"] != 8 || entries[0].Usage["output"] != 3 {
+				t.Fatalf("single-byte stream lost its completion or multiline usage: %+v", entries)
+			}
+		})
+	}
+}
+
+// TestStreamWithoutTerminatorIsInterrupted requires an honest ending when the upstream stops early.
 func TestStreamWithoutTerminatorIsInterrupted(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
