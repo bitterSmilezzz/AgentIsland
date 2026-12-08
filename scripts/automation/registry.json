@@ -279,10 +279,11 @@
         "gw08.tagcap",
         "gw08.namecap",
         "gw08.contextreportmerge",
-        "gw08.costdisplay"
+        "gw08.costdisplay",
+        "gw08.costresolve"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。",
+      "coverage_note": "partial — 费用解析的语气判据此前零断言（2026-12-09 补）：cost.ResolveCost 在 go-core/report/report.go 有三处生产调用，却只有 IsUncosted 有用例。现由 gw08.costresolve 覆盖——记录费用优先、估算必须带 ~ 标记、缺输入与未计价模型一律沉默而不渲染 $0.00；七条变异逐条变红。 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。",
       "status": "partial"
     },
     "GW-10": {
@@ -7077,6 +7078,34 @@
         "曾写错并撤回的一条：想用「给非链式产物挂 EventRef」构造 external_readonly_cannot_evolve 分支，但那种文档本身就过不了 Validate（EventRef 与 LocalContent 互斥），用例拿到的是「任务记录版本或关联不完整」而不是目标错误码。该分支的可构造路径在 CompareContent 侧已有断言，这里不重复，改为测归档拒绝。",
         "边界：恢复不校验目标版本是否比当前版本旧或新——需求只说「任意版本」，没有「只能往前」的口径。"
       ]
+    },
+    "gw08.costresolve": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestResolveCostPrefersRecordedRequiresLabelOnEstimateAndStaysSilent$",
+        "./cost/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cost/resolve_test.go"
+      ],
+      "source": [
+        "2026-12-09 cost.ResolveCost 在 go-core/report/report.go 有三处生产调用（总账、按来源、只读摘要），但此前只有 IsUncosted 有用例，ResolveCost 与 FormatEstimate 一次都未被执行（包内覆盖率里两者分别 0.0%）。它做的选择决定用户读到的是「实际计费」还是「估算」：有记录费用时优先用记录值并标 estimated=false；没有记录时才出估算，且文案必须带 ~ 前缀；缺模型名、缺 token 数、token 非正、模型不在价目表时一律沉默，不渲染 $0.00。",
+        "断言落在渲染文本上而不只是数值：目标文本里出现货币符号会让用户以为本次请求免费——与 IsUncosted 那条用例守的是同一件事的两侧。另一条断言直接区分两种文案：估算 ~$0.02 / ~<$0.01 与实际 $0.02 / <$0.01 各不相同，亚分档也必须保留 ~。",
+        "变异验证（七条）：估算不带 ~、估算 estimated 标成 false、记录值被价目表盖过、nil token 当零、缺输入渲染 $0.00、未计价模型渲染 $0.00、亚分估算丢 ~。其中「缺输入渲染 $0.00」第一版存活：FormatCost(0) 本身返回空串，改它看不出差别；把断言改成「文本里不得含 $」后才变红——那才是真正区分这条变异的判据。",
+        "边界：本项不覆盖价目表的优先级（TaskRatePrecedenceAndUnknown 已有）也不覆盖报告侧如何把三段拼起来（gw08.reportpanel 已有）。"
+      ]
     }
   },
   "agents": {
@@ -7131,6 +7160,7 @@
       "gw08.requestcounts",
       "gw08.usagetrend",
       "gw08.reportpanel",
+      "gw08.costresolve",
       "gw10.prompts",
       "gw10.skillspkg",
       "ops01.memosoak",
@@ -7370,6 +7400,7 @@
       "gw08.requestcounts",
       "gw08.usagetrend",
       "gw08.reportpanel",
+      "gw08.costresolve",
       "gw10.prompts",
       "gw10.skillspkg",
       "ops01.memosoak",
