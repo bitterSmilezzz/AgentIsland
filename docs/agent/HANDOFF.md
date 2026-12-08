@@ -17,10 +17,10 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | BUG-052（项目归属拖放）、BUG-053（非流式 Responses 缓存写入）和 BUG-054（桌面 Go 测试登记）均已关闭。BUG-055 的暂存脱敏扫描改为读取索引对象，纯删除可过，工作区后续改动不改变扫描结果。本机扫描器套件 47/47。NOT-01 将计时起点移到 HTTP handler 入口，并用受控时钟核对 20 条入队事件的 p95。同毫秒通知改用独立事件 ID 并纳入回归（BUG-056）。仍需真实来源及负载验收。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | [48005426372](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48005426372) 对应 `c84f89bc`，macOS `ci` 220/220。该回执含本轮曾加入的探测辅助代码，后续范围校正以本机登记检查为准。 |
+| 最近完整回执 | `308fc64f` 的 Linux 核心库、Windows、macOS 三个 job 均 success；macOS 证据包 `ci` 220/220、`failed_or_blocked` 为空，`gw01.probewiring` 与 `gw01.authgate` passed。[运行 48053987565](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48053987565) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 225 条。`fast` 199、`ci` 219、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
-| 未修 bug | macOS 当前范围内有 BUG-020，原生 VM 验收仍需要与宿主 build 匹配的来宾。BUG-038、BUG-040 为未修的 Windows 事项，当前延期。 |
+| 检查项 | 226 条。`fast` 200、`ci` 220、`browser` 12、`protocol` 8、`package` 3、`automation` 21、`client` 1、`windows` 2。 |
+| 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
 具体见下一节。
