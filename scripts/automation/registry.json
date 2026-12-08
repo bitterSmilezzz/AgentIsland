@@ -447,9 +447,10 @@
         "task03.authorizationui",
         "task03.recovery",
         "task03.reportline",
-        "task03.supervise"
+        "task03.supervise",
+        "task03.handshake"
       ],
-      "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。缺的是运行本身：阶段机、runner 口令握手、启动、监督、汇报、重启回收、租约、运行记录八组判据（Rust 侧 task03.lifecycle 到 task03.runrecord）在 Go 侧零实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec，即没有任何 agent 进程启动路径。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。 runner 汇报行协议也已移植并由 task03.reportline 覆盖（三种句子、整行拒绝、认领版本拒零与前导零、超长行），三处可编译变异各被拒。 退出归类与汇报应用两块判断也已移植并由 task03.supervise 覆盖（信号死亡算失败、四类拒绝的先后、失败措辞不丢），三处可编译变异各被拒。",
+      "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。缺的是运行本身：阶段机、runner 口令握手、启动、监督、汇报、重启回收、租约、运行记录八组判据（Rust 侧 task03.lifecycle 到 task03.runrecord）在 Go 侧零实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec，即没有任何 agent 进程启动路径。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。 runner 汇报行协议也已移植并由 task03.reportline 覆盖（三种句子、整行拒绝、认领版本拒零与前导零、超长行），三处可编译变异各被拒。 退出归类与汇报应用两块判断也已移植并由 task03.supervise 覆盖（信号死亡算失败、四类拒绝的先后、失败措辞不丢），三处可编译变异各被拒。 runner 身份握手的纯判据部分也已移植并由 task03.handshake 覆盖（口令与 pid 双重约束、先口令后 pid、常量时间比较、调试不泄露），三处可编译变异各被拒。",
       "status": "partial"
     },
     "TASK-05": {
@@ -6924,6 +6925,36 @@
         "十一组用例。三处可编译变异各被具体用例拒绝：把信号死亡当成成功、把认领检查移到终态检查之后、丢掉失败详情。第二处起初存活——因为单个用例里两种拒绝不重叠——补了「认领过期且运行已结束」的用例后变红。",
         "范围：启动、管道读取、停止流程（SIGTERM→宽限→SIGKILL）都要真正起进程，随执行体形态而定，见 docs/spec/待决项对照.md 第四节。"
       ]
+    },
+    "task03.handshake": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestIssueRefuses|TestIssueHandsOut|TestAWrongSecret|TestTheRightSecret|TestEchoWhitespace|TestATicketNever)",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/handshake.go",
+        "go-core/managedrun/handshake_test.go"
+      ],
+      "source": [
+        "2026-12-09 runner 身份握手此前 Go 侧零实现：在那之前启动器只能被动看退出码，「凭什么相信这个进程就是我刚起的那个 runner」没有判据。按归档 managed_run_runner_handshake.rs 移植其纯判据部分（口令生成、票据签发、回写比对），不涉及进程与管道。",
+        "做法是一次性口令加进程身份的双重约束：32 字节随机口令走标准输入（不走环境变量——子进程可继续传递，同用户其他工具也更容易读到）；回写必须同时对上口令与启动时钉住的 pid，两条都成立才算通过。",
+        "顺序是承重的：先比口令再比 pid，口令不对时连「pid 对不对」都不该告诉对方（否则等于把 pid 变成一个可试错的提示）。口令比较为定长常量时间，避免按字节泄露。",
+        "七组用例：非法身份拒签、两次启动口令不同、错误口令先于进程失配被拒、口令对但进程不对仍拒、回写两侧空白被裁剪但大小写不容忍、票据调试文本不泄露口令。三处可编译变异各被具体用例拒绝：去掉 pid 判据、把两个判据顺序调换、去掉身份守卫。",
+        "范围：进程 spawn、管道、10 秒握手时限与 SIGTERM→宽限→SIGKILL 的停止流程都要真正起子进程，随执行体形态而定，见 docs/spec/待决项对照.md 第四节。"
+      ]
     }
   },
   "agents": {
@@ -7165,7 +7196,8 @@
       "task03.lease",
       "task03.recovery",
       "task03.reportline",
-      "task03.supervise"
+      "task03.supervise",
+      "task03.handshake"
     ],
     "browser": [
       "not01.latencyui",
@@ -7420,7 +7452,8 @@
       "task03.lease",
       "task03.recovery",
       "task03.reportline",
-      "task03.supervise"
+      "task03.supervise",
+      "task03.handshake"
     ],
     "client": [
       "task04.claudeplanclient"
