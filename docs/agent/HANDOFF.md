@@ -17,7 +17,7 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 补八处零断言并修两个真实缺陷。断言：任务归档写入（`task01.archivewrite`）、任务与项目的 CRUD（`task01.crud`）、多屏选屏（`sup05.multiscreen`）、岛内快速中断（`sup05.islandmotion`）、CPU 与内存证据不互相覆盖（`sup04.separate`）、贴边装饰轮廓（`sup05.edgeshape`）、上游 SSE 逐字节读取与普通请求体积上限（`gw03.ingress`）。缺陷：配置热加载后吊销不生效（`sec01.tokenrotation`，`ApplyConfig` 不重建 `s.tokens`）与采样器卡死判据缺少观测间隔重置（BUG-057，`sup04.continuous`）。另撤回 `docs/spec/未做项论证.md` 里已证伪的「40 项 partial 全部落在里面」，把剩余项重写成逐条可推进清单；`sup05.edgeshape` 只覆盖装饰轮廓，物理刘海安全区仍未实现。GW-10 的可注册中间件链与预热启用仍待验。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `975c8f09` 的 macOS 证据包为 `ci` **230/230**、`package` **3/3**，`failed_or_blocked` 为空；三平台 job 均 success。[回执](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48145915232)。这一轮把「缺浏览器运行时」统一成退出码 3 后，那六项在 CI 装好 Chromium 时真跑并通过（`sup05.hitarea`/`contrast`/`focusring`/`overflow`、`task08.page`、`task08.go_desktop` 均 passed），说明跳过分支没有吞掉真实失败。 |
+| 最近完整回执 | `4f3300f4` 的 macOS 证据包为 `ci` **231/231**、`package` **3/3**，`failed_or_blocked` 为空；三平台 job 均 success，`gw08.costdisplay` 逐项 passed。[回执](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48150991760)。再往前一份是 `975c8f09`（`ci` 230/230），那轮把「缺浏览器运行时」统一成退出码 3，六项在 CI 装好 Chromium 后真跑并通过。 |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 236 条。`fast` 210、`ci` 230。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
