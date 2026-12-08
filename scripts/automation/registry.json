@@ -391,9 +391,10 @@
         "gw11.convert",
         "gw11.reject",
         "gw11.gemini",
-        "gw11.stream"
+        "gw11.stream",
+        "gw03.ingress"
       ],
-      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。  用例使用上游入场信号触发取消，同步等待 handler 和账本写入后交给 t.TempDir 清理。本机竞态模式 100 轮均通过，断开上下文传播的隔离反例命中取消断言。两次独立原生运行（47623001866、47624948008）与证据包 gw11.serve 均为通过，BUG-042 已关闭；原失败记录保留。 待验：SSE 任意切片；过深 JSON；普通请求全局体积上限。",
+      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。  用例使用上游入场信号触发取消，同步等待 handler 和账本写入后交给 t.TempDir 清理。本机竞态模式 100 轮均通过，断开上下文传播的隔离反例命中取消断言。两次独立原生运行（47623001866、47624948008）与证据包 gw11.serve 均为通过，BUG-042 已关闭；原失败记录保留。 待验：SSE 任意切片；过深 JSON；普通请求全局体积上限。 协议入口的输入边界（SSE 任意切片、普通请求全局体积上限）现由 gw03.ingress 覆盖，两处隔离反例各被具体断言拒绝；过深 JSON 的深度上限无法被变异拒绝，已撤回不登记。",
       "status": "partial"
     },
     "GW-04": {
@@ -6614,6 +6615,39 @@
         "两处可运行变异各自被具体断言拒绝：交换两个半径报 two small and two large corners；把左边三个弧的 sweep 反转报 left and right must bend opposite ways。",
         "未覆盖：真实渲染出来的形状仍靠原生截图复核，本项只钉住路径数据。"
       ]
+    },
+    "gw03.ingress": {
+      "command_env": {
+        "GW03_INGRESS_GATE": "1"
+      },
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestStreamAcceptsOneByteUpstreamReads|TestOrdinaryIngressRejectsBodiesBeforeForwarding)$",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/stream_test.go",
+        "go-core/gateway/server/server_test.go"
+      ],
+      "source": [
+        "2026-12-08 协议入口的两条输入边界此前只有说明、没有断言。",
+        "SSE 任意切片：readSSE 用自定义 SplitFunc 处理 CR 可能是 CRLF 前半的情况。新用例用 iotest.OneByteReader 把整个上游流拆成单字节，同时核对同协议透传字节完全不变（跨 CRLF 与 UTF-8 边界），以及跨协议翻译仍保留正文与终止事件、账本仍记到 8/3 的用量。隔离副本删掉 CR 等待分支后，翻译那一路立刻报 lost text or its terminator。",
+        "普通请求全局体积上限：MaxBody 等于 16MiB，恰好在界内必须照常转发（上游调用与账本各一次），超出 1 字节必须 413 且零上游调用、零账本。隔离副本删掉长度比较后报 got HTTP 200, want 413。",
+        "另抽出回执用的文件声明集中到本条；多条命令共用同一文件，故用 command_env 变体标记（与 sup04.separate 同一形态）。",
+        "未覆盖并处已撤回：过深 JSON 的深度上限没有可命中的变异——测试里无法把「深度超限」与 JSON 其他不可解错误分开，因此不登记为已覆盖。"
+      ]
     }
   },
   "agents": {
@@ -6844,7 +6878,8 @@
       "sup05.multiscreen",
       "sup04.separate",
       "sup04.continuous",
-      "sup05.edgeshape"
+      "sup05.edgeshape",
+      "gw03.ingress"
     ],
     "browser": [
       "not01.latencyui",
@@ -7088,7 +7123,8 @@
       "sup05.multiscreen",
       "sup04.separate",
       "sup04.continuous",
-      "sup05.edgeshape"
+      "sup05.edgeshape",
+      "gw03.ingress"
     ],
     "client": [
       "task04.claudeplanclient"
