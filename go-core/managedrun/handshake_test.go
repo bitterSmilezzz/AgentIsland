@@ -2,6 +2,7 @@ package managedrun
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -95,11 +96,21 @@ func TestATicketNeverPrintsItsSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := ticket.SecretDebugText()
-	if text != "RunnerSecret(<redacted>)" {
-		t.Fatalf("debug text: %q", text)
+	/* Every formatting verb a log line might use must redact: %v and %+v go
+	 * through String, %#v through GoString. Testing the formatter rather than a
+	 * helper is the point — no caller has to remember to redact. */
+	for _, verb := range []string{"%v", "%+v", "%s", "%#v"} {
+		formatted := fmt.Sprintf(verb, ticket)
+		if !strings.Contains(formatted, "redacted") {
+			t.Fatalf("%s printed %q without a redaction marker", verb, formatted)
+		}
+		if strings.Contains(formatted, secret) || strings.Contains(formatted, secret[:8]) {
+			t.Fatalf("%s leaked the secret: %q", verb, formatted)
+		}
 	}
-	if strings.Contains(text, secret) || strings.Contains(text, secret[:8]) {
-		t.Fatal("the debug text leaked part of the secret")
+	/* The value form still has to work: a diagnostic that cannot print the id is
+	 * useless. */
+	if formatted := fmt.Sprintf("%v", ticket); !strings.Contains(formatted, "HandshakeTicket") {
+		t.Fatalf("the redacted form must still name the type: %q", formatted)
 	}
 }

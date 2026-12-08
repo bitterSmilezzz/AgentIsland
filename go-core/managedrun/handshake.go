@@ -81,6 +81,12 @@ func (t *HandshakeTicket) Claim(echoed string, observedPID uint32) error {
 	return nil
 }
 
-// SecretDebugText is what a ticket prints: the value is withheld, because a
-// secret that reaches a log is no longer a secret.
-func (t *HandshakeTicket) SecretDebugText() string { return "RunnerSecret(<redacted>)" }
+// String makes the redaction automatic. A ticket that reaches a log through
+// %v, %+v or %s prints without its secret — the point is that no caller has to
+// remember to redact, because a secret that reaches a log is no longer a secret.
+// GoString covers %#v, which bypasses String otherwise.
+func (t HandshakeTicket) String() string { return "HandshakeTicket(<redacted secret>)" }
+
+// GoString is %#v; without it a reference to the ticket would print the struct
+// field by field, including the hex secret.
+func (t HandshakeTicket) GoString() string { return "HandshakeTicket(<redacted secret>)" }
