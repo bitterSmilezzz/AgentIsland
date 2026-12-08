@@ -481,9 +481,10 @@
       "checks": [
         "task07.workspace",
         "task07.gitworktree",
-        "task07.quota"
+        "task07.quota",
+        "task07.mergeabort"
       ],
-      "coverage_note": "partial — 工作区模型与 journal（task07.workspace）；真实 Git 隔离（task07.gitworktree：独立 worktree 创建与验真删除、分支绑定与碰撞拒绝、基线漂移检测、路径重叠预警、冲突预演与 abort 复核、按显式 commit 回退）。多 worktree 配额已落地（task07.quota：存活 claim 上限、带数字的拒绝、释放即释放名额、刷新自身 claim 不受限）。桌面 UI 接线暂不做，并说明为什么它没有落点：go-core/gitworktree 在本仓**零 import**（除自身测试外没有任何调用方），工作台也还没有任务派发或并行执行体——也就是说没有任何东西会在真实仓库上调用 Allocate/Create。在缺这个调用方时给库接一块界面，只会做出一块永远空着的表（进程内 claims 在没有创建者时恒为空），那不是接线而是摆设。等执行子系统定案、真正有东西需要工件树时再接，届时按库已有的拒绝码逐条展示。本轮核清「跨进程调度」这一项没有落点：go-core/gitworktree 的 Manager **既无人创建也无并发入口**（grep NewManager 在 go-core/gitworktree 之外零命中，包内也没有 goroutine 或锁），它的 claims 是纯进程内 map。在没有调用方、更没有并行调用的情况下做跨进程调度，是为不存在的场景加机制。顺序应当是：先有任务级并行执行体（真正会并发调用 Manager 的那一方），观察它是否跨进程，再决定用磁盘锁还是外部存储；现在做只能凭空选一种。待做：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）。跨进程调度不列为待做，改为上面这个前置条件——它取决于执行体形态，不是本仓现在能定的。",
+      "coverage_note": "partial — 工作区模型与 journal（task07.workspace）；真实 Git 隔离（task07.gitworktree：独立 worktree 创建与验真删除、分支绑定与碰撞拒绝、基线漂移检测、路径重叠预警、冲突预演与 abort 复核、按显式 commit 回退）。合并冲突的清理判据此前零断言（2026-12-09 补）：Merge 与 AbortMerge 从未被执行过，而 AbortMerge 存在的理由正是「merge --abort 返回 0」不等于「树是干净的」。现由 task07.mergeabort 覆盖：冲突在动手前被拒且树与 HEAD 未动、脏目标与不安全分支名各有其码、成功合并两 head 对拍、abort 后树仍脏必须报 ErrNotCleanAfterwards；四条变异逐条变红。Merge 中「merged == previous 即失败」一行当前夹具不可达，已如实登记为未被执行而非被测试。 多 worktree 配额已落地（task07.quota：存活 claim 上限、带数字的拒绝、释放即释放名额、刷新自身 claim 不受限）。桌面 UI 接线暂不做，并说明为什么它没有落点：go-core/gitworktree 在本仓**零 import**（除自身测试外没有任何调用方），工作台也还没有任务派发或并行执行体——也就是说没有任何东西会在真实仓库上调用 Allocate/Create。在缺这个调用方时给库接一块界面，只会做出一块永远空着的表（进程内 claims 在没有创建者时恒为空），那不是接线而是摆设。等执行子系统定案、真正有东西需要工件树时再接，届时按库已有的拒绝码逐条展示。本轮核清「跨进程调度」这一项没有落点：go-core/gitworktree 的 Manager **既无人创建也无并发入口**（grep NewManager 在 go-core/gitworktree 之外零命中，包内也没有 goroutine 或锁），它的 claims 是纯进程内 map。在没有调用方、更没有并行调用的情况下做跨进程调度，是为不存在的场景加机制。顺序应当是：先有任务级并行执行体（真正会并发调用 Manager 的那一方），观察它是否跨进程，再决定用磁盘锁还是外部存储；现在做只能凭空选一种。待做：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）。跨进程调度不列为待做，改为上面这个前置条件——它取决于执行体形态，不是本仓现在能定的。",
       "status": "partial"
     },
     "TASK-08": {
@@ -7106,6 +7107,35 @@
         "变异验证（七条）：估算不带 ~、估算 estimated 标成 false、记录值被价目表盖过、nil token 当零、缺输入渲染 $0.00、未计价模型渲染 $0.00、亚分估算丢 ~。其中「缺输入渲染 $0.00」第一版存活：FormatCost(0) 本身返回空串，改它看不出差别；把断言改成「文本里不得含 $」后才变红——那才是真正区分这条变异的判据。",
         "边界：本项不覆盖价目表的优先级（TaskRatePrecedenceAndUnknown 已有）也不覆盖报告侧如何把三段拼起来（gw08.reportpanel 已有）。"
       ]
+    },
+    "task07.mergeabort": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestMerge|^TestAbortMerge",
+        "./gitworktree/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gitworktree/merge_test.go"
+      ],
+      "source": [
+        "2026-12-09 需求 TASK-07 要求「合并冲突」判据。gitworktree 里 Create/Preview/commit/Rollback 均有用例，Merge 与 AbortMerge 从未被执行过；AbortMerge 的注释写明它存在的原因——「merge --abort 返回 0」与「工作树是干净的」是两件事，失败的 abort 也可能留下干净的树——而这条判据此前零断言。",
+        "三条用例都跑真实 git 仓库（fixture 自建 repo 并钉住 committer 身份与 autocrlf，沿用既有 newRepo 约定）：冲突合并在开始前就被 Preview 拒绝，拒绝后断言 git status --porcelain=v1 为空且 HEAD 未移动；脏目标报 ErrTargetDirty、不安全分支名报 ErrUnknownTarget；成功合并回报 PreviousHead 与 MergedHead，并与仓库实际 HEAD 对拍；AbortMerge 在没有待中止合并时是 no-op 而非失败，树仍脏时报 ErrNotCleanAfterwards。",
+        "变异验证（四条）：abort 改成信任退出码、不再查树；merge 跳过冲突预演；merge 跳过脏目标检查；把 MergedHead 写成 PreviousHead —— 逐条被对应用例拒绝。",
+        "如实登记的未覆盖：Merge 中「merged == previous 即 ErrGitFailed」那一行在当前夹具下不可达——--no-ff 总会造合并提交，删掉这一行变异仍全绿。不为此编造状态，已在用例文件头写明它属于「未被执行」，不属于「被测试」。",
+        "边界：本项不覆盖 PR/其他 Git 服务/自托管仓库（需要外部服务与凭据，见未做项论证），也不覆盖多 worktree 跨进程调度（缺执行体）。"
+      ]
     }
   },
   "agents": {
@@ -7246,6 +7276,7 @@
       "task07.workspace",
       "task07.gitworktree",
       "task07.quota",
+      "task07.mergeabort",
       "task10.mcp",
       "task10.memory",
       "task12.tasks",
@@ -7511,6 +7542,7 @@
       "task07.workspace",
       "task07.gitworktree",
       "task07.quota",
+      "task07.mergeabort",
       "task10.mcp",
       "task10.memory",
       "task12.tasks",
