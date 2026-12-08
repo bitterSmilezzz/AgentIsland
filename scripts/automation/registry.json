@@ -375,9 +375,10 @@
         "gw01.refreshui",
         "gw01.connectionsui",
         "gw01.authgate",
-        "gw01.probewiring"
+        "gw01.probewiring",
+        "gw01.probecommand"
       ],
-      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。待做：接入设置界面的「测试连接」入口。**核实更正（2026-12-08）：探测本体确实有断言，但它没有一个生产调用者** —— `connections.Probe(` 在全仓只出现在 `go-core/connections/probe_test.go`（10 条用例），`go-core`/`go-desktop` 的非测试代码零命中；而 Probe 需要三个注入点（读取凭据的 RefreshTokenFunc、发请求的 Getter、RFC 6749 换 token 的 TokenExchanger），这三个生产实现都不存在。所以这一格缺的不是「补一个按钮」，而是「把探测接到真实凭据与真实 HTTP 上」。macOS 侧不依赖任何待决口径：凭据读取走既有钥匙串入口，传输判定复用 connections.transportPolicy。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：本条不含任何非 macOS 前提。 生产接线已落地并由 gw01.probewiring 覆盖：凭据读取的三种失败互相可辨、空白值算缺失、请求器可用调用方 client、无凭据源时探测必须失败而不是跳过换 token。三处可编译变异各被拒。仍缺的是界面入口与真实上游端到端（需用户自己的凭据）。 ",
+      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。待做：接入设置界面的「测试连接」入口。**核实更正（2026-12-08）：探测本体确实有断言，但它没有一个生产调用者** —— `connections.Probe(` 在全仓只出现在 `go-core/connections/probe_test.go`（10 条用例），`go-core`/`go-desktop` 的非测试代码零命中；而 Probe 需要三个注入点（读取凭据的 RefreshTokenFunc、发请求的 Getter、RFC 6749 换 token 的 TokenExchanger），这三个生产实现都不存在。所以这一格缺的不是「补一个按钮」，而是「把探测接到真实凭据与真实 HTTP 上」。macOS 侧不依赖任何待决口径：凭据读取走既有钥匙串入口，传输判定复用 connections.transportPolicy。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：本条不含任何非 macOS 前提。 生产接线已落地并由 gw01.probewiring 覆盖：凭据读取的三种失败互相可辨、空白值算缺失、请求器可用调用方 client、无凭据源时探测必须失败而不是跳过换 token。三处可编译变异各被拒。命令层接线随后也已落地并由 gw01.probecommand 覆盖（2026-12-09）：connection_test 不再返回 503，而是按 id 读连接、用注入的 KeychainLookup 解析凭据、再走 ProbeWithDefaults；main 把它接到remote.SecretRead，与通知路径共用同一钥匙串后端。顺带修掉一处缺陷——Probe 曾在「声明了引用但没有读取器」时静默跳过读取并发出不带凭据的请求，那属于应当失败关闭而不是匿名成功的情形，现由 go-core/connections/credential_reader_test.go 钉住。仍缺的只剩界面按钮与真实上游端到端。 ",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -5829,7 +5830,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/connections/probe_test.go"
+        "go-core/connections/probe_test.go",
+        "go-core/connections/credential_reader_test.go"
       ],
       "source": [
         "GW-01 待做的「认证探测」：Go 侧此前只有表单层。新增 go-core/connections/probe.go，对已保存连接做只读探测——按 RFC 6749 用 refresh_token 换 access_token，再按用户声明的点分隔路径取余额与套餐。",
@@ -5837,7 +5839,8 @@
         "诚实规则：缺失的余额或套餐是 nil 而不是 0（0 是一个读数，缺失不是）；读数存在但不可解析是错误，与「没给」分开。余额接受 JSON 数字与十进制字符串两种形态（多家服务用字符串上报）。",
         "隔离变异四处均命中指定断言：去掉令牌端点策略、去掉额度端点策略、把缺失余额折成 0、拒绝字符串读数。第一版变异有两处不可编译（未使用变量），已换成可编译形态后才计入证据。",
         "凭证边界：RefreshTokenFunc 由调用方注入，本包不读环境或钥匙串；测试用闭包返回夹具值，不触及真实凭据。",
-        "原生回执 47685622367（c92d6694）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 201/201、package 3/3，failed_or_blocked 为空，本项逐项为 passed —— 不是被跳过。"
+        "原生回执 47685622367（c92d6694）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 201/201、package 3/3，failed_or_blocked 为空，本项逐项为 passed —— 不是被跳过。",
+        "2026-12-09 新增 go-core/connections/credential_reader_test.go：声明了凭据引用却没有读取器时必须失败。此前 Probe 的条件写成 item.CredentialRef != nil && read != nil，会把读取静默跳过、发出不带凭据的请求，上游若答了会被当成真实读数；refresh 分支对同一形态是拒绝的。现改为声明了引用就必须有读取器（ErrNoCredentialStore），该用例与 probe_test.go 同属本检查项的 -run 正则覆盖范围。"
       ]
     },
     "automation.coverageclaims": {
@@ -7248,6 +7251,36 @@
         "变异验证（五条，全部被具体断言拒绝）：删 revision 核对、删任务身份核对、删运行身份核对、命令不带 revision、把拒绝吞掉不显示。第一版变异脚本把补丁文件放进 .scratch 导致相对导入找不到 tauri.js，五次都是 ERR_MODULE_NOT_FOUND 而不是断言失败——那种红不算变红，已改成在仓库内目录复制整份 app/ui/js 再打补丁重跑。",
         "边界：本项只覆盖点击时的身份核对，不覆盖后端 tasks_attention_summary 的投影规则（tasks_test.go 与 handled_test.go 已有）与去重（test-task-attention.mjs 的 taskCoversEvent 已有）。"
       ]
+    },
+    "gw01.probecommand": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestConnectionTest",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/connection_probe_test.go"
+      ],
+      "source": [
+        "2026-12-09 GW-01 的「测试连接」入口此前是 503 加一句「服务检测未接入本构建」。探测本体（connections.Probe 与 ProbeWithDefaults）有断言，但接线层 ProbeWithDefaults 从未被任何非测试代码引用。",
+        "接线后 connection_test 按 id 从连接库读取该连接（新增 connections.Item，纯读不要求 document revision——探测没有要守卫的写，要求 revision 会让「测这条连接」在别人改任意一行时失败），用注入的 KeychainLookup 解析凭据引用，再走 ProbeWithDefaults；main 把 KeychainLookup 接到 remote.SecretRead，与通知路径共用同一钥匙串后端。",
+        "顺带修掉一处缺陷：Probe 读凭据的条件是 item.CredentialRef != nil && read != nil，声明了引用却没有读取器时会把读取静默跳过，请求不带任何凭据发出去，上游若答了会被当成真实读数；refresh 分支对同一形态是拒绝的。现改为声明了引用就必须有读取器，否则 ErrNoCredentialStore，由 go-core/connections/credential_reader_test.go 单独钉住。",
+        "用例端到端：回环 quota 端点 + 注入 lookup，余额与 plan 返回、lookup 只读声明的那一个引用、Authorization 是 Bearer、凭据值不落进连接文件；四条拒绝各自可辨（未知 id 404、缺 id 400、无连接库 503、凭据缺失 400 且不发请求）。",
+        "变异验证（五条）：恢复 503、不注入 lookup、删掉 found 检查、删掉读取器检查、恢复 read != nil 的静默跳过 —— 逐条被具体断言拒绝。其中「不注入 lookup」与「删掉 found 检查」第一版因脚本 anchor 带转义没命中而显示存活，改成行级替换后才真正变红。",
+        "边界：本项只覆盖命令层接线与探测的调用，不覆盖探测本身的策略（transit policy、令牌交换、余额解析已由 connections/probe_test.go 覆盖），也不覆盖界面按钮（GW-01 仍缺「在哪一页提供入口」的界面契约）。"
+      ]
     }
   },
   "agents": {
@@ -7456,6 +7489,7 @@
       "gw13.reserveablation",
       "gw13.tokenablation",
       "gw01.authgate",
+      "gw01.probecommand",
       "automation.coverageclaims",
       "automation.mutationscan",
       "task05.artifactexport",
@@ -7722,6 +7756,7 @@
       "gw13.reserveablation",
       "gw13.tokenablation",
       "gw01.authgate",
+      "gw01.probecommand",
       "automation.coverageclaims",
       "automation.mutationscan",
       "task05.artifactexport",
