@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -41,18 +42,20 @@ func TestRewriteOrderFollowsTheDeclarationNotTheName(t *testing.T) {
 	}
 }
 
-// A stage that cannot apply refuses before later stages run: a later stage must
-// not shape a body the request will be refused for. A missing intermediate
-// object is created rather than refused (that is how a rewrite injects
-// stream_options), so the refusal has to come from a path that exists but is
-// not an object.
-func TestRefusalStopsLaterStages(t *testing.T) {
+// A type conflict names its stage and does not return a partial rewrite.
+func TestRefusalReturnsNoPartialRewrite(t *testing.T) {
 	stages := []StageConfig{
+		{Name: "earlier", Point: StageRequest, Kind: KindRewrite, Path: "n", Value: "2"},
 		{Name: "cannot", Point: StageRequest, Kind: KindRewrite, Path: "model.deep", Value: "1"},
 		{Name: "later", Point: StageRequest, Kind: KindRewrite, Path: "temperature", Value: "0.5"},
 	}
-	if _, err := ApplyRewrites(stages, "m", []byte("{\"model\":\"m\"}")); err == nil {
-		t.Fatal("a path that exists but is not an object must refuse")
+	result, err := ApplyRewrites(stages, "m", []byte("{\"model\":\"m\"}"))
+	var failure *RewriteFailure
+	if !errors.As(err, &failure) || failure.Stage != "cannot" || !errors.Is(err, ErrRewriteParentNotObject) {
+		t.Fatalf("expected the named type conflict, got %v", err)
+	}
+	if result.Body != nil || len(result.Applied) != 0 || len(result.Skipped) != 0 {
+		t.Fatalf("a refused request must not return a partially rewritten result: %+v", result)
 	}
 }
 

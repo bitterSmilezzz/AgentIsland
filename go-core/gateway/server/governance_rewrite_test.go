@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,5 +160,53 @@ func TestGovernanceSkipStageKeepsTheRequestServed(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("the skip must be recorded: %+v", entries[0].Tags)
+	}
+}
+
+// TestGovernanceRewriteSequenceAtImageIngress observes both the forwarded body
+// and the resulting attempt. A skipped rewrite must not reset earlier edits,
+// and a refused rewrite must stop the request before dispatch.
+func TestGovernanceRewriteSequenceAtImageIngress(t *testing.T) {
+	const body = "{\"model\":\"m\",\"prompt\":\"synthetic image\",\"n\":1}"
+	for _, policy := range []string{gateway.OnErrorSkip, gateway.OnErrorRefuse} {
+		t.Run(policy, func(t *testing.T) {
+			up, seen := upstreamRecorder(t)
+			stages := []gateway.StageConfig{
+				{Name: "keep-size", Point: gateway.StageRequest, Kind: gateway.KindRewrite, Path: "size", Value: "\"512x512\""},
+				{Name: "z-first", Point: gateway.StageRequest, Kind: gateway.KindRewrite, Path: "n", Value: "2"},
+				{Name: "conflict", Point: gateway.StageRequest, Kind: gateway.KindRewrite, Path: "model.detail", Value: "true", OnError: policy},
+				{Name: "a-last", Point: gateway.StageRequest, Kind: gateway.KindRewrite, Path: "n", Value: "3"},
+			}
+			s := newTestServer(t, governConfig(up.URL, true, stages))
+			w := endpointServe(t, s, endpointReq("/v1/images/generations", body))
+			entries := reconcile(t, s)
+			if policy == gateway.OnErrorRefuse {
+				if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "rewrite path parent is not a JSON object") {
+					t.Fatalf("type conflict must be refused: HTTP=%d body=%q", w.Code, w.Body.String())
+				}
+				if len(*seen) != 0 || len(entries) != 0 {
+					t.Fatalf("refused image request reached dispatch: upstream calls=%d entries=%d", len(*seen), len(entries))
+				}
+				return
+			}
+			if w.Code != http.StatusOK || len(*seen) != 1 || len(entries) != 1 {
+				t.Fatalf("skip must serve one request: HTTP=%d calls=%d entries=%d", w.Code, len(*seen), len(entries))
+			}
+			var forwarded struct {
+				Model string `json:"model"`
+				N     int    `json:"n"`
+				Size  string `json:"size"`
+			}
+			if err := json.Unmarshal([]byte((*seen)[0]), &forwarded); err != nil {
+				t.Fatalf("decode forwarded request: %v", err)
+			}
+			if forwarded.Model != "m" || forwarded.N != 3 || forwarded.Size != "512x512" {
+				t.Fatalf("upstream must see the last rewrite and keep the earlier size: %+v", forwarded)
+			}
+			want := []string{"rewrite_applied:keep-size", "rewrite_applied:z-first", "rewrite_applied:a-last", "rewrite_skipped:conflict"}
+			if !slices.Equal(entries[0].Tags, want) {
+				t.Fatalf("ledger tags = %v, want %v", entries[0].Tags, want)
+			}
+		})
 	}
 }
