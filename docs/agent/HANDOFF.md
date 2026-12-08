@@ -15,7 +15,7 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | 补六处零断言并修一个真实缺陷：任务归档写入（`task01.archivewrite`）、配置热加载后的令牌吊销（`sec01.tokenrotation`——`ApplyConfig` 不重建 `s.tokens`，被删掉的密钥仍能过鉴权）、多屏选屏（`sup05.multiscreen`）、岛内快速中断（`sup05.islandmotion`）、CPU 与内存证据不互相覆盖（`sup04.separate`）、贴边轮廓镜像（`sup05.edgeshape`）；缺陷是采样器的卡死判据没有观测间隔重置（BUG-057，`sup04.continuous`）。另撤回 `docs/spec/未做项论证.md` 里已证伪的「40 项 partial 全部落在里面」，把剩余项重写成逐条可推进清单。GW-10 的可注册中间件链与预热启用仍待验。 |
+| 最近的改动 | 补八处零断言并修两个真实缺陷。断言：任务归档写入（`task01.archivewrite`）、任务与项目的 CRUD（`task01.crud`）、多屏选屏（`sup05.multiscreen`）、岛内快速中断（`sup05.islandmotion`）、CPU 与内存证据不互相覆盖（`sup04.separate`）、贴边装饰轮廓（`sup05.edgeshape`）、上游 SSE 逐字节读取与普通请求体积上限（`gw03.ingress`）。缺陷：配置热加载后吊销不生效（`sec01.tokenrotation`，`ApplyConfig` 不重建 `s.tokens`）与采样器卡死判据缺少观测间隔重置（BUG-057，`sup04.continuous`）。另撤回 `docs/spec/未做项论证.md` 里已证伪的「40 项 partial 全部落在里面」，把剩余项重写成逐条可推进清单；`sup05.edgeshape` 只覆盖装饰轮廓，物理刘海安全区仍未实现。GW-10 的可注册中间件链与预热启用仍待验。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `e5469220` 的 macOS `ci` 222/222、`package` 3/3，两份 `failed_or_blocked` 均为空，媒体与治理顺序门禁均通过。[GitHub Actions 回执](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48078755419) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
