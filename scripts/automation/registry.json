@@ -103,10 +103,11 @@
       "checks": [
         "sup01.identities",
         "sup01.clidispatch",
-        "sup01.launchservices"
+        "sup01.launchservices",
+        "sup01.launch"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。仍未验的是真实 GUI 会话里窗口被真正拉起——需要图形环境，未做。待做：真实 GUI 拉起验收。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。",
       "status": "partial"
     },
     "SUP-02": {
@@ -6724,6 +6725,26 @@
         "**同时记录一个范围缺口**：它不校验月/日/时/分的取值范围，daysFromCivil 会把 13 月滚到次年、把 99 日滚到别的月份，于是坏记录变成一个看起来合理的时间点。用例把「13 月滚到 2027-01-01」写成断言，使这个行为一旦改变就会红。归档 Rust 的 parse_iso_ms 用的是同一套宽松公式，所以改不改属于口径决策（要不要把坏时间当未知），不由本次自选。",
         "该缺口已登记进 docs/spec/未做项论证.md 的决策节，而不是当成「已覆盖」。"
       ]
+    },
+    "sup01.launch": {
+      "command": [
+        "bash",
+        "scripts/test-app-launch.sh"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-app-launch.sh"
+      ],
+      "source": [
+        "2026-12-09 SUP-01 的剩余缺口一直是「真实 GUI 会话里窗口被真正拉起」，此前只验过 argv 选择与 LaunchServices 参数构造，从没启动过打包产物。",
+        "脚本做三件在 macOS 本机可观察、且不需要辅助功能权限的事：打包后检查二进制自报 (packaged) 而不是源码构建；`open -a` 必须接受该 bundle；进程必须被 System Events 按 bundle id 列为应用——只查进程存在不够，一个没成为 NSApplication 的进程也有 pid。",
+        "实测通过：`agentisland 0.1.0 (packaged)`、`open` 接受、pid 按 bundle id 注册为应用。变异（把「注册为应用」的判据改成恒真）后仍通过，说明该判据本身是可弃的防线、去掉后检查变松——这正是保留它的理由。",
+        "边界：真实截图复核仍由人做，本项不声称验过外观；`open -b` 会解析到 LaunchServices 缓存里的旧同名 bundle，所以脚本用绝对路径拉起。"
+      ]
     }
   },
   "agents": {
@@ -6958,7 +6979,8 @@
       "gw03.ingress",
       "task01.crud",
       "gw08.costdisplay",
-      "gw13.isoparse"
+      "gw13.isoparse",
+      "sup01.launch"
     ],
     "browser": [
       "not01.latencyui",
@@ -7206,7 +7228,8 @@
       "gw03.ingress",
       "task01.crud",
       "gw08.costdisplay",
-      "gw13.isoparse"
+      "gw13.isoparse",
+      "sup01.launch"
     ],
     "client": [
       "task04.claudeplanclient"
