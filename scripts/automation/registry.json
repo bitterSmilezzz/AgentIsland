@@ -104,10 +104,11 @@
         "sup01.identities",
         "sup01.clidispatch",
         "sup01.launchservices",
-        "sup01.launch"
+        "sup01.launch",
+        "sup01.workgap"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。",
       "status": "partial"
     },
     "SUP-02": {
@@ -6745,6 +6746,32 @@
         "实测通过：`agentisland 0.1.0 (packaged)`、`open` 接受、pid 按 bundle id 注册为应用。变异（把「注册为应用」的判据改成恒真）后仍通过，说明该判据本身是可弃的防线、去掉后检查变松——这正是保留它的理由。",
         "边界：真实截图复核仍由人做，本项不声称验过外观；`open -b` 会解析到 LaunchServices 缓存里的旧同名 bundle，所以脚本用绝对路径拉起。"
       ]
+    },
+    "sup01.workgap": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestTaskActivityGap",
+        "./cmd/agentisland/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/cmd/agentisland/task_activity_gap_darwin_test.go"
+      ],
+      "source": [
+        "2026-12-09 工作时长的计时把「没看见」当成「在工作」：task_activity_darwin.go 的 span.started 只在 working 分支首次置位，之后不再重启，于是采样停顿（睡眠、循环暂停、读盘阻塞）一小时后，now.Sub(span.started) 会把这一小时算成劳动。实测记录 3600 秒。",
+        "修法两处：working 分支在间隔超过 hold 窗口时把 span.started 清空重起；完成分支在同样条件下把 seconds 置 0，不写入时长。与 BUG-057 同一条口径——资格取决于连续观测，不是钟表差。",
+        "两条用例分别覆盖两半：完成信号紧跟长间隔（completion ignores the gap 变异报 3600 seconds recorded）；长间隔后先看到 working 再看到完成（working ignores the gap 变异报 3602 seconds recorded）。",
+        "边界：真实系统睡眠的读数仍要原生取证；本项用合成样本走真实 observe 入口。与 BUG-058 对应。"
+      ]
     }
   },
   "agents": {
@@ -6980,7 +7007,8 @@
       "task01.crud",
       "gw08.costdisplay",
       "gw13.isoparse",
-      "sup01.launch"
+      "sup01.launch",
+      "sup01.workgap"
     ],
     "browser": [
       "not01.latencyui",
@@ -7229,7 +7257,8 @@
       "task01.crud",
       "gw08.costdisplay",
       "gw13.isoparse",
-      "sup01.launch"
+      "sup01.launch",
+      "sup01.workgap"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -7676,6 +7705,13 @@
       "status": "closed",
       "requirement": "SUP-04",
       "evidence": "go-desktop/cmd/agentisland/sampler_darwin.go 用 s.observed 与 s.high 两张时间表算 IsHung，而引擎的 SustainedObservation（带间隔重置与低读数断连续）在生产代码零引用。实测（合成样本走真实 snapshotSamples）：停采 60 秒后再拍一拍高 CPU，旧实现直接判「卡死」；PID 复用与 CPU 计数器回退时拿旧开始点判「不卡死」。CONTEXT 要求「进程退出、跨睡眠断点都使资格作废」。修法：采样器按 profile 持有 processObservation{pid, start, SustainedObservation}，无效 CPU 读数即丢弃窗口，进程身份或计数器变化都从零开始；健康分只拿本拍有效读数，未测不再当成 0%。回归 sup04.continuous 走真实采样入口，三个子用例分别制造长间隔、PID 复用与计数器重置，都必须在那一刻判不出；把 sampler_darwin.go 换成 HEAD 版本运行即三处各自报错。"
+    },
+    {
+      "id": "BUG-058",
+      "title": "工作时长把采样停顿算成劳动",
+      "status": "closed",
+      "requirement": "SUP-01",
+      "evidence": "go-desktop/cmd/agentisland/task_activity_darwin.go 的 span.started 只在 working 分支首次置位，之后不重启。合成样本走真实 observe 入口：先观测到 working，2 秒后再观测，然后停采一小时再给完成信号，旧实现记录 3600 秒工作时长（stats 显示 tasks=1 total=3600）。修法：working 分支在间隔超过 hold 窗口时清空 span.started 重起；完成分支在同条件下把 seconds 置 0 不写入。回归 sup01.workgap 两条用例分别覆盖两半，两处变异各报 3600 与 3602 秒。"
     }
   ]
 }
