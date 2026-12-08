@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -90,10 +91,11 @@ type API struct {
 	ToolUsage       toolbudget.Usage
 	WorkspacesPath  string
 	ConnectionsPath string
-	// KeychainLookup resolves a connection credential reference. It is a field
-	// so the probe's credential source stays injectable: a test supplies its
-	// own map, and the shell supplies the real keychain reader.
-	KeychainLookup        connections.KeychainLookup
+	// CredentialLookup resolves a connection credential reference. The schema
+	// only accepts an environment variable name as a reference, so the natural
+	// implementation reads the process environment; it is a field so the probe's
+	// credential source stays injectable for tests.
+	CredentialLookup      connections.KeychainLookup
 	LayoutRulesPath       string
 	LayoutJournalPath     string
 	TasksPath             string
@@ -2399,14 +2401,17 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// The probe still decides nothing about where a credential lives: this
-		// command supplies the keychain lookup, and the probe refuses with its own
-		// sentence when the reference is unset or the value is missing.
-		result, err := connections.ProbeWithDefaults(context.Background(), chosen, a.KeychainLookup)
+		// command supplies the lookup, and the probe refuses with its own sentence
+		// when the reference is unset or the value is missing.
+		result, err := connections.ProbeWithDefaults(context.Background(), chosen, a.CredentialLookup)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			// A refusal is still an answer the page has to render: it shows a
+			// status word and a sentence, so the category travels with it instead of
+			// being folded into one 400.
+			writeJSON(w, buildConnectionProbeReceipt(chosen.ID, result, err))
 			return
 		}
-		writeJSON(w, result)
+		writeJSON(w, buildConnectionProbeReceipt(chosen.ID, result, nil))
 		return
 	case "update_current_version":
 		writeJSON(w, a.Version)
@@ -2675,6 +2680,85 @@ func writeTaskError(w http.ResponseWriter, err error) {
 		return
 	}
 	writeCommandError(w, "read_only", err.Error())
+}
+
+// connectionProbeReceipt is the shape the connections page reads: it names the
+// connection, its status word, the sentence to show, and the balance it could
+// actually read. ProbeResult alone carries none of the first three — the page
+// keys its per-row cache on connection_id, so answering with the raw result
+// left every row unlabelled.
+type connectionProbeReceipt struct {
+	ConnectionID   string                `json:"connection_id"`
+	CheckedAtMS    int64                 `json:"checked_at_ms"`
+	Status         string                `json:"status"`
+	FailureCode    *string               `json:"failure_code"`
+	ServiceVersion *string               `json:"service_version"`
+	Reason         string                `json:"reason"`
+	ModelsVerified bool                  `json:"models_verified"`
+	UsageVerified  bool                  `json:"usage_verified"`
+	Balance        *connectionProbeMoney `json:"balance"`
+}
+
+type connectionProbeMoney struct {
+	Amount  float64 `json:"amount"`
+	Unit    string  `json:"unit"`
+	RawText string  `json:"raw_text"`
+	Plan    string  `json:"plan"`
+}
+
+// connectionProbeReceipt keeps the failure categories the probe classifies. A
+// 401 and an unreachable host are both "the probe failed", but the user's next
+// step differs: fix the credential, or fix the address.
+func buildConnectionProbeReceipt(id string, result connections.ProbeResult, err error) connectionProbeReceipt {
+	receipt := connectionProbeReceipt{ConnectionID: id, CheckedAtMS: time.Now().UnixMilli()}
+	if err != nil {
+		category := connections.FailureOf(err)
+		status, code := "error", "probe_failed"
+		switch category {
+		case connections.ProbeFailedAuth:
+			status, code = "auth_failed", "unauthorized"
+		case connections.ProbeFailedPermission:
+			status, code = "permission_denied", "forbidden"
+		case connections.ProbeFailedOffline:
+			status, code = "offline", "unreachable"
+		case connections.ProbeFailedCredential:
+			status, code = "auth_failed", "credential_unavailable"
+		}
+		receipt.Status = status
+		receipt.FailureCode = &code
+		receipt.Reason = err.Error()
+		return receipt
+	}
+	receipt.Status = "readable"
+	if result.Balance != nil {
+		amount := *result.Balance
+		receipt.Balance = &connectionProbeMoney{Amount: amount, Unit: result.Unit, RawText: probeMoneyText(amount, result.Unit), Plan: result.Plan}
+		receipt.UsageVerified = true
+	}
+	switch {
+	case receipt.Balance != nil && result.Plan != "":
+		receipt.Reason = "服务状态可读；余额/用量已核实（" + receipt.Balance.RawText + "），套餐为 " + result.Plan + "。"
+	case receipt.Balance != nil:
+		receipt.Reason = "服务状态可读；余额/用量已核实（" + receipt.Balance.RawText + "）。"
+	case result.Refreshed:
+		receipt.Reason = "令牌已刷新；连接没有声明余额读取，用量保持未核实。"
+	default:
+		receipt.Reason = "服务状态可读；连接没有声明余额读取，用量保持未核实。"
+	}
+	if result.PlanMissing {
+		receipt.Reason += " 声明的套餐路径没有读数，未显示套餐。"
+	}
+	return receipt
+}
+
+// probeMoneyText renders the reading exactly as the page shows it. The number
+// is formatted without an exponent so a large balance does not become "1e+06".
+func probeMoneyText(amount float64, unit string) string {
+	text := strconv.FormatFloat(amount, 'f', -1, 64)
+	if unit == "" {
+		return text
+	}
+	return text + " " + unit
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

@@ -192,7 +192,11 @@ func main() {
 	// The connection probe borrows the keychain reader the notification path
 	// already uses: one credential backend, not a second convention for the
 	// same namespace.
-	api.KeychainLookup = func(name string) (string, bool) { return remote.SecretRead(name) }
+	// A connection credential reference is an environment variable name — the
+	// schema refuses any other kind — so the probe reads the process
+	// environment. Reading the keychain here would look correct and never
+	// resolve a stored reference.
+	api.CredentialLookup = func(name string) (string, bool) { return os.LookupEnv(name) }
 	if *receipt {
 		api.OnSnapshot = func(tasks int) {
 			fmt.Printf("UI_RECEIPT {\"command\":\"schedule_snapshot\",\"tasks\":%d}\n", tasks)

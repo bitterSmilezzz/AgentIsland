@@ -789,11 +789,21 @@ func TestConnectionCommandsRoundTripThroughTheBridge(t *testing.T) {
 	}
 
 	// The probe is wired now. This connection declares no quota and no refresh,
-	// so the probe says there is nothing to ask instead of reporting a service
-	// state it never read. A refusal with its own sentence is the honest answer.
-	probe := call("connection_test", "{\"id\":\""+id+"\"}")
-	if probe.Code != http.StatusBadRequest || !strings.Contains(probe.Body.String(), "无可探测内容") {
+	// so the probe says there is nothing to ask. A refusal is still a receipt the
+	// page renders: status "error" plus the sentence, not a transport error.
+	probe := call("connection_test", `{"id":"`+id+`"}`)
+	if probe.Code != http.StatusOK {
 		t.Fatalf("probe without a declared source: %d %s", probe.Code, probe.Body.String())
+	}
+	var receipt struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(probe.Body.Bytes(), &receipt); err != nil {
+		t.Fatalf("probe receipt: %v %s", err, probe.Body.String())
+	}
+	if receipt.Status != "error" || !strings.Contains(receipt.Reason, "无可探测内容") {
+		t.Fatalf("a connection with nothing to ask: %+v", receipt)
 	}
 
 	removed := parse(call("connection_remove", "{\"id\":\""+id+"\",\"expectedRevision\":1}"))

@@ -59,7 +59,7 @@ func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
 	// The lookup is the injection point: this command supplies the keychain
 	// reader, and the value never reaches the connection file.
 	lookups := []string{}
-	api.KeychainLookup = func(name string) (string, bool) {
+	api.CredentialLookup = func(name string) (string, bool) {
 		lookups = append(lookups, name)
 		if name == "FIXTURE_AUTH" {
 			return "fixture-access-token", true
@@ -72,19 +72,38 @@ func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
 		t.Fatalf("probe: %d %s", probe.Code, probe.Body.String())
 	}
 	var result struct {
-		Balance   *float64 `json:"Balance"`
-		Unit      string   `json:"Unit"`
-		Plan      string   `json:"Plan"`
-		Refreshed bool     `json:"Refreshed"`
+		ConnectionID  string `json:"connection_id"`
+		CheckedAtMS   int64  `json:"checked_at_ms"`
+		Status        string `json:"status"`
+		Reason        string `json:"reason"`
+		UsageVerified bool   `json:"usage_verified"`
+		Balance       *struct {
+			Amount  float64 `json:"amount"`
+			Unit    string  `json:"unit"`
+			RawText string  `json:"raw_text"`
+			Plan    string  `json:"plan"`
+		} `json:"balance"`
 	}
 	if err := json.Unmarshal(probe.Body.Bytes(), &result); err != nil {
 		t.Fatalf("probe response: %v %s", err, probe.Body.String())
 	}
-	if result.Balance == nil || *result.Balance != 12.5 {
-		t.Fatalf("the balance must come back as a reading: %+v", result)
+	// The page reads these keys by name. Answering with the probe's own struct
+	// (Balance/Unit/Plan/Refreshed) looked fine in Go and left every row in the
+	// interface unlabelled, because it keys its per-row cache on connection_id.
+	if result.ConnectionID != id {
+		t.Fatalf("the receipt must name the connection it probed, got %q want %q", result.ConnectionID, id)
 	}
-	if result.Plan != "fixture-plan" || result.Refreshed {
-		t.Fatalf("plan and refresh flag: %+v", result)
+	if result.Status != "readable" || result.CheckedAtMS <= 0 {
+		t.Fatalf("a successful probe is readable and carries a timestamp: %+v", result)
+	}
+	if result.Balance == nil || result.Balance.Amount != 12.5 || result.Balance.Unit != "" {
+		t.Fatalf("the balance must come back as a reading: %+v", result.Balance)
+	}
+	if result.Balance.RawText != "12.5" {
+		t.Fatalf("the raw text is what the page prints, got %q", result.Balance.RawText)
+	}
+	if result.Balance.Plan != "fixture-plan" || !result.UsageVerified || !strings.Contains(result.Reason, "已核实") {
+		t.Fatalf("plan, verification flag and sentence: %+v", result)
 	}
 	if len(lookups) != 1 || lookups[0] != "FIXTURE_AUTH" {
 		t.Fatalf("the probe must read exactly the declared reference, got %v", lookups)
@@ -145,12 +164,30 @@ func TestConnectionTestKeepsItsRefusalsDistinct(t *testing.T) {
 	if err := json.Unmarshal(saved.Body.Bytes(), &snapshot); err != nil || len(snapshot.Items) != 1 {
 		t.Fatalf("save response: %v", err)
 	}
-	api.KeychainLookup = func(string) (string, bool) { return "", false }
+	api.CredentialLookup = func(string) (string, bool) { return "", false }
 	refused := call("connection_test", "{\"id\":\""+snapshot.Items[0].ID+"\"}")
 	// The sentence names the reference: "读取凭据 ABSENT_REF 失败". The token
 	// exchange must never have run, which is the part that matters — asking the
 	// upstream without a token would surface its 401 and hide the real cause.
-	if refused.Code != http.StatusBadRequest || !strings.Contains(refused.Body.String(), "读取凭据") {
-		t.Fatalf("a missing credential: %d %s", refused.Code, refused.Body.String())
+	// A refusal is still a receipt the page renders: the status word picks the
+	// label, and the sentence names the reference. The token exchange must never
+	// have run — asking the upstream without a token would surface its 401 and
+	// hide the real cause.
+	if refused.Code != http.StatusOK {
+		t.Fatalf("a refusal is a receipt, not a transport error: %d %s", refused.Code, refused.Body.String())
+	}
+	var receipt struct {
+		Status      string  `json:"status"`
+		FailureCode *string `json:"failure_code"`
+		Reason      string  `json:"reason"`
+	}
+	if err := json.Unmarshal(refused.Body.Bytes(), &receipt); err != nil {
+		t.Fatalf("refusal receipt: %v %s", err, refused.Body.String())
+	}
+	if receipt.Status != "auth_failed" || receipt.FailureCode == nil || *receipt.FailureCode != "credential_unavailable" {
+		t.Fatalf("a missing credential is an auth failure: %+v", receipt)
+	}
+	if !strings.Contains(receipt.Reason, "读取凭据") {
+		t.Fatalf("the sentence names the reference: %q", receipt.Reason)
 	}
 }

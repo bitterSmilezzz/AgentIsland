@@ -32,6 +32,49 @@ type ProbeResult struct {
 	Refreshed   bool
 }
 
+// ProbeFailure is the category a refusal belongs to. The interface shows a
+// different word for each — 鉴权失败、无读取权限、不可达 — and inferring the
+// category from the sentence would break the moment a sentence is reworded.
+type ProbeFailure string
+
+const (
+	ProbeFailedAuth       ProbeFailure = "auth_failed"
+	ProbeFailedPermission ProbeFailure = "permission_denied"
+	ProbeFailedOffline    ProbeFailure = "offline"
+	ProbeFailedCredential ProbeFailure = "credential_unavailable"
+	ProbeFailedOther      ProbeFailure = "error"
+)
+
+// FailureError carries a category with the sentence the user reads.
+func (f ProbeFailure) FailureError(message string) error {
+	return probeError{Category: f, Message: message}
+}
+
+type probeError struct {
+	Category ProbeFailure
+	Message  string
+}
+
+func (e probeError) Error() string { return e.Message }
+
+func (e probeError) Is(target error) bool {
+	other, ok := target.(probeError)
+	return ok && other.Category == e.Category
+}
+
+// FailureOf reports the category of a refusal. Unclassified errors are
+// ProbeFailedOther rather than a guess.
+func FailureOf(err error) ProbeFailure {
+	if err == nil {
+		return ""
+	}
+	var failure probeError
+	if errors.As(err, &failure) {
+		return failure.Category
+	}
+	return ProbeFailedOther
+}
+
 // RefreshTokenFunc reads a secret by the reference the connection declares.
 // It is a parameter so this package never reads the environment or a keychain
 // itself: the caller decides what a reference resolves to.
@@ -52,7 +95,7 @@ type TokenExchanger func(ctx context.Context, target *url.URL, clientID, refresh
 func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Getter, exchange TokenExchanger) (ProbeResult, error) {
 	var result ProbeResult
 	if item.Quota == nil && item.Refresh == nil {
-		return result, errors.New("该连接没有声明余额或令牌刷新，无可探测内容")
+		return result, ProbeFailedOther.FailureError("该连接没有声明余额或令牌刷新，无可探测内容")
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -71,7 +114,7 @@ func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Gett
 		}
 		value, err := read(item.CredentialRef.Name)
 		if err != nil {
-			return result, fmt.Errorf("读取凭据 %s 失败", item.CredentialRef.Name)
+			return result, ProbeFailedCredential.FailureError(fmt.Sprintf("读取凭据 %s 失败", item.CredentialRef.Name))
 		}
 		access = strings.TrimSpace(value)
 	}
@@ -120,7 +163,7 @@ func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Gett
 	}
 	response, err := get(request)
 	if err != nil {
-		return result, errors.New("余额查询请求失败")
+		return result, ProbeFailedOffline.FailureError("余额查询请求失败")
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, probeMaxBody))
@@ -128,7 +171,14 @@ func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Gett
 		return result, errors.New("余额查询响应不可读")
 	}
 	if response.StatusCode != http.StatusOK {
-		return result, fmt.Errorf("余额查询返回 %d", response.StatusCode)
+		category := ProbeFailedOther
+		switch response.StatusCode {
+		case http.StatusUnauthorized:
+			category = ProbeFailedAuth
+		case http.StatusForbidden:
+			category = ProbeFailedPermission
+		}
+		return result, category.FailureError(fmt.Sprintf("余额查询返回 %d", response.StatusCode))
 	}
 	return result, readQuota(body, item.Quota, &result)
 }
