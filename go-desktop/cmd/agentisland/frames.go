@@ -52,6 +52,44 @@ func (f wailsFrames) SetFrame(frame placement.Frame) error {
 	return nil
 }
 
+// chooseScreen picks the screen a placement mode names.
+//
+// The three modes are the settings a user can pick: put the island on a screen
+// other than the built-in one, force the built-in (primary) screen, or — the
+// default — the screen containing the given point. Resolution is intentionally
+// forgiving: a machine with no external display falls back to the built-in one
+// rather than reporting nothing, because a placement that silently does nothing
+// looks like a bug to the user. When macOS reports no primary screen the first
+// entry stands in; a caller that got an empty list must not reach here.
+func chooseScreen(screens []*application.Screen, primary *application.Screen, mode string, x, y float64) *application.Screen {
+	if len(screens) == 0 {
+		return nil
+	}
+	chosen := primary
+	if chosen == nil {
+		chosen = screens[0]
+	}
+	switch mode {
+	case "externalScreen":
+		for _, screen := range screens {
+			if !screen.IsPrimary {
+				return screen
+			}
+		}
+		return chosen
+	case "builtInScreen", "mainScreen":
+		return chosen
+	default:
+		for _, screen := range screens {
+			area := screen.WorkArea
+			if x >= float64(area.X) && x <= float64(area.X+area.Width) && y >= float64(area.Y) && y <= float64(area.Y+area.Height) {
+				return screen
+			}
+		}
+		return chosen
+	}
+}
+
 func (f wailsFrames) WorkArea(mode string, x, y float64) (placement.Area, bool) {
 	type areaResult struct {
 		area placement.Area
@@ -62,32 +100,7 @@ func (f wailsFrames) WorkArea(mode string, x, y float64) (placement.Area, bool) 
 		if len(screens) == 0 {
 			return areaResult{ok: false}
 		}
-		chosen := f.app.Screen.GetPrimary()
-		if chosen == nil {
-			chosen = screens[0]
-		}
-		switch mode {
-		case "externalScreen":
-			for _, screen := range screens {
-				if !screen.IsPrimary {
-					chosen = screen
-					break
-				}
-			}
-		case "builtInScreen", "mainScreen":
-			chosen = f.app.Screen.GetPrimary()
-			if chosen == nil {
-				chosen = screens[0]
-			}
-		default:
-			for _, screen := range screens {
-				area := screen.WorkArea
-				if x >= float64(area.X) && x <= float64(area.X+area.Width) && y >= float64(area.Y) && y <= float64(area.Y+area.Height) {
-					chosen = screen
-					break
-				}
-			}
-		}
+		chosen := chooseScreen(screens, f.app.Screen.GetPrimary(), mode, x, y)
 		area := chosen.WorkArea
 		return areaResult{placement.Area{X: float64(area.X), Y: float64(area.Y), W: float64(area.Width), H: float64(area.Height)}, true}
 	})
