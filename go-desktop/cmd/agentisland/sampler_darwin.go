@@ -96,22 +96,27 @@ import (
 	"agentisland.local/desktop/internal/engine"
 )
 
+type processObservation struct {
+	pid   int
+	start uint64
+	state engine.SustainedObservation
+}
+
 type processSampler struct {
-	mu         sync.Mutex
-	last       map[int]sampleMark
-	lastTime   time.Time
-	profiles   []agents.AgentProfile
-	table      []trees.Hit
-	apps       *installed.Apps
-	cliNames   []string
-	codexHome  string
-	claudeHome string
-	agentHome  string
-	catalog    sessioncatalog.Store
-	catalogAt  time.Time
-	lastWrite  map[string]int64
-	observed   map[string]time.Time
-	high       map[string]time.Time
+	mu           sync.Mutex
+	last         map[int]sampleMark
+	lastTime     time.Time
+	profiles     []agents.AgentProfile
+	table        []trees.Hit
+	apps         *installed.Apps
+	cliNames     []string
+	codexHome    string
+	claudeHome   string
+	agentHome    string
+	catalog      sessioncatalog.Store
+	catalogAt    time.Time
+	lastWrite    map[string]int64
+	observations map[string]processObservation
 	// memoryGrowth keeps one bounded RSS series per profile so the sustained
 	// growth rule can be evaluated. Steady high RSS must never score here.
 	memoryGrowth map[string]*engine.MemoryGrowthWindow
@@ -181,7 +186,7 @@ func newProcessSampler(codexHome, agentHome string) *processSampler {
 		usageDB["minimaxcode"] = tokens.Database{Path: filepath.Join(agentHome, ".minimax", "v2", "sqlite", "runtime-state.sqlite"), Schema: "minimax"}
 	}
 	return &processSampler{
-		last: map[int]sampleMark{}, observed: map[string]time.Time{}, high: map[string]time.Time{},
+		last: map[int]sampleMark{}, observations: map[string]processObservation{},
 		memoryGrowth: map[string]*engine.MemoryGrowthWindow{},
 		profiles:     profiles, cliNames: cliNames, apps: installed.New(cliNames),
 		tokenRoots: roots, usageDB: usageDB, tokenUsage: map[string]*engine.TokenUsage{},
@@ -399,9 +404,6 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 		s.lastTime = now
 	}
 	delta := now.Sub(s.lastTime).Seconds()
-	if delta <= 0 {
-		delta = 1
-	}
 	n := float64(runtime.NumCPU())
 	next := map[int]sampleMark{}
 	nextValid := map[int]bool{}
@@ -543,6 +545,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 			}
 		}
 		if !matched {
+			delete(s.observations, profile.ID)
 			// Editor-hosted agents have no process of their own; their session store
 			// is the only evidence, and only while it is fresh.
 			probe, sessionMod := s.sessionOnlyProbe(profile.ID)
@@ -559,24 +562,26 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 			continue
 		}
 		seen[profile.ID] = true
-		cpu := values[sample.pid]
+		cpu, cpuValid := values[sample.pid]
 		usage := s.tokenUsage[profile.ID]
-		if _, ok := s.observed[profile.ID]; !ok {
-			s.observed[profile.ID] = now
-		}
-		if cpu >= current.RunawayCPUThreshold {
-			if _, ok := s.high[profile.ID]; !ok {
-				s.high[profile.ID] = now
+		var hung *bool
+		var observedCPU *float64
+		if cpuValid {
+			observedCPU = &cpu
+			observation := s.observations[profile.ID]
+			if observation.pid != sample.pid || observation.start != sample.start {
+				observation = processObservation{pid: sample.pid, start: sample.start}
 			}
+			window := time.Duration(current.RunawayDurationThreshold * float64(time.Second))
+			// The wall clock captures a pause across system sleep even if the
+			// monotonic clock used by the CPU delta stopped during that pause.
+			stamp := now.Round(0)
+			observation.state.Observe(stamp, cpu, current.RunawayCPUThreshold, window)
+			hung = observation.state.Verdict(stamp, window)
+			s.observations[profile.ID] = observation
 		} else {
-			delete(s.high, profile.ID)
+			delete(s.observations, profile.ID)
 		}
-		var highSince *time.Time
-		if value, ok := s.high[profile.ID]; ok {
-			highSince = &value
-		}
-		observed := s.observed[profile.ID]
-		hung := engine.IsHung(&observed, highSince, now, time.Duration(current.RunawayDurationThreshold*float64(time.Second)))
 		window := s.memoryGrowth[profile.ID]
 		if window == nil {
 			window = &engine.MemoryGrowthWindow{}
@@ -584,7 +589,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 		}
 		growth := window.Observe(sample.pid, sample.memory, now)
 		snapshot := engine.MakeSnapshot(profile, profile.Glyph, profile.Emoji, profile.CPUFloor, current.CPUThreshold, sample.pid, cpu, sample.memory, hung, usage)
-		snapshot.Health = engine.EvaluateHealthWithGrowth(true, hung, &cpu, snapshot.MemoryText, growth)
+		snapshot.Health = engine.EvaluateHealthWithGrowth(true, hung, observedCPU, snapshot.MemoryText, growth)
 		snapshot.MemoryGrowth = &growth
 		var probe sessionprobe.Probe
 		var sessionMod int64
@@ -646,8 +651,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 	s.lastTime = now
 	for _, profile := range s.profiles {
 		if !seen[profile.ID] {
-			delete(s.observed, profile.ID)
-			delete(s.high, profile.ID)
+			delete(s.observations, profile.ID)
 			delete(s.taskActivity.spans, profile.ID)
 			installedValue := s.apps.IsInstalled(profile.BundleIDs, profile.ProcessNames)
 			offline := engine.MakeOffline(profile, installedValue)

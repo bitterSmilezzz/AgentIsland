@@ -45,3 +45,16 @@ for (const kind of ['answer', 'plan_approval', 'result_review']) {
 assert.match(taskGateNotice({kind:'plan_approval',observed:true}), /未提供方案正文/);
 assert.match(taskGateNotice({kind:'answer',observed:true}), /来源工具/);
 console.log('PASS: manual and legacy gates do not claim source approval or unavailable tool content');
+
+// Render each state on its own so a label from another row cannot satisfy the assertion.
+for (const [state, manualResolution, label] of [
+  ['expired', false, '已过期'],
+  ['open', false, '待处理'],
+  ['resolved', false, '来源已处理'],
+  ['resolved', true, '本地已处理'],
+]) {
+  const attentions = [{ run_id: 'old', kind: 'answer', state, manual_resolution: manualResolution }];
+  const markup = renderTaskHistory({ runs: [historical], artifacts: [], attentions }, 'task');
+  assert.match(markup, new RegExp('<p>待回答 · ' + label + '</p>'), 'task history must display ' + label);
+}
+console.log('PASS: task history distinguishes expired, open, source and local resolution');
