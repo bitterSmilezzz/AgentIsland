@@ -70,7 +70,13 @@ func (a *taskActivity) observe(snapshot *engine.Snapshot, process processSample,
 			if recentWrite {
 				snapshot.Level, snapshot.LevelLabel = "completed", "已完成"
 				if !span.started.IsZero() {
+					/* The same gap rule as the working branch: a span that began before
+					 * a silence longer than the hold window did not run continuously,
+					 * so its length is not a work duration and must not be recorded. */
 					seconds := now.Sub(span.started).Seconds()
+					if !span.lastSignal.IsZero() && now.Sub(span.lastSignal).Seconds() > holdSeconds {
+						seconds = 0
+					}
 					if a.recordCompletion(id, signal.Fingerprint, seconds, now) {
 						a.emitEvent(events.Event{ID: eventIdentity(id, "completed", signal.Fingerprint), AgentID: id, AgentName: snapshot.Name, EventType: "completed", Timestamp: now.UnixMilli(), Duration: seconds})
 					}
@@ -85,6 +91,13 @@ func (a *taskActivity) observe(snapshot *engine.Snapshot, process processSample,
 	}
 
 	if snapshot.Level == "working" {
+		/* A reading gap is not work. The span clock only means "seen working
+		 * continuously", so a silence longer than the hold window restarts it —
+		 * otherwise a sleep or a paused sampler is billed as labour and every
+		 * duration report inflates. The same rule the hung verdict already uses. */
+		if !span.lastSignal.IsZero() && now.Sub(span.lastSignal).Seconds() > holdSeconds {
+			span.started = time.Time{}
+		}
 		if span.started.IsZero() {
 			span.started = now
 		}
