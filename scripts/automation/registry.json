@@ -445,9 +445,10 @@
         "task03.lifecycle",
         "task03.lease",
         "task03.authorizationui",
-        "task03.recovery"
+        "task03.recovery",
+        "task03.reportline"
       ],
-      "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。缺的是运行本身：阶段机、runner 口令握手、启动、监督、汇报、重启回收、租约、运行记录八组判据（Rust 侧 task03.lifecycle 到 task03.runrecord）在 Go 侧零实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec，即没有任何 agent 进程启动路径。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。",
+      "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。缺的是运行本身：阶段机、runner 口令握手、启动、监督、汇报、重启回收、租约、运行记录八组判据（Rust 侧 task03.lifecycle 到 task03.runrecord）在 Go 侧零实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec，即没有任何 agent 进程启动路径。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。 runner 汇报行协议也已移植并由 task03.reportline 覆盖（三种句子、整行拒绝、认领版本拒零与前导零、超长行），三处可编译变异各被拒。",
       "status": "partial"
     },
     "TASK-05": {
@@ -6862,6 +6863,36 @@
         "三处可编译变异各被具体用例拒绝：用 pid 代替租约 → TestAFreshLeaseKeepsTheRunEvenWithoutAPID；边界改成不含等号 → TestTheLeaseBoundaryIsInclusive；未知阶段猜成执行中 → TestAnUnrecognisedStageIsNotGuessed。",
         "范围：只有判据，谁在续租与谁调用回收随执行体形态而定，见 docs/spec/待决项对照.md 第四节。"
       ]
+    },
+    "task03.reportline": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestTheThreeDeclaredSentencesParse|TestAnythingElseIsRefusedWhole|TestClaimVersionsRefuseZeroAndLeadingZeroes|TestAnOversizedLineIsRefusedBeforeParsing|TestATrailingNewline)",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/report.go",
+        "go-core/managedrun/report_test.go"
+      ],
+      "source": [
+        "2026-12-09 runner 回给启动器的汇报协议此前 Go 侧零实现：启动器只能被动观察退出状态，进程「想说」什么看不见。按归档 managed_run_report.rs 移植一个刻意贫瘠的行协议——只有三种句子（HB、RESULT ok、RESULT failed detail），不认识就整行拒绝，绝不尽力而为。",
+        "每条句子必须带认领版本：机器掉线被别的机器接管后，旧机器仍连着管道仍能说话，带上版本才拦得住它。认领版本只收十进制且拒绝前导零与 0——03 与 3 是同一个数却意味着两个发送方，这种发散在入口掐掉。单行上限 8 KiB。",
+        "五组用例覆盖三类合法句子（含空原因的失败）、十三种必须整行拒绝的输入、前导零与 0、超长行、行尾换行不影响解析。",
+        "三处可编译变异各被具体用例拒绝：把「RESULT 3 ok extra」读成成功、接受前导零、接受 0 号认领。",
+        "范围：只有解析判据。谁产出这些行、由谁按认领版本拒绝，随执行体形态而定（见 docs/spec/待决项对照.md 第四节）。"
+      ]
     }
   },
   "agents": {
@@ -7101,7 +7132,8 @@
       "sup01.workgap",
       "task03.lifecycle",
       "task03.lease",
-      "task03.recovery"
+      "task03.recovery",
+      "task03.reportline"
     ],
     "browser": [
       "not01.latencyui",
@@ -7354,7 +7386,8 @@
       "sup01.workgap",
       "task03.lifecycle",
       "task03.lease",
-      "task03.recovery"
+      "task03.recovery",
+      "task03.reportline"
     ],
     "client": [
       "task04.claudeplanclient"
