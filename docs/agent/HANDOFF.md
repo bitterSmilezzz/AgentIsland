@@ -15,11 +15,11 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | 补四处零断言：任务归档写入（`task01.archivewrite`）、配置热加载后的令牌吊销（`sec01.tokenrotation`，真实缺陷——`ApplyConfig` 不重建 `s.tokens`，被删掉的密钥仍能过鉴权）、多屏选屏（`sup05.multiscreen`）与岛内快速中断（`sup05.islandmotion`）。另撤回 `docs/spec/未做项论证.md` 里已证伪的「40 项 partial 全部落在里面」，新增「断言层缺口」一节。GW-10 的可注册中间件链与预热启用仍待验。 |
+| 最近的改动 | 补六处零断言并修一个真实缺陷：任务归档写入（`task01.archivewrite`）、配置热加载后的令牌吊销（`sec01.tokenrotation`——`ApplyConfig` 不重建 `s.tokens`，被删掉的密钥仍能过鉴权）、多屏选屏（`sup05.multiscreen`）、岛内快速中断（`sup05.islandmotion`）、CPU 与内存证据不互相覆盖（`sup04.separate`）、贴边轮廓镜像（`sup05.edgeshape`）；缺陷是采样器的卡死判据没有观测间隔重置（BUG-057，`sup04.continuous`）。另撤回 `docs/spec/未做项论证.md` 里已证伪的「40 项 partial 全部落在里面」，把剩余项重写成逐条可推进清单。GW-10 的可注册中间件链与预热启用仍待验。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `e5469220` 的 macOS `ci` 222/222、`package` 3/3，两份 `failed_or_blocked` 均为空，媒体与治理顺序门禁均通过。[GitHub Actions 回执](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48078755419) |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 231 条。`fast` 205、`ci` 225。 |
+| 检查项 | 234 条。`fast` 208、`ci` 228。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
