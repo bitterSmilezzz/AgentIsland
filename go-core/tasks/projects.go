@@ -203,8 +203,24 @@ func (s WriteStore) ChecklistAdd(taskID, artifactID, title string, revision uint
 	})
 }
 
+// checklistStatusValid mirrors the three values of the archived CheckStatus
+// enum. Rust refuses an unknown status while decoding the request, so a bad
+// value never reaches a write; Go takes a plain string, and without this check
+// any spelling (including "pending " or "passed!" ) would be persisted into
+// tasks.v1.json and read back by the interface as an unrecognised row.
+func checklistStatusValid(status string) bool {
+	switch status {
+	case "pending", "passed", "failed":
+		return true
+	}
+	return false
+}
+
 // ChecklistMark mirrors tasks::Store::mark_artifact_checklist_item.
 func (s WriteStore) ChecklistMark(taskID, artifactID, itemID, status string, revision uint64, now int64) (Data, error) {
+	if !checklistStatusValid(status) {
+		return Data{}, fail("invalid_input", "验证项状态只能是待验、通过或未通过")
+	}
 	return s.edit(revision, func(data *Data) error {
 		task, _, err := s.taskAt(data, taskID)
 		if err != nil {
