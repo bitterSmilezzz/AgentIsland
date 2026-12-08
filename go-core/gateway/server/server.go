@@ -135,6 +135,12 @@ func (s *Server) Config() config.Config {
 	return s.cfg
 }
 
+func (s *Server) upstream(name string) config.Upstream {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.upstreams[name]
+}
+
 // ApplyConfig replaces the configuration this server runs with.
 //
 // What it can change while running: the upstream table, the token policies and
@@ -164,18 +170,26 @@ func (s *Server) ApplyConfig(cfg config.Config) error {
 		}
 		upstreams[u.Name] = u
 	}
+	// s.tokens is the authentication table, not a cache of the policies: New
+	// builds it once and auth() never reads cfg. A hot apply that rebuilt only
+	// the policies would keep accepting a secret whose hash the operator just
+	// removed, and would never authenticate the one that replaced it — so
+	// revocation would look like it worked while the revoked secret stayed live.
 	policies := make(map[string]gateway.TokenPolicy, len(cfg.Tokens))
+	tokens := make(map[string]string, len(cfg.Tokens))
 	for _, tk := range cfg.Tokens {
 		policy, err := tk.Policy(0)
 		if err != nil {
 			return err
 		}
 		policies[tk.ID] = policy
+		tokens[tk.Hash] = tk.ID
 	}
 	s.mu.Lock()
 	s.cfg = cfg
 	s.upstreams = upstreams
 	s.policies = policies
+	s.tokens = tokens
 	s.groupBudgets = groupBudgetTable(cfg)
 	s.routeBudgets = routeBudgetTable(cfg)
 	s.mu.Unlock()
@@ -221,14 +235,14 @@ func sameRouting(current, next config.Config) bool {
 func (s *Server) UseRedactionStore(dir string, key []byte) error {
 	if dir == "" {
 		s.redactions = nil
-		s.redact = redact.New(redact.Config{Policies: s.cfg.Redaction.Policies})
+		s.redact = redact.New(redact.Config{Policies: s.Config().Redaction.Policies})
 		return nil
 	}
 	if len(key) == 0 {
 		return redactstore.ErrNoKey
 	}
 	s.redactions = redactstore.Open(dir, key)
-	s.redact = redact.New(redact.Config{Policies: s.cfg.Redaction.Policies, Format: func(kind redact.Kind, n int) string {
+	s.redact = redact.New(redact.Config{Policies: s.Config().Redaction.Policies, Format: func(kind redact.Kind, n int) string {
 		return fmt.Sprintf("[[%s_%s_%d]]", strings.ToUpper(string(kind)), s.instance, n)
 	}})
 	return nil
@@ -357,7 +371,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"status": "ok", "config_version": s.cfg.SchemaVersion, "ledger_ok": s.ledger != nil,
+		"status": "ok", "config_version": s.Config().SchemaVersion, "ledger_ok": s.ledger != nil,
 	})
 }
 
@@ -376,7 +390,10 @@ func (s *Server) auth(r *http.Request) (string, bool) {
 		return "", false
 	}
 	sum := sha256.Sum256([]byte(secret))
-	id, ok := s.tokens["sha256:"+hex.EncodeToString(sum[:])]
+	key := "sha256:" + hex.EncodeToString(sum[:])
+	s.mu.Lock()
+	id, ok := s.tokens[key]
+	s.mu.Unlock()
 	return id, ok
 }
 
@@ -387,7 +404,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	models := []map[string]string{}
-	for _, route := range s.cfg.Routes {
+	for _, route := range s.Config().Routes {
 		models = append(models, map[string]string{"id": route.Model, "object": "model"})
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -577,7 +594,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			return
 		}
 		attempts++
-		up := s.upstreams[member.Name]
+		up := s.upstream(member.Name)
 		to := config.ProtocolOf(up)
 		// A member may spell the same model differently. The ledger keeps
 		// recording the route's model — that is what the price table prices — while
@@ -621,7 +638,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 		// a request that was never sent.
 		out := payload
 		var restorer *restorer
-		if s.cfg.Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
+		if s.Config().Redaction.Enabled && r.Header.Get("X-AgentIsland-No-Redact") != "1" {
 			s.redactMu.Lock()
 			redacted, result, err := RedactJSON(payload, s.redact)
 			s.redactMu.Unlock()
@@ -745,6 +762,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 }
 
 func (s *Server) findRoute(model, token string) *config.Route {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for i := range s.cfg.Routes {
 		r := &s.cfg.Routes[i]
 		if r.Model != model {
@@ -951,7 +970,8 @@ func (s *Server) writeJSONAnswer(w http.ResponseWriter, body io.Reader, from, to
 // Serve starts the loopback listener. A second instance on the same state
 // directory is rejected by the caller-supplied single-instance lock.
 func (s *Server) Serve() error {
-	addr := fmt.Sprintf("%s:%d", s.cfg.Listen.Host, s.cfg.Listen.Port)
+	listen := s.Config().Listen
+	addr := fmt.Sprintf("%s:%d", listen.Host, listen.Port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err

@@ -199,7 +199,7 @@ func (s *Server) serveEndpoint(w http.ResponseWriter, r *http.Request, ep gatewa
 			return
 		}
 		attempts++
-		up := s.upstreams[member.Name]
+		up := s.upstream(member.Name)
 		if config.ProtocolOf(up) != gateway.ProtocolChat {
 			// An endpoint route must declare OpenAI-compatible members. A mixed
 			// route is a configuration error, not a reason to try a member that
@@ -288,7 +288,7 @@ func (s *Server) prepareEndpointRequest(body []byte, r *http.Request, ep gateway
 	if ep.Request == gateway.EndpointShapeMultipart {
 		request.ContentType = r.Header.Get("Content-Type")
 	}
-	if !s.cfg.Redaction.Enabled || r.Header.Get("X-AgentIsland-No-Redact") == "1" {
+	if !s.Config().Redaction.Enabled || r.Header.Get("X-AgentIsland-No-Redact") == "1" {
 		return requested, request, 0, ""
 	}
 	if ep.Request == gateway.EndpointShapeMultipart {

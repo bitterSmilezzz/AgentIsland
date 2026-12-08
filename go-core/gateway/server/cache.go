@@ -19,7 +19,7 @@ const cacheUpstream = gateway.CacheUpstreamSentinel
 // and routes, so swapping an upstream URL or changing a route strategy kept
 // the same label and the cache served answers the new config would not produce.
 func (s *Server) cacheRevision() string {
-	return config.Revision(s.cfg)
+	return config.Revision(s.Config())
 }
 
 // lookupCache asks for a stored answer and, on a hit, writes it to the client.

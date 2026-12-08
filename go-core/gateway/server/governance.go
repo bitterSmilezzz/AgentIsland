@@ -33,7 +33,7 @@ type governDecision struct {
 // by accident. A refusal names the stage but never the pattern, and the caller
 // writes no ledger entry because nothing was sent.
 func (s *Server) govern(point, model string, bodyBytes int) governDecision {
-	if !s.cfg.Governance.Enabled {
+	if !s.Config().Governance.Enabled {
 		return governDecision{}
 	}
 	decision := governDecision{}
@@ -121,7 +121,7 @@ func buildGovernance(cfg config.Config) ([]gateway.StageConfig, error) {
 // is 500: the mismatch is between configuration and traffic, not between the
 // caller and the gateway.
 func (s *Server) applyRewrites(w http.ResponseWriter, decision *governDecision, model string, body []byte) ([]byte, bool) {
-	if !s.cfg.Governance.Enabled {
+	if !s.Config().Governance.Enabled {
 		return body, true
 	}
 	result, err := gateway.ApplyRewrites(s.governanceStages(), model, body)
