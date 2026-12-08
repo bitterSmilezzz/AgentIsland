@@ -355,9 +355,10 @@
       "checks": [
         "gw01.refreshui",
         "gw01.connectionsui",
-        "gw01.authgate"
+        "gw01.authgate",
+        "gw01.probewiring"
       ],
-      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。待做：接入设置界面的「测试连接」入口。认证探测本体已落地（gw01.authgate）：refresh_token 交换、按声明路径取余额与套餐、传输策略在发字节前判定，四处隔离变异均被拒；界面入口尚未接线。",
+      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。待做：接入设置界面的「测试连接」入口。**核实更正（2026-12-08）：探测本体确实有断言，但它没有一个生产调用者** —— `connections.Probe(` 在全仓只出现在 `go-core/connections/probe_test.go`（10 条用例），`go-core`/`go-desktop` 的非测试代码零命中；而 Probe 需要三个注入点（读取凭据的 RefreshTokenFunc、发请求的 Getter、RFC 6749 换 token 的 TokenExchanger），这三个生产实现都不存在。所以这一格缺的不是「补一个按钮」，而是「把探测接到真实凭据与真实 HTTP 上」。macOS 侧不依赖任何待决口径：凭据读取走既有钥匙串入口，传输判定复用 connections.transportPolicy。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：本条不含任何非 macOS 前提。 生产接线已落地并由 gw01.probewiring 覆盖：凭据读取的三种失败互相可辨、空白值算缺失、请求器可用调用方 client、无凭据源时探测必须失败而不是跳过换 token。三处可编译变异各被拒。仍缺的是界面入口与真实上游端到端（需用户自己的凭据）。 ",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -6355,6 +6356,34 @@
         "代价：这条会跑整棵树，比其他窄项慢（本机约 4 秒余，含一次链接）。它抓的是「测试文件存在但没人跑」这类缺口，与逐项窄门禁互补而不是替代。",
         "未做：Rust 时代的桌面壳测试已随 ADR 0046 归档；浏览器层回归仍走 browser profile，不在本项。"
       ]
+    },
+    "gw01.probewiring": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRefreshTokenFunc|^TestProbeWithDefaults|^TestHTTPGetter",
+        "./connections/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/connections/probe_wiring_test.go"
+      ],
+      "source": [
+        "GW-01 认证探测的生产接线。核实发现 Probe 在全仓只有 probe_test.go 调用、没有一个生产调用者；token 交换本就存在（ExchangeRefreshToken 还校验收到的 token_type），缺的是凭据读取与请求器两个注入点的生产实现。",
+        "四条用例：凭据读取的三种失败必须互相可辨（未声明来源 ErrReferenceUnset、本构建无凭据源 ErrNoCredentialStore、有来源但读不到 ErrCredentialUnavailable），且只有空白字符的值算缺失而不是空 token（空 token 会被发到上游并回 401，掩盖真因）；HTTPGetter 必须用调用方给的 client，nil 时回落到默认而不是 nil getter；ProbeWithDefaults 在没有凭据源时必须失败，不能跳过换 token 后报成功。",
+        "一处如实定性：Probe 会把读取失败包装成自己的中文文案（「读取刷新令牌 ... 失败」），因此哨兵错误在 ProbeWithDefaults 这一层不能透过 errors.Is 看见；用例断言的是「必须失败而不是跳过」，区分能力断言在 NewRefreshTokenFunc 那一层单独覆盖。",
+        "变异验证（三处可编译变异全部变红）：把空白值当已提供、把未声明来源并入「读不到」、让 nil 凭据源返回成功。"
+      ]
     }
   },
   "agents": {
@@ -6576,7 +6605,8 @@
       "gw11.responseusage",
       "automation.mcpwire",
       "gw17.governanceconfig",
-      "automation.godesktoptests"
+      "automation.godesktoptests",
+      "gw01.probewiring"
     ],
     "browser": [
       "not01.latencyui",
@@ -6811,7 +6841,8 @@
       "gw11.responseusage",
       "automation.mcpwire",
       "gw17.governanceconfig",
-      "automation.godesktoptests"
+      "automation.godesktoptests",
+      "gw01.probewiring"
     ],
     "client": [
       "task04.claudeplanclient"
