@@ -17,9 +17,9 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 补九处零覆盖的生产入口并修一处移植缺口。断言：验证清单新增与标记（`task05.checklist`，同时修掉 ChecklistMark 接受任意拼写的问题——归档侧用 CheckStatus 枚举，非法状态在解码时就被拒）、任意版本恢复（`task05.versionrestore`）、版本比较的跨链拒绝（`task05.comparepair`）、需处理事项人工处理（`task01.attentionhandled`，显式断言绝不写成 accepted）、采样快照写入（`task01.observationprojection`）、看板拖拽改状态（`task01.boardstatus`）、费用解析的估算标记（`gw08.costresolve`）、合并冲突中止后必须查树（`task07.mergeabort`）、设置只读路径不归档（`ops01.settingsreadonly`）。每处都有可编译变异，逐条核对 --- FAIL 与具名用例；两条变异如实登记为不可区分（看板 noop 短路、Merge 的无新提交分支），原因写在用例注释里。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `03f4611b`（[run 48180774227](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48180774227)）的 macOS 证据包：`ci` **249/249**、`package` **3/3**，`failed_or_blocked` 为空；三平台 job 均 success。本轮九个新增检查项（task05.checklist / task05.versionrestore / task05.comparepair / task01.attentionhandled / task01.observationprojection / task01.boardstatus / gw08.costresolve / task07.mergeabort / ops01.settingsreadonly）逐项 passed；**task03 六片也全部 passed**，`task03.reportline`、`task03.supervise`、`task03.handshake` 此前缺的原生回执就此补齐。 |
+| 最近完整回执 | `f2f018f5`（[48187943728](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48187943728)）的 macOS 证据包：`ci` **251/251**、`package` **3/3**，`failed_or_blocked` 为空；三平台 job 均 success。本轮两个新增检查项 `sup03.eventversion`（提醒绑定事件版本）与 `gw01.probecommand`（测试连接真探测）逐项 passed，扩了测试文件的 `gw01.authgate` 也 passed。 |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 255 条。`fast` 229、`ci` 249。 |
+| 检查项 | 257 条。`fast` 231、`ci` 251。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
