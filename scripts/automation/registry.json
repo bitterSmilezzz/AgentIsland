@@ -167,10 +167,11 @@
         "sup05.contrast",
         "sup05.focusring",
         "sup05.overflow",
-        "sup05.multiscreen"
+        "sup05.multiscreen",
+        "sup05.edgeshape"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线二十二项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。 窗口放置参数的数值解析（go-desktop/internal/uiassets/placement.go 的 numberArg）此前零断言，现由 automation.godesktoptests 的全树运行覆盖：缺键与 null 读作未提供、0 算已提供、非数字被拒。两处可编译变异各被拒。 多屏与选屏此前零断言（选择逻辑在 go-desktop/cmd/agentisland/frames.go，而测试用 fakeFrames 直接返回固定值）：现由 sup05.multiscreen 覆盖三种摆放模式与全部回落分支，三处可编译变异各被具体断言拒绝。真实屏幕枚举仍需图形会话验收。「快速中断」已由 sup05.islandmotion 补上（隔离副本把 interrupted 改成恒假即命中）；「无刘海」仍无点名断言，故本条仍为 partial。",
+      "coverage_note": "partial — Go 主线二十二项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。 窗口放置参数的数值解析（go-desktop/internal/uiassets/placement.go 的 numberArg）此前零断言，现由 automation.godesktoptests 的全树运行覆盖：缺键与 null 读作未提供、0 算已提供、非数字被拒。两处可编译变异各被拒。 多屏与选屏此前零断言（选择逻辑在 go-desktop/cmd/agentisland/frames.go，而测试用 fakeFrames 直接返回固定值）：现由 sup05.multiscreen 覆盖三种摆放模式与全部回落分支，三处可编译变异各被具体断言拒绝。真实屏幕枚举仍需图形会话验收。「快速中断」已由 sup05.islandmotion 补上（隔离副本把 interrupted 改成恒假即命中）；「无刘海」的贴边轮廓已由 sup05.edgeshape 覆盖（四条边的镜像、半径与方向，两处变异各被拒）；未验的只剩真实渲染截图，故本条仍为 partial。",
       "status": "partial"
     },
     "TASK-01": {
@@ -6590,6 +6591,29 @@
         "未覆盖：真实系统睡眠与真实进程崩溃下的读数只能原生验收，本项是合成样本。",
         "对应缺陷 BUG-057。"
       ]
+    },
+    "sup05.edgeshape": {
+      "command": [
+        "node",
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        "scripts/test-island-edge-shape.mjs"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-island-edge-shape.mjs"
+      ],
+      "source": [
+        "2026-12-08 贴边形状此前零断言：app/ui/js/views.js 的 notchPathD 是纯函数，四条边各自一条 return，但全仓只有定义、没有调用点也没有用例。镜像写错时 CSS 圆角会把差异盖住，复核看不出来。",
+        "用例逐边核对：闭合路径、四个圆角弧、半径只取共享度量里的 10 与 18、顺序必须是「小、大、大、小」；水平边两条凹角两条凸角，垂直边各自一个方向且左右相反；四条边必须互为不同轮廓，未知边回落到左边而不是返回空。",
+        "两处可运行变异各自被具体断言拒绝：交换两个半径报 two small and two large corners；把左边三个弧的 sweep 反转报 left and right must bend opposite ways。",
+        "未覆盖：真实渲染出来的形状仍靠原生截图复核，本项只钉住路径数据。"
+      ]
     }
   },
   "agents": {
@@ -6819,7 +6843,8 @@
       "sec01.tokenrotation",
       "sup05.multiscreen",
       "sup04.separate",
-      "sup04.continuous"
+      "sup04.continuous",
+      "sup05.edgeshape"
     ],
     "browser": [
       "not01.latencyui",
@@ -7062,7 +7087,8 @@
       "sec01.tokenrotation",
       "sup05.multiscreen",
       "sup04.separate",
-      "sup04.continuous"
+      "sup04.continuous",
+      "sup05.edgeshape"
     ],
     "client": [
       "task04.claudeplanclient"
