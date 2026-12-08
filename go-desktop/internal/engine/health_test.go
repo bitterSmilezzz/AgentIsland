@@ -80,3 +80,44 @@ func TestHealthScoresSustainedGrowthButNotSteadyUsage(t *testing.T) {
 		t.Fatalf("growth alone must not read as critical: %+v", scored)
 	}
 }
+
+// SUP-04 asks that CPU, RSS growth and the hung verdict stay separate pieces of
+// evidence. The steady and growing cases above feed only one dimension each, so
+// nothing yet proved they survive together: a scoring path that picked a
+// winner — say, reporting the hung verdict and dropping the CPU line — would
+// still pass every test above. A user reading "疑似卡死" and nothing else cannot
+// tell a busy agent from a stuck one.
+func TestHealthKeepsCPUAndMemoryEvidenceApart(t *testing.T) {
+	hung := true
+	highCPU := 92.0
+	growing := MemoryGrowthEvidence{Kind: MemoryGrowthKind, Growing: true, DeltaBytes: 2 * gi,
+		CurrentBytes: 6 * gi, WindowSeconds: 600, Text: "十分钟内增长 2 GiB，当前占用 6 GiB。这是资源趋势提醒，不证明泄漏"}
+	both := EvaluateHealthWithGrowth(true, &hung, &highCPU, "6.0G", growing)
+	if len(both.Issues) != 3 {
+		t.Fatalf("three independent readings must stay three issues, got %d: %+v", len(both.Issues), both.Issues)
+	}
+	/* Each reading must be findable by its own wording, so a rewrite that
+	 * collapses them into one sentence cannot pass by length alone. */
+	if !strings.Contains(both.Issues[0], "卡死") {
+		t.Fatalf("the hung verdict must stay first and named: %+v", both.Issues)
+	}
+	if !strings.Contains(both.Issues[1], "92.0") {
+		t.Fatalf("the CPU reading must survive alongside the hung verdict: %+v", both.Issues)
+	}
+	if !strings.Contains(both.Issues[2], "不证明泄漏") {
+		t.Fatalf("the growth evidence must keep its own caveat: %+v", both.Issues)
+	}
+	if strings.Contains(both.Issues[2], "卡死") || strings.Contains(both.Issues[1], "增长") {
+		t.Fatalf("one reading must not absorb another: %+v", both.Issues)
+	}
+	/* CPU alone must not turn a memory trend into a fault, and the trend must
+	 * not be what makes the CPU line appear. */
+	cpuOnly := EvaluateHealthWithGrowth(true, &hung, &highCPU, "6.0G", MemoryGrowthEvidence{})
+	if len(cpuOnly.Issues) != 2 || strings.Contains(strings.Join(cpuOnly.Issues, " "), "不证明泄漏") {
+		t.Fatalf("without a trend there is no growth evidence: %+v", cpuOnly.Issues)
+	}
+	memoryOnly := EvaluateHealthWithGrowth(true, &hung, cpu(3), "6.0G", growing)
+	if len(memoryOnly.Issues) != 2 || strings.Contains(strings.Join(memoryOnly.Issues, " "), "92.0") {
+		t.Fatalf("a quiet CPU must not inherit the high-CPU line: %+v", memoryOnly.Issues)
+	}
+}

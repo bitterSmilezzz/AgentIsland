@@ -134,10 +134,11 @@
         "ops01.measuremem",
         "sup04.sustained",
         "sup04.growth",
-        "sup04.escapehatch"
+        "sup04.escapehatch",
+        "sup04.separate"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 内存测量（ops01.measuremem）与持续观测状态层（sup04.sustained）已落地；内存连续增长判据已落地（sup04.growth，修复 BUG-032）：go-desktop/internal/engine/memory_growth.go 保存有界 RSS 序列，按 CONTEXT.md:150-153 判据（≥2GiB、相隔五分钟至少 +512MiB 且 +25%、按运行峰值最大回撤≤5%）产出结构化证据，PID 变化/时钟倒退/间隔>30s/超 1280 条即丢弃基线；稳定高占用不扣分，增长只扣 10 分且明写不证明泄漏。前端 app/ui/js/agent-actions.js 已改读结构化 memory_growth 字段，按中文措辞匹配的不可达分支已移除。失败可定位的界面入口已落地（sup04.escapehatch）：健康度建议文案指向的「终止逃生舱」现在真有按钮，terminate_agent 返回结构化回执并如实分档，前端只在 is_hung 且有 pid 时提供，且只有回执确认终止才显示已终止。",
+      "coverage_note": "partial — 内存测量（ops01.measuremem）与持续观测状态层（sup04.sustained）已落地；内存连续增长判据已落地（sup04.growth，修复 BUG-032）：go-desktop/internal/engine/memory_growth.go 保存有界 RSS 序列，按 CONTEXT.md:150-153 判据（≥2GiB、相隔五分钟至少 +512MiB 且 +25%、按运行峰值最大回撤≤5%）产出结构化证据，PID 变化/时钟倒退/间隔>30s/超 1280 条即丢弃基线；稳定高占用不扣分，增长只扣 10 分且明写不证明泄漏。前端 app/ui/js/agent-actions.js 已改读结构化 memory_growth 字段，按中文措辞匹配的不可达分支已移除。失败可定位的界面入口已落地（sup04.escapehatch）：健康度建议文案指向的「终止逃生舱」现在真有按钮，terminate_agent 返回结构化回执并如实分档，前端只在 is_hung 且有 pid 时提供，且只有回执确认终止才显示已终止。 CPU/RSS/增长与卡死证据是否真的分开此前没验过（各用例只喂一个维度）：现由 sup04.separate 覆盖——同时喂卡死、高 CPU 与内存增长时三条 issue 各自保留且互不吸收，两处「卡死时丢掉另一维」的变异各被具体断言拒绝。",
       "status": "partial"
     },
     "SUP-05": {
@@ -6529,6 +6530,38 @@
         "三处可编译变异各被具体断言拒绝：externalScreen 直接返回主屏报 externalScreen must pick the non-primary screen when one exists；坐标判定改恒真报 the default mode must follow the point onto the screen holding it；删掉空列表判定报 an empty screen list must yield nil。",
         "未覆盖的部分如实保留：真实屏幕枚举（GetAll/GetPrimary 的实际读数）只能在有图形会话的机器上验，本项不声称已验证。"
       ]
+    },
+    "sup04.separate": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestHealthKeepsCPUAndMemoryEvidenceApart$",
+        "./internal/engine/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/engine/health_test.go"
+      ],
+      "source": [
+        "2026-12-08 「CPU/RSS/增长与卡死证据分开」此前没有一条断言真正验证分开：稳定与增长两个用例各自只喂一个维度，一条「卡死时只报卡死、把 CPU 行丢掉」的评分路径仍能全绿。",
+        "新用例同时喂卡死、92% CPU 与 2 GiB 增长，断言恰好三条 issue、各自可按自己的措辞找到（卡死、92.0、不证明泄漏），且互不吸收对方的关键词；再各喂两个对照——无增长时不得出现增长证据、CPU 安静时不得继承高 CPU 行。",
+        "两处可编译变异各被具体断言拒绝：卡死时丢掉 CPU 行与卡死时丢掉增长行，都报 three independent readings must stay three issues, got 2。",
+        "仍缺：RSS 的持续观测（SustainedObservation 只收 cpu）自有 memory_growth 一套规则，两条规则没有共同的「同时异常」输入，本项只覆盖评分层的证据不互相覆盖。",
+        "command_env 只作变体标记：健康评分的用例集中在 health_test.go，那个文件已由 automation.godesktoptests 的全树运行声明。注册表要求一个测试文件只归一个检查项，带 command_env 的变体是唯一合法的共用口子（与 not05.notifier、not06.updatesemantics 同一形态）。变体让「证据是否分开」有归属自己的追踪项，同时不把该文件从全树运行里摘掉。"
+      ],
+      "command_env": {
+        "SUP04_SEPARATE_GATE": "1"
+      }
     }
   },
   "agents": {
@@ -6756,7 +6789,8 @@
       "gw10.governanceorder",
       "task01.archivewrite",
       "sec01.tokenrotation",
-      "sup05.multiscreen"
+      "sup05.multiscreen",
+      "sup04.separate"
     ],
     "browser": [
       "not01.latencyui",
@@ -6997,7 +7031,8 @@
       "gw10.governanceorder",
       "task01.archivewrite",
       "sec01.tokenrotation",
-      "sup05.multiscreen"
+      "sup05.multiscreen",
+      "sup04.separate"
     ],
     "client": [
       "task04.claudeplanclient"
