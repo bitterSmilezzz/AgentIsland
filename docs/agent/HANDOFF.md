@@ -116,6 +116,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 
 | 项 | 现状 | 缺了会怎样 |
 | :--- | :--- | :--- |
+| macOS CI runner | 免费额度下 `macos-latest` 排队上限约 15 分钟 | 排队超过上限的 macOS job 会以 `runner: ""`、0 个步骤被取消，整份回执记为 `failure`——**这不是代码失败**（同批 Windows/Linux 通常 success）。`concurrency` 已按 SHA 分组、`cancel-in-progress: true`，不同提交互不取消；仓库侧没有 `timeout-minutes` 可调，改不了这个上限。要拿某提交的回执，`gh workflow run build.yml --ref main` 触发一次，并取消同 SHA 的 push 运行避免争用 |
 | `playwright` | 需 `npm i playwright` 与 `npx playwright install chromium` | 本机 2026-12-09 实测 `~/Library/Caches/ms-playwright` 仍不存在，22 项浏览器回归一律 `blocked (exit 3)`（2026-12-08 修复前其中 6 项被误记为 `failed`）。基线脚本对 ci profile 传 `no`，即 blocked 不算通过——所以本机 `bash scripts/verify-framework.sh` 会在 ci 这一段报 FAILED，这是设计如此，不是代码坏了。CI 装了运行时，那 22 项在那里真跑 |
 | 隔离 VM | 来宾 macOS 27.0.1，宿主 27.2.1 | **BUG-020**：原生 VM 验收阻塞；不得放宽 `require_matching_builds`。解封要用户在来宾装系统更新（需管理员密码），用户操作 |
 | Rust 夹具再生 | 可通过 `gh workflow run build.yml --ref archive/rust-final-2026-11-29` 触发。 | **BUG-029 已关闭**。归档 `9522ebe` 的 `gateway.goparity` 重新生成十份夹具并逐字节比对通过。主线 `4654725e` 的十份夹具与归档相同。归档整轮因其他检查失败。[运行 47624483489](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624483489) |
