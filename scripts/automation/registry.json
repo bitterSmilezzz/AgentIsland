@@ -576,10 +576,11 @@
         "gw13.address",
         "gw13.reserveablation",
         "gw13.tokenablation",
-        "gw11.responseusage"
+        "gw11.responseusage",
+        "gw13.isoparse"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 令牌四要素与分组、令牌组共享额度（gw13.groupquota，按请求时冻结的组标识汇总）、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费已定案不做（ADR 0061：账单分组键必须可信且请求时冻结，客户端自报的 header 不能当账单键；解封条件是桌面壳签发的会话令牌）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。 账单信封解析（ResponseUsage）此前无直接断言，现由 gw11.responseusage 覆盖：Messages 缓存计入总量、矛盾计数被拒、缺字段报 nil、四协议统一。四处变异各被拒；负值判断属防线重叠已如实登记。同轮发现 BUG-053（非流式 Responses 丢弃 cache_write_tokens）。 ",
+      "coverage_note": "partial — 令牌四要素与分组、令牌组共享额度（gw13.groupquota，按请求时冻结的组标识汇总）、按账本执行预算并加并发预留、非流式用法入账、分档价格表（整数微单位）、按令牌账单导出（含未标价单列）、价格历史版本（price_history 按请求时间选当时生效的表，早于首版的条目明确列为无价）、项目维度计费（配置声明项目并在请求时冻结进账本，改配置不重写历史；无项目归为 unassigned）已落地。币种已声明（currency + micro_unit 双向校验）；汇率不做（价目表只有一份、币种在配置顶层声明一次，单币种下无落点）；会话维度计费已定案不做（ADR 0061：账单分组键必须可信且请求时冻结，客户端自报的 header 不能当账单键；解封条件是桌面壳签发的会话令牌）；跨进程预留不成立（gw13.singleinstance：同一状态目录由 gateway.lock 排他，只有一个 serve 进程，进程内预留即全部预留）。预算只计真实上游花费：缓存命中记的是它节省的用量，计进预算等于把省下的钱花掉（gw13.budget 的变异用例：计入后第三次请求被拒成 429 token_budget_exceeded）。 账单信封解析（ResponseUsage）此前无直接断言，现由 gw11.responseusage 覆盖：Messages 缓存计入总量、矛盾计数被拒、缺字段报 nil、四协议统一。四处变异各被拒；负值判断属防线重叠已如实登记。同轮发现 BUG-053（非流式 Responses 丢弃 cache_write_tokens）。 时间戳解析此前零断言：现由 gw13.isoparse 覆盖五类可读格式与九种不可读文本，并把「不校验月日时分范围」这一现状写成断言与决策项。",
       "status": "partial"
     },
     "GW-14": {
@@ -6696,6 +6697,33 @@
         "IsUncosted 区分「真的免费」与「只是没价」：已计价不算、零 token 不算、缺模型名不算、表里有的模型必须能算出价、表里没有且确实花了 token 才算未计价。",
         "三处可编译变异各被具体断言拒绝：低于一分印成 $0.00、零值印成价格、一分按 <= 比较。"
       ]
+    },
+    "gw13.isoparse": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestParseISOMillis",
+        "./tokens/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tokens/iso_test.go"
+      ],
+      "source": [
+        "2026-12-09 ParseISOMillis 此前零测试引用，而它是每张表与每张图的时间键：五类可读格式（含毫秒与 +00:00 后缀）、只写到分钟的写法、以及九种读不出来的文本必须给 nil 而不是编一个时间点。",
+        "**同时记录一个范围缺口**：它不校验月/日/时/分的取值范围，daysFromCivil 会把 13 月滚到次年、把 99 日滚到别的月份，于是坏记录变成一个看起来合理的时间点。用例把「13 月滚到 2027-01-01」写成断言，使这个行为一旦改变就会红。归档 Rust 的 parse_iso_ms 用的是同一套宽松公式，所以改不改属于口径决策（要不要把坏时间当未知），不由本次自选。",
+        "该缺口已登记进 docs/spec/未做项论证.md 的决策节，而不是当成「已覆盖」。"
+      ]
     }
   },
   "agents": {
@@ -6929,7 +6957,8 @@
       "sup05.edgeshape",
       "gw03.ingress",
       "task01.crud",
-      "gw08.costdisplay"
+      "gw08.costdisplay",
+      "gw13.isoparse"
     ],
     "browser": [
       "not01.latencyui",
@@ -7176,7 +7205,8 @@
       "sup05.edgeshape",
       "gw03.ingress",
       "task01.crud",
-      "gw08.costdisplay"
+      "gw08.costdisplay",
+      "gw13.isoparse"
     ],
     "client": [
       "task04.claudeplanclient"
