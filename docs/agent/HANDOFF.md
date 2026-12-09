@@ -17,9 +17,9 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 补九处零覆盖的生产入口并修一处移植缺口。断言：验证清单新增与标记（`task05.checklist`，同时修掉 ChecklistMark 接受任意拼写的问题——归档侧用 CheckStatus 枚举，非法状态在解码时就被拒）、任意版本恢复（`task05.versionrestore`）、版本比较的跨链拒绝（`task05.comparepair`）、需处理事项人工处理（`task01.attentionhandled`，显式断言绝不写成 accepted）、采样快照写入（`task01.observationprojection`）、看板拖拽改状态（`task01.boardstatus`）、费用解析的估算标记（`gw08.costresolve`）、合并冲突中止后必须查树（`task07.mergeabort`）、设置只读路径不归档（`ops01.settingsreadonly`）。每处都有可编译变异，逐条核对 --- FAIL 与具名用例；两条变异如实登记为不可区分（看板 noop 短路、Merge 的无新提交分支），原因写在用例注释里。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `02443b94`（[48227387160](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48227387160)）的 macOS 证据包：`ci` **255/255**、`package` **3/3**，`failed_or_blocked` 为空；三平台 success。`task05.historyindex`（受管理历史的分片计划、分片完整性、索引连续覆盖）passed，`task02.slotlease` 也 passed。 |
+| 最近完整回执 | `625089b8`（[48231736921](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48231736921)）的 macOS 证据包：`ci` **256/256**、`package` **3/3**，`failed_or_blocked` 为空；三平台 success。`task05.historycrypto`（受管理历史的加密原语）passed，`task05.historyindex`、`task02.slotlease` 也 passed。 |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 261 条。`fast` 235、`ci` 255。 |
+| 检查项 | 262 条。`fast` 236、`ci` 256。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
