@@ -17,9 +17,9 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 手动模型读取不再继承环境代理、也不再按压缩后的字节计量响应上限（BUG-068）：ADR 0038 写的是「禁止重定向、代理和自动重试」，实现只做了重定向。现由 `defaultModelReadClient` 自建传输（`Proxy` 显式 nil、`DisableCompression`），两处变异（删整条 Transport / 只删 DisableCompression）均变红。此前一轮：补九处零覆盖的生产入口并修一处移植缺口。断言：验证清单新增与标记（`task05.checklist`，同时修掉 ChecklistMark 接受任意拼写的问题——归档侧用 CheckStatus 枚举，非法状态在解码时就被拒）、任意版本恢复（`task05.versionrestore`）、版本比较的跨链拒绝（`task05.comparepair`）、需处理事项人工处理（`task01.attentionhandled`，显式断言绝不写成 accepted）、采样快照写入（`task01.observationprojection`）、看板拖拽改状态（`task01.boardstatus`）、费用解析的估算标记（`gw08.costresolve`）、合并冲突中止后必须查树（`task07.mergeabort`）、设置只读路径不归档（`ops01.settingsreadonly`）。每处都有可编译变异，逐条核对 --- FAIL 与具名用例；两条变异如实登记为不可区分（看板 noop 短路、Merge 的无新提交分支），原因写在用例注释里。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `3eee5275`（[48414220699](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48414220699)）的 macOS 证据包：`ci` **281/281**、`package` **3/3**，两份 `failed_or_blocked` 均为空，三平台 success；`not05.retryafter` passed。同批 `7292016a`（48413354670）、`ca584de0`（48412452127）也全绿。再往前 `7c9bd10c`（48407053553）：`ci` **280/280**，带着 BUG-074 / BUG-075 两条修复。**这一轮把两处「没验」改成「没做」**：GW-14 的「请求日志查询」在 `go-core/gateway/observe.go` 里只有按窗口聚合的桶、账本只有写入与导出，没有任何逐条请求的查询入口；GW-17 的「MCP 网关取消传播」在 `go-core/gateway/extmatrix.go` 里明确写着 `mcp server launch: Managed: false`，没有可测对象。两处都补了判据说明与论证行，没有造空壳。
+| 最近完整回执 | `141fec7f`（[48422132337](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48422132337)）的 macOS 证据包：`ci` **282/282**、`package` **3/3**，两份 `failed_or_blocked` 均为空，三平台 success；`gw08.sourcediff` passed。同批 `2775a78d`（48420191968）、`3eee5275`（48414220699）也全绿。**本轮查清一件容易误判的事**：净口径公式有两支，Claude 报的是增量口径（input 已不含缓存部分，净用量 = input + cacheWrite + output，**不减 cache read**），Codex 与 Responses 报的是总量口径（净用量 = input - cacheRead + output）。把两者当成同一支调用，任何一支都会算错一个方言。夹具 `usage.json` 的三行 cache 都小于 input，所以「缓存读大于输入」这种形状此前从未进过判据。
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 287 条。`fast` 261、`ci` 281。 |
+| 检查项 | 288 条。`fast` 262、`ci` 282。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **本轮新收口的一件事**：`automation.driver` 在 `3baf9e71` 上红过一次，曾被当成 runner 抖动——实际是 `_run` 的 `finally` 用清理步骤覆盖了已算好的测量结论（BUG-070）。回归用抛 `OSError` 的替身把顺序钉住，变异能让本机报出与 CI 逐字相同的断言。这是本轮唯一一次「CI 先红、本机后复现」的缺陷，记录在此以免下次再把它当抖动放过。
