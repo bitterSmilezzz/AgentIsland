@@ -433,9 +433,10 @@
       "checks": [
         "gw12.fallback",
         "gw11.stream",
-        "gw06.retry"
+        "gw06.retry",
+        "gw06.retrywait"
       ],
-      "coverage_note": "partial — 错误分类与首字节前 fallback（gw12.fallback：已接 HTTP 入口，含 429 冷却与连续失败摘除）；流中失败由 gw11.stream 覆盖，实际断言是「截断流不得声称完成且账本记 interrupted」与「不可转换帧给客户端错误事件而非静默留空」。本轮核实并定案：**同成员内重试刻意不做**。gateway.Budget() 与 MaxRetriesPerCandidate 判据存在且被 parity 对拍覆盖，但 server 不接线——路由组里的两个候选是两个独立服务，换到另一个比重复同一个更可能成功，且既有用例（TestSelectionRotateStopsAfterEveryMemberFails 等）明确钉住「每个候选只试一次」。曾尝试接线同成员退避重试，两条既有用例立刻变红，按「先判断既有契约是否真的错」撤回，只在 go-core/gateway/server/server.go 留一段注释说明为何不重试。首字节前重试已接线（gw06.retry）：需求本已要求，而 go-core/gateway/retry.go 的资格分类与预算早已存在、只差 server 接线。单候选路由现在会按预算重试同一候选（最多 MaxRetriesPerCandidate 次），多候选仍保持「每候选只试一次、失败换下一个」；退避曲线（间隔递增）仍未做，因为当前契约只规定次数不规定间隔。",
+      "coverage_note": "partial — 错误分类与首字节前 fallback（gw12.fallback：已接 HTTP 入口，含 429 冷却与连续失败摘除）；流中失败由 gw11.stream 覆盖，实际断言是「截断流不得声称完成且账本记 interrupted」与「不可转换帧给客户端错误事件而非静默留空」。本轮核实并定案：**同成员内重试刻意不做**。gateway.Budget() 与 MaxRetriesPerCandidate 判据存在且被 parity 对拍覆盖，但 server 不接线——路由组里的两个候选是两个独立服务，换到另一个比重复同一个更可能成功，且既有用例（TestSelectionRotateStopsAfterEveryMemberFails 等）明确钉住「每个候选只试一次」。曾尝试接线同成员退避重试，两条既有用例立刻变红，按「先判断既有契约是否真的错」撤回，只在 go-core/gateway/server/server.go 留一段注释说明为何不重试。首字节前重试已接线（gw06.retry）：需求本已要求，而 go-core/gateway/retry.go 的资格分类与预算早已存在、只差 server 接线。单候选路由现在会按预算重试同一候选（最多 MaxRetriesPerCandidate 次），多候选仍保持「每候选只试一次、失败换下一个」；退避曲线（间隔递增）仍未做，因为当前契约只规定次数不规定间隔。 重试之间的等待已落地并由 gw06.retrywait 覆盖（2026-12-09）：上游给了 Retry-After 就按它等，没给就不加自造延迟——此前重试分支直接 continue，一次瞬时 503 会被同一瞬间重打两遍。刻意不引入任何无来源的常数（项目已有「发明阈值」的教训）；等待可被客户端取消打断。三条变异各被拒绝。仍缺的退避曲线（次数→次数+间隔的契约变更）属决策，未做。",
       "status": "partial"
     },
     "TASK-02": {
@@ -7283,6 +7284,36 @@
         "边界：本项只覆盖命令层接线与探测的调用，不覆盖探测本身的策略（transit policy、令牌交换、余额解析已由 connections/probe_test.go 覆盖），也不覆盖界面按钮（GW-01 仍缺「在哪一页提供入口」的界面契约）。",
         "2026-12-09 修正上一轮的两处错误并补失败分类：回执形状改成界面读的键（connection_id / status / reason / checked_at_ms / balance.raw_text），凭据来源改为环境变量（schema 只接受 environment）。探测层新增 ProbeFailure 与 FailureOf，把 401、403、传输失败、凭据失败分成四个类别，由 go-core/connections/probe_failure_test.go 逐条钉住；六条可编译变异各被拒绝。"
       ]
+    },
+    "gw06.retrywait": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSingleCandidateWaitsForTheStatedRetryAfter$|^TestSingleCandidateAddsNoDelayOfItsOwn$",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/retry_wait_test.go"
+      ],
+      "source": [
+        "2026-12-09 GW-06 要求「首字节前重试」。重试回合数已由 gw06.retry 钉住，但重试回合之间没有任何等待：server.go 的重试分支是直接 continue，于是一次瞬时 503 会被立刻重打两遍。这是真实缺陷——上游刚用 Retry-After 说过「等一会儿」，我们却在同一瞬间再打一次。",
+        "可修且不需要发明数值的部分：上游给了 Retry-After 就按它等（有界，沿用 fallback 的 capWindow），没给就不加任何自造延迟。项目历史上已有一条教训是「对着一种采样方式发明阈值」，所以这里刻意不引入任何无来源的常数。等待可被客户端取消打断。",
+        "实现给了 Server 一个 retryWait 钩子，门禁用它断言决策而不花真实秒数；生产路径是 time.NewTimer 加 ctx.Done 的 select。",
+        "用例两条：带 Retry-After: 1 的上游只失败一次后恢复，断言等待恰好发生一次、时长是上游给的 1s、重试后成功；不带该头的上游断言 waited 为空，即我们没有自造延迟。",
+        "变异验证（三条）：删掉整段等待、给无头的上游加固定 100ms、把有头的等待改成固定 500ms —— 各被对应用例拒绝。第一条第一版存活：原用例只经钩子检查时长参数，不检查钩子是否被调用；补了 waited==1 的断言后才红。",
+        "边界：本项不覆盖「退避曲线」（次数→次数+间隔的契约变更）。那需要先改契约并同步改选路语义验收，属决策，未做。也不覆盖 429 的成员冷却（gw12.fallback 已有）。"
+      ]
     }
   },
   "agents": {
@@ -7408,6 +7439,7 @@
       "gw04.select",
       "gw04.aliaschain",
       "gw12.fallback",
+      "gw06.retrywait",
       "gw12.context",
       "gw07.adopt",
       "gw13.token",
@@ -7677,6 +7709,7 @@
       "gw04.select",
       "gw04.aliaschain",
       "gw12.fallback",
+      "gw06.retrywait",
       "gw06.retry",
       "gw12.context",
       "gw07.adopt",
