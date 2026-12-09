@@ -37,9 +37,23 @@ type SustainedObservation struct {
 // above". A non-positive duration means no ceiling is declared, so the gap rule
 // is skipped rather than treating every reading as a new window.
 func (s *SustainedObservation) Observe(now time.Time, cpu, threshold float64, duration time.Duration) {
-	if s.lastObserved != nil && duration > 0 && now.Sub(*s.lastObserved) > duration {
-		s.observedSince = nil
-		s.highSince = nil
+	// Two different reasons to drop the window, both of them "the clock stopped
+	// being a straight line":
+	//
+	//   - a gap longer than one window (the sampler was asleep or blocked);
+	//   - the clock went backwards (system sleep adjusting the wall clock, or the
+	//     user changing the time).
+	//
+	// The second case is not theoretical: now.Sub(last) is negative then, so a
+	// rule that only compares "> duration" keeps an anchor from the future and
+	// IsHung stays silent for as long as the clock is behind it. The window is
+	// re-anchored at the reading we are handling right now, which is what the
+	// archived Rust implementation did (clock_rewind_reanchors_hold_...).
+	if s.lastObserved != nil && duration > 0 {
+		if gap := now.Sub(*s.lastObserved); gap > duration || gap < 0 {
+			s.observedSince = nil
+			s.highSince = nil
+		}
 	}
 	if s.observedSince == nil {
 		started := now
