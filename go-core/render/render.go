@@ -59,13 +59,24 @@ func clamp(message Message, url string) capped {
 		if len(lines) > 0 {
 			head = lines[0]
 		}
-		room := NTFYByteLimit - len(head) - 1
-		if room < 0 {
-			room = 0
-		}
 		if len(lines) == 1 {
+			// One long line: the whole budget goes to it.
 			body = UTF8Clip(head, NTFYByteLimit)
 		} else {
+			// The first line is what must arrive, but it cannot claim the whole
+			// budget: a first line longer than the limit used to be emitted verbatim
+			// with room clamped to zero, so the assembled body overran NTFYByteLimit
+			// by however much the head exceeded it. Clip the head first, then give
+			// the remainder to the rest — the promise here is a byte budget, and the
+			// first line has no exemption from it.
+			// The newline that joins the head to the tail is part of the payload,
+			// so the head gets the budget minus one byte — clipping it to the full
+			// budget and then appending "\n" still overran by exactly that byte.
+			head = UTF8Clip(head, NTFYByteLimit-1)
+			room := NTFYByteLimit - len(head) - 1
+			if room < 0 {
+				room = 0
+			}
 			body = head + "\n" + UTF8Clip(strings.Join(lines[1:], "\n"), room)
 		}
 	}
