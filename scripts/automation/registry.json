@@ -7779,6 +7779,32 @@
         "一处如实登记为等同变异：把「解析失败也算拒绝」这一半去掉后仍绿——无法解析的地址仍会让 transportPolicy 报错，两条防线重叠。另记录一条现状：无认证连接只要声明了明文刷新端点也会被拒，这是当前契约。",
         "只加用例，不改生产代码。"
       ]
+    },
+    "gw09.restoreview": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestMcpBackupChangesNamesEveryDirectionOfChange|^TestMcpBackupChangesFallsBackWhenTheSectionIsNotATable|^TestMcpBackupChangesCapsTheListAndSaysSo|^TestMcpBackupChangesHidesNamesItCannotShowSafely|^TestSkillsBackupChangesDistinguishesEnableAndDisable|^TestSkillsBackupChangesFallsBackOnAnUnsupportedShape",
+        "./provider/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/provider/bootstrap_changes_test.go"
+      ],
+      "source": [
+        "McpBackupChanges 与 SkillsBackupChanges 是「这次还原会覆盖什么」的唯一预警，此前零直接用例。还原是整个文件替换，所以备份里有而当前没有的条目即将被写回、只在当前有的条目即将消失——这两个方向都得说给用户听。",
+        "八组断言：MCP 的恢复/移除/内容变化三个方向（并核对未变化与无该节时不出条目）；结构不可读时当前侧与备份侧各自的兜底文案（说「未支持形式、还原仍覆盖此部分」，而不是假装什么都没变）；200 个名称的上限并且必须声明「仅列出前 200」——静默截断会被读成「只有这些会变」；不安全名称替换为固定文案但仍报告变更（隐藏变更等于隐藏覆盖）。Skills 侧核对启用/停用/移除覆盖/两个方向的反转共五种动作、未变化不出条目、结构不支持时兜底。",
+        "顺手修掉一处缺陷（BUG-072）：skillsConfigMap 原先要求 config.Table() != nil，而 skills.config 的真实形状是数组表（[[skills.config]]），Table() 恒为 nil、真实内容在 Array()。于是任何真实 Skills 配置都被读成「不支持的形式」，还原预览永远只印兜底文案。改用 IsArrayOfTables 后六条 Skills 用例逐条命中期望动作。",
+        "变异验证：八处可编译变异全部变红——把数组表判定改回 Table()（即该缺陷本身）、MCP 三种动作各自被清空、不安全名称被原样回显、上限不声明、MCP 兜底被删、Skills 启用与停用被写反。"
+      ]
     }
   },
   "agents": {
@@ -8049,7 +8075,8 @@
       "task03.transitiontable",
       "sup03.statusnormalize",
       "gw17.tomlaccessor",
-      "gw01.plaintextgate"
+      "gw01.plaintextgate",
+      "gw09.restoreview"
     ],
     "browser": [
       "not01.latencyui",
@@ -8333,7 +8360,8 @@
       "task03.transitiontable",
       "sup03.statusnormalize",
       "gw17.tomlaccessor",
-      "gw01.plaintextgate"
+      "gw01.plaintextgate",
+      "gw09.restoreview"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -8878,6 +8906,13 @@
       "status": "closed",
       "requirement": "GW-09",
       "evidence": "go-core/render/render.go 的 clamp 注释写着「强制 ntfy 字节上限」，实现却先把首行原样取出、再把余量夹到 0：首行超过 4096（NTFYByteLimit）时拼出的正文就超上限，超出量正好等于首行的溢出量。ntfy 对超限正文整条拒收，于是「某次通知没送到」不留任何痕迹。实测首行 4596 字节时正文 4597 字节、超出 501。修法：先把首行也按预算截断（并扣掉与正文连接的那个换行字节——截到满预算再加换行仍超 1 字节，这处是写用例时被 4097 打回来才发现的），再把余量给后续行。回归 TestClampHoldsTheByteBudgetForEveryShape 的九种形状各守预算；变异「首行不截断」让两条超长首行子用例变红。归在 gw09.renderclamp。"
+    },
+    {
+      "id": "BUG-072",
+      "title": "Skills 还原预览永远走兜底分支，用户看不到哪个 skill 会被开关",
+      "status": "closed",
+      "requirement": "GW-09",
+      "evidence": "go-core/provider/restore.go 的 skillsConfigMap 要求 skills.Get(\"config\").Table() != nil 才继续解析，但 skills.config 的真实形状是数组表（[[skills.config]]）——accessor 通过 Array() 报告元素、Table() 恒为 nil。于是任何真实 Skills 配置都被读成「不支持的形式」，SkillsBackupChanges 永远返回兜底文案「Skills 结构不在摘要范围」，还原前最该看到的「哪个 skill 会被开或关」永远不出现。修法：改用 IsArrayOfTables()（包里已有）。实证：修前六条 Skills 用例全部落到兜底分支，修后逐条命中各自的期望动作；把判定改回 Table() 的变异让 restored_as_enabled / restored_as_disabled 变红。归在 gw09.restoreview。"
     }
   ],
   "profile_counts": null
