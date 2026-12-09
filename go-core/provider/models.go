@@ -216,12 +216,7 @@ func getJSON(target, secret string) ([]byte, error) {
 		return nil, readError("invalid_address", "服务地址无效")
 	}
 	request.Header.Set("Authorization", "Bearer "+secret)
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
+	client := defaultModelReadClient()
 	response, err := client.Do(request)
 	if err != nil {
 		if isTimeout(err) {
@@ -253,6 +248,20 @@ func getJSON(target, secret string) ([]byte, error) {
 		return nil, readError("too_large", "服务响应过大，已停止读取")
 	}
 	return payload, nil
+}
+
+// defaultModelReadClient is the read's own client. It must not inherit the
+// environment proxy, and the response must not be transparently decompressed:
+// the read is a single manual GET against the address the user declared, and a
+// proxy would receive the bearer header.
+func defaultModelReadClient() *http.Client {
+	return &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: &http.Transport{Proxy: nil, DisableCompression: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 func isTimeout(err error) bool {

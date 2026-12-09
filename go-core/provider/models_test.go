@@ -3,6 +3,8 @@ package provider
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -87,6 +89,38 @@ func TestModelTargetRequiresHTTPSOrLoopback(t *testing.T) {
 	target, err := ModelTarget(base("https://example.invalid/proxy/v1"))
 	if err != nil || target != "https://example.invalid/proxy/v1/models" {
 		t.Fatalf("target: %q %v", target, err)
+	}
+}
+
+func TestHTTPReadModelsDoesNotInheritAProxy(t *testing.T) {
+	// A proxy in the environment would receive the request and its bearer header.
+	// The production path must build its own transport instead of inheriting the
+	// default one, so the declared address is the only place the credential goes.
+	//
+	// Known limit: Go's proxy logic skips loopback hosts, so the end-to-end half
+	// below cannot observe the difference by itself. Deleting the explicit
+	// transport keeps this case green. The transport assertion is therefore the
+	// part that actually pins the decision; the read proves the path still works.
+	client := defaultModelReadClient()
+	carrier, ok := client.Transport.(*http.Transport)
+	if !ok || carrier == nil || carrier.Proxy != nil || !carrier.DisableCompression {
+		t.Fatal("the read must not inherit an environment proxy or accept compressed responses")
+	}
+	t.Setenv("HTTP_PROXY", "http://proxy.invalid:3128")
+	t.Setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+	t.Setenv("NO_PROXY", "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"object":"list","data":[{"object":"model","id":"m","owned_by":"fixture"}]}`))
+	}))
+	defer server.Close()
+	profile := CodexProfile{
+		ID: "p", Name: "P", Model: "m", ProviderID: "p", ProviderName: "P",
+		BaseURL: server.URL + "/v1", EnvKey: "PROBE_KEY", WireAPI: "responses",
+	}
+	t.Setenv("PROBE_KEY", "fixture-secret")
+	if _, err := HTTPReadModels(profile, 1); err != nil {
+		t.Fatalf("a local read must not go through an environment proxy: %v", err)
 	}
 }
 
