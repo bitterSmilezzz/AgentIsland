@@ -17,9 +17,9 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 手动模型读取不再继承环境代理、也不再按压缩后的字节计量响应上限（BUG-068）：ADR 0038 写的是「禁止重定向、代理和自动重试」，实现只做了重定向。现由 `defaultModelReadClient` 自建传输（`Proxy` 显式 nil、`DisableCompression`），两处变异（删整条 Transport / 只删 DisableCompression）均变红。此前一轮：补九处零覆盖的生产入口并修一处移植缺口。断言：验证清单新增与标记（`task05.checklist`，同时修掉 ChecklistMark 接受任意拼写的问题——归档侧用 CheckStatus 枚举，非法状态在解码时就被拒）、任意版本恢复（`task05.versionrestore`）、版本比较的跨链拒绝（`task05.comparepair`）、需处理事项人工处理（`task01.attentionhandled`，显式断言绝不写成 accepted）、采样快照写入（`task01.observationprojection`）、看板拖拽改状态（`task01.boardstatus`）、费用解析的估算标记（`gw08.costresolve`）、合并冲突中止后必须查树（`task07.mergeabort`）、设置只读路径不归档（`ops01.settingsreadonly`）。每处都有可编译变异，逐条核对 --- FAIL 与具名用例；两条变异如实登记为不可区分（看板 noop 短路、Merge 的无新提交分支），原因写在用例注释里。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `03528587`（[48386688118](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48386688118)）的 macOS 证据包：`ci` **277/277**、`package` **3/3**，两份 `failed_or_blocked` 均为空，三平台 success；`sup02.staleui` 与 `sup02.gateexpiry` 两条新增检查项均 passed。**这一份修的是一个真问题**：`sup02.staleui` 首版用 `command_env` 传相对路径，而 `go -C go-desktop` 会把工作目录切到 `go-desktop/`，路径解析不到——CI 的 macOS job 就红在这一条（`f2a10e5a` 的 failed_or_blocked 只有它）。改为 `bash -c` 拼 $PWD 绝对路径后转绿。再往前 `416e8bf2`（48381826653）：`ci` **275/275**、`package` **3/3**。
+| 最近完整回执 | `aa15499b`（[48392464834](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48392464834)）的 macOS 证据包：`ci` **277/277**、`package` **3/3**，两份 `failed_or_blocked` 均为空，三平台 success。再往前 `32bd2413`（48391495286）、`03528587`（48386688118）连续两份同样全绿。**尚未拿到回执的是 `75df0700`**（OTLP 失败判据那条）：它的 macOS job 因 runner 排队争用被 cancelled（Linux 与 Windows 都 success），已用 `gh workflow run build.yml --ref main` 显式重触发（48398081627）独占队列。做法上的教训：并排推动多个提交会让 macOS 只有一个名额、互相拖累，且取消排队中的运行会连带把正在跑的那次记成 cancelled。
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 283 条。`fast` 257、`ci` 277。 |
+| 检查项 | 284 条。`fast` 258、`ci` 278。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **本轮新收口的一件事**：`automation.driver` 在 `3baf9e71` 上红过一次，曾被当成 runner 抖动——实际是 `_run` 的 `finally` 用清理步骤覆盖了已算好的测量结论（BUG-070）。回归用抛 `OSError` 的替身把顺序钉住，变异能让本机报出与 CI 逐字相同的断言。这是本轮唯一一次「CI 先红、本机后复现」的缺陷，记录在此以免下次再把它当抖动放过。
