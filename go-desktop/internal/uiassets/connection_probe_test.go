@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -47,7 +48,8 @@ func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
 		t.Fatalf("save: %d %s", saved.Code, saved.Body.String())
 	}
 	var snapshot struct {
-		Items []struct {
+		Revision uint64 `json:"revision"`
+		Items    []struct {
 			ID string `json:"id"`
 		} `json:"items"`
 	}
@@ -64,10 +66,17 @@ func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
 		if name == "FIXTURE_AUTH" {
 			return "fixture-access-token", true
 		}
+		// The page sends the revision it rendered from, and a stale one must not
+		// produce a receipt: the row the user is looking at has already changed. A
+		// 200 with any status would still be a receipt filed under the wrong row.
+		stale := call("connection_test", "{\"id\":\""+""+snapshot.Items[0].ID+"\",\"expectedRevision\":0}")
+		if stale.Code != http.StatusConflict {
+			t.Fatalf("a stale revision: %d %s", stale.Code, stale.Body.String())
+		}
 		return "", false
 	}
 
-	probe := call("connection_test", "{\"id\":\""+id+"\"}")
+	probe := call("connection_test", "{\"id\":\""+id+"\",\"expectedRevision\":"+strconv.FormatUint(snapshot.Revision, 10)+"}")
 	if probe.Code != http.StatusOK {
 		t.Fatalf("probe: %d %s", probe.Code, probe.Body.String())
 	}
@@ -132,7 +141,7 @@ func TestConnectionTestKeepsItsRefusalsDistinct(t *testing.T) {
 		return response
 	}
 
-	probe := call("connection_test", "{\"id\":\"00000000-0000-0000-0000-000000000000\"}")
+	probe := call("connection_test", "{\"id\":\"00000000-0000-0000-0000-000000000000\",\"expectedRevision\":0}")
 	if probe.Code != http.StatusNotFound {
 		t.Fatalf("unknown connection: %d %s", probe.Code, probe.Body.String())
 	}
@@ -157,15 +166,23 @@ func TestConnectionTestKeepsItsRefusalsDistinct(t *testing.T) {
 		t.Fatalf("save: %d %s", saved.Code, saved.Body.String())
 	}
 	var snapshot struct {
-		Items []struct {
+		Revision uint64 `json:"revision"`
+		Items    []struct {
 			ID string `json:"id"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(saved.Body.Bytes(), &snapshot); err != nil || len(snapshot.Items) != 1 {
 		t.Fatalf("save response: %v", err)
 	}
+	// The page sends the revision it rendered from, and a stale one must not
+	// produce a receipt: the row the user is looking at has already changed, and
+	// even a 200 with some status would be filed under the wrong row.
+	stale := call("connection_test", "{\"id\":\""+snapshot.Items[0].ID+"\",\"expectedRevision\":0}")
+	if stale.Code != http.StatusConflict {
+		t.Fatalf("a stale revision: %d %s", stale.Code, stale.Body.String())
+	}
 	api.CredentialLookup = func(string) (string, bool) { return "", false }
-	refused := call("connection_test", "{\"id\":\""+snapshot.Items[0].ID+"\"}")
+	refused := call("connection_test", "{\"id\":\""+snapshot.Items[0].ID+"\",\"expectedRevision\":"+strconv.FormatUint(snapshot.Revision, 10)+"}")
 	// The sentence names the reference: "读取凭据 ABSENT_REF 失败". The token
 	// exchange must never have run, which is the part that matters — asking the
 	// upstream without a token would surface its 401 and hide the real cause.

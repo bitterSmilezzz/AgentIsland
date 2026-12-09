@@ -791,7 +791,9 @@ func TestConnectionCommandsRoundTripThroughTheBridge(t *testing.T) {
 	// The probe is wired now. This connection declares no quota and no refresh,
 	// so the probe says there is nothing to ask. A refusal is still a receipt the
 	// page renders: status "error" plus the sentence, not a transport error.
-	probe := call("connection_test", `{"id":"`+id+`"}`)
+	// The revision is the one the saved snapshot carries: the page sends it, and
+	// a stale one is refused before the probe runs.
+	probe := call("connection_test", `{"id":"`+id+`","expectedRevision":`+strconv.FormatUint(saved.Revision, 10)+`}`)
 	if probe.Code != http.StatusOK {
 		t.Fatalf("probe without a declared source: %d %s", probe.Code, probe.Body.String())
 	}

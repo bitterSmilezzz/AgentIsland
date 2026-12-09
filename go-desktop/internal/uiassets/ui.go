@@ -2383,14 +2383,22 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "connection store is not configured")
 			return
 		}
+		// The page sends the revision it rendered from. Ignoring it would let a
+		// probe run against a list the user is no longer looking at, and the
+		// receipt would then be filed under a row that has since changed.
 		var arguments struct {
-			ID string `json:"id"`
+			ID               string `json:"id"`
+			ExpectedRevision uint64 `json:"expectedRevision"`
 		}
 		if err := json.Unmarshal(request.Args, &arguments); err != nil || arguments.ID == "" {
 			writeError(w, http.StatusBadRequest, "invalid connection arguments")
 			return
 		}
 		snapshot, err := connections.NewStore(a.ConnectionsPath).List()
+		if err == nil && snapshot.Revision != arguments.ExpectedRevision {
+			writeError(w, http.StatusConflict, "连接配置已变化，请刷新后重试")
+			return
+		}
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
