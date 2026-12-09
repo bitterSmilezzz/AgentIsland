@@ -294,10 +294,11 @@
         "gw08.costdisplay",
         "gw08.costresolve",
         "gw08.otlpfailure",
-        "gw08.crossroot"
+        "gw08.crossroot",
+        "gw08.sourcediff"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 费用解析的语气判据此前零断言（2026-12-09 补）：cost.ResolveCost 在 go-core/report/report.go 有三处生产调用，却只有 IsUncosted 有用例。现由 gw08.costresolve 覆盖——记录费用优先、估算必须带 ~ 标记、缺输入与未计价模型一律沉默而不渲染 $0.00；七条变异逐条变红。 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。 矩阵里「OTLP 失败」一格已由 gw08.otlpfailure 覆盖（2026-12-10）：失败时不返回任何回执、失败原因四类可区分、重定向不跟随，五处变异各被具体断言拒绝。 矩阵里「跨根不双计」一格已由 gw08.crossroot 覆盖（2026-12-10），并由此挖出并修掉 BUG-074（同一个采集根被传入两次时本地 id 的用量行算两遍）；两条扫根路径共用同一个 fileClaim 助手，三条判据与两处变异各自成立。",
+      "coverage_note": "partial — 费用解析的语气判据此前零断言（2026-12-09 补）：cost.ResolveCost 在 go-core/report/report.go 有三处生产调用，却只有 IsUncosted 有用例。现由 gw08.costresolve 覆盖——记录费用优先、估算必须带 ~ 标记、缺输入与未计价模型一律沉默而不渲染 $0.00；七条变异逐条变红。 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。 矩阵里「OTLP 失败」一格已由 gw08.otlpfailure 覆盖（2026-12-10）：失败时不返回任何回执、失败原因四类可区分、重定向不跟随，五处变异各被具体断言拒绝。 矩阵里「跨根不双计」一格已由 gw08.crossroot 覆盖（2026-12-10），并由此挖出并修掉 BUG-074（同一个采集根被传入两次时本地 id 的用量行算两遍）；两条扫根路径共用同一个 fileClaim 助手，三条判据与两处变异各自成立。 矩阵里「input/cache/reasoning 来源差分」已由 gw08.sourcediff 覆盖（2026-12-10）：Claude 的增量口径与 Codex/Responses 的总量口径各自算对，缓存读大于输入时输入侧贡献 0、输出照常计入；夹具此前没有这种形状，三处变异各被具体断言拒绝。",
       "status": "partial"
     },
     "GW-10": {
@@ -8118,6 +8119,34 @@
         "三处变异各被具体断言拒绝，证据带实际文案：不读 Retry-After→「the reason must carry the wait: 服务端返回 429」；不检查 >= 0→「an unusable Retry-After must not invent a number: 服务端返回 503（约 -5 秒后可重试）」；429 归成永久失败→「a 429 must stay throttled」。",
         "边界：用本地 httptest 服务端驱动 performHTTP，不发真实请求；只判响应分类与文案，不判真实服务端是否真的在 30 秒后恢复。只在本机 macOS 实跑。"
       ]
+    },
+    "gw08.sourcediff": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestNetUsageKeepsTheTwoSourceConventionsApart$",
+        "./tokens/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tokens/net_clamp_test.go"
+      ],
+      "source": [
+        "GW-08 矩阵里挂着「input/cache/reasoning 来源差分」。净口径公式有两支，而夹具 go-core/tokens/testdata/usage.json 的三行 cache 都小于 input（300<1000、500<1200、200<900），所以「cache 读大于输入」这种真实形状一次都没进过判据。",
+        "两支口径不同，这就是「来源差分」本身：Claude 报的是增量口径（input 已不含缓存部分），净用量 = input + cacheWrite + output，不减 cache read；Codex 与 Responses 报的是总量口径，净用量 = input - cacheRead + output。把两者当成同一支调用，任何一支都会算错一个方言。",
+        "五条判据：总量口径界内、总量口径界外（缓存读大于输入时输入侧贡献 0、输出照常计入）、增量口径不含缓存读、增量口径含缓存写。两个方言的界内与界外各一条，另加 Claude 的两条。",
+        "三处变异各被具体断言拒绝，证据带实际数字：总量口径不减缓存读→「codex within: want 600 tokens, got 1100」等四条；Claude 按总量口径减缓存→「claude additive: want 60 tokens, got 10」；Claude 不计缓存写→「claude cache write: want 750 tokens, got 500」。",
+        "一处等同变异如实登记：把 min(maxInt(cached,0), input) 换成别的钳位写法结果相同（缓存读大于输入时两种写法都得 input），测不出差别，不为一处造夹具。",
+        "边界：只判净用量算术，不判上游为什么报出比 input 更大的缓存读；只在本机 macOS 实跑，纯内存判据。"
+      ]
     }
   },
   "agents": {
@@ -8300,6 +8329,7 @@
       "gw14.denominator",
       "gw08.notdouble",
       "gw08.crossroot",
+      "gw08.sourcediff",
       "gw08.accountbill",
       "gw08.panelmodels",
       "gw08.panelbill",
@@ -8601,6 +8631,7 @@
       "gw14.denominator",
       "gw08.notdouble",
       "gw08.crossroot",
+      "gw08.sourcediff",
       "gw08.accountbill",
       "gw08.panelmodels",
       "gw08.panelbill",
