@@ -59,9 +59,14 @@ func ScanRootsWindow(roots []string, nowMS, windowMS int64) Report {
 		model.Cost += parsed.Cost
 		report.Models[parsed.Model] = model
 	}
+	// Same rule as Collector.AddRoots: a file contributes once, however many roots reach it.
+	claimed := newFileClaim()
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".jsonl") {
+				return nil
+			}
+			if !claimed.take(path) {
 				return nil
 			}
 			processUsageFile(path, add, seenCrossFile)

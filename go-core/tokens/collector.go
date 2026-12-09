@@ -38,10 +38,22 @@ func (c *Collector) Series() *Series {
 }
 
 // AddRoots scans every JSONL file under the roots.
+//
+// Roots may repeat or nest — a caller that lists both ~/.claude and
+// ~/.claude/projects walks the same file twice. Deduping the roots alone would
+// not help (nested roots are different strings), so each file is claimed once by
+// its resolved path: a second visit contributes nothing. Without this the
+// local-id usage lines (Claude writes those) are counted twice, because the
+// per-file dedupe table is rebuilt for every addFile call, while the cross-file
+// table only catches ids that are marked crossFile.
 func (c *Collector) AddRoots(roots []string) {
+	claimed := newFileClaim()
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".jsonl") {
+				return nil
+			}
+			if !claimed.take(path) {
 				return nil
 			}
 			c.addFile(path)
@@ -112,4 +124,28 @@ func (c *Collector) addFile(path string) {
 	for _, item := range entries {
 		c.series.Add(item.line, c.cutoff24, c.cutoffWin)
 	}
+}
+
+// fileClaim answers "has this file already contributed to this scan?".
+//
+// Both scan paths walk roots independently, and either one can meet the same
+// file twice: roots may repeat, nest, or reach one file through a different
+// name. The key is the resolved path so those forms agree. It lives beside the
+// walkers rather than in either one, because two copies of this rule is exactly
+// how one of them gets forgotten.
+type fileClaim map[string]bool
+
+func newFileClaim() fileClaim { return fileClaim{} }
+
+// take records the file and reports whether the caller should process it.
+func (c fileClaim) take(path string) bool {
+	key := path
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		key = resolved
+	}
+	if c[key] {
+		return false
+	}
+	c[key] = true
+	return true
 }
