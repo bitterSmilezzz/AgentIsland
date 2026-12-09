@@ -415,7 +415,7 @@
         "gw11.stream",
         "gw03.ingress"
       ],
-      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。  用例使用上游入场信号触发取消，同步等待 handler 和账本写入后交给 t.TempDir 清理。本机竞态模式 100 轮均通过，断开上下文传播的隔离反例命中取消断言。两次独立原生运行（47623001866、47624948008）与证据包 gw11.serve 均为通过，BUG-042 已关闭；原失败记录保留。 待验：SSE 任意切片；过深 JSON；普通请求全局体积上限。 协议入口的输入边界（SSE 任意切片、普通请求全局体积上限）现由 gw03.ingress 覆盖，两处隔离反例各被具体断言拒绝；过深 JSON 的深度上限无法被变异拒绝，已撤回不登记。",
+      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。  用例使用上游入场信号触发取消，同步等待 handler 和账本写入后交给 t.TempDir 清理。本机竞态模式 100 轮均通过，断开上下文传播的隔离反例命中取消断言。两次独立原生运行（47623001866、47624948008）与证据包 gw11.serve 均为通过，BUG-042 已关闭；原失败记录保留。 协议入口的输入边界（SSE 任意切片、普通请求全局体积上限）由 gw03.ingress 覆盖，两处隔离反例各被具体断言拒绝。 待验：过深 JSON（深度上限无法被变异拒绝：把解码错误整个丢弃后 {\"model\":123} 仍经「空模型名」那道返回 400，用例不会红，故不声称锁定是哪一道守卫）。",
       "status": "partial"
     },
     "GW-04": {
