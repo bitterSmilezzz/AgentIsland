@@ -292,10 +292,11 @@
         "gw08.contextreportmerge",
         "gw08.costdisplay",
         "gw08.costresolve",
-        "gw08.otlpfailure"
+        "gw08.otlpfailure",
+        "gw08.crossroot"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 费用解析的语气判据此前零断言（2026-12-09 补）：cost.ResolveCost 在 go-core/report/report.go 有三处生产调用，却只有 IsUncosted 有用例。现由 gw08.costresolve 覆盖——记录费用优先、估算必须带 ~ 标记、缺输入与未计价模型一律沉默而不渲染 $0.00；七条变异逐条变红。 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。 矩阵里「OTLP 失败」一格已由 gw08.otlpfailure 覆盖（2026-12-10）：失败时不返回任何回执、失败原因四类可区分、重定向不跟随，五处变异各被具体断言拒绝。",
+      "coverage_note": "partial — 费用解析的语气判据此前零断言（2026-12-09 补）：cost.ResolveCost 在 go-core/report/report.go 有三处生产调用，却只有 IsUncosted 有用例。现由 gw08.costresolve 覆盖——记录费用优先、估算必须带 ~ 标记、缺输入与未计价模型一律沉默而不渲染 $0.00；七条变异逐条变红。 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。 矩阵里「OTLP 失败」一格已由 gw08.otlpfailure 覆盖（2026-12-10）：失败时不返回任何回执、失败原因四类可区分、重定向不跟随，五处变异各被具体断言拒绝。 矩阵里「跨根不双计」一格已由 gw08.crossroot 覆盖（2026-12-10），并由此挖出并修掉 BUG-074（同一个采集根被传入两次时本地 id 的用量行算两遍）；两条扫根路径共用同一个 fileClaim 助手，三条判据与两处变异各自成立。",
       "status": "partial"
     },
     "GW-10": {
@@ -8035,6 +8036,33 @@
         "五处变异各被具体断言拒绝：非 2xx 也当成功→「a 429 must not be reported as an export」；不可达归到状态错误→「the cause must be unavailability, got http_status」；失败也返回部分回执→逐字段证据打出 EntriesCounted:3；回执不记条目数→「the receipt must say how many entries it carried」；成功也声称发了凭据→「this export sends no credentials」。",
         "边界：不起真实 collector，全部用本地 httptest 服务端；只在本机 macOS 实跑。不发真实请求、不验证真实 collector 的接收行为。"
       ]
+    },
+    "gw08.crossroot": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRepeatedRootsDoNotDoubleCount$|^TestRepeatedRootsDoNotDoubleCountLocalIDs$|^TestCollectorAddRootsDoesNotDoubleCount$",
+        "./tokens/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tokens/cross_root_test.go"
+      ],
+      "source": [
+        "GW-08 矩阵里挂着「跨根不双计」一格。既有用例只覆盖「同一根下多文件去重」，从没传过重复或互相嵌套的根——而调用方真的会这样做：用户把 ~/.claude 与 ~/.claude/projects 一起列进来、或两个配置项指向同一处。",
+        "这一格挖出 BUG-074：两条扫根路径（ScanRoots 与 Collector.AddRoots）都逐根 WalkDir 后直接处理文件，没有任何按文件去重；而每个文件的本地 id 去重表是新建的，所以同一个文件被扫两遍时，本地 id 那些行（Claude 写的正是这种）各自计一次。用 codex 记录测不出来，因为它是 crossFile=true、靠全局表挡住——这就是这个洞一直没被发现的原因。实测把 [root,root] 传进去，用量直接翻倍（2400 vs 1200）。",
+        "修法：抽出 fileClaim 一个助手（按 EvalSymlinks 解析后的路径作键，所以重复根、嵌套子根、同一文件的不同写法都能认出），两条路径共用它。规则只写一处，因为两份实现各自记着同一条规则正是其中一条会被忘掉的原因。",
+        "判据三条：嵌套与重复根下 crossFile 记录不双计；同一文件里本地 id 的记录不双计；Collector.AddRoots 路径同样不双计。两处变异各被具体断言拒绝，证据带实际数字：ScanRoots 那条报 2400 vs 1200，AddRoots 那条报 the same file counted twice through AddRoots: 2400 vs 1200。",
+        "边界：只判「同一个文件不被计两次」，不判符号链接指向不同内容的情形；只在本机 macOS 实跑，全部用临时目录。"
+      ]
     }
   },
   "agents": {
@@ -8216,6 +8244,7 @@
       "gw14.interrupted",
       "gw14.denominator",
       "gw08.notdouble",
+      "gw08.crossroot",
       "gw08.accountbill",
       "gw08.panelmodels",
       "gw08.panelbill",
@@ -8514,6 +8543,7 @@
       "gw14.interrupted",
       "gw14.denominator",
       "gw08.notdouble",
+      "gw08.crossroot",
       "gw08.accountbill",
       "gw08.panelmodels",
       "gw08.panelbill",
@@ -9168,6 +9198,13 @@
       "status": "closed",
       "requirement": "SUP-02",
       "evidence": "go-core/tasks/observed.go：Target 在来源失效时返回 ErrSourceExpired（第 178 行），LinkSource 在同一情形返回 Error{Code: \"source_expired\"}（第 192 行）。errors.Is(err, ErrSourceExpired) 只对前者成立，调用方要同时处理两种形状；2026-12-09 新判据 TestObservedSourcesSeparatesUnavailableFromExpired 第一次跑就红在这里（linking a replaced session is expired, got 来源会话已更新，请刷新来源列表），本轮按现状收窄断言为按 code 判定，未改产品行为。危害有限：两种错误都被归到「过期」这一类，界面文案不错；但同一个语义有两种不可互换的表示，下一位接线者按 errors.Is 写判定会静默漏掉 LinkSource 那条。 【已修 2026-12-10】tasks.Error 增加未导出 cause 字段与 Unwrap，LinkSource 改用 failWithCode 携带 ErrSourceExpired；JSON 契约不变（仍是 code+message），errors.Is 与 errors.As 两条判据现在都成立。三处变异各被具体断言拒绝：LinkSource 退回不带 sentinel、Error 的 Unwrap 返回 nil、Error 丢掉 code。tasks 包与 go-desktop/internal/uiassets 全量回归通过，go-core vet 通过。"
+    },
+    {
+      "id": "BUG-074",
+      "title": "同一个采集根被传入两次时，本地 id 的用量行被算两遍",
+      "status": "closed",
+      "requirement": "GW-08",
+      "evidence": "go-core/tokens/collector.go 的 AddRoots 逐根 WalkDir 后直接 addFile(path)，没有任何路径去重；而 addFile 内的 seenLocal 是每次调用新建的局部表，所以同一个文件被两个根（或同一个根写两遍、或嵌套子根）扫到时，本地 id（crossFile=false，Claude 的用量行就是这种）会各自计一次。用 codex 记录（crossFile=true，靠 seenCross 全局去重）测不出来，所以这个洞一直没被发现。2026-12-10 实测：把 [root, root] 传给 ScanRoots，本地 id 那行被算成 2 倍（2400 vs 1200）。危害：调用方真的会这样传——用户把 ~/.claude 与 ~/.claude/projects 一起列进来、或两个配置项指向同一处，用量与费用就直接翻倍，而界面不会有任何提示。 【已修 2026-12-10】抽出 fileClaim（按 EvalSymlinks 解析后的路径作键），ScanRoots 与 Collector.AddRoots 共用；三条判据钉住两条路径都不再双计，两处变异各报出实际数字（2400 vs 1200）。go-core 全量 56 个包通过，vet 干净。"
     }
   ],
   "profile_counts": null
