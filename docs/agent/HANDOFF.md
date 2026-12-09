@@ -19,7 +19,7 @@
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `11b8b2ad`（[48275100428](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48275100428)）的 macOS 证据包：`ci` **260/260**、`package` **3/3**，两份的 `failed_or_blocked` 均为空，三平台 success。本轮六个提交（触发去重判据、授权判据、调度存储解码判据、两条过期登记更正、BUG-068/069/070）全部在它上面取得原生证明。此前 `14410854`（[48260799980](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48260799980)）的 macOS 证据包：`ci` **258/258**、`package` **3/3**，`failed_or_blocked` 为空；新增的 `task08.trigger` passed。此前 `5a0bb6e1`（[48247345724](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48247345724)）的 macOS 证据包：`ci` **257/257**、`package` **3/3**，`failed_or_blocked` 为空；三平台 success。`gw01.probecommand` 与 `gw01.authgate` 均 passed——后者覆盖本轮重定向与只读读取上限的回归。 |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
-| 检查项 | 266 条。`fast` 240、`ci` 260。 |
+| 检查项 | 267 条。`fast` 241、`ci` 261。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **本轮新收口的一件事**：`automation.driver` 在 `3baf9e71` 上红过一次，曾被当成 runner 抖动——实际是 `_run` 的 `finally` 用清理步骤覆盖了已算好的测量结论（BUG-070）。回归用抛 `OSError` 的替身把顺序钉住，变异能让本机报出与 CI 逐字相同的断言。这是本轮唯一一次「CI 先红、本机后复现」的缺陷，记录在此以免下次再把它当抖动放过。
