@@ -613,10 +613,11 @@
         "gw14.interrupted",
         "gw14.denominator",
         "gw14.console",
-        "gw14.consolepanel"
+        "gw14.consolepanel",
+        "gw14.observationwindow"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。Web 控制台已落地为本仓的真实载体（gw14.console）：设置页新增只读观测面板，读数复用 CLI 的 gateway stats（同一套 Observation/Sliding，不是第二套算术），呈现请求数、错误率、延迟分位、错误分类与四个滑动窗口；未测量时比率保持缺省并渲染成「—」，空账本不填 0。它不是对外 Web 入口——那一条已按 GW-09 的定案明确不做。OTLP 导出侧已有接收端验收：go-core/otlp/otlp_test.go 的 TestExportPostsAggregatesWithoutAuthorization 起真实 httptest 服务端接收请求、校验四个基础指标齐全且无 Authorization 头，go-core/otlp/denominator_test.go 另有同型——此前把它记为「缺 collector」是错的，接收端可以由本机起而不是必须有外部 collector。真实通知通道端到端**已有本机验收**：gw14.alert 的 TestAlertFireSendsThroughNotifierAndConsumesWindow 从阈值评估一路走到真实 HTTP 接收端（httptest.NewServer）并断言收到的 body；go-core/remote/send_test.go 用真实 NewNotifier() + httptest 覆盖受理、永久拒绝、重定向不跟随与业务码回执。此前把这一项归为「外部（缺通道凭据）」是错的——接收端可以由本机起，不需要外部服务。**需求原文里还有一格从未落地、此前也没被登记**（2026-12-06 核实）：docs/spec/需求.md 第 74 行的 GW-14 列了「playground」，而全仓大小写不敏感检索（app/、go-core/、go-desktop/、scripts/）零命中，测试矩阵的 GW-14 场景行也没有这一格——也就是说它既没实现，也没进矩阵，覆盖说明还写着「没验的只有两件」，等于把它静默丢了。这不是「缺断言」而是**未做功能**，已登记进 docs/spec/未做项论证.md 的决策节：playground 要发真实上游请求，前置是 SEC-02 的审批队列与凭据边界口径（ADR 0009），本构建没有交互通道，所以先要一条决策而不是先写代码。仍然没验的只有两件，都属于外部或平台限制：真实第三方平台的回执（需凭据）、SMTP 通道（只支持 465 隐式 TLS，本地自签服务端会被证书校验拒绝，见 ADR 0005）。 **Web 控制台的渲染层此前零覆盖**（2026-12-06 补）：Go 侧已证明 measured 与 nil 的数据语义，但 app/ui/js/gateway-observation.js 把 nil 印成 0.0% 这类失效没有测试；现由 gw14.consolepanel 覆盖六组判据（未测量禁止任何百分比、已测量的真零必须印出、NaN 落破折号、未配置独立文案、读取失败播报、只读与不跨窗口平均声明），四处变异各自被拒。",
+      "coverage_note": "partial — 观侧面板的窗口参数此前被静默丢弃（2026-12-09 修）：前端传 windowMs、后端只读 window_ms，分桶路径因而已零覆盖。现两种拼写都接受并由 gw14.observationwindow 覆盖，用例同时把一直没被执行的四窗口分桶写成断言。 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。Web 控制台已落地为本仓的真实载体（gw14.console）：设置页新增只读观测面板，读数复用 CLI 的 gateway stats（同一套 Observation/Sliding，不是第二套算术），呈现请求数、错误率、延迟分位、错误分类与四个滑动窗口；未测量时比率保持缺省并渲染成「—」，空账本不填 0。它不是对外 Web 入口——那一条已按 GW-09 的定案明确不做。OTLP 导出侧已有接收端验收：go-core/otlp/otlp_test.go 的 TestExportPostsAggregatesWithoutAuthorization 起真实 httptest 服务端接收请求、校验四个基础指标齐全且无 Authorization 头，go-core/otlp/denominator_test.go 另有同型——此前把它记为「缺 collector」是错的，接收端可以由本机起而不是必须有外部 collector。真实通知通道端到端**已有本机验收**：gw14.alert 的 TestAlertFireSendsThroughNotifierAndConsumesWindow 从阈值评估一路走到真实 HTTP 接收端（httptest.NewServer）并断言收到的 body；go-core/remote/send_test.go 用真实 NewNotifier() + httptest 覆盖受理、永久拒绝、重定向不跟随与业务码回执。此前把这一项归为「外部（缺通道凭据）」是错的——接收端可以由本机起，不需要外部服务。**需求原文里还有一格从未落地、此前也没被登记**（2026-12-06 核实）：docs/spec/需求.md 第 74 行的 GW-14 列了「playground」，而全仓大小写不敏感检索（app/、go-core/、go-desktop/、scripts/）零命中，测试矩阵的 GW-14 场景行也没有这一格——也就是说它既没实现，也没进矩阵，覆盖说明还写着「没验的只有两件」，等于把它静默丢了。这不是「缺断言」而是**未做功能**，已登记进 docs/spec/未做项论证.md 的决策节：playground 要发真实上游请求，前置是 SEC-02 的审批队列与凭据边界口径（ADR 0009），本构建没有交互通道，所以先要一条决策而不是先写代码。仍然没验的只有两件，都属于外部或平台限制：真实第三方平台的回执（需凭据）、SMTP 通道（只支持 465 隐式 TLS，本地自签服务端会被证书校验拒绝，见 ADR 0005）。 **Web 控制台的渲染层此前零覆盖**（2026-12-06 补）：Go 侧已证明 measured 与 nil 的数据语义，但 app/ui/js/gateway-observation.js 把 nil 印成 0.0% 这类失效没有测试；现由 gw14.consolepanel 覆盖六组判据（未测量禁止任何百分比、已测量的真零必须印出、NaN 落破折号、未配置独立文案、读取失败播报、只读与不跨窗口平均声明），四处变异各自被拒。",
       "status": "partial"
     },
     "GW-15": {
@@ -7314,6 +7315,35 @@
         "变异验证（三条）：删掉整段等待、给无头的上游加固定 100ms、把有头的等待改成固定 500ms —— 各被对应用例拒绝。第一条第一版存活：原用例只经钩子检查时长参数，不检查钩子是否被调用；补了 waited==1 的断言后才红。",
         "边界：本项不覆盖「退避曲线」（次数→次数+间隔的契约变更）。那需要先改契约并同步改选路语义验收，属决策，未做。也不覆盖 429 的成员冷却（gw12.fallback 已有）。"
       ]
+    },
+    "gw14.observationwindow": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestGatewayObservationAcceptsBothWindowSpellings",
+        "./internal/uiassets/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/uiassets/gateway_observation_window_test.go"
+      ],
+      "source": [
+        "2026-12-09 前端 gateway-observation.js 调 get_gateway_observation 时传 windowMs，后端只解析 window_ms，用户请求的窗口永远到不了读取函数，视图总退回单一聚合。页面当前固定传 0，所以两种实现行为恰好相同——命令照常答复、只是形状不对，这是它一直没被发现的原因。",
+        "修法是两种拼写都接受并拒绝负数；前端不必改。随修引入的用例同时补了一条一直零覆盖的路径：ReadGatewayObservation 在 windowMS > 0 时会按四个滑动窗口分桶，此前四条观测用例全部传 0，那一段从未被执行。",
+        "用例写入四条相隔一分钟的请求，断言带窗口的读确实产生分桶；空参数仍返回单一聚合（负向对照，防止「永远分桶」也能通过）。夹具走真实 settings.json 的 gateway_state_dir，不注入路径。",
+        "变异验证（两条）：只读 window_ms、只读 windowMs —— 各自命中对应子测试（前者 windowMs 子测试红，后者 window_ms 子测试红），说明两条拼写分别有断言盯着。",
+        "边界：本项不覆盖分桶的桶边界与分位口径（go-core/gateway/sliding.go 与 gw14.metrics 已有），只覆盖命令层的参数透传与「窗口路径真的被走到」。"
+      ]
     }
   },
   "agents": {
@@ -7448,6 +7478,7 @@
       "gw13.pricing",
       "gw13.bill",
       "gw14.metrics",
+      "gw14.observationwindow",
       "gw14.stats",
       "gw17.guard",
       "gw15.cache",
@@ -7719,6 +7750,7 @@
       "gw13.pricing",
       "gw13.bill",
       "gw14.metrics",
+      "gw14.observationwindow",
       "gw14.stats",
       "gw14.console",
       "gw17.guard",
