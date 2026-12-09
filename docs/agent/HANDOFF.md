@@ -17,7 +17,7 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 补九处零覆盖的生产入口并修一处移植缺口。断言：验证清单新增与标记（`task05.checklist`，同时修掉 ChecklistMark 接受任意拼写的问题——归档侧用 CheckStatus 枚举，非法状态在解码时就被拒）、任意版本恢复（`task05.versionrestore`）、版本比较的跨链拒绝（`task05.comparepair`）、需处理事项人工处理（`task01.attentionhandled`，显式断言绝不写成 accepted）、采样快照写入（`task01.observationprojection`）、看板拖拽改状态（`task01.boardstatus`）、费用解析的估算标记（`gw08.costresolve`）、合并冲突中止后必须查树（`task07.mergeabort`）、设置只读路径不归档（`ops01.settingsreadonly`）。每处都有可编译变异，逐条核对 --- FAIL 与具名用例；两条变异如实登记为不可区分（看板 noop 短路、Merge 的无新提交分支），原因写在用例注释里。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `12ccf310`（[48204528262](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48204528262)）的 macOS 证据包：`ci` **253/253**、`package` **3/3**，`failed_or_blocked` 为空；三平台 job 均 success。`gw14.observationwindow`（观测面板窗口参数）passed，`gw06.retrywait`、`gw01.probecommand`、`sup03.eventversion` 也 passed。同轮把五处已修缺陷补登记进 open_bugs：探测命令丢弃 expectedRevision、「无可探测内容」误分类、单候选重试零等待、观测窗口键名不匹配、通知门禁用例时钟依赖。 |
+| 最近完整回执 | `c9571bdd`（[48211255925](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48211255925)）的 macOS 证据包：`ci` **253/253**、`package` **3/3**，`failed_or_blocked` 为空；三平台 job 均 success。删掉 gw14.stats 与 gw14.alert 命令里多余的包目标之后，两项仍 passed——说明删的是冗余而非覆盖。同轮把两份文档里 GW-06 的过期描述改成「上游声明的等待已补，仍缺的是无上游指示时的曲线」。 |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 259 条。`fast` 233、`ci` 253。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
