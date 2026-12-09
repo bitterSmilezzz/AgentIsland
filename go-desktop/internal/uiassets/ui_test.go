@@ -804,7 +804,9 @@ func TestConnectionCommandsRoundTripThroughTheBridge(t *testing.T) {
 	if err := json.Unmarshal(probe.Body.Bytes(), &receipt); err != nil {
 		t.Fatalf("probe receipt: %v %s", err, probe.Body.String())
 	}
-	if receipt.Status != "error" || !strings.Contains(receipt.Reason, "无可探测内容") {
+	// "Nothing to ask" is not "the probe failed": the interface shows 接口未核实
+	// for this one and 读取失败 for a real error, so the two must not collapse.
+	if receipt.Status != "unsupported" || !strings.Contains(receipt.Reason, "无可探测内容") {
 		t.Fatalf("a connection with nothing to ask: %+v", receipt)
 	}
 

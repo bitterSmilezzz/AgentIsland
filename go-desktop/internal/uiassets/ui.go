@@ -2731,6 +2731,8 @@ func buildConnectionProbeReceipt(id string, result connections.ProbeResult, err 
 			status, code = "offline", "unreachable"
 		case connections.ProbeFailedCredential:
 			status, code = "auth_failed", "credential_unavailable"
+		case connections.ProbeFailedUnsupported:
+			status, code = "unsupported", "nothing_declared"
 		}
 		receipt.Status = status
 		receipt.FailureCode = &code

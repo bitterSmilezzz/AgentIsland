@@ -38,11 +38,12 @@ type ProbeResult struct {
 type ProbeFailure string
 
 const (
-	ProbeFailedAuth       ProbeFailure = "auth_failed"
-	ProbeFailedPermission ProbeFailure = "permission_denied"
-	ProbeFailedOffline    ProbeFailure = "offline"
-	ProbeFailedCredential ProbeFailure = "credential_unavailable"
-	ProbeFailedOther      ProbeFailure = "error"
+	ProbeFailedAuth        ProbeFailure = "auth_failed"
+	ProbeFailedPermission  ProbeFailure = "permission_denied"
+	ProbeFailedOffline     ProbeFailure = "offline"
+	ProbeFailedCredential  ProbeFailure = "credential_unavailable"
+	ProbeFailedUnsupported ProbeFailure = "unsupported"
+	ProbeFailedOther       ProbeFailure = "error"
 )
 
 // FailureError carries a category with the sentence the user reads.
@@ -95,7 +96,9 @@ type TokenExchanger func(ctx context.Context, target *url.URL, clientID, refresh
 func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Getter, exchange TokenExchanger) (ProbeResult, error) {
 	var result ProbeResult
 	if item.Quota == nil && item.Refresh == nil {
-		return result, ProbeFailedOther.FailureError("该连接没有声明余额或令牌刷新，无可探测内容")
+		// Nothing was asked, so nothing failed: a connection that declares no
+		// source is "nothing to probe", not "the probe failed".
+		return result, ProbeFailedUnsupported.FailureError("该连接没有声明余额或令牌刷新，无可探测内容")
 	}
 	if ctx == nil {
 		ctx = context.Background()
