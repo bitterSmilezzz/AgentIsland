@@ -517,7 +517,15 @@ class BreakTests(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout)["code"], "snapshot_git_failed")
         registry = json.loads((HERE / "automation/registry.json").read_text())
         registry["checks"]["automation.snapshot"]["requires_python"] = "99.0"
-        (self.cwd / "scripts/automation/registry.json").write_text(json.dumps(registry))
+        # Written back in the on-disk format. json.dumps() defaults to
+        # ensure_ascii=True, which escapes every CJK character in the real
+        # registry: 728 KB on disk becomes 1.05 MB, and the isolated reader
+        # refuses anything above its 1 MiB bound with invalid_registry. That
+        # refusal is correct — the bound exists so a giant registry cannot be
+        # smuggled into a snapshot — so the fixture matches the format the
+        # product writes instead of asking the bound to grow.
+        (self.cwd / "scripts/automation/registry.json").write_text(
+            json.dumps(registry, ensure_ascii=False), encoding="utf-8")
         proc = self.run_isolated("automation.snapshot")
         self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
         result = json.loads(proc.stdout)
