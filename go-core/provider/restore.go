@@ -420,7 +420,12 @@ func skillsConfigMap(doc *capabilities.Table) (map[string]bool, bool) {
 		return map[string]bool{}, true
 	}
 	config := skills.Get("config")
-	if config.Table() == nil {
+	// skills.config is an array of tables ("[[skills.config]]"), which the
+	// accessor reports through Array() and not through Table(). Requiring Table
+	// here read every real Skills configuration as an unsupported shape, so the
+	// restore preview always fell back to "outside the summary range" and never
+	// told the user which skill would be switched on or off.
+	if !config.IsArrayOfTables() {
 		return nil, false
 	}
 	// Array of tables: we need to iterate the array elements
