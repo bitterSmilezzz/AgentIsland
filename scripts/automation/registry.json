@@ -126,10 +126,11 @@
       "checks": [
         "sup03.sessions",
         "sup03.eventversion",
-        "sup03.statusnormalize"
+        "sup03.statusnormalize",
+        "sup03.attentioncount"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线 sup03.sessions（57 条断言）测 app/ui/js/sessions-page.js 的 sessionRows/filterSessionRows/sessionOpenAction/sessionListHtml，覆盖本需求的三个关键判据：提醒绑定触发它的会话运行（rows[0].records[0].runId 必须是当前来源对应的那条运行）、历史记录不得继承任务的当前来源（rows[1] 显式断言「history never inherits task current source」）、并发不串号（同一 task 下多个 source 的 run 分别归位，missing task 的 run 不并入）。打开来源不自动批准：sessionOpenAction 只给出来源与运行记录，不产生批准动作。Rust 侧 sup03.sessions 与本需求同名，Go 侧仍在用，不是缺口。 提醒绑定事件版本已落地并由 sup03.eventversion 覆盖（2026-12-09）：bindTaskAttention 在点击前逐个核对任务、运行与文档 revision，任一不符就报「事项已更新，请重新点击」且不发命令；用例真跑点击路径，五组断言与五条变异各自成立（变异第一版放在 .scratch 导致相对导入失败，那种红已作废重跑）。范围收窄：本项不再有待做项。",
+      "coverage_note": "partial — Go 主线 sup03.sessions（57 条断言）测 app/ui/js/sessions-page.js 的 sessionRows/filterSessionRows/sessionOpenAction/sessionListHtml，覆盖本需求的三个关键判据：提醒绑定触发它的会话运行（rows[0].records[0].runId 必须是当前来源对应的那条运行）、历史记录不得继承任务的当前来源（rows[1] 显式断言「history never inherits task current source」）、并发不串号（同一 task 下多个 source 的 run 分别归位，missing task 的 run 不并入）。打开来源不自动批准：sessionOpenAction 只给出来源与运行记录，不产生批准动作。Rust 侧 sup03.sessions 与本需求同名，Go 侧仍在用，不是缺口。 提醒绑定事件版本已落地并由 sup03.eventversion 覆盖（2026-12-09）：bindTaskAttention 在点击前逐个核对任务、运行与文档 revision，任一不符就报「事项已更新，请重新点击」且不发命令；用例真跑点击路径，五组断言与五条变异各自成立（变异第一版放在 .scratch 导致相对导入失败，那种红已作废重跑）。待处理聚合的「统计不重复」已由 sup03.attentioncount 覆盖（2026-12-09）：十格断言覆盖同运多事项、同优先择一、关闭事项、跨任务共用运行、外来运行、失败与等人分档、两种排序与畸形重复，十一处变异各被具体子用例拒绝，一处等同变异如实登记。范围收窄：本项不再有待做项。",
       "status": "partial"
     },
     "SUP-04": {
@@ -7805,6 +7806,33 @@
         "顺手修掉一处缺陷（BUG-072）：skillsConfigMap 原先要求 config.Table() != nil，而 skills.config 的真实形状是数组表（[[skills.config]]），Table() 恒为 nil、真实内容在 Array()。于是任何真实 Skills 配置都被读成「不支持的形式」，还原预览永远只印兜底文案。改用 IsArrayOfTables 后六条 Skills 用例逐条命中期望动作。",
         "变异验证：八处可编译变异全部变红——把数组表判定改回 Table()（即该缺陷本身）、MCP 三种动作各自被清空、不安全名称被原样回显、上限不声明、MCP 兜底被删、Skills 启用与停用被写反。"
       ]
+    },
+    "sup03.attentioncount": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestAttentionSummaryCountsOneRunOnce$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/attention_summary_test.go"
+      ],
+      "source": [
+        "SUP-03 的「统计不重复」此前没有对应检查项：待处理概览计的是运行，不是行也不是任务，但既有汇总用例与金标准 attention.json 里每条运行恰好挂一个打开事项，于是去重键、归属核对、多事项择一与 Failure 位一次都没被执行过。",
+        "新判据十格：同运两个打开事项只算一次且取更急的那条；同优先按 id 择一；已关闭事项不占位；两任务指向同一运行只算一次并归给拥有者；指向别人运行的不并入；失败运行上仍有打开事项时算人的事而非执行失败；无事项时等人与失败各自成档；同优先按更新时间、再相同按任务 id；畸形数据里两行同 id 也不让同一运行算两遍。",
+        "十一处变异各自被具体子用例名拒绝：删去重键→malformed_duplicates_still_count_one_run_once；删归属核对→a_run_owned_by_another_task_is_not_merged；关闭事项不排除→a_closed_attention_holds_no_place；同优先不按 id→equal_priority_is_settled_by_the_smaller_id；Failure 不让位→a_failed_run_with_an_open_gate_stays_a_human_item；取最后一个→三条；事项不核对 RunID→a_failed_run_with_an_open_gate_stays_a_human_item；归档任务仍计入→两条；排序不看更新时间→the_freshest_run_wins_inside_one_priority；排序不看任务 id→equal_priority_and_time_is_settled_by_the_task_id；无事项的失败降成人的事→a_run_with_no_gate_is_labelled_by_its_status。",
+        "一处等同变异如实登记：默认分支里的 counted[run.ID] = false 回滚在当前代码上不可观测——能走到那个分支的运行根本没有被置位，删掉它没有任何用例会红；它是防御性重复，不是独立防线。",
+        "边界：只在本机 macOS 实跑；只在内存数据上判，不碰磁盘与界面。"
+      ]
     }
   },
   "agents": {
@@ -7834,6 +7862,7 @@
       "sup02.actions",
       "sup03.sessions",
       "sup03.eventversion",
+      "sup03.attentioncount",
       "sup02.firstsnap",
       "sup05.islandclick",
       "sup05.islandreturn",
@@ -8098,6 +8127,7 @@
       "sup02.actions",
       "sup03.sessions",
       "sup03.eventversion",
+      "sup03.attentioncount",
       "sup02.firstsnap",
       "sup05.islandclick",
       "sup05.islandreturn",
