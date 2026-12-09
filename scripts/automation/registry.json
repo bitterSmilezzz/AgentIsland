@@ -147,10 +147,11 @@
         "sup04.growth",
         "sup04.escapehatch",
         "sup04.separate",
-        "sup04.continuous"
+        "sup04.continuous",
+        "sup04.clockrewind"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 内存测量（ops01.measuremem）与持续观测状态层（sup04.sustained）已落地；内存连续增长判据已落地（sup04.growth，修复 BUG-032）：go-desktop/internal/engine/memory_growth.go 保存有界 RSS 序列，按 CONTEXT.md:150-153 判据（≥2GiB、相隔五分钟至少 +512MiB 且 +25%、按运行峰值最大回撤≤5%）产出结构化证据，PID 变化/时钟倒退/间隔>30s/超 1280 条即丢弃基线；稳定高占用不扣分，增长只扣 10 分且明写不证明泄漏。前端 app/ui/js/agent-actions.js 已改读结构化 memory_growth 字段，按中文措辞匹配的不可达分支已移除。失败可定位的界面入口已落地（sup04.escapehatch）：健康度建议文案指向的「终止逃生舱」现在真有按钮，terminate_agent 返回结构化回执并如实分档，前端只在 is_hung 且有 pid 时提供，且只有回执确认终止才显示已终止。 CPU/RSS/增长与卡死证据是否真的分开此前没验过（各用例只喂一个维度）：现由 sup04.separate 覆盖——同时喂卡死、高 CPU 与内存增长时三条 issue 各自保留且互不吸收，两处「卡死时丢掉另一维」的变异各被具体断言拒绝。 卡死资格的连续性此前在 macOS 上不成立（采样器用两张时间表、无间隔重置、不区分进程身份）：现由 sup04.continuous 覆盖并由采样器改走引擎的 SustainedObservation，旧实现在间隔、PID 复用与计数器重置三处各自报错。 待验：真实系统睡眠与恢复。",
+      "coverage_note": "partial — 内存测量（ops01.measuremem）与持续观测状态层（sup04.sustained）已落地；内存连续增长判据已落地（sup04.growth，修复 BUG-032）：go-desktop/internal/engine/memory_growth.go 保存有界 RSS 序列，按 CONTEXT.md:150-153 判据（≥2GiB、相隔五分钟至少 +512MiB 且 +25%、按运行峰值最大回撤≤5%）产出结构化证据，PID 变化/时钟倒退/间隔>30s/超 1280 条即丢弃基线；稳定高占用不扣分，增长只扣 10 分且明写不证明泄漏。前端 app/ui/js/agent-actions.js 已改读结构化 memory_growth 字段，按中文措辞匹配的不可达分支已移除。失败可定位的界面入口已落地（sup04.escapehatch）：健康度建议文案指向的「终止逃生舱」现在真有按钮，terminate_agent 返回结构化回执并如实分档，前端只在 is_hung 且有 pid 时提供，且只有回执确认终止才显示已终止。 CPU/RSS/增长与卡死证据是否真的分开此前没验过（各用例只喂一个维度）：现由 sup04.separate 覆盖——同时喂卡死、高 CPU 与内存增长时三条 issue 各自保留且互不吸收，两处「卡死时丢掉另一维」的变异各被具体断言拒绝。 卡死资格的连续性此前在 macOS 上不成立（采样器用两张时间表、无间隔重置、不区分进程身份）：现由 sup04.continuous 覆盖并由采样器改走引擎的 SustainedObservation，旧实现在间隔、PID 复用与计数器重置三处各自报错。 待验：真实系统睡眠与恢复。 矩阵里「睡眠/时钟回拨」的另一半由 sup04.clockrewind 覆盖（2026-12-10），并由此挖出并修掉 BUG-075（回拨后卡死判据永远沉默）。真实睡眠唤醒仍待原生取证。",
       "status": "partial"
     },
     "SUP-05": {
@@ -8063,6 +8064,33 @@
         "判据三条：嵌套与重复根下 crossFile 记录不双计；同一文件里本地 id 的记录不双计；Collector.AddRoots 路径同样不双计。两处变异各被具体断言拒绝，证据带实际数字：ScanRoots 那条报 2400 vs 1200，AddRoots 那条报 the same file counted twice through AddRoots: 2400 vs 1200。",
         "边界：只判「同一个文件不被计两次」，不判符号链接指向不同内容的情形；只在本机 macOS 实跑，全部用临时目录。"
       ]
+    },
+    "sup04.clockrewind": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSustainedObservationReanchorsWhenTheClockGoesBackwards$",
+        "./internal/engine/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/internal/engine/sustained_rewind_test.go"
+      ],
+      "source": [
+        "归档 Rust 有一条用例 clock_rewind_reanchors_hold_without_perpetually_renewing_it：时钟往回跳之后 hold 必须重新锚定，而不是按旧锚点继续算、也不是无限续期。Go 侧对应的是 SustainedObservation.Observe 里那句 now.Sub(last) > duration。",
+        "这一格挖出 BUG-075：那个比较只在时间往前时成立——回拨时差值为负，于是旧锚点被保留下来，而 IsHung 要求 now.Sub(observedSince) >= duration 才给结论，差值恒为负就永远返回 nil。后果是回拨之后健康度一直显示「未判定」，不再有卡死判断。",
+        "修法：把「间隔超过一个窗口」与「时钟倒退」当成同一件事——两者都说明「时间不再是直线」，都要在当下这一条读数上重新锚定。已修的判据断言回拨当场沉默（窗口刚重锚、还差一个 duration），满一个窗口后结论成立。",
+        "两处变异：回拨时不重置（退回修复前）→「once the rewound window elapses the verdict must hold: <nil>」；gap <= 0 那一版不可区分，如实登记——时间相同时本就不该重置，两种写法只在「差值为零」这一点上不同，而差值为零时前后两次读数是同一时刻。",
+        "边界：只在本机 macOS 实跑，纯内存判据，不碰真实系统时间；真实睡眠唤醒仍属 SUP-04 的原生验收项。"
+      ]
     }
   },
   "agents": {
@@ -8315,6 +8343,7 @@
       "sup05.multiscreen",
       "sup04.separate",
       "sup04.continuous",
+      "sup04.clockrewind",
       "sup05.edgeshape",
       "gw03.ingress",
       "task01.crud",
@@ -8610,6 +8639,7 @@
       "sup05.multiscreen",
       "sup04.separate",
       "sup04.continuous",
+      "sup04.clockrewind",
       "sup05.edgeshape",
       "gw03.ingress",
       "task01.crud",
@@ -9205,6 +9235,13 @@
       "status": "closed",
       "requirement": "GW-08",
       "evidence": "go-core/tokens/collector.go 的 AddRoots 逐根 WalkDir 后直接 addFile(path)，没有任何路径去重；而 addFile 内的 seenLocal 是每次调用新建的局部表，所以同一个文件被两个根（或同一个根写两遍、或嵌套子根）扫到时，本地 id（crossFile=false，Claude 的用量行就是这种）会各自计一次。用 codex 记录（crossFile=true，靠 seenCross 全局去重）测不出来，所以这个洞一直没被发现。2026-12-10 实测：把 [root, root] 传给 ScanRoots，本地 id 那行被算成 2 倍（2400 vs 1200）。危害：调用方真的会这样传——用户把 ~/.claude 与 ~/.claude/projects 一起列进来、或两个配置项指向同一处，用量与费用就直接翻倍，而界面不会有任何提示。 【已修 2026-12-10】抽出 fileClaim（按 EvalSymlinks 解析后的路径作键），ScanRoots 与 Collector.AddRoots 共用；三条判据钉住两条路径都不再双计，两处变异各报出实际数字（2400 vs 1200）。go-core 全量 56 个包通过，vet 干净。"
+    },
+    {
+      "id": "BUG-075",
+      "title": "时钟回拨后卡死判据永远沉默：旧锚点被保留，差值恒为负",
+      "status": "closed",
+      "requirement": "SUP-04",
+      "evidence": "go-desktop/internal/engine/sustained.go 的 Observe 用 now.Sub(*s.lastObserved) > duration 判「间隔太长就重开窗口」，而这个比较只在时间往前时成立——回拨时差值为负，旧锚点被保留。IsHung（health.go 第 14 行）要求 now.Sub(*observedSince) >= duration 才给结论，回拨之后 now 早于 observedSince，差值恒为负，于是永远返回 nil：健康度一直显示「未判定」，不再有卡死判断。归档 Rust 有对应用例 clock_rewind_reanchors_hold_without_perpetually_renewing_it，Go 移植时漏了这条。【已修 2026-12-10】把「间隔超过一个窗口」与「时钟倒退」当成同一件事：两者都说明时间不再是直线，都要在当下这条读数上重新锚定。判据 sup04.clockrewind 钉住回拨当场沉默、满一个窗口后结论成立；退回修复前的变异报出 once the rewound window elapses the verdict must hold: <nil>。engine 与 go-desktop 全量通过，vet 干净。"
     }
   ],
   "profile_counts": null
