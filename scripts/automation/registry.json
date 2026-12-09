@@ -210,10 +210,11 @@
         "task08.go_desktop",
         "task04.artifactlifetime",
         "task04.claudeplanui",
-        "task04.artifactread"
+        "task04.artifactread",
+        "plan.purgeexpired"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。**临时正文生命周期此前零覆盖**（2026-12-06 补）：app/ui/js/artifact-lifetime.js 决定采集正文何时失效，全仓没有测试引用；现由 task04.artifactlifetime 覆盖五条失效路径与销毁，三处有效变异各自被拒。过程中还修掉一处自己写错的定时器驱动（一次跳表导致「过期」与「轮询」互相掩盖）。 **Claude 方案采集控制面此前零覆盖**（2026-12-06 补）：app/ui/js/claude-plan-page.js 全仓无测试引用；现由 task04.claudeplanui 覆盖六组判据（可写性、版本不符、blocked、折叠上限、只读与 15 分钟声明、确认两步），五处变异各自被拒。 任务采集回调在 Darwin 监控启动前一次绑定，按读取时的运行状态返回可用正文（BUG-047）。 来源事件正文的两条读取入口（Codex 与 Claude）此前零断言，现由 task04.artifactread 覆盖：私密正文拒绝且提示不引用原文、未接入的来源/agent/kind 三种被拒且原因精确、允许的 kind 必须走到文件查找阶段。七处可编译变异各被拒。未覆盖：共享文件系统信任链需要真实目录夹具，本轮未补。 待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。",
+      "coverage_note": "partial — Go 主线现有门禁：task04.readerleave、task04.refreshfocus、task04.claudeplanclient、task01.detailnav、task05.localcontentui。本地产出正文预览已接桌面 task_artifact_content：64 KiB 软上限按 UTF-8 边界截断，超过 256 KiB 在正文读取前拒绝，截断前核对完整正文的摘要、字节数和私密内容。版本比较与恢复仍要求 64 KiB 内的完整正文。本地产出可从版本行下载完整 UTF-8 正文到配置的导出目录，独立使用 10 MiB 上限，超限在读取前拒绝。读取须校验摘要、字节数、任务归属、修订及可识别的私密内容。已接入任务文件中保存的 Codex 问题与完成结果引用：从配置的会话根有界查找，核对原运行、会话、事件摘要及任务修订，浏览器按原有只读界面展示。Codex 实时采样可在带活进程和新鲜转录时向已绑定任务写入问题或完成结果引用，引用及去重收据同事务落盘。Claude 已保存的明确问题、内联方案与主会话完成结果可只读查看，并沿用原运行、事件版本和后置修订检查。Claude 实时采样限定主会话与近期记录，可投影明确问题、方案确认及成功完成结果；空方案保留关口，两种来源同拍合成一次任务写入。已显式启用的 Claude 方案采集可按当前关口绑定临时正文，读取返回剩余有效期，暂停或到期即不可读；方案路径不授予文件读取。消息顺序与断线续接判据已按归档四条语义移植为纯函数（task04.ordering，go-core/messageorder），隔离变异 4/4 被拒；它目前是判据本体，Go 侧没有对话消息流可接，接线需先有多入口消息流这一产品形态。「其他来源事件正文」已核实为归档侧本无落点（archive/rust-final-2026-11-29:app/src-tauri/src/task_artifacts.rs 的 locate() 只支持 codex 与 claude），不列为待做。**临时正文生命周期此前零覆盖**（2026-12-06 补）：app/ui/js/artifact-lifetime.js 决定采集正文何时失效，全仓没有测试引用；现由 task04.artifactlifetime 覆盖五条失效路径与销毁，三处有效变异各自被拒。过程中还修掉一处自己写错的定时器驱动（一次跳表导致「过期」与「轮询」互相掩盖）。 **Claude 方案采集控制面此前零覆盖**（2026-12-06 补）：app/ui/js/claude-plan-page.js 全仓无测试引用；现由 task04.claudeplanui 覆盖六组判据（可写性、版本不符、blocked、折叠上限、只读与 15 分钟声明、确认两步），五处变异各自被拒。 任务采集回调在 Darwin 监控启动前一次绑定，按读取时的运行状态返回可用正文（BUG-047）。 来源事件正文的两条读取入口（Codex 与 Claude）此前零断言，现由 task04.artifactread 覆盖：私密正文拒绝且提示不引用原文、未接入的来源/agent/kind 三种被拒且原因精确、允许的 kind 必须走到文件查找阶段。七处可编译变异各被拒。未覆盖：共享文件系统信任链需要真实目录夹具，本轮未补。 待做：消息顺序判据接线。前置是一条产品决策（seq 由谁产生；空洞等待多久；跳空后如何提示用户），见 docs/spec/待决项对照.md 第七节；现倾向只保留判据本体，等真实消息流出现再接线，并在此之前如实说明这一格只有判据、没有端到端证据。 计划捕获的过期公开入口此前零直接用例（plan.purgeexpired）：清理只丢过期项、保留有效项，且边界与 ReadBound 的裁决一致——恰好 TTL 的正文必须读不到。四处可编译变异各自被拒。",
       "status": "partial"
     },
     "NOT-01": {
@@ -7558,6 +7559,32 @@
         "三处如实登记为重叠防线：json.Valid 与孤立代理检查重叠（后者更严）；spec 字段 >255 与时钟范围检查重叠（256 已被 daily/weekly 的范围先拒）；这两条删掉仍绿，不构造只为凑红的伪用例。",
         "只加用例，不改生产代码。"
       ]
+    },
+    "plan.purgeexpired": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestPurgeExpiredKeepsWhatTheReaderStillHonours|^TestPurgeExpiredIsSafeOnAnEmptyOrDisabledStore|^TestPurgeExpiredDropsEveryEntryIndependently",
+        "./plan/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/plan/store_purge_test.go"
+      ],
+      "source": [
+        "go-core/plan/store.go 的 PurgeExpired 是该存储唯一公开的过期入口，此前没有自己的用例：保留窗口只在 ReadBound 的截止检查里被间接走到。现由这三条用例覆盖。",
+        "三组断言：四种时刻（新鲜、窗口内 1ms、恰好 TTL、过了 1ms）各起一个独立 store，同刻核对清理结果与 ReadBound 的裁决必须一致——恰好 TTL 的正文必须读不到，清理若把它留着就会出现「读者已拒绝、存储里还活着一次扫描」的错位；空 store、启用后、Disable 之后三次清理都不改启用状态；同一时刻的两条捕获一起到期（Ingest 用调用方时钟打戳，因此不能分别老化，这一点如实写成断言而不是假装能做）。",
+        "变异验证：四处可编译变异，四处均变红——清理恒留、清理恒丢、把恰好 TTL 当有效、清理顺手把 store 重新启用。第二处命中的是子用例（fresh / inside / deadline），顶层测试名不红，核对时以子用例为准。",
+        "只加用例，不改生产代码。"
+      ]
     }
   },
   "agents": {
@@ -7820,7 +7847,8 @@
       "task03.handshake",
       "task08.trigger",
       "task03.authorization",
-      "task08.storeddecode"
+      "task08.storeddecode",
+      "plan.purgeexpired"
     ],
     "browser": [
       "not01.latencyui",
@@ -8096,7 +8124,8 @@
       "task03.handshake",
       "task08.trigger",
       "task03.authorization",
-      "task08.storeddecode"
+      "task08.storeddecode",
+      "plan.purgeexpired"
     ],
     "client": [
       "task04.claudeplanclient"
