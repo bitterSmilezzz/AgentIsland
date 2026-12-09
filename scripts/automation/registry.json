@@ -463,7 +463,8 @@
         "task03.supervise",
         "task03.handshake",
         "task03.recoveryplan",
-        "task03.authorization"
+        "task03.authorization",
+        "task03.transitiontable"
       ],
       "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。运行本身分成两层：判据层（阶段机、租约、重启回收、汇报解析、退出归类、口令握手）已移植；执行层（真正 spawn 子进程、管道读写、握手时限、SIGTERM→宽限→SIGKILL、运行记录）仍未实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。 runner 汇报行协议也已移植并由 task03.reportline 覆盖（三种句子、整行拒绝、认领版本拒零与前导零、超长行），三处可编译变异各被拒。 退出归类与汇报应用两块判断也已移植并由 task03.supervise 覆盖（信号死亡算失败、四类拒绝的先后、失败措辞不丢），三处可编译变异各被拒。 runner 身份握手的纯判据部分也已移植并由 task03.handshake 覆盖（口令与 pid 双重约束、先口令后 pid、常量时间比较、调试不泄露），三处可编译变异各被拒。 重启恢复的批量计划已实现纯内存判定，由 task03.recoveryplan 单元测试覆盖（2026-12-09）。计划根据传入的租约结果与记录阶段返回回收、保留、不动或不确定，读不出记录时保留原因。任务派发、目录扫描、真实记录读取和恢复写回尚未接线。 判据层六片现已全部取得 macOS 原生回执（2026-12-09）：03f4611b（48180774227）的 ci 249/249 passed、package 3/3 passed、failed_or_blocked 为空，task03.lifecycle / lease / recovery / reportline / supervise / handshake 逐项 passed。此前 reportline、supervise、handshake 三片只存在于排队中的提交里，现已补齐。 授权判据已补上（task03.authorization，2026-12-09 移植自 archive 的 managed_run_authorization.rs）：授权一次、之后每次动作都复查；授权版本与历史采集版本分开；新建项目默认关闭；幂等的范围变更不推进版本；版本到上限拒绝而不回绕；HistoryWriteGrant 是授权与存储之间的唯一接线点，写入前还要按当前策略复查。这一片是纯内存判据、未接线，没有生产路径调用它，所以它不改变「受管理运行真的跑起来」今天不成立这件事——执行体形态仍未定案（docs/spec/待决项对照.md 第四节）。",
       "status": "partial"
@@ -7668,6 +7669,33 @@
         "变异验证：八处可编译变异全部变红——敏感头不遮、所有头都遮、URL 不遮、方法省略、SMTP 端口藏掉、只抹 token 不抹 sign、只抹 sign 不抹 token、非 JSON 正文丢空。",
         "只加用例，不改生产代码。"
       ]
+    },
+    "task03.transitiontable": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestCanTransitionDeclaresExactlyTheAllowedEdges|^TestTerminalStagesAreExactlyTheThreeEndStates|^TestNoUnfinishedStageIsTerminalBeforeItsOwnOutcome",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/transition_table_test.go"
+      ],
+      "source": [
+        "go-core/managedrun/lifecycle.go 的 CanTransition 用一条 switch 声明整张转移表，而现有用例都走 Transition（它还要查前置条件），于是缺一条边可以被前置条件先拒掉而看不出来。这组用例把 8×8 的每一格都核一遍。",
+        "三组断言：只有声明的边放行、其余一律拒绝（含十二格显式允许与自转移永远不是边）；终态恰好是 Completed/Failed/Closed 三个，且任何终态都不能离开（这条是「完成后的迟到结果不能复活运行」的基础）；每个阶段都必须从 Queued 沿声明的边可达——不可达的阶段没有用例能走到它的规则。",
+        "变异验证：七处可编译变异，五处变红——queued→planning、reviewing→completed、executing→failed 三条边被删，最后那条「未终态皆可关闭」被删、被放宽成含终态，自转移被放行。",
+        "两处如实登记为等同变异：删掉「Confirming→Closed」或「Executing→Closed」的显式分支后结果不变，因为最后的 !from.Terminal() && to == Closed 已覆盖它们。这是纵深防御的重复声明，不是缺口；为它加一条「必须显式写出来」的断言等于让注释文字成为判据，不做。",
+        "只加用例，不改生产代码。"
+      ]
     }
   },
   "agents": {
@@ -7934,7 +7962,8 @@
       "plan.purgeexpired",
       "not05.normalize",
       "gw09.renderclamp",
-      "gw09.renderpreview"
+      "gw09.renderpreview",
+      "task03.transitiontable"
     ],
     "browser": [
       "not01.latencyui",
@@ -8214,7 +8243,8 @@
       "plan.purgeexpired",
       "not05.normalize",
       "gw09.renderclamp",
-      "gw09.renderpreview"
+      "gw09.renderpreview",
+      "task03.transitiontable"
     ],
     "client": [
       "task04.claudeplanclient"
