@@ -2559,7 +2559,10 @@ func TestWorkbenchBrowserOpensSessionCatalog(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", browserCheck, "test-go-desktop-sessions.mjs")
-	cmd.Env = append(os.Environ(), "AGENTISLAND_GO_DESKTOP_URL="+server.URL)
+	cmd.Env = append(os.Environ(), "AGENTISLAND_GO_DESKTOP_URL="+server.URL,
+		// The regression deletes this file mid-session to make the catalog refuse;
+		// a stale-source message is only testable on a source that really went away.
+		"AGENTISLAND_GO_DESKTOP_SESSION_FILE="+path)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		browserBlocked(t, err, out)
