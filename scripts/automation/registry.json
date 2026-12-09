@@ -366,9 +366,10 @@
         "gw09.tuicolumn",
         "gw09.providerexport",
         "gw09.renderallowlist",
-        "gw09.renderclamp"
+        "gw09.renderclamp",
+        "gw09.renderpreview"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。 通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。 通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。 发送前预览的组合行为此前零断言（gw09.renderpreview）：敏感头被遮而不敏感头不改、请求行含方法与脱敏 URL、SMTP 密码用固定标记、JSON 正文只抹声明的 token 与 sign、非 JSON 正文不丢弃。八处可编译变异全部变红。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -7641,6 +7642,32 @@
         "变异验证：七处可编译变异全部变红——首行不截断（即该缺陷本身）、UTF8Clip 忽略预算、UTF8Clip 放行一个符文、FirstChars 忽略上限、FirstChars 全丢、标题不截断、clamp 从不执行。前四条命中的是子用例。改编时把 UTF8Clip 与 FirstChars 的锚点错写进 render.go（它们其实在 text.go），锚点未命中后改正才得到红。",
         "计数与口径：本检查项只覆盖截断与预算这一层，不含 URL 编码、预览脱敏（那两条分别在 gw09.renderallowlist 与其它项）。"
       ]
+    },
+    "gw09.renderpreview": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestPreviewMasksSensitiveHeadersAndKeepsTheRest|^TestPreviewMasksTheURLAndShowsTheMethod|^TestPreviewNeverPrintsTheSMTPSettingsThatCanAuthenticate|^TestPreviewBlanksDeclaredSecretsInTheBody|^TestPreviewKeepsABodyThatIsNotJSON",
+        "./render/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/render/preview_mask_test.go"
+      ],
+      "source": [
+        "MaskedPreview 是用户决定「要不要让这条通知离开本机」时读的那份文本。它的部件（Masked、MaskedURL、SensitiveHeader）各自已有用例，但拼起来的整体没有：没有任何断言钉住组合后的行为。",
+        "五条用例：敏感头在预览里真的被遮、不敏感头一个字节都不改（遮一切虽然安全但没有用处）、请求行含方法与脱敏后的 URL、SMTP 块给出主机/端口/收发地址而密码用固定标记（不是就地打码——打码仍会露出长度）、JSON 正文里声明的 token 与 sign 被抹掉而其它字段保留、非 JSON 正文不许被丢弃。",
+        "变异验证：八处可编译变异全部变红——敏感头不遮、所有头都遮、URL 不遮、方法省略、SMTP 端口藏掉、只抹 token 不抹 sign、只抹 sign 不抹 token、非 JSON 正文丢空。",
+        "只加用例，不改生产代码。"
+      ]
     }
   },
   "agents": {
@@ -7906,7 +7933,8 @@
       "task08.storeddecode",
       "plan.purgeexpired",
       "not05.normalize",
-      "gw09.renderclamp"
+      "gw09.renderclamp",
+      "gw09.renderpreview"
     ],
     "browser": [
       "not01.latencyui",
@@ -8185,7 +8213,8 @@
       "task08.storeddecode",
       "plan.purgeexpired",
       "not05.normalize",
-      "gw09.renderclamp"
+      "gw09.renderclamp",
+      "gw09.renderpreview"
     ],
     "client": [
       "task04.claudeplanclient"
