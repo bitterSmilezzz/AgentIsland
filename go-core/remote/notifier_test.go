@@ -56,6 +56,11 @@ func TestGatedDeclineIsNeverClassifiedAsAccepted(t *testing.T) {
 	}{
 		{"master switch", settings.Policy{SendAttention: true}, Presence{}, ResultGated},
 		{"event kind", func() settings.Policy { p := testPolicy(); p.SendAttention = false; return p }(), Presence{}, ResultGated},
+		// 00:00–23:59 leaves exactly one minute un-quiet: 23:59. A fixture that
+		// reads the wall clock therefore passes or fails depending on when the job
+		// starts — the Linux runner hit notifier_test.go:73 "quiet hours: got kind
+		// accepted want gated (平台已受理)" at 23:59:31 UTC. The clock is pinned in
+		// newTestNotifier for this case; the policy itself is unchanged.
 		{"quiet hours", func() settings.Policy {
 			p := testPolicy()
 			p.QuietStart, p.QuietEnd = "00:00", "23:59"
@@ -184,6 +189,12 @@ func TestNotifierHistoryIsBounded(t *testing.T) {
 func newTestNotifier(perform func(render.Request) outcome, read func(Channel) (string, bool)) *Notifier {
 	notifier := NewNotifier()
 	notifier.perform, notifier.secret, notifier.retryDelay = perform, read, 0
+	// The quiet-hours gate reads the wall clock. A fixture that inherits
+	// time.Now makes "00:00–23:59 is quiet" depend on the runner's time zone and
+	// on when the job happens to start: the same suite passed here and failed on
+	// the Linux runner for exactly this reason. Pin the clock so a gate case
+	// asserts the policy, not the calendar.
+	notifier.now = func() time.Time { return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC) }
 	return notifier
 }
 
