@@ -8322,6 +8322,41 @@
       "status": "closed",
       "requirement": "SUP-01",
       "evidence": "go-desktop/cmd/agentisland/task_activity_darwin.go 的 span.started 只在 working 分支首次置位，之后不重启。合成样本走真实 observe 入口：先观测到 working，2 秒后再观测，然后停采一小时再给完成信号，旧实现记录 3600 秒工作时长（stats 显示 tasks=1 total=3600）。修法：working 分支在间隔超过 hold 窗口时清空 span.started 重起；完成分支在同条件下把 seconds 置 0 不写入。回归 sup01.workgap 两条用例分别覆盖两半，两处变异各报 3600 与 3602 秒。"
+    },
+    {
+      "id": "BUG-059",
+      "title": "探测命令静默丢弃前端传的 expectedRevision",
+      "status": "closed",
+      "requirement": "GW-01",
+      "evidence": "connections-page.js 调 connection_test 时带 expectedRevision，go-desktop/internal/uiassets/ui.go 的命令只解析 id，参数被丢弃：用户在已变化的列表上点「读取状态」，探测照跑，回执登记到一行已不是他所见的连接。修法：按 snapshot.Revision 比对，过期返回 409，与保存/删除同一套乐观并发语义。回归 gw01.probecommand；删掉该检查后 connection_probe_test.go 报 a stale revision: 200。"
+    },
+    {
+      "id": "BUG-060",
+      "title": "「无可探测内容」被分类成 error，界面显示读取失败",
+      "status": "closed",
+      "requirement": "GW-01",
+      "evidence": "界面词表里 unsupported 显示「接口未核实」、error 显示「读取失败」。一条没声明余额或刷新的连接属「没什么可问」，此前落到 error，用户会以为扫描出了问题。修法：探测层新增 ProbeFailedUnsupported，命令层映射为 status=unsupported、failure_code=nothing_declared。回归 gw01.probecommand 与 probe_failure_test.go；两条变异各自变红。"
+    },
+    {
+      "id": "BUG-061",
+      "title": "单候选重试之间没有等待，一次瞬时故障被立刻重打两遍",
+      "status": "closed",
+      "requirement": "GW-06",
+      "evidence": "go-core/gateway/server/server.go 的重试分支直接 continue，上游刚用 Retry-After 说过「等一会儿」，我们却在同一瞬间再打。修法：上游给了 Retry-After 就按它等（有界，沿用 fallback 的 capWindow），没给就不加自造延迟；等待可被客户端取消打断。刻意不引入无来源常数。回归 gw06.retrywait；三条变异（删等待、给无头上游加固定 100ms、把有头等待改成固定 500ms）各自变红。"
+    },
+    {
+      "id": "BUG-062",
+      "title": "观测面板的窗口参数键名不匹配，窗口读数永远走单一聚合",
+      "status": "closed",
+      "requirement": "GW-14",
+      "evidence": "前端 gateway-observation.js 传 windowMs，后端 gate_observation 只解析 window_ms，用户请求的窗口到不了读取函数；同时 ReadGatewayObservation 的四窗口分桶路径因此零覆盖（四条观测用例全部传 0）。页面当前固定传 0，所以两种实现行为恰好相同，命令照常答复、只是形状不对。修法：两种拼写都接受并拒绝负数。回归 gw14.observationwindow；两条变异分别命中对应子测试。"
+    },
+    {
+      "id": "BUG-063",
+      "title": "通知门禁用例的时钟依赖：静默时段在 23:59 那一分钟会翻",
+      "status": "closed",
+      "requirement": "NOT-05",
+      "evidence": "用例用 00:00–23:59 表示「此刻在静默时段」，而这恰好留下 23:59 这一分钟不算静默；夹具又继承 time.Now，于是本机通过、Linux runner 恰好跑到那一分钟时失败（原文：notifier_test.go:73 quiet hours: got kind accepted want gated）。用固定时钟摁在 23:59:30 可逐字复现 CI 的失败。修法：newTestNotifier 把 notifier.now 固定到 2026-12-09 12:00 UTC。验证：复现实验从 RED 变 GREEN，TZ=Pacific/Kiritimati 与 TZ=UTC 下 go-core 全量无失败。"
     }
   ],
   "profile_counts": null
