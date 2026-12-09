@@ -211,6 +211,26 @@ class DriverTests(unittest.TestCase):
             self.assertEqual(list(self.root.glob('.agentisland-query-*')), [])
             self.assert_error(driver.run_agent(PRIVATE, self.root / 'missing', driver=name))
 
+    def test_cleanup_failure_cannot_replace_the_measured_verdict(self):
+        # The 1 MiB cap and the timeout are measurement results; the finally
+        # block's group reclamation is housekeeping. A raise from housekeeping
+        # used to replace 125 with execution_failed, which reported "the runner
+        # broke" for a stream that was simply too large — the diagnostic blamed
+        # the wrong layer, and the code path only ever fired on a loaded runner,
+        # so the local suite stayed green while CI failed. Pin both orders.
+        for data, want in (
+                (dict(size=driver.MAX_OUTPUT_BYTES + 1), 'output_limit'),
+                (dict(wait=True), 'timeout')):
+            with patch.object(driver, '_cleanup_group',
+                              side_effect=OSError('reclamation refused')):
+                result = self.run_driver('agy', timeout=2, **data)
+                self.assert_error(result, want)
+        # And the override must not have been traded for silent success: an
+        # ordinary run still cleans up and still reports what it measured.
+        with patch.object(driver, '_cleanup_group',
+                          side_effect=OSError('reclamation refused')):
+            self.assertEqual(self.run_driver(stdout=agy_payload()).status, 'OK')
+
     def test_output_cap_includes_stderr(self):
         self.assertLessEqual(driver.MAX_OUTPUT_BYTES, 1024 * 1024)
         for name in ('agy', 'hermes'):

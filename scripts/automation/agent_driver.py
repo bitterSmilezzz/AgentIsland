@@ -62,9 +62,20 @@ def _cleanup_group(proc: subprocess.Popen) -> None:
             os.killpg(proc.pid, sig)
         except ProcessLookupError:
             break
+        except PermissionError:
+            # macOS reports EPERM when the group exists but holds no signalable
+            # member. There is nothing left to reclaim, so this is the same
+            # situation as ProcessLookupError, not a failed cleanup.
+            break
         if sig == signal.SIGTERM:
             time.sleep(0.1)
-    proc.wait(timeout=2)
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        # SIGKILL was sent to the whole group; a leader still not reaped within
+        # the grace period is either uninterruptible or already gone. Either way
+        # the caller's decision stands — see the cleanup handling in _run.
+        proc.poll()
 
 
 def _run(command: list[str], cwd: Path, timeout: int, stdin_text: str | None) -> tuple[int, str, str]:
@@ -139,7 +150,19 @@ def _run(command: list[str], cwd: Path, timeout: int, stdin_text: str | None) ->
             # the caller's mask afterward; a pending interrupt is then delivered.
             previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
             try:
-                _cleanup_group(proc)
+                try:
+                    _cleanup_group(proc)
+                except (OSError, subprocess.SubprocessError):
+                    # A raise here would replace the return value this finally
+                    # stands behind. The measurement is already decided — 125 for
+                    # an oversize stream, 124 for a timeout — and reporting
+                    # execution_failed instead would blame the runner for a
+                    # cleanup step the caller never asked about. Reclamation is
+                    # best effort by design: the session was signalled, and the
+                    # leader is reaped on the next wait or when the process table
+                    # is swept. Swallowing it keeps the diagnostic honest, which
+                    # is the whole point of the fixed codes.
+                    pass
             finally:
                 try:
                     for pipe in (proc.stdin, proc.stdout, proc.stderr):
