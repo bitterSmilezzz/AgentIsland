@@ -225,11 +225,14 @@ class DriverTests(unittest.TestCase):
                               side_effect=OSError('reclamation refused')):
                 result = self.run_driver('agy', timeout=2, **data)
                 self.assert_error(result, want)
-        # And the override must not have been traded for silent success: an
-        # ordinary run still cleans up and still reports what it measured.
+        # The override must not be traded for silent success. On the successful
+        # path there is no measurement verdict to protect, so a cleanup failure is
+        # a real failure: a process left behind and reported as a clean run is the
+        # one outcome nobody would ever see from the answer alone.
         with patch.object(driver, '_cleanup_group',
                           side_effect=OSError('reclamation refused')):
-            self.assertEqual(self.run_driver(stdout=agy_payload()).status, 'OK')
+            result = self.run_driver(stdout=agy_payload())
+            self.assert_error(result, 'execution_failed')
 
     def test_output_cap_includes_stderr(self):
         self.assertLessEqual(driver.MAX_OUTPUT_BYTES, 1024 * 1024)

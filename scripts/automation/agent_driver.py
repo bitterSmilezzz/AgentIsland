@@ -90,6 +90,12 @@ def _run(command: list[str], cwd: Path, timeout: int, stdin_text: str | None) ->
     output = bytearray()
     total = 0
     started = time.monotonic()
+    # A cleanup failure may only be swallowed when a measurement verdict has
+    # already been decided. On the successful path there is no verdict to
+    # protect, so a leaked descendant must surface as a failure instead of being
+    # reported as a run that worked — a process left behind is the one outcome
+    # nobody would ever notice from the answer alone.
+    decided = False
     try:
         with selectors.DefaultSelector() as selector:
             proc = subprocess.Popen(command, cwd=str(cwd),
@@ -106,6 +112,7 @@ def _run(command: list[str], cwd: Path, timeout: int, stdin_text: str | None) ->
             while selector.get_map() or proc.poll() is None:
                 remaining = timeout - (time.monotonic() - started)
                 if remaining <= 0:
+                    decided = True
                     return 124, "", "timeout"
                 for key, _ in selector.select(min(remaining, 0.05)):
                     pipe = key.fileobj
@@ -128,16 +135,20 @@ def _run(command: list[str], cwd: Path, timeout: int, stdin_text: str | None) ->
                         continue
                     total += len(chunk)
                     if total > MAX_OUTPUT_BYTES:
+                        decided = True
                         return 125, "", "output_limit"
                     if pipe is proc.stdout:
                         output.extend(chunk)
             rc = proc.wait()
             if rc != 0:
+                decided = True
                 return rc, "", "process_failed"
             try:
-                return rc, output.decode("utf-8", errors="strict"), ""
+                decoded = output.decode("utf-8", errors="strict")
             except UnicodeDecodeError:
+                decided = True
                 return rc, "", "invalid_encoding"
+            return rc, decoded, ""
     except KeyboardInterrupt:
         return 130, "", "interrupted"
     except FileNotFoundError:
@@ -152,17 +163,22 @@ def _run(command: list[str], cwd: Path, timeout: int, stdin_text: str | None) ->
             try:
                 try:
                     _cleanup_group(proc)
-                except (OSError, subprocess.SubprocessError):
+                except (OSError, subprocess.SubprocessError) as cleanup_error:
                     # A raise here would replace the return value this finally
-                    # stands behind. The measurement is already decided — 125 for
-                    # an oversize stream, 124 for a timeout — and reporting
-                    # execution_failed instead would blame the runner for a
-                    # cleanup step the caller never asked about. Reclamation is
-                    # best effort by design: the session was signalled, and the
-                    # leader is reaped on the next wait or when the process table
-                    # is swept. Swallowing it keeps the diagnostic honest, which
-                    # is the whole point of the fixed codes.
-                    pass
+                    # stands behind. When the measurement is already decided —
+                    # 125 for an oversize stream, 124 for a timeout, a nonzero
+                    # exit, an undecodable stream — the honest answer is the
+                    # measurement, not "execution_failed" for a housekeeping step
+                    # the caller never asked about.
+                    #
+                    # On the successful path there is no verdict to protect, so
+                    # the error is NOT swallowed: a leaked descendant reported as
+                    # a clean run is the failure nobody would ever see. The
+                    # exception propagates and the caller turns it into
+                    # execution_failed, which is the correct answer for "the run
+                    # did not finish cleanly".
+                    if not decided:
+                        raise cleanup_error
             finally:
                 try:
                     for pipe in (proc.stdin, proc.stdout, proc.stderr):
