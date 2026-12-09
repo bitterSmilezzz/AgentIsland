@@ -10,14 +10,17 @@ import (
 // 刷新来源列表就能恢复。把它们并成同一个错误，界面只能一律说「请刷新」。
 //
 // 既有用例只断言 err != nil，所以把未观测也说成过期时它照样通过（已实测）。
+//
+// 注意：ObservedSources 内含 sync.RWMutex，不能赋值或返回副本（go vet 会拒），
+// 所以下面每处样本都用独立变量。
 func TestObservedSourcesSeparatesUnavailableFromExpired(t *testing.T) {
-	var unseen ObservedSources
-	if _, err := unseen.List(); !errors.Is(err, ErrObservationsUnavailable) {
+	var unpublished ObservedSources
+	if _, err := unpublished.List(); !errors.Is(err, ErrObservationsUnavailable) {
 		t.Fatalf("an unpublished store is unavailable, not a stale source: %v", err)
 	}
 	// Publish(nil) 是「观测到了，这一轮没有来源」：那是空样本，不是不可用。
-	unseen.Publish(nil)
-	if listed, err := unseen.List(); err != nil || len(listed) != 0 {
+	unpublished.Publish(nil)
+	if listed, err := unpublished.List(); err != nil || len(listed) != 0 {
 		t.Fatalf("an empty sample must stay readable: %+v %v", listed, err)
 	}
 
@@ -27,41 +30,39 @@ func TestObservedSourcesSeparatesUnavailableFromExpired(t *testing.T) {
 	if !ok {
 		t.Fatal("observation refused")
 	}
-	sources := unseen
-	sources.Publish([]ObservedChoice{choice})
+	var published ObservedSources
+	published.Publish([]ObservedChoice{choice})
 
 	// 已发布样本里没有这个来源：来源变了，不是没接观测。
 	retired := choice.Source
 	retired.SessionID = observationHash("a-session-that-was-replaced")
-	if _, err := sources.Target(retired); !errors.Is(err, ErrSourceExpired) {
+	if _, err := published.Target(retired); !errors.Is(err, ErrSourceExpired) {
 		t.Fatalf("a replaced session is expired, got %v", err)
 	}
 	// LinkSource 目前返回的是带 code 的 Error 结构，不是这个导出值——
 	// 调用方只能按文案或 code 判定。本轮只钉与 Target 一致的语义：
 	// 它必须报「过期」这一类，而不是「尚未观测」那一类。
 	linkExpired := func(err error) bool {
-		if err == nil {
-			return false
-		}
 		var structured Error
 		return errors.As(err, &structured) && structured.Code == "source_expired"
 	}
-	if _, err := sources.LinkSource(retired.AgentID, retired.SessionID); !linkExpired(err) {
+	if _, err := published.LinkSource(retired.AgentID, retired.SessionID); !linkExpired(err) {
 		t.Fatalf("linking a replaced session must report a stale source, got %v", err)
 	}
-	if _, err := sources.LinkSource("claude", choice.Source.SessionID); !linkExpired(err) {
+	if _, err := published.LinkSource("claude", choice.Source.SessionID); !linkExpired(err) {
 		t.Fatalf("linking a never-observed agent must report a stale source, got %v", err)
 	}
 
 	// 空样本下的过期判断同上：观测在跑，只是当前没有来源。
-	sources.Publish(nil)
-	if _, err := sources.Target(choice.Source); !errors.Is(err, ErrSourceExpired) {
+	var emptied ObservedSources
+	emptied.Publish(nil)
+	if _, err := emptied.Target(choice.Source); !errors.Is(err, ErrSourceExpired) {
 		t.Fatalf("an empty sample still knows the source is gone: %v", err)
 	}
 
 	// 而完全没发布过的存储：不可用，不是过期。
-	var fresh ObservedSources
-	if _, err := fresh.Target(choice.Source); !errors.Is(err, ErrObservationsUnavailable) {
+	var never ObservedSources
+	if _, err := never.Target(choice.Source); !errors.Is(err, ErrObservationsUnavailable) {
 		t.Fatalf("an unpublished store is unavailable: %v", err)
 	}
 }
