@@ -458,9 +458,10 @@
         "task03.reportline",
         "task03.supervise",
         "task03.handshake",
-        "task03.recoveryplan"
+        "task03.recoveryplan",
+        "task03.authorization"
       ],
-      "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。运行本身分成两层：判据层（阶段机、租约、重启回收、汇报解析、退出归类、口令握手）已移植；执行层（真正 spawn 子进程、管道读写、握手时限、SIGTERM→宽限→SIGKILL、运行记录）仍未实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。 runner 汇报行协议也已移植并由 task03.reportline 覆盖（三种句子、整行拒绝、认领版本拒零与前导零、超长行），三处可编译变异各被拒。 退出归类与汇报应用两块判断也已移植并由 task03.supervise 覆盖（信号死亡算失败、四类拒绝的先后、失败措辞不丢），三处可编译变异各被拒。 runner 身份握手的纯判据部分也已移植并由 task03.handshake 覆盖（口令与 pid 双重约束、先口令后 pid、常量时间比较、调试不泄露），三处可编译变异各被拒。 重启恢复的批量计划已实现纯内存判定，由 task03.recoveryplan 单元测试覆盖（2026-12-09）。计划根据传入的租约结果与记录阶段返回回收、保留、不动或不确定，读不出记录时保留原因。任务派发、目录扫描、真实记录读取和恢复写回尚未接线。 判据层六片现已全部取得 macOS 原生回执（2026-12-09）：03f4611b（48180774227）的 ci 249/249 passed、package 3/3 passed、failed_or_blocked 为空，task03.lifecycle / lease / recovery / reportline / supervise / handshake 逐项 passed。此前 reportline、supervise、handshake 三片只存在于排队中的提交里，现已补齐。",
+      "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。运行本身分成两层：判据层（阶段机、租约、重启回收、汇报解析、退出归类、口令握手）已移植；执行层（真正 spawn 子进程、管道读写、握手时限、SIGTERM→宽限→SIGKILL、运行记录）仍未实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。 runner 汇报行协议也已移植并由 task03.reportline 覆盖（三种句子、整行拒绝、认领版本拒零与前导零、超长行），三处可编译变异各被拒。 退出归类与汇报应用两块判断也已移植并由 task03.supervise 覆盖（信号死亡算失败、四类拒绝的先后、失败措辞不丢），三处可编译变异各被拒。 runner 身份握手的纯判据部分也已移植并由 task03.handshake 覆盖（口令与 pid 双重约束、先口令后 pid、常量时间比较、调试不泄露），三处可编译变异各被拒。 重启恢复的批量计划已实现纯内存判定，由 task03.recoveryplan 单元测试覆盖（2026-12-09）。计划根据传入的租约结果与记录阶段返回回收、保留、不动或不确定，读不出记录时保留原因。任务派发、目录扫描、真实记录读取和恢复写回尚未接线。 判据层六片现已全部取得 macOS 原生回执（2026-12-09）：03f4611b（48180774227）的 ci 249/249 passed、package 3/3 passed、failed_or_blocked 为空，task03.lifecycle / lease / recovery / reportline / supervise / handshake 逐项 passed。此前 reportline、supervise、handshake 三片只存在于排队中的提交里，现已补齐。 授权判据已补上（task03.authorization，2026-12-09 移植自 archive 的 managed_run_authorization.rs）：授权一次、之后每次动作都复查；授权版本与历史采集版本分开；新建项目默认关闭；幂等的范围变更不推进版本；版本到上限拒绝而不回绕；HistoryWriteGrant 是授权与存储之间的唯一接线点，写入前还要按当前策略复查。这一片是纯内存判据、未接线，没有生产路径调用它，所以它不改变「受管理运行真的跑起来」今天不成立这件事——执行体形态仍未定案（docs/spec/待决项对照.md 第四节）。",
       "status": "partial"
     },
     "TASK-05": {
@@ -7498,6 +7499,37 @@
         "如实定性：内存判据、未接线。控制字符的判据比 unicode.IsControl 窄（只拒 C0/C1 与 DEL），因为后者连格式字符一起拒，会误伤合法上游 id；键不出内存，放宽这一点不放宽任何危险面。",
         "一处归档自相矛盾按实现走了：归档用例注释写「去重键里不含任务 id」，同文件的函数文档与另一条用例都写「必须含」。移植按实现与更完整的注释走，分歧记在这里。"
       ]
+    },
+    "task03.authorization": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestAnEmptyClaimVersionIsRefused|^TestAHistoryWriteGrantNeedsCaptureOnAndTheMatchingRunner|^TestAHistoryWriteGrantRefusesAStaleRunnerClaimOrTarget|^TestRevokingTheRunnerWithdrawsFutureHistoryGrants|^TestANewProjectRunsAndStoresNothing|^TestOnlyTheGrantedRunnerAndRoleCanBindAndAct|^TestGrantsAreBoundToTheExactProjectTaskAndRun|^TestRevocationAndScopeChangesInvalidateExistingGrants|^TestHistoryNeedsItsOwnOptInAndItsOwnFreshPolicyVersion|^TestRestartsAndReclaimedClaimsFenceLateActions|^TestIdempotentScopeChangesDoNotStepAVersion|^TestTheVersionExhaustionRefusesInsteadOfWrapping|^TestIdentifiersAreOpaque|^TestAHistoryGrantDiesWhenCaptureIsTurnedOffAfterIssue|^TestAHistoryGrantDiesWhenTheScopeWidensButCaptureStaysOn",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/authorization_test.go"
+      ],
+      "source": [
+        "TASK-03 的授权判据，2026-12-09 移植自 archive 的 managed_run_authorization.rs。纯内存判据：不碰进程、不碰 IO、不持久化，因此不受执行体形态那条待决项阻塞。go-core/managedrun/authorization.go。",
+        "形态是「授权一次、之后每次动作都复查」。快照带签发时的两个版本号，用户改了授权范围，旧快照就变成可检出的过期而不是悄悄继续有效。两个版本分开（授权版本、历史采集版本），因为「允许跑」与「允许留记录」是两次不同的同意，用户会分开撤销；合成一个版本号就只能笼统报「授权变了」，排障时说不清是关了采集还是撤了权限。",
+        "角色检查写成 switch 而不是取反：以后新增动作默认落到 action_not_authorized，新增角色也不会顺手拿到既有动作。新建项目默认关闭；采集必须先开启项目再申请，否则那次申请被拒且不生效。幂等的范围变更不推进版本（重复授予同一 runner、重复设同一开关、撤回从未授予的 runner），否则一次多余点击会作废所有在跑的授权。版本到上限时拒绝而不回绕——回绕会让旧快照恰好匹配上新授权。标识符只收不透明 id：路径分隔符、空格、绝对路径、波浪号路径都不收，连续点按遍历拒绝。",
+        "HistoryWriteGrant 是 TASK-03 授权与 TASK-05 存储之间唯一的接线点：没有公开构造器、字段全私有，只能由 GrantHistoryWrite 跑完 StoreHistory 判定后产生。写入前还要 EnsureCurrent 用当前策略再核一次——索引与凭据都冻结在签发时刻，「签发之后用户撤回了」只有当前策略知道。",
+        "变异验证：十九处可编译变异，十七处逐条核对 --- FAIL 与具名用例（claim 为 0、闭合项目放行、未开启就申请采集、绑定不查角色、planner 可执行、planner 可复查、授权版本被忽略、runner 代次被忽略、claim 被忽略、目标比较只比项目、历史版本被忽略、授予跳判定、EnsureCurrent 忽略版本、重复授予推进版本、重复开关推进版本、重复撤销推进版本、版本回绕、代次 0 放行、连续点放行）。",
+        "两处如实登记为与更早防线重叠，不另行构造伪用例：EnsureCurrent 的「采集还开着吗」与「runner 还持有这个角色吗」删掉后仍绿——撤回 runner 会同时推进授权版本，版本比对先拒绝；这两条是纵深防御，不是唯一防线。",
+        "一处遮蔽关系已修：EnsureCurrent 的版本比对原先被采集检查遮蔽（关采集同时改两个条件），补了「范围变宽但采集仍开」的用例（TestAHistoryGrantDiesWhenTheScopeWidensButCaptureStaysOn）之后，版本比对才是唯一能拒绝它的那条。",
+        "顺手修掉一处缺陷并登记 BUG-069：claim 版本为 0 此前被当成合法，而 0 表示「没传 claim」。",
+        "如实定性：内存判据、未接线。没有生产路径调用它，需求不因本片变成覆盖。"
+      ]
     }
   },
   "agents": {
@@ -7758,7 +7790,8 @@
       "task03.reportline",
       "task03.supervise",
       "task03.handshake",
-      "task08.trigger"
+      "task08.trigger",
+      "task03.authorization"
     ],
     "browser": [
       "not01.latencyui",
@@ -8032,7 +8065,8 @@
       "task03.reportline",
       "task03.supervise",
       "task03.handshake",
-      "task08.trigger"
+      "task08.trigger",
+      "task03.authorization"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -8556,6 +8590,13 @@
       "status": "closed",
       "requirement": "GW-02",
       "evidence": "ADR 0038 要求这条读取禁止代理；实现只拒绝重定向，传输仍是默认客户端，HTTP_PROXY/HTTPS_PROXY 会被继承并把 Bearer 头带到用户未声明的代理，Accept-Encoding 也让响应被压缩，读取上限按压缩后字节计。现由 go-core/provider/models.go 的 defaultModelReadClient 自建传输（Proxy 显式 nil、DisableCompression），回归 TestHTTPReadModelsDoesNotInheritAProxy 先断言传输决策、再跑真实回环读取证明路径可用。两处变异均变红：删整条 Transport、只删 DisableCompression。如实定性：Go 的代理逻辑跳过回环，端到端那半段单独无法观测继承，钉住决策的是传输断言。回归由 go.core 的全量命令覆盖。"
+    },
+    {
+      "id": "BUG-069",
+      "title": "受管理运行授权把 claim 版本 0 当成合法",
+      "status": "closed",
+      "requirement": "TASK-03",
+      "evidence": "移植归档授权判据时发现 AuthorizeRun 接受 claim 版本 0。0 在本层表示「没传 claim 版本」，接受它会让漏传参数的调用方拿到快照，之后仍能按 claim 0 通过复查。现按 invalid_identity 拒绝；回归 TestAnEmptyClaimVersionIsRefused 同时验证真实 claim 版本仍能绑定，所以拒绝的是 claim 而不是目标或 runner。归在 task03.authorization。"
     }
   ],
   "profile_counts": null
