@@ -442,9 +442,10 @@
     "TASK-02": {
       "title": "Chief 与团队 Agent",
       "checks": [
-        "task02.resourcesui"
+        "task02.resourcesui",
+        "task02.slotlease"
       ],
-      "coverage_note": "partial — Go 主线只落地了团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问）。目标拆解、分派、watch/check-in 与槽位租约未移植：Rust 侧的 task02.orchestration / task02.resourcestore / task02.slotlease 三组判据在 Go 侧没有对应实现。阻塞点是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它），没有执行体就没有「一个任务占一个槽位」的场景，先写租约等于凭空选一种方案。取舍表见 docs/spec/待决项对照.md 第四节。待做：编排去重与槽位租约",
+      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。**槽位租约不依赖执行体**：它是纯函数（不启进程、不做 IO），只回答「这个槽位还是你的吗」，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号用池内计数器不过回绕、下调上限不驱逐既有租约；八条用例与七条变异各自成立。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发",
       "status": "partial"
     },
     "TASK-03": {
@@ -7344,6 +7345,35 @@
         "变异验证（两条）：只读 window_ms、只读 windowMs —— 各自命中对应子测试（前者 windowMs 子测试红，后者 window_ms 子测试红），说明两条拼写分别有断言盯着。",
         "边界：本项不覆盖分桶的桶边界与分位口径（go-core/gateway/sliding.go 与 gw14.metrics 已有），只覆盖命令层的参数透传与「窗口路径真的被走到」。"
       ]
+    },
+    "task02.slotlease": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSlot",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/slots_test.go"
+      ],
+      "source": [
+        "2026-12-09 TASK-02 的槽位租约判据此前在 Go 侧零实现；archive/rust-final-2026-11-29:app/src-tauri/src/slot_lease.rs 有完整实现且是纯判据（不启进程、不做 IO），所以它不依赖执行体决策即可移植。",
+        "为什么不是「计数器 + 校验」：裸计数不知道谁持有。release 减 1 时槽位可能早已易主，减的是别人的占用；迟到的释放会把新持有者的槽位减掉，或把已释放的减成负数（被 saturating 掩盖，「多减了一次」根本看不出来）。租约版本就是那个「谁持有」的信息。",
+        "移植到 go-core/managedrun/slots.go，与归档逐条对齐：占用幂等（重复派发返回已有版本、不重复计数）；超限拒绝且不动账；释放必须带版本，版本不符拒绝且不扣减，无租约也拒绝（否则凭空多出空闲槽位）；易主只递增版本、占用数不变（归档表按任务键不按持有者键，照此移植，不自创持有者字段）；版本号用池内计数器而非「现存最大 + 1」（后者在租约清空后回绕到 1，会让「版本 1 的迟到释放」撞上新持有者的版本 1）；下调上限不驱逐已持有的租约，只挡住新增。",
+        "八条用例逐条覆盖上述判据；隔离变异七条逐条变红：重复计数、超限扣减、释放忽略版本、释放不存在的租约、版本回绕、未知运行时自建池、下调上限驱逐既有租约。",
+        "边界：本项只有内存判据。租约落盘、跨进程锁与真正的任务派发都未做——前者归档也没有，后者需要执行体决策（待决项对照第四节）。"
+      ]
     }
   },
   "agents": {
@@ -7595,6 +7625,7 @@
       "sup01.launch",
       "sup01.workgap",
       "task03.lifecycle",
+      "task02.slotlease",
       "task03.lease",
       "task03.recovery",
       "task03.reportline",
@@ -7864,6 +7895,7 @@
       "sup01.launch",
       "sup01.workgap",
       "task03.lifecycle",
+      "task02.slotlease",
       "task03.lease",
       "task03.recovery",
       "task03.reportline",
