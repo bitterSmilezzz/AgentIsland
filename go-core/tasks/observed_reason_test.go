@@ -39,18 +39,23 @@ func TestObservedSourcesSeparatesUnavailableFromExpired(t *testing.T) {
 	if _, err := published.Target(retired); !errors.Is(err, ErrSourceExpired) {
 		t.Fatalf("a replaced session is expired, got %v", err)
 	}
-	// LinkSource 目前返回的是带 code 的 Error 结构，不是这个导出值——
-	// 调用方只能按文案或 code 判定。本轮只钉与 Target 一致的语义：
-	// 它必须报「过期」这一类，而不是「尚未观测」那一类。
-	linkExpired := func(err error) bool {
+	// LinkSource 与 Target 说的是同一件事，所以判定也该是同一个谓词。
+	// BUG-073 修的就是这里：它原先返回结构化 Error 却不带 sentinel，按
+	// errors.Is 写的调用方会静默漏掉这条。
+	if _, err := published.LinkSource(retired.AgentID, retired.SessionID); !errors.Is(err, ErrSourceExpired) {
+		t.Fatalf("linking a replaced session must report ErrSourceExpired, got %v", err)
+	}
+	if _, err := published.LinkSource("claude", choice.Source.SessionID); !errors.Is(err, ErrSourceExpired) {
+		t.Fatalf("linking a never-observed agent must report ErrSourceExpired, got %v", err)
+	}
+	// 结构化那一层仍要在：界面按 code 分类，不能只剩一个 sentinel。
+	if _, err := published.LinkSource(retired.AgentID, retired.SessionID); err == nil {
+		t.Fatal("a replaced session must still be refused")
+	} else {
 		var structured Error
-		return errors.As(err, &structured) && structured.Code == "source_expired"
-	}
-	if _, err := published.LinkSource(retired.AgentID, retired.SessionID); !linkExpired(err) {
-		t.Fatalf("linking a replaced session must report a stale source, got %v", err)
-	}
-	if _, err := published.LinkSource("claude", choice.Source.SessionID); !linkExpired(err) {
-		t.Fatalf("linking a never-observed agent must report a stale source, got %v", err)
+		if !errors.As(err, &structured) || structured.Code != "source_expired" {
+			t.Fatalf("the refusal must keep its code for the UI: %+v", structured)
+		}
 	}
 
 	// 空样本下的过期判断同上：观测在跑，只是当前没有来源。

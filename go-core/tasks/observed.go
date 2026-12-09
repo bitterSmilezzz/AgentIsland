@@ -189,7 +189,9 @@ func (s *ObservedSources) LinkSource(agentID, sessionID string) (Source, error) 
 	defer s.mu.RUnlock()
 	choice, ok := s.choices[agentID]
 	if !ok || choice.Source.SessionID != sessionID {
-		return Source{}, Error{Code: "source_expired", Message: "来源会话已更新，请刷新来源列表"}
+		// Same meaning as Target's refusal below, so it carries the same sentinel:
+		// one predicate answers "the source is gone" whichever call was used.
+		return Source{}, failWithCode("source_expired", "来源会话已更新，请刷新来源列表", ErrSourceExpired)
 	}
 	return cloneObserved(choice).Source, nil
 }

@@ -9,13 +9,28 @@ import (
 )
 
 // Error mirrors the Rust command error shape: a stable code plus a message.
+//
+// cause is unexported on purpose: the wire shape is code+message, but a caller
+// that has to tell two kinds of failure apart should not have to match text.
+// An unexported field also keeps the JSON identical to the Rust contract —
+// adding an exported one would change the command error every UI reads.
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	cause   error
 }
 
 func (e Error) Error() string { return e.Message }
 
+// Unwrap lets errors.Is see the sentinel a structured refusal stands for, so
+// "the source is gone" can be one predicate no matter which call refused it.
+func (e Error) Unwrap() error { return e.cause }
+
+// failWithCode keeps the wire shape and attaches the sentinel the caller
+// wants to be able to test for.
+func failWithCode(code, message string, cause error) error {
+	return Error{Code: code, Message: message, cause: cause}
+}
 func fail(code, message string) error { return Error{Code: code, Message: message} }
 
 // Store reads the task document. A missing file means "no tasks yet", not an

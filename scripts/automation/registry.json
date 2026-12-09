@@ -122,7 +122,7 @@
         "sup02.sourceexpiry"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；仍未验的是把旧运行上未处理事项作废那条路径。过期与未知的分开表达已由 sup02.sourceexpiry 覆盖（2026-12-09）：未发布样本报「不可用」、已发布样本里找不到会话报「已过期」、空样本仍可读，五处变异各被具体断言拒绝；LinkSource 返回结构化 Error 而非导出值这一不一致另登记为 BUG-073。待验：会话过期后在界面上的具体读数（本条只判错误分类，不判界面呈现）。",
+      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；仍未验的是把旧运行上未处理事项作废那条路径。过期与未知的分开表达已由 sup02.sourceexpiry 覆盖（2026-12-09）：未发布样本报「不可用」、已发布样本里找不到会话报「已过期」、空样本仍可读，五处变异各被具体断言拒绝；LinkSource 原先返回结构化 Error 却不带 sentinel 这一不一致（BUG-073）已修：Error 增加未导出 cause 与 Unwrap，两条路径共用同一谓词，JSON 契约不变，三处变异各被具体断言拒绝。待验：会话过期后在界面上的具体读数（本条只判错误分类，不判界面呈现）。",
       "status": "partial"
     },
     "SUP-03": {
@@ -9083,9 +9083,9 @@
     {
       "id": "BUG-073",
       "title": "来源过期的两种错误不可用同一判据判定：Target 返回导出值，LinkSource 返回结构化 Error",
-      "status": "open",
+      "status": "closed",
       "requirement": "SUP-02",
-      "evidence": "go-core/tasks/observed.go：Target 在来源失效时返回 ErrSourceExpired（第 178 行），LinkSource 在同一情形返回 Error{Code: \"source_expired\"}（第 192 行）。errors.Is(err, ErrSourceExpired) 只对前者成立，调用方要同时处理两种形状；2026-12-09 新判据 TestObservedSourcesSeparatesUnavailableFromExpired 第一次跑就红在这里（linking a replaced session is expired, got 来源会话已更新，请刷新来源列表），本轮按现状收窄断言为按 code 判定，未改产品行为。危害有限：两种错误都被归到「过期」这一类，界面文案不错；但同一个语义有两种不可互换的表示，下一位接线者按 errors.Is 写判定会静默漏掉 LinkSource 那条。"
+      "evidence": "go-core/tasks/observed.go：Target 在来源失效时返回 ErrSourceExpired（第 178 行），LinkSource 在同一情形返回 Error{Code: \"source_expired\"}（第 192 行）。errors.Is(err, ErrSourceExpired) 只对前者成立，调用方要同时处理两种形状；2026-12-09 新判据 TestObservedSourcesSeparatesUnavailableFromExpired 第一次跑就红在这里（linking a replaced session is expired, got 来源会话已更新，请刷新来源列表），本轮按现状收窄断言为按 code 判定，未改产品行为。危害有限：两种错误都被归到「过期」这一类，界面文案不错；但同一个语义有两种不可互换的表示，下一位接线者按 errors.Is 写判定会静默漏掉 LinkSource 那条。 【已修 2026-12-10】tasks.Error 增加未导出 cause 字段与 Unwrap，LinkSource 改用 failWithCode 携带 ErrSourceExpired；JSON 契约不变（仍是 code+message），errors.Is 与 errors.As 两条判据现在都成立。三处变异各被具体断言拒绝：LinkSource 退回不带 sentinel、Error 的 Unwrap 返回 nil、Error 丢掉 code。tasks 包与 go-desktop/internal/uiassets 全量回归通过，go-core vet 通过。"
     }
   ],
   "profile_counts": null
