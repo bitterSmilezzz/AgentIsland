@@ -70,10 +70,13 @@ type Server struct {
 	// policies holds each token's four limits. Used stays 0 here: the spend is
 	// read from the ledger per request, never cached in a counter that could
 	// drift from what was actually recorded.
-	policies   map[string]gateway.TokenPolicy
-	upstreams  map[string]config.Upstream
-	resolve    func(ref string) (string, error)
-	client     *http.Client
+	policies  map[string]gateway.TokenPolicy
+	upstreams map[string]config.Upstream
+	resolve   func(ref string) (string, error)
+	client    *http.Client
+	// retryWait performs the pre-retry wait. It is a field so a gate can assert
+	// the decision without spending real seconds; nil means a real sleep.
+	retryWait  func(time.Duration)
 	mu         sync.Mutex
 	closed     bool
 	ln         net.Listener
@@ -706,6 +709,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from gateway.Prot
 			// question — whether another attempt is still allowed. Asking both
 			// here keeps one classifier rather than a second opinion.
 			if len(route.Members) == 1 && failure.retryable && retriesUsed < gateway.MaxRetriesPerCandidate {
+				// Retrying the same candidate immediately doubles a transient blip
+				// into two back-to-back requests. When the peer said how long to wait,
+				// wait that long — the number comes from the peer, not from a value
+				// invented here. A peer that said nothing gets no invented delay; the
+				// wait must stay interruptible by the client either way.
+				if failure.retryAfter > 0 {
+					s.waitBeforeRetry(r.Context(), failure.retryAfter)
+				}
+				if r.Context().Err() != nil {
+					http.Error(w, "upstream error", failure.status)
+					return
+				}
 				retriesUsed++
 				retryIndex = index
 				continue
@@ -996,4 +1011,20 @@ func (s *Server) Shutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return s.srv.Shutdown(ctx)
+}
+
+// waitBeforeRetry performs the peer-stated wait, interruptibly. A cancelled
+// client stops it: waiting for a caller that has already gone is wasted time,
+// and the retry it was waiting for would be thrown away.
+func (s *Server) waitBeforeRetry(ctx context.Context, d time.Duration) {
+	if s.retryWait != nil {
+		s.retryWait(d)
+		return
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
 }
