@@ -47,11 +47,19 @@ func NewRefreshTokenFunc(lookup KeychainLookup) RefreshTokenFunc {
 	}
 }
 
+// Built-in probes use the endpoint explicitly declared for each stage.
+var defaultProbeClient = &http.Client{
+	Timeout: probeTimeout,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
 // HTTPGetter wraps a client as the probe request issuer, so a caller can supply
 // its own timeout or instrumentation instead of the default one.
 func HTTPGetter(client *http.Client) Getter {
 	if client == nil {
-		client = &http.Client{Timeout: probeTimeout}
+		client = defaultProbeClient
 	}
 	return client.Do
 }

@@ -1,6 +1,8 @@
 package managedrun
 
 import (
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -31,6 +33,41 @@ func TestPlanShardsCutsByFixedSizeAndRefusesEmptyOrTooMany(t *testing.T) {
 	// identity problem: the caller has to tell "too big" from "malformed".
 	if _, err := PlanShards(MaxShardBytes * (MaxShardsPerEvent + 1)); err != SegmentShardLimit {
 		t.Fatalf("beyond the shard limit: %v", err)
+	}
+}
+
+func TestPlanShardsEnforcesTheByteLimitBeforeConversion(t *testing.T) {
+	limit := MaxShardBytes * MaxShardsPerEvent
+	plan, err := PlanShards(limit)
+	if err != nil || plan.ShardCount != MaxShardsPerEvent || plan.ShardBytes != MaxShardBytes {
+		t.Fatalf("at the total size limit: %+v, %v", plan, err)
+	}
+	tooLarge := []int{limit + 1, math.MaxInt}
+	if strconv.IntSize == 64 {
+		// The old uint32 conversion reduced this shard count to one.
+		largeSize := (int64(1)<<32)*MaxShardBytes + 1
+		tooLarge = append(tooLarge, int(largeSize))
+	}
+	for _, size := range tooLarge {
+		if plan, err := PlanShards(size); plan != (ShardPlan{}) || err != SegmentShardLimit {
+			t.Errorf("over the size limit (%d bytes): %+v, %v", size, plan, err)
+		}
+	}
+}
+
+func TestValidateShardsEnforcesTheShardLimit(t *testing.T) {
+	for _, limit := range []uint32{MaxShardsPerEvent, MaxShardsPerEvent + 1} {
+		shards := make([]HistoryEvent, limit)
+		for i := range shards {
+			shards[i] = HistoryEvent{EventID: "event", ShardIndex: uint32(i), ShardCount: limit}
+		}
+		var want error
+		if limit > MaxShardsPerEvent {
+			want = SegmentEnvelopeCorrupt
+		}
+		if err := ValidateShards(shards); err != want {
+			t.Errorf("%d complete shards: got %v, want %v", limit, err, want)
+		}
 	}
 }
 

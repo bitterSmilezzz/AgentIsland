@@ -162,7 +162,7 @@ func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Gett
 		applyProbeAuth(request, item.Auth, access)
 	}
 	if get == nil {
-		get = (&http.Client{Timeout: probeTimeout}).Do
+		get = HTTPGetter(nil)
 	}
 	response, err := get(request)
 	if err != nil {
@@ -302,7 +302,7 @@ func ExchangeRefreshToken(ctx context.Context, target *url.URL, clientID, refres
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "application/json")
-	response, err := (&http.Client{Timeout: probeTimeout}).Do(request)
+	response, err := defaultProbeClient.Do(request)
 	if err != nil {
 		return "", errors.New("令牌交换请求失败")
 	}

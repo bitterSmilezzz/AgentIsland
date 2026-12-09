@@ -52,17 +52,11 @@ func PlanShards(payloadLen int) (ShardPlan, error) {
 	if payloadLen <= 0 {
 		return ShardPlan{}, SegmentInvalidIdentity
 	}
-	shardBytes := payloadLen
-	if shardBytes > MaxShardBytes {
-		shardBytes = MaxShardBytes
-	}
-	count := uint32((payloadLen + shardBytes - 1) / shardBytes)
-	if count == 0 || count > MaxShardsPerEvent {
-		// Too many shards is a capacity problem, not an identity problem: the
-		// caller has to be able to tell "too big" from "malformed".
+	if payloadLen > MaxShardBytes*MaxShardsPerEvent {
 		return ShardPlan{}, SegmentShardLimit
 	}
-	return ShardPlan{ShardCount: count, ShardBytes: shardBytes}, nil
+	count := 1 + (payloadLen-1)/MaxShardBytes
+	return ShardPlan{ShardCount: uint32(count), ShardBytes: min(payloadLen, MaxShardBytes)}, nil
 }
 
 // HistoryEvent is one logical execution event. Seq is monotonic inside a run;
@@ -122,11 +116,9 @@ func ValidateShards(events []HistoryEvent) error {
 	for index < len(events) {
 		head := events[index]
 		count := head.ShardCount
-		if count == 0 {
+		if count == 0 || count > MaxShardsPerEvent {
 			return SegmentEnvelopeCorrupt
 		}
-		seen := make([]bool, count)
-		cursor := index
 		expected := uint32(0)
 		groupEnd := index
 		for groupEnd < len(events) {
@@ -134,19 +126,14 @@ func ValidateShards(events []HistoryEvent) error {
 			if event.EventID != head.EventID {
 				break
 			}
-			if event.ShardCount != count || event.ShardIndex != expected {
+			if expected >= count || event.ShardCount != count || event.ShardIndex != expected {
 				return SegmentEnvelopeCorrupt
 			}
 			if event.ArtifactID != head.ArtifactID || event.ContentVersion != head.ContentVersion {
 				return SegmentEnvelopeCorrupt
 			}
-			if expected >= count || seen[expected] {
-				return SegmentEnvelopeCorrupt
-			}
-			seen[expected] = true
 			expected++
 			groupEnd++
-			_ = cursor
 		}
 		if expected != count {
 			return SegmentEnvelopeCorrupt

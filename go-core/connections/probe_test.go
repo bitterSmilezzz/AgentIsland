@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -196,6 +197,48 @@ func TestProbeNeedsSomethingToProbe(t *testing.T) {
 	item.Quota = nil
 	if _, err := Probe(context.Background(), item, nil, nil, nil); err == nil {
 		t.Fatal("an undeclared connection must say there is nothing to probe")
+	}
+}
+
+func TestProbeDoesNotFollowRedirects(t *testing.T) {
+	for _, phase := range []string{"quota", "refresh", "quota fallback"} {
+		t.Run(phase, func(t *testing.T) {
+			var redirected atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/result" {
+					redirected.Store(true)
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				http.Redirect(w, r, "/result", http.StatusTemporaryRedirect)
+			}))
+			defer server.Close()
+
+			item := fixtureConnection()
+			item.BaseURL = server.URL + "/"
+			if phase == "refresh" {
+				item.Refresh.TokenURL = server.URL + "/token"
+				item.Quota = nil
+			} else {
+				item.Refresh = nil
+				item.Quota.Endpoint = server.URL + "/quota"
+			}
+
+			ctx := context.Background()
+			var result ProbeResult
+			var err error
+			if phase == "quota fallback" {
+				result, err = Probe(ctx, item, nil, nil, nil)
+			} else {
+				result, err = ProbeWithDefaults(ctx, item, func(string) (string, bool) { return "fixture", true })
+			}
+			if redirected.Load() {
+				t.Fatal("the probe contacted the redirect target")
+			}
+			if err == nil || !strings.Contains(err.Error(), "307") || result.Balance != nil || result.Refreshed {
+				t.Fatalf("expected the original response to be refused: result=%+v, err=%v", result, err)
+			}
+		})
 	}
 }
 
