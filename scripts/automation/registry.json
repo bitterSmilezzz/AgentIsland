@@ -3317,8 +3317,7 @@
         "-count=1",
         "-run",
         "^(TestGatewayStats)",
-        "./cmd/agentisland-core/",
-        "./gateway/"
+        "./cmd/agentisland-core/"
       ],
       "host_os": [
         "darwin",
@@ -3338,7 +3337,8 @@
         "没结束的请求不参与分位：用例用 10 条 10..100ms 加一条 interrupted，断言 p50=50、p95=100；若中断条目以 0 进样本集会变成 40/90。",
         "空账本报 measured=false 且 error_rate 缺省，避免「没有数据」被读成「零错误」。",
         "未做：Web 控制台页面、告警触发到通知、跨模型对比。",
-        "2026-12-01：gateway stats 新增 --window-ms，按滑动窗口输出各自的分位；TestGatewayStatsSlidingWindows 钉住 CLI 面。"
+        "2026-12-01：gateway stats 新增 --window-ms，按滑动窗口输出各自的分位；TestGatewayStatsSlidingWindows 钉住 CLI 面。",
+        "2026-12-09 命令里原本还带着 ./gateway/，但 TestGatewayStats 系列只存在于 go-core/cmd/agentisland-core/stats_test.go，那个包对本项恒为 \"no tests to run\"。多余的目标会让 gateway 包编译失败时也把本项弄红，掩盖真实原因，故删除。"
       ]
     },
     "gw17.guard": {
@@ -3701,8 +3701,7 @@
         "^(TestAlert|TestParseThresholdRoundTrips|TestParseThresholdRefusals|TestThresholdDirection|TestUnknownMetricHasNoCarrier|TestRemoveReleasesTheWindow|TestLockExcludesASecondRun|TestStaleLockIsRecovered)",
         "./gateway/",
         "./gateway/alertstate/",
-        "./cmd/agentisland-core/",
-        "./remote/"
+        "./cmd/agentisland-core/"
       ],
       "host_os": [
         "darwin",
@@ -3720,7 +3719,8 @@
       "source": [
         "2026-12-01 B5 告警决策层与投递（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。投递从 remote.Notifier.Dispatch 走，总开关、事件类、静默时段、仅离开时与节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。Notifier 新增结构化结果（accepted/gated/unconfigured/failed）：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合，改一句话就会让调用方把「没发」当「发了」。降级与失败在窗口占用上必须相反——被策略拦下说明用户的选择已经生效，重试等于绕开它；发送失败则不消耗窗口，否则就丢掉这条告警。跨进程状态在 gateway/alertstate：文件 + 独占锁，避免 cron 每分钟重启进程后每窗口重复发送，陈旧锁按时间回收。变异验证（隔离副本十二条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、把 gated 分类成 accepted、把 unconfigured 分类成 gated、把 failed 分类成 accepted、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝，均实测变红。未做：Web 控制台、真实通知通道的端到端验收（本机未配置任何通道）。",
         "【已知交叉】go-core/gateway/observe_test.go 同一文件里既有观测测试（TestPercentileUsesNearestRank、TestInterruptedRequestsStayOutOfThePercentile、TestEmptyObservationIsNotHealthy、TestErrorClassesAreCounted）又有告警测试（TestThresholdDirection、TestMinimumRequestsKeepsATinySampleQuiet、TestAlertDedupRaisesOncePerWindow）。该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中三个告警测试，这是文件混合造成的交叉，不是声明遗漏。彻底解法是把该文件按语义拆成两个，那属于代码改动，登记层不擅自做。",
-        "【跨检查项重叠】该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中两个告警测试（TestThresholdDirection、TestAlertDedupRaisesOncePerWindow），这是文件混合造成的交叉。"
+        "【跨检查项重叠】该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中两个告警测试（TestThresholdDirection、TestAlertDedupRaisesOncePerWindow），这是文件混合造成的交叉。",
+        "2026-12-09 命令里原本还带着 ./remote/，实测该包对本项恒为 \"no tests to run\"（告警投递的用例在 go-core/gateway 与 cmd/agentisland-core）。多余的目标会让 remote 包编译失败时也把本项弄红，故删除。"
       ]
     },
     "gw14.export": {
