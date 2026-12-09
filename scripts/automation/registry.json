@@ -503,9 +503,10 @@
         "task08.go_desktop",
         "task08.pagerender",
         "task08.page",
-        "ops01.schedulersnapshot"
+        "ops01.schedulersnapshot",
+        "task08.trigger"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），缺的是执行体——daemon 注入的是 schedule.NoExecutor，到期任务只会被记成 NotConfigured 并按 Abandon 收尾，所以「定时任务真的跑起来」今天不成立。这是产品决策而非缺环境，见 docs/spec/待决项对照.md 第四节。调度视图读取此前零断言（go-core/internal/schedule/snapshot.go 无测试引用），现由 ops01.schedulersnapshot 覆盖：只有可调度状态驱动唤醒时间、无任务时回落到 60 秒空闲间隔、多个可唤醒任务取最早一个。三处可编译变异各被拒。 待做：真实执行体",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），缺的是执行体——daemon 注入的是 schedule.NoExecutor，到期任务只会被记成 NotConfigured 并按 Abandon 收尾，所以「定时任务真的跑起来」今天不成立。这是产品决策而非缺环境，见 docs/spec/待决项对照.md 第四节。调度视图读取此前零断言（go-core/internal/schedule/snapshot.go 无测试引用），现由 ops01.schedulersnapshot 覆盖：只有可调度状态驱动唤醒时间、无任务时回落到 60 秒空闲间隔、多个可唤醒任务取最早一个。三处可编译变异各被拒。 触发那一半已补上判据（task08.trigger，2026-12-09 移植自 archive 的 task_trigger.rs）：去重键含任务 id 与来源、空与超长上游 id 一律拒绝、不合格事件不占去重位、去重表有上限且淘汰数上报。这一片是纯判据，不接执行体，所以它不改变「定时任务真的跑起来」今天不成立这件事——执行体形态仍未定案（docs/spec/待决项对照.md 第四节）。 待做：真实执行体",
       "status": "partial"
     },
     "TASK-09": {
@@ -7468,6 +7469,35 @@
         "变异验证（六条逐条变红）：缺记录被当成孤儿回收、身份不符被忽略、reviewing 记录被回收、未知阶段被当成不必处理、alive 一类被丢掉、读失败被当成缺记录。",
         "边界：只有判定。记录的原子落盘与回读校验、apply_recovery 的写入（只写回收那一类）、租约的目录扫描都未做——那些要碰文件系统。"
       ]
+    },
+    "task08.trigger": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestATriggerFiresOncePerEvent|^TestIdenticalContentFromTwoSourcesIsTwoEvents|^TestTheSameEventTargetingTwoTasksFiresBoth|^TestAnIneligibleEventDoesNotConsumeTheTriggerSlot|^TestAnUnusableAnchorIsRefused|^TestTheTableEvictsTheOldestAndReportsHowMany|^TestTheProductionLimitIsBounded|^TestASmallerLimitIsRaisedToOne|^TestACancelledTaskIsNotRevivedByALaterEvent|^TestTriggerOutcomesHaveDistinctNames",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/trigger_test.go"
+      ],
+      "source": [
+        "TASK-08 的另一半：事件触发。go-core/tasks/trigger.go 移植自 archive task_trigger.rs，纯判据——不碰进程、不碰 IO、不接执行体，因此不受执行体形态那条待决项阻塞。",
+        "去重键是（任务, 来源, 上游 id）。键里必须含任务 id：一个 webhook 事件可以接到多个任务上，缺了它第二个任务会被误判成重复而永远不跑。键里也必须含来源：两个上游的 id 空间互不相通，同名 id 不能当成同一次投递。上游 id 允许任意可见字符（各家格式差别很大），但空 id 与超长 id 一律拒绝——空 id 无法区分「没给 id」与「所有没 id 的事件是同一个」。",
+        "不合格的事件（任务已取消或暂停）不占去重位：等任务恢复后同一个事件仍能触发，否则一次误投会永久吃掉这次触发机会。状态判断留在调用方那边——这一层只负责去重与记账，两边各判各的会漂。",
+        "去重表有上限（生产 1024）。满了淘汰最旧的键并把淘汰数报给调用方：「去重一直有效」这句话必须能被观测到失效的时刻。下限低于 1 时夹到 1——容量为 0 的表会立刻忘掉刚记的键，读起来像「去重开着」却一条都不去重。",
+        "十一处可编译变异全部变红，逐条核对 --- FAIL 与具名用例：键丢任务 id（TestTheSameEventTargetingTwoTasksFiresBoth）、键丢来源（TestIdenticalContentFromTwoSourcesIsTwoEvents）、空 id 放行 / 超长 id 放行 / 控制字符放行 / 空任务 id 放行（TestAnUnusableAnchorIsRefused 各子用例）、不合格事件仍记账（TestAnIneligibleEventDoesNotConsumeTheTriggerSlot 与 TestACancelledTaskIsNotRevivedByALaterEvent）、淘汰数不报（TestTheTableEvictsTheOldestAndReportsHowMany）、完全不淘汰（TestTheProductionLimitIsBounded）、下限夹 1 的逻辑去掉（TestASmallerLimitIsRaisedToOne）、fired/duplicate 判定反转（TestATriggerFiresOncePerEvent）。最后一处初次写成删掉 if 分支，导致 first 变量未使用而编译失败，改成可编译的反转后才算变红。",
+        "如实定性：内存判据、未接线。控制字符的判据比 unicode.IsControl 窄（只拒 C0/C1 与 DEL），因为后者连格式字符一起拒，会误伤合法上游 id；键不出内存，放宽这一点不放宽任何危险面。",
+        "一处归档自相矛盾按实现走了：归档用例注释写「去重键里不含任务 id」，同文件的函数文档与另一条用例都写「必须含」。移植按实现与更完整的注释走，分歧记在这里。"
+      ]
     }
   },
   "agents": {
@@ -7727,7 +7757,8 @@
       "task03.recoveryplan",
       "task03.reportline",
       "task03.supervise",
-      "task03.handshake"
+      "task03.handshake",
+      "task08.trigger"
     ],
     "browser": [
       "not01.latencyui",
@@ -8000,7 +8031,8 @@
       "task03.recoveryplan",
       "task03.reportline",
       "task03.supervise",
-      "task03.handshake"
+      "task03.handshake",
+      "task08.trigger"
     ],
     "client": [
       "task04.claudeplanclient"
