@@ -120,10 +120,11 @@
         "sup02.firstsnap",
         "sup02.confirmreplay",
         "sup02.sourceexpiry",
-        "sup02.staleui"
+        "sup02.staleui",
+        "sup02.gateexpiry"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；仍未验的是把旧运行上未处理事项作废那条路径。过期与未知的分开表达已由 sup02.sourceexpiry 覆盖（2026-12-09）：未发布样本报「不可用」、已发布样本里找不到会话报「已过期」、空样本仍可读，五处变异各被具体断言拒绝；LinkSource 原先返回结构化 Error 却不带 sentinel 这一不一致（BUG-073）已修：Error 增加未导出 cause 与 Unwrap，两条路径共用同一谓词，JSON 契约不变，三处变异各被具体断言拒绝。会话过期后在界面上的读数已由 sup02.staleui 覆盖（2026-12-10）：真实 Chromium 里把会话文件删掉让目录来源真的被拒，断言两句失败提示必须分开、被拒的按钮保持禁用；两处变异各被具体断言拒绝。",
+      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；旧运行上未处理事项的作废已由 sup02.gateexpiry 覆盖观测路径上真正可达的那半（2026-12-10）：同运再来一个关口时先前那个标记为 expired 而非删除，两处变异各报出具体断言。startNew 分支里「开新运行时作废旧运行开放关口」那段观测路径到不了（ready 不挂关口、waiting 不开新运行），只有人工 recordProgress 能触发，仍未验。过期与未知的分开表达已由 sup02.sourceexpiry 覆盖（2026-12-09）：未发布样本报「不可用」、已发布样本里找不到会话报「已过期」、空样本仍可读，五处变异各被具体断言拒绝；LinkSource 原先返回结构化 Error 却不带 sentinel 这一不一致（BUG-073）已修：Error 增加未导出 cause 与 Unwrap，两条路径共用同一谓词，JSON 契约不变，三处变异各被具体断言拒绝。会话过期后在界面上的读数已由 sup02.staleui 覆盖（2026-12-10）：真实 Chromium 里把会话文件删掉让目录来源真的被拒，断言两句失败提示必须分开、被拒的按钮保持禁用；两处变异各被具体断言拒绝。",
       "status": "partial"
     },
     "SUP-03": {
@@ -7992,6 +7993,33 @@
         "变异打的是 go-desktop/internal/uiassets/assets/js/sessions-page.js（嵌入副本），不是 app/ui/ 源：改源在真实浏览器里根本不生效，这正是 stage-go-ui.sh 存在的原因。两处副本实测逐字节相同。",
         "边界：只判两种失败的文案分档与按钮禁用，不判真实工具是否真的被拉起（那属 SUP-01 的真实 GUI 拉起）；只在本机 macOS 实跑，离不开 Chromium 与 scripts/automation/browser-check.mjs。"
       ]
+    },
+    "sup02.gateexpiry": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestASecondGateOnTheSameRunExpiresTheFirst$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/gate_expiry_test.go"
+      ],
+      "source": [
+        "SUP-02 的最后一条待验是「把旧运行上未处理事项作废」。实测把边界划清了：观测路径上 recordProgress 的 startNew 分支到不了——能开新运行的观测事件是 ready（旧运行已结束），而 ready 的 observationTitle 要求 Kind 为空、因此不挂关口；能挂关口的 waiting 又不算 finished、不开新运行。那一段只有一个真实入口：人工 recordProgress（board.go 的看板拖拽改状态、edits.go 的人工受理）。",
+        "本轮只钉观测路径上真正可达的那半：同一条运行里再来一个关口时，先前那个必须作废。断言三层：同运仍只有一个 open；作废已落到盘上而不只在内存；旧关口是被标记 expired 而不是删掉（历史要留）。",
+        "两处变异各报出具体断言与完整证据：不置 expired → 「the previous gate on this run must expire, 2 still open」并列出两条 open 事项；改成删掉而非标记 → 「the previous gate must be kept and marked expired, got 0」。",
+        "如实登记未覆盖的部分：startNew 分支里「开新运行时作废旧运行开放关口」那段，观测路径不可达，本轮没有判据；要覆盖它得走人工路径（看板拖拽或人工受理），属另一条独立用例。",
+        "边界：纯内存与临时目录判据，不碰界面；只在本机 macOS 实跑。"
+      ]
     }
   },
   "agents": {
@@ -8023,6 +8051,7 @@
       "sup03.eventversion",
       "sup03.attentioncount",
       "sup02.firstsnap",
+      "sup02.gateexpiry",
       "sup02.staleui",
       "sup02.sourceexpiry",
       "sup02.confirmreplay",
@@ -8294,6 +8323,7 @@
       "sup03.eventversion",
       "sup03.attentioncount",
       "sup02.firstsnap",
+      "sup02.gateexpiry",
       "sup02.staleui",
       "sup02.sourceexpiry",
       "sup02.confirmreplay",
