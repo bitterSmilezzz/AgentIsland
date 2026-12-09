@@ -64,7 +64,8 @@
         "automation.coverageclaims",
         "automation.mutationscan",
         "automation.wirejson",
-        "go.vet"
+        "go.vet",
+        "go.build"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Go 主线现有门禁：auto01.version、auto01.buildlock、auto01.publish，以及 automation.* 十五项（runner/registry/evidence/adapters/trigger/driver/development/verifier/snapshot/candidate/pause/break/break-snapshot/status）。Rust 侧独有七项属于**Rust 发版工具链与 Rust 源码级夹具**：auto01.staging 与 auto01.restartapp 测的是 release.sh 的暂存函数与 restart-app.sh 的优雅退出，automation.update-manifest 是 Tauri 的 latest.json 清单，auto01.headlesslog 与 auto01.headlesslogbin 用 rustc 夹具跑 runtime_log.rs。Go 主线没有 release.sh（ADR 0046：tag 与 Release 用 gh CLI 手动执行），这些随归档失去对应物，不作为待做。automation.artifact 与 automation.break-artifact 是构建回执元测试与消融，Go 侧同族是 automation.evidence/snapshot/candidate，未逐条核对等价性，故不声称覆盖。 BUG-044 的夹具修复已获 macOS 门禁回执。 登记洞已关闭（2026-12-05）：go.core（go -C go-core test -count=1 ./... 全量、host_os 含 darwin/linux/windows）此前不挂任何需求，而它正是 Windows 全量套件失败的唯一检查项，于是那些失败不进需求追踪。现挂到本条：它是跨子系统的全量回归，不为某一个子系统所有，归属本需求（自动开发流水线的「门禁全部通过才可发候选」）比挂到任一功能需求更合适——挂到功能需求会让那个需求替别人的回归背锅。防止重复登记的机制已存在：同一命令或同一 test_files 被两个检查项共用时 test-test-registry.py 会拒绝，故本条不做 alias 复制。 浏览器门禁的本机状态（2026-12-05 核实）：此前六项失败（task08.go_desktop 与 sup05.hitarea/contrast/focusring/overflow、task08.page）全部只是缺 Chromium 运行时。按锁定的 playwright 1.64.0 装 Chrome for Testing 156.0.8078.4（即 browsers.json 的 chromium 1248）后，五项 node 门禁与 scripts/test-go-desktop.py 均真实通过（后者 GD_EXIT=0、--- FAIL 与 --- SKIP 均为 0）。注意：上传的 chromium_headless_shell-1248 无法用符号链接替代（可执行文件按自身路径找 Framework），故用 TEST_CHROMIUM_PATH 显式指向完整 Chrome，browser-check.mjs 会打印「explicit TEST_CHROMIUM_PATH (not version-pinned)」；版本钉住仍由 node_modules 与 lock 一致保证。另：本机 run 47470809666 的 CI 门禁证据为 passed、failed_or_blocked 为空，但该 run 的 macOS job 结论是 success、Windows 仍是核心库步骤失败，两者不矛盾——macOS 跑 pipeline，Windows 跑 go test。 wirejson.Encode（所有落盘文档的序列化出口）此前整包无测试，现由 automation.wirejson 覆盖：U+2028/U+2029 反解、字面反斜杠不被误判、往返一致、缩进生效、HTML 字符不转义。三处可编译变异各被拒（其中一条首版为绿，补断言后才钉住）。 ",
@@ -7939,6 +7940,24 @@
         "范围与代价：方案 B 不实现下载、签名校验、原子替换与重启，更新器本身仍不可用（NoUpdaterReason 不变）；清单里没有签名字段，因为本构建没有签名密钥，写一个空字段等于假装验过。清单里的 sha256 只能防「改了文件忘了改清单」，不能防篡改。",
         "边界：只在本机 macOS 实跑；清单端点的真实 URL 由 AGENTISLAND_UPDATE_ENDPOINT 覆盖，默认指向本仓 releases/latest/download/latest.json，未联网验证过该端点真的会返回它。"
       ]
+    },
+    "go.build": {
+      "command": [
+        "bash",
+        "-c",
+        "go -C go-core build ./... && go -C go-desktop build ./..."
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [],
+      "source": [
+        "CI 的 macOS job 有一步独立的「编译检查」（两个模块的 go build ./...，见 .github/workflows/build.yml），而登记里一直没有对应检查项：编译失败不会进需求追踪，只会让整条 job 变红且说不清是哪条需求受影响。同步骤里的 go vet 已在 2026-12-09 补为 go.vet，这一步一并补上。",
+        "与 go.vet 分开是因为覆盖面不同：go test 只编译被测试覆盖的包与其依赖，go build 要真的产出二进制（含链接阶段），链接期问题（如部署目标不匹配、符号缺失）只有它会暴露。两个模块用 && 串联，前一个失败也要让后一个跑过才知道面貌。",
+        "边界：这一条只证明「能编译并链接」，不证明功能正确；本机实测两个模块都退出 0，只有 macOS 部署目标告警（object file built for newer macOS than being linked），不是失败。"
+      ]
     }
   },
   "agents": {
@@ -8052,6 +8071,7 @@
       "task08.page",
       "go.core",
       "go.vet",
+      "go.build",
       "not01.contracts",
       "gw03.protocolmatrix",
       "sec02.redact",
@@ -8344,6 +8364,7 @@
       "gateway.goparity",
       "go.core",
       "go.vet",
+      "go.build",
       "plan.capture",
       "not01.contracts",
       "sec02.redact",
