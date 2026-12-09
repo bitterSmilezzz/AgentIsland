@@ -663,7 +663,8 @@
         "gw17.rewrite",
         "gw17.skips",
         "gw17.tagtrace",
-        "gw17.governanceconfig"
+        "gw17.governanceconfig",
+        "gw17.tomlaccessor"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
       "coverage_note": "partial — 治理平面开关与阶段声明（gw17.guard）、配置变更审计（gw17.audit：只记差异、敏感路径不落值、截断与未知版本均报错）、字段级 body 改写（gw17.rewrite）、插件失败降级（gw17.skips：OnError=refuse 默认 / skip 显式，跳过逐阶段留痕，坏值加载期拒绝）、账本可追溯（gw17.tagtrace：tagged_by / rewrite_applied / rewrite_skipped 三种形态可区分）均已落地。按计划口径定性两项：MCP 网关只有范围列举无验收口径，不搭空壳；插件注册与市场在 gateway-feature-plan.md 中标为 P2，且其唯一明确验收点「插件失败降级明确」已由 gw17.skips 交付，本构建没有第三方扩展者、加注册机制只会把 switch 变成注册表而无收益——明确不做，若将来要接第三方再按 ADR 另立契约。TASK-11 其余部分（团队权限、密钥注入、双轨日志、远程 shell 双授权）需外部身份系统。 治理阶段的启停语义此前零断言，现由 gw17.governanceconfig 覆盖：重名阶段块在校验阶段被点名拒绝、enabled=false 时声明过的阶段不跑、启用时按声明顺序返回且不为 nil。三处可编译变异各被拒。 ",
@@ -7723,6 +7724,32 @@
         "变异验证：六处可编译变异全部变红——不转小写、保留标点、丢字母、丢数字、词表里出现大写、把请求词塞进完成词表。",
         "只加用例，不改生产代码。"
       ]
+    },
+    "gw17.tomlaccessor": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestAccessorsRefuseTheWrongKindInsteadOfCoercing|^TestAccessorsAcceptTheirOwnKind|^TestStringArrayIsAllOrNothing|^TestIsTableDistinguishesTablesFromValues|^TestAccessorsRefuseAMissingKeyWithoutPanicking",
+        "./capabilities/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/capabilities/toml_accessor_test.go"
+      ],
+      "source": [
+        "AsString / AsBool / IsTable / StringArray 决定「用户配置里的这个键算不算那个种类」，是读 MCP 服务器清单的入口，此前零直接用例。每个里都有一个调用方依赖的决定：种类不对就拒绝而不是转换、数组是全有或全无、nil 值是拒绝而不是 panic。",
+        "五组断言：七种错配各自被拒（数字/布尔/数组/表当字符串，字符串/数字当布尔，字符串当数组）；正确种类必须原样接受（含空数组仍是数组——「没声明工具」与「不是数组」是两个答案）；混合数组与嵌套数组整体拒绝而不是返回一部分（返回一部分会静默丢一条声明过的工具）；IsTable 跟值本身的种类走而不是键存不存在；缺键时每个访问器都答拒绝且不 deref。",
+        "变异验证：六处可编译变异全部变红——AsString 接受任意种类、AsBool 接受任意种类、AsBool 读 raw 读错、StringArray 接受非数组、StringArray 返回部分元素、IsTable 恒真。",
+        "只加用例，不改生产代码。"
+      ]
     }
   },
   "agents": {
@@ -7991,7 +8018,8 @@
       "gw09.renderclamp",
       "gw09.renderpreview",
       "task03.transitiontable",
-      "sup03.statusnormalize"
+      "sup03.statusnormalize",
+      "gw17.tomlaccessor"
     ],
     "browser": [
       "not01.latencyui",
@@ -8273,7 +8301,8 @@
       "gw09.renderclamp",
       "gw09.renderpreview",
       "task03.transitiontable",
-      "sup03.statusnormalize"
+      "sup03.statusnormalize",
+      "gw17.tomlaccessor"
     ],
     "client": [
       "task04.claudeplanclient"
