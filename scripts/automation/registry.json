@@ -8517,6 +8517,13 @@
       "status": "closed",
       "requirement": "GW-01",
       "evidence": "读取余额响应时只读限额字节，超限正文被截成合法 JSON 前缀，余额因此被当作真实读数。现多读 1 字节，超限即拒绝；回归从生产入口执行，旧实现返回余额 1 而非错误。归在 gw01.authgate。"
+    },
+    {
+      "id": "BUG-068",
+      "title": "手动模型读取继承了环境代理，并按压缩后的字节计量响应上限",
+      "status": "closed",
+      "requirement": "GW-02",
+      "evidence": "ADR 0038 要求这条读取禁止代理；实现只拒绝重定向，传输仍是默认客户端，HTTP_PROXY/HTTPS_PROXY 会被继承并把 Bearer 头带到用户未声明的代理，Accept-Encoding 也让响应被压缩，读取上限按压缩后字节计。现由 go-core/provider/models.go 的 defaultModelReadClient 自建传输（Proxy 显式 nil、DisableCompression），回归 TestHTTPReadModelsDoesNotInheritAProxy 先断言传输决策、再跑真实回环读取证明路径可用。两处变异均变红：删整条 Transport、只删 DisableCompression。如实定性：Go 的代理逻辑跳过回环，端到端那半段单独无法观测继承，钉住决策的是传输断言。回归由 go.core 的全量命令覆盖。"
     }
   ],
   "profile_counts": null

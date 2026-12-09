@@ -97,10 +97,11 @@ func TestHTTPReadModelsDoesNotInheritAProxy(t *testing.T) {
 	// The production path must build its own transport instead of inheriting the
 	// default one, so the declared address is the only place the credential goes.
 	//
-	// Known limit: Go's proxy logic skips loopback hosts, so the end-to-end half
-	// below cannot observe the difference by itself. Deleting the explicit
-	// transport keeps this case green. The transport assertion is therefore the
-	// part that actually pins the decision; the read proves the path still works.
+	// Division of labour: Go's proxy logic skips loopback hosts, so the end-to-end
+	// half below cannot observe the inheritance by itself. What it does buy is that
+	// the path still works end to end with those variables set. The transport
+	// assertion above is the half that pins the decision: dropping the explicit
+	// transport, or only dropping DisableCompression, turns this case red.
 	client := defaultModelReadClient()
 	carrier, ok := client.Transport.(*http.Transport)
 	if !ok || carrier == nil || carrier.Proxy != nil || !carrier.DisableCompression {
