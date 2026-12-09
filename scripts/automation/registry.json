@@ -471,9 +471,10 @@
         "task05.checklist",
         "task05.versionrestore",
         "task05.comparepair",
-        "task05.historyindex"
+        "task05.historyindex",
+        "task05.historycrypto"
       ],
-      "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。版本比较的跨链拒绝此前无执行证据（2026-12-09 补）：桌面命令 task_artifact_compare 的成功路径已有用例，但 tasks.LocalArtifactVersionPair 的「两个版本不属于同一逻辑产出」分支用 -coverpkg 采集时计数为 0。现由 task05.comparepair 覆盖，连带把 revision 守卫的次序写成断言（过期文档必须在解析任何版本之前被拒）；三条变异变红。 验证清单与任意版本恢复此前在生产路径上零用例（2026-12-09 补）：ChecklistAdd/ChecklistMark 接在 go-desktop/internal/uiassets/ui.go 的两条 checklist 命令、RestoreArtifactVersion 接在 task_artifact_restore，三条入口都是生产可达，但全仓测试对它们零调用、包内覆盖率 0.0%。现由 task05.checklist 与 task05.versionrestore 覆盖：新增项初始 pending 且任务与运行各进一个 revision；三种合法状态可写、八种非法拼写被拒且文档逐字节不变；恢复旧版本是追加新 revision 并从 blob 读回原字节，不是回退也不是从文档抄标题。顺带修掉一处移植缺口：归档 Rust 的 mark_artifact_checklist_item 收 CheckStatus 枚举，非法状态在解码时就被拒，而 Go 侧收裸字符串原样落盘，界面会读回无法识别的行——新增 checklistStatusValid 只接受 pending/passed/failed。变异共七条（清单四处、恢复三处）逐条变红。 **「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 受管理历史的判据层已部分移植并由 task05.historyindex 覆盖（2026-12-09）：分片计划（固定片大小、空正文与超限分开报）、分片切分（片共享逻辑身份、各占一个序号位）、分片完整性（缺片/乱序/交错/异构一律失败关闭）、运行索引连续覆盖（存活段与墓碑合起来必须覆盖 1..next_seq，声明的计数与字节总量必须与记录自洽）。四组都是纯函数，不碰 IO 与密钥——归档模块头部同样禁止在产品执行体出现前把它当作可写路径。**写入口仍未做**：段文件的原子发布与回读校验、索引事务、加密与密钥、墓碑落盘、备份恢复与删除计划，那些要碰 IO 与密钥，属 TASK-03 执行体与 TASK-05 写入口的另一半。 待做：受管理历史写入口",
+      "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。版本比较的跨链拒绝此前无执行证据（2026-12-09 补）：桌面命令 task_artifact_compare 的成功路径已有用例，但 tasks.LocalArtifactVersionPair 的「两个版本不属于同一逻辑产出」分支用 -coverpkg 采集时计数为 0。现由 task05.comparepair 覆盖，连带把 revision 守卫的次序写成断言（过期文档必须在解析任何版本之前被拒）；三条变异变红。 验证清单与任意版本恢复此前在生产路径上零用例（2026-12-09 补）：ChecklistAdd/ChecklistMark 接在 go-desktop/internal/uiassets/ui.go 的两条 checklist 命令、RestoreArtifactVersion 接在 task_artifact_restore，三条入口都是生产可达，但全仓测试对它们零调用、包内覆盖率 0.0%。现由 task05.checklist 与 task05.versionrestore 覆盖：新增项初始 pending 且任务与运行各进一个 revision；三种合法状态可写、八种非法拼写被拒且文档逐字节不变；恢复旧版本是追加新 revision 并从 blob 读回原字节，不是回退也不是从文档抄标题。顺带修掉一处移植缺口：归档 Rust 的 mark_artifact_checklist_item 收 CheckStatus 枚举，非法状态在解码时就被拒，而 Go 侧收裸字符串原样落盘，界面会读回无法识别的行——新增 checklistStatusValid 只接受 pending/passed/failed。变异共七条（清单四处、恢复三处）逐条变红。 **「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 加密原语随后也落地并由 task05.historycrypto 覆盖：信封 AIHM||版本||nonce||密文||tag（AES-256-GCM），逻辑身份全部按长度前缀编进 AAD，换任一字段即认证失败；六种拒绝状态各自可辨。已知取舍：Go 不提供 Zeroizing，明文在 GC 回收前仍在堆上，注释里写明，不宣称「已零化」。 受管理历史的判据层已部分移植并由 task05.historyindex 覆盖（2026-12-09）：分片计划（固定片大小、空正文与超限分开报）、分片切分（片共享逻辑身份、各占一个序号位）、分片完整性（缺片/乱序/交错/异构一律失败关闭）、运行索引连续覆盖（存活段与墓碑合起来必须覆盖 1..next_seq，声明的计数与字节总量必须与记录自洽）。四组都是纯函数，不碰 IO 与密钥——归档模块头部同样禁止在产品执行体出现前把它当作可写路径。**写入口仍未做**：段文件的原子发布与回读校验、索引事务、加密与密钥、墓碑落盘、备份恢复与删除计划，那些要碰 IO 与密钥，属 TASK-03 执行体与 TASK-05 写入口的另一半。 待做：受管理历史写入口",
       "status": "partial"
     },
     "TASK-06": {
@@ -7407,6 +7408,36 @@
         "变异验证：五条变红（空正文给计划、片数超限报成身份错、片不推进序号、缺片被容忍、索引缺口被容忍），另四条逐字段漂移（事件数、删除事件数、密文字节、逻辑字节）各自变红。两条变异如实登记为等价而非漏测：删掉 EventID 的 break 后交错分组仍被 shard_index != expected 挡下；只删 EventCount 比对仍被 NextEventSeq 与两个字节总和对上——所以补的是逐字段漂移断言，而不是硬造一个只有那一行能拒绝的状态。",
         "边界：只有判据。段文件的原子发布与回读校验、索引事务、加密与密钥、墓碑落盘、备份与恢复、删除计划都未做——那些要碰 IO 与密钥，属 TASK-03 执行体与 TASK-05 写入口的另一半。"
       ]
+    },
+    "task05.historycrypto": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "TestHistory",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/historycrypto_test.go"
+      ],
+      "source": [
+        "2026-12-09 TASK-05 的密文段需要一层加密原语，Go 侧此前没有任何对应实现。归档 managed_history_crypto.rs 是纯原语：接一个数据密钥，不读钥匙串、不开文件；其头部写明「只有真实受管理运行授权与策略接线完成后，调用方才能把它用于持久化正文」。本文件遵守同一条限制，因此与执行体决策无关即可落地。",
+        "信封是 AIHM || 版本 || 12 字节 nonce || 密文 || tag，用 AES-256-GCM。逻辑身份（project/run/artifact/content_version）全部进 AAD，并按长度前缀编码：两个不同的字段切分拼不出同样的字节，所以换掉任何一个字段都是认证失败，而不是悄悄读成别人的内容。",
+        "七条用例：往返不泄露明文且信封带 magic；每次封装用新的随机 nonce；翻转 tag 一个字节、换密钥、换四个身份字段中的任意一个都认证失败；外来数据/只有 magic/未知版本/少一个字节四种状态各自可辨；空身份字段与零版本被拒（零版本会让一条身份重放成另一条）；密钥长度被强制。",
+        "变异验证（七条逐条变红）：固定 nonce、身份不进 AAD、版本不进 AAD、接受零版本、外来数据当成截断、接受短密钥、认证失败被报成截断。",
+        "边界：只有原语。项目密钥的钥匙串存取（managed_history_key.rs 的 SERVICE 与错误族）与段文件原子的封解封落盘都未做——那些要碰钥匙串与文件系统。",
+        "已知取舍：Go 侧不提供 Rust 的 Zeroizing 容器，明文在 GC 回收前仍留在堆上。这一点在 doc 注释里写明，不作为「已零化」宣称。"
+      ]
     }
   },
   "agents": {
@@ -7623,6 +7654,7 @@
       "task05.artifactexport",
       "task05.checklist",
       "task05.historyindex",
+      "task05.historycrypto",
       "task05.comparepair",
       "task05.versionrestore",
       "gw09.providerexport",
@@ -7894,6 +7926,7 @@
       "task05.artifactexport",
       "task05.checklist",
       "task05.historyindex",
+      "task05.historycrypto",
       "task05.comparepair",
       "task05.versionrestore",
       "gw09.providerexport",
