@@ -7964,34 +7964,22 @@
     },
     "sup02.staleui": {
       "command": [
-        "go",
-        "-C",
-        "go-desktop",
-        "test",
-        "-count=1",
-        "-run",
-        "^TestWorkbenchBrowserOpensSessionCatalog$",
-        "./internal/uiassets/"
+        "bash",
+        "-c",
+        "AGENTISLAND_GO_BROWSER_CHECK=\"$PWD/scripts/automation/browser-check.mjs\" go -C go-desktop test -count=1 -run \"^TestWorkbenchBrowserOpensSessionCatalog$\" ./internal/uiassets/"
       ],
-      "command_env": {
-        "AGENTISLAND_GO_BROWSER_CHECK": "scripts/automation/browser-check.mjs"
-      },
       "host_os": [
         "darwin"
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "test_files": [
-        "go-core/sessioncatalog/target.go",
-        "go-desktop/internal/uiassets/ui_test.go",
-        "scripts/test-go-desktop-sessions.mjs"
-      ],
+      "test_files": [],
       "source": [
         "SUP-02 的最后一条待验是「会话过期后在界面上的具体读数」。界面里那两句失败提示此前零断言：catalog 来源打不开时提示「目录来源无法打开，请重新读取本机目录后重试」，其他来源打不开时提示「来源无法打开，可能已变化或工具不可用。请刷新后重试」；两句还各自置位 catalogError / readError 来禁用按钮。57 条纯判据断言一条都没覆盖它们，因为文案写在 hydrateSessions 的闭包里、没有导出面。",
         "新用例在真实 Chromium 里跑同一条浏览器会话：先成功打开目录来源，再把这个会话文件删掉，让 session_catalog_open 真的被拒（sessioncatalog.Target 报「会话文件已不可读，请重新读取目录」）。两段断言分别钉住「两句必须不同且不能互相借用」与「被拒后该行按钮保持禁用，不会拿旧代次再点」。",
         "两处变异各被具体断言拒绝，且证据是断言文本而不是超时：把两句合并成一句→「a catalog refusal must not borrow the generic sentence」，actual 直接打出通用那句；目录失败不置 catalogError→「a refused catalog source disables the row until reread」，actual false。第一版用 getByText().waitFor() 等专属文案，红起来只有一个 30 秒 TimeoutError、说不出看到了什么，已改成有界轮询读文本再断言。",
         "变异打的是 go-desktop/internal/uiassets/assets/js/sessions-page.js（嵌入副本），不是 app/ui/ 源：改源在真实浏览器里根本不生效，这正是 stage-go-ui.sh 存在的原因。两处副本实测逐字节相同。",
-        "边界：只判两种失败的文案分档与按钮禁用，不判真实工具是否真的被拉起（那属 SUP-01 的真实 GUI 拉起）；只在本机 macOS 实跑，离不开 Chromium 与 scripts/automation/browser-check.mjs。"
+        "边界：只判两种失败的文案分档与按钮禁用，不判真实工具是否真的被拉起（那属 SUP-01 的真实 GUI 拉起）；只在本机 macOS 实跑，离不开 Chromium 与 scripts/automation/browser-check.mjs。命令用 bash -c 拼 $PWD 绝对路径：go -C go-desktop 会把工作目录切到 go-desktop/，相对路径 scripts/... 解析不到（实测相对路径版本会让用例直接失败），而 command_env 只写字面值、不做路径展开。test_files 留空是有意的：ui_test.go 已归 automation.godesktoptests、test-go-desktop-sessions.mjs 已归 task08.go_desktop，一个文件只能归一个检查项；本条靠 -run 精确选中自己的那个子用例。"
       ]
     },
     "sup02.gateexpiry": {
