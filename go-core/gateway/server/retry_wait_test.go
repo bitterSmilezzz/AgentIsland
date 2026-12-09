@@ -17,12 +17,8 @@ import (
 func TestSingleCandidateWaitsForTheStatedRetryAfter(t *testing.T) {
 	const wait = 150 * time.Millisecond
 	var calls int
-	var gaps []time.Duration
-	last := time.Now()
 	flaky := probeWithHandler(t, "slow-down", func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		gaps = append(gaps, time.Since(last))
-		last = time.Now()
 		if calls == 1 {
 			w.Header().Set("Retry-After", "1")
 			http.Error(w, "transient", http.StatusServiceUnavailable)
@@ -54,8 +50,6 @@ func TestSingleCandidateWaitsForTheStatedRetryAfter(t *testing.T) {
 	if waited != 1 {
 		t.Fatalf("the peer-stated wait must happen exactly once before the retry, got %d", waited)
 	}
-
-	_ = gaps
 }
 
 // The other half of the same rule: a peer that stated nothing gets no invented
