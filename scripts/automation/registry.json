@@ -291,10 +291,11 @@
         "gw08.namecap",
         "gw08.contextreportmerge",
         "gw08.costdisplay",
-        "gw08.costresolve"
+        "gw08.costresolve",
+        "gw08.otlpfailure"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 费用解析的语气判据此前零断言（2026-12-09 补）：cost.ResolveCost 在 go-core/report/report.go 有三处生产调用，却只有 IsUncosted 有用例。现由 gw08.costresolve 覆盖——记录费用优先、估算必须带 ~ 标记、缺输入与未计价模型一律沉默而不渲染 $0.00；七条变异逐条变红。 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。",
+      "coverage_note": "partial — 费用解析的语气判据此前零断言（2026-12-09 补）：cost.ResolveCost 在 go-core/report/report.go 有三处生产调用，却只有 IsUncosted 有用例。现由 gw08.costresolve 覆盖——记录费用优先、估算必须带 ~ 标记、缺输入与未计价模型一律沉默而不渲染 $0.00；七条变异逐条变红。 本地预算（gw08.budgets）、用量上下文（gw08.usagecontext）、用量趋势（gw08.usagetrend）、报表面板（gw08.reportpanel）、账本基础、结果去重（gw08.noadd）、缓存节省不计花费（gw08.spend）、尝试归组（gw08.attempts）、请求与尝试计数、CLI 标明未知费用与中断（gw13.bill）、本机会话与网关账本分别统计（gw08.notdouble）、按账号计费（gw08.accountbill）、账本字段回读（gw08.intentfields）已覆盖。桌面工作台可在设置页关联一个网关状态目录并只读账本，显示未接入、待核对、空账本或计数（gw08.gatewayledger、gw08.gatewaypanel）。锁定版 Chromium 经实际 Go 桥接验证首次配置、清空解除关联及四种状态；本机会话报告读取失败时，网关计数仍可查看（task08.go_desktop）。账号标签按 JSON 编码字节设上限（gw08.accountcap：300 字节；按字符数算会漏掉四字节字符与转义膨胀，上限处仍不把记录顶过 2048 字节；超限在配置加载期拒绝）。治理标签也有体积界（gw08.tagcap：阶段名与 tag 模式各 64 字节，8 个阶段在最坏情况下仍装进 2048 字节记录；deny 的匹配值不写账本故不受限）。所有写进账本的配置名称也有统一体积界（gw08.namecap：80 字节，六个名称同时饱和并带治理标签时记录 1973 字节仍在 2048 内；上限由实测交叉点确定）。工作台网关账本已只读展示账号分组条数（不计价；gw08.gatewayledger/gw08.gatewaypanel）。工作台网关账本已只读展示模型分组条数（gw08.panelmodels；与 accounts 同型只计数）。工作台已只读展示额度维度（gw08.panelquota）：额度按 token 计量而非金额——网关准入时比较的就是 token，报金额会给出一个从未参与执行判断的数字；额度是账单之外的独立字段，一份不完整的账单不会把仍在生效的限制带走。费用分组已落地（gw08.panelbill：按令牌、账号、项目、模型四个维度计价，见 app/ui/js/gateway-ledger.js 与 scripts/test-gateway-ledger.mjs；未声明网关配置时不显示金额，不把没测量的说成 0）。会话维度分组**已定案不做**（ADR 0061）：账单分组键一旦可由客户端指定，调用方就能把消费挪到别人项目下，所以在网关没有可信会话身份之前不用客户端自报的值当账单键。解封条件是出现可信的会话身份来源（例如桌面壳签发的会话令牌）。注意这里只关了**账单**那一维：路由黏性、意图连续、SEC-02 跨轮还原这些非账单用途另有口径问题，见 docs/spec/待决项对照.md 第六节。 Darwin 并发用量报告各自使用 SettingsSnapshot，禁用列表无共享写入（BUG-046）。 上下文报告合并阶段此前零断言（go-core/tokens/report.go 整文件无测试引用），现由 gw08.contextreportmerge 覆盖：单 agent 的 ContextRowLimit 截断与溢出计入、跨 agent 合并后既不丢也不重复计入、排序稳定。五处可编译变异各自被拒。 用户读到的金额此前零断言：现由 gw08.costdisplay 覆盖 FormatCost 的三个边界（留空、恰好一分、低于一分不得读作免费）与 IsUncosted 的五种情形，三处可编译变异各被具体断言拒绝。 矩阵里「OTLP 失败」一格已由 gw08.otlpfailure 覆盖（2026-12-10）：失败时不返回任何回执、失败原因四类可区分、重定向不跟随，五处变异各被具体断言拒绝。",
       "status": "partial"
     },
     "GW-10": {
@@ -8008,6 +8009,32 @@
         "实测把「未覆盖」这一条也查清了：连人工路径都构造不出「旧运行已 finished 且仍挂着 open 关口」这个前提——每次 recordProgress 进来都先按 runID 把 open 关口置 expired，那个形状一到手就被第二段抹平了。所以 startNew 分支里那段作废是重叠防线，不可单独观测，不为一处专门造夹具；结论已写进用例注释。",
         "边界：纯内存与临时目录判据，不碰界面；只在本机 macOS 实跑。"
       ]
+    },
+    "gw08.otlpfailure": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestExportFailureCarriesNoReceiptAndNamesItsCause$|^TestExportSuccessRecordsWhatItSent$",
+        "./otlp/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/otlp/export_failure_test.go"
+      ],
+      "source": [
+        "GW-08 矩阵里挂着「OTLP 失败」一格，此前 Export 的失败面零断言：既有三条用例全是成功路径或地址校验。失败面之所以要钉，是因为一次导出失败很容易被读成「这次没有用量可报」——那会把「没发送」说成「没有数据」，与项目里「未知不等于零」同一条口径。",
+        "新判据两类：失败时整张回执必须是空的（EntriesCounted/Status/ContentType/BytesSent/Metrics/SentAuthorization 逐字段判，不能只判零值），且失败原因可区分——非 2xx 报 ErrHttpStatus、端点不可达报 ErrUnavailable、重定向不跟随而落到状态错误、明文远程报 ErrInsecureTransport。成功时才记录条目数与状态码，并断言这次导出不发凭据。",
+        "五处变异各被具体断言拒绝：非 2xx 也当成功→「a 429 must not be reported as an export」；不可达归到状态错误→「the cause must be unavailability, got http_status」；失败也返回部分回执→逐字段证据打出 EntriesCounted:3；回执不记条目数→「the receipt must say how many entries it carried」；成功也声称发了凭据→「this export sends no credentials」。",
+        "边界：不起真实 collector，全部用本地 httptest 服务端；只在本机 macOS 实跑。不发真实请求、不验证真实 collector 的接收行为。"
+      ]
     }
   },
   "agents": {
@@ -8062,6 +8089,7 @@
       "gw07.workspaces",
       "gw07.provfeedback",
       "gw08.budgets",
+      "gw08.otlpfailure",
       "gw08.usagecontext",
       "gw08.spend",
       "gw08.attempts",
@@ -8334,6 +8362,7 @@
       "gw07.workspaces",
       "gw07.provfeedback",
       "gw08.budgets",
+      "gw08.otlpfailure",
       "gw08.usagecontext",
       "gw08.spend",
       "gw08.attempts",
