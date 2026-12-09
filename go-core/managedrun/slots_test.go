@@ -1,6 +1,9 @@
 package managedrun
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func slotRegistry(t *testing.T) *SlotRegistry {
 	t.Helper()
@@ -159,6 +162,33 @@ func TestSlotLeaseVersionsAreNeverReused(t *testing.T) {
 	}
 	if seen[version] {
 		t.Fatalf("a version was reused after the pool drained: %d", version)
+	}
+}
+
+func TestSlotVersionExhaustionPreservesExistingLease(t *testing.T) {
+	registry := slotRegistry(t)
+	registry.poolName["local"].versionCounter = math.MaxUint64 - 1
+	version, err := registry.Acquire("local", "task-a")
+	if err != nil || version != math.MaxUint64 {
+		t.Fatalf("last available version: got %d, %v", version, err)
+	}
+	if got, err := registry.Acquire("local", "task-a"); err != nil || got != version {
+		t.Fatalf("repeated acquisition must keep the held version: got %d, %v", got, err)
+	}
+	if got, err := registry.Acquire("local", "task-b"); err != LeaseVersionExhausted || got != 0 {
+		t.Fatalf("new acquisition at the version limit: got %d, %v", got, err)
+	}
+	if got, err := registry.Transfer("local", "task-a"); err != LeaseVersionExhausted || got != 0 {
+		t.Fatalf("transfer at the version limit: got %d, %v", got, err)
+	}
+	if got, held := registry.LeaseVersion("local", "task-a"); !held || got != version || registry.Used("local") != 1 {
+		t.Fatalf("refused operations changed the lease: version=%d held=%t used=%d", got, held, registry.Used("local"))
+	}
+	if err := registry.Release("local", "task-a", version); err != nil {
+		t.Fatalf("the existing lease can still be released: %v", err)
+	}
+	if got, err := registry.Acquire("local", "task-a"); err != LeaseVersionExhausted || got != 0 {
+		t.Fatalf("draining the pool must not recycle versions: got %d, %v", got, err)
 	}
 }
 

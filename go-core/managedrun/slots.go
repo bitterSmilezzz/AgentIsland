@@ -1,5 +1,7 @@
 package managedrun
 
+import "math"
+
 // Slot leases answer "is this slot still yours" for a task that occupies one
 // concurrency slot of a runtime. Ported from
 // archive/rust-final-2026-11-29:app/src-tauri/src/slot_lease.rs, pure judgement:
@@ -17,10 +19,11 @@ package managedrun
 type LeaseRefusal string
 
 const (
-	LeaseUnknownRuntime LeaseRefusal = "unknown_runtime"
-	LeaseSlotExhausted  LeaseRefusal = "slot_exhausted"
-	LeaseStale          LeaseRefusal = "stale_lease"
-	LeaseAbsent         LeaseRefusal = "no_lease"
+	LeaseUnknownRuntime   LeaseRefusal = "unknown_runtime"
+	LeaseSlotExhausted    LeaseRefusal = "slot_exhausted"
+	LeaseStale            LeaseRefusal = "stale_lease"
+	LeaseAbsent           LeaseRefusal = "no_lease"
+	LeaseVersionExhausted LeaseRefusal = "lease_version_exhausted"
 )
 
 func (r LeaseRefusal) Error() string { return string(r) }
@@ -47,9 +50,12 @@ func (p *slotPool) idle() int {
 // nextVersion increments the pool's counter. It is deliberately not
 // "max(existing)+1": once every lease is gone that would restart at 1, and a
 // late release from version 1 would then collide with a new holder's version 1.
-func (p *slotPool) nextVersion() uint64 {
+func (p *slotPool) nextVersion() (uint64, error) {
+	if p.versionCounter == math.MaxUint64 {
+		return 0, LeaseVersionExhausted
+	}
 	p.versionCounter++
-	return p.versionCounter
+	return p.versionCounter, nil
 }
 
 // acquire is idempotent per task: a repeated dispatch returns the version it
@@ -62,7 +68,10 @@ func (p *slotPool) acquire(taskID string) (uint64, error) {
 	if p.used >= p.maxConcurrency {
 		return 0, LeaseSlotExhausted
 	}
-	version := p.nextVersion()
+	version, err := p.nextVersion()
+	if err != nil {
+		return 0, err
+	}
 	p.leases[taskID] = version
 	p.used++
 	return version, nil
@@ -96,7 +105,10 @@ func (p *slotPool) transfer(taskID string) (uint64, error) {
 	if _, held := p.leases[taskID]; !held {
 		return 0, LeaseAbsent
 	}
-	version := p.nextVersion()
+	version, err := p.nextVersion()
+	if err != nil {
+		return 0, err
+	}
 	p.leases[taskID] = version
 	return version, nil
 }

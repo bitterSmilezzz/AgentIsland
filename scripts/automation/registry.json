@@ -445,7 +445,7 @@
         "task02.resourcesui",
         "task02.slotlease"
       ],
-      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。**槽位租约不依赖执行体**：它是纯函数（不启进程、不做 IO），只回答「这个槽位还是你的吗」，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号用池内计数器不过回绕、下调上限不驱逐既有租约；八条用例与七条变异各自成立。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发",
+      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。**槽位租约不依赖执行体**：它是纯函数（不启进程、不做 IO），只回答「这个槽位还是你的吗」，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号在同一槽位池内单调递增。版本耗尽时拒绝新增和易主，已有租约仍可释放。下调上限保留既有租约。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发",
       "status": "partial"
     },
     "TASK-03": {
@@ -7371,7 +7371,7 @@
         "2026-12-09 TASK-02 的槽位租约判据此前在 Go 侧零实现；archive/rust-final-2026-11-29:app/src-tauri/src/slot_lease.rs 有完整实现且是纯判据（不启进程、不做 IO），所以它不依赖执行体决策即可移植。",
         "为什么不是「计数器 + 校验」：裸计数不知道谁持有。release 减 1 时槽位可能早已易主，减的是别人的占用；迟到的释放会把新持有者的槽位减掉，或把已释放的减成负数（被 saturating 掩盖，「多减了一次」根本看不出来）。租约版本就是那个「谁持有」的信息。",
         "移植到 go-core/managedrun/slots.go，与归档逐条对齐：占用幂等（重复派发返回已有版本、不重复计数）；超限拒绝且不动账；释放必须带版本，版本不符拒绝且不扣减，无租约也拒绝（否则凭空多出空闲槽位）；易主只递增版本、占用数不变（归档表按任务键不按持有者键，照此移植，不自创持有者字段）；版本号用池内计数器而非「现存最大 + 1」（后者在租约清空后回绕到 1，会让「版本 1 的迟到释放」撞上新持有者的版本 1）；下调上限不驱逐已持有的租约，只挡住新增。",
-        "八条用例逐条覆盖上述判据；隔离变异七条逐条变红：重复计数、超限扣减、释放忽略版本、释放不存在的租约、版本回绕、未知运行时自建池、下调上限驱逐既有租约。",
+        "八条用例覆盖上述判据。另有 TestSlotVersionExhaustionPreservesExistingLease 验证版本上限、拒绝易主后保留当前租约，以及释放后仍不复用版本。去掉上限校验，测试在新占用返回版本 0 时失败。",
         "边界：本项只有内存判据。租约落盘、跨进程锁与真正的任务派发都未做——前者归档也没有，后者需要执行体决策（待决项对照第四节）。"
       ]
     }
@@ -8389,6 +8389,13 @@
       "status": "closed",
       "requirement": "NOT-05",
       "evidence": "用例用 00:00–23:59 表示「此刻在静默时段」，而这恰好留下 23:59 这一分钟不算静默；夹具又继承 time.Now，于是本机通过、Linux runner 恰好跑到那一分钟时失败（原文：notifier_test.go:73 quiet hours: got kind accepted want gated）。用固定时钟摁在 23:59:30 可逐字复现 CI 的失败。修法：newTestNotifier 把 notifier.now 固定到 2026-12-09 12:00 UTC。验证：复现实验从 RED 变 GREEN，TZ=Pacific/Kiritimati 与 TZ=UTC 下 go-core 全量无失败。"
+    },
+    {
+      "id": "BUG-064",
+      "title": "槽位租约版本达到上限后会回绕",
+      "status": "closed",
+      "requirement": "TASK-02",
+      "evidence": "go-core/managedrun/slots.go 的无符号计数曾在最大版本之后回到 0。现在拒绝需要新版本的操作，保留已有租约及其释放能力。task02.slotlease 中的边界回归在移除上限校验后失败。"
     }
   ],
   "profile_counts": null
