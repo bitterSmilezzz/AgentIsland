@@ -417,7 +417,7 @@
         "gw11.stream",
         "gw03.ingress"
       ],
-      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。  用例使用上游入场信号触发取消，同步等待 handler 和账本写入后交给 t.TempDir 清理。本机竞态模式 100 轮均通过，断开上下文传播的隔离反例命中取消断言。两次独立原生运行（47623001866、47624948008）与证据包 gw11.serve 均为通过，BUG-042 已关闭；原失败记录保留。 协议入口的输入边界（SSE 任意切片、普通请求全局体积上限）由 gw03.ingress 覆盖，两处隔离反例各被具体断言拒绝。 待验：过深 JSON（深度上限无法被变异拒绝：把解码错误整个丢弃后 {\"model\":123} 仍经「空模型名」那道返回 400，用例不会红，故不声称锁定是哪一道守卫）。",
+      "coverage_note": "partial — Go 侧覆盖充分：gw03.protocolmatrix（协议兼容矩阵逐格与 lookup() 对拍，未知格不许写成支持）、gateway.goparity（561 条冻结夹具逐字节对拍）、gw11.convert（chat/responses/messages 十六格互转）、gw11.reject（不可逆组合显式拒绝）、gw11.gemini（模型与流式在 URL 路径）、gw11.stream（四协议 12 个跨协议方向的增量含 tool_start/tool_args/finish/usage）。Rust 侧 gw03.sse、gw03.toolcalls、gw03.usage 分别由 gw11.stream 与 gw11.convert 覆盖。  用例使用上游入场信号触发取消，同步等待 handler 和账本写入后交给 t.TempDir 清理。本机竞态模式 100 轮均通过，断开上下文传播的隔离反例命中取消断言。两次独立原生运行（47623001866、47624948008）与证据包 gw11.serve 均为通过，BUG-042 已关闭；原失败记录保留。 协议入口的输入边界（SSE 任意切片、普通请求全局体积上限）由 gw03.ingress 覆盖，两处隔离反例各被具体断言拒绝。 过深 JSON 已由 gw03.ingress 补上（2026-12-10）：20000 层嵌套断言「不被转发且返回 400」，实测解码器在该层数报 exceeded max depth；同时弱化两条守卫后答案变成 403，故只钉住边界、不声称锁定是哪一道守卫，实测结论写进了用例注释。",
       "status": "partial"
     },
     "GW-04": {
@@ -6683,7 +6683,8 @@
         "SSE 任意切片：readSSE 用自定义 SplitFunc 处理 CR 可能是 CRLF 前半的情况。新用例用 iotest.OneByteReader 把整个上游流拆成单字节，同时核对同协议透传字节完全不变（跨 CRLF 与 UTF-8 边界），以及跨协议翻译仍保留正文与终止事件、账本仍记到 8/3 的用量。隔离副本删掉 CR 等待分支后，翻译那一路立刻报 lost text or its terminator。",
         "普通请求全局体积上限：MaxBody 等于 16MiB，恰好在界内必须照常转发（上游调用与账本各一次），超出 1 字节必须 413 且零上游调用、零账本。隔离副本删掉长度比较后报 got HTTP 200, want 413。",
         "另抽出回执用的文件声明集中到本条；多条命令共用同一文件，故用 command_env 变体标记（与 sup04.separate 同一形态）。",
-        "过深 JSON 与具体拒绝分支仍未覆盖（2026-12-09 复核）：三条守卫对坏 body 都回同一个 400——解码器拒绝、模型名为空被拒、名字解析不到路由被拒。实测把 json.Unmarshal 的错误整个丢弃后，{\"model\":123} 仍经「空模型名」那道返回 400，用例不会红。因此本项只锁定「坏 body 不被转发且返回 400」这个状态，不声称锁定是哪一道守卫；过深 JSON 同理，没有可命中的变异。"
+        "过深 JSON 与具体拒绝分支仍未覆盖（2026-12-09 复核）：三条守卫对坏 body 都回同一个 400——解码器拒绝、模型名为空被拒、名字解析不到路由被拒。实测把 json.Unmarshal 的错误整个丢弃后，{\"model\":123} 仍经「空模型名」那道返回 400，用例不会红。因此本项只锁定「坏 body 不被转发且返回 400」这个状态，不声称锁定是哪一道守卫；过深 JSON 同理，没有可命中的变异。",
+        "过深 JSON（2026-12-10 补）：表里加了一格 20000 层嵌套，断言「不被转发且答案是 400」。实测 Go 1.27.4 的解码器在这一层数报 exceeded max depth。这一格只能钉住『不转发』，钉不住『是哪道守卫拒的』：单独弱化解码错误仍经「空模型名」返回 400，两条同时弱化则由路由查找接手、答案变成 403（实测 got HTTP 403, want 400）。所以本条对过深 JSON 的结论是边界成立、守卫身份不成立，已写进用例注释。"
       ]
     },
     "task01.crud": {

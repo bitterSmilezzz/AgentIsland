@@ -74,10 +74,17 @@ func TestOrdinaryIngressRejectsBodiesBeforeForwarding(t *testing.T) {
 		{"malformed", valid[:len(valid)-1], http.StatusBadRequest},
 		// Three guards answer a bad body with the same 400: the decoder refuses it,
 		// an empty model name is refused, and a name that resolves to no route is
-		// refused. That is why this table cannot prove *which* guard fired — a
-		// mutation that drops the decoder error still returns 400 through the empty
-		// name. The status is the contract; the guard that produced it is not.
-		{"wrong field type", `{"model":123}`, http.StatusBadRequest},
+		// refused (the last one answers 403, so it is only "refused" and not 400).
+		// That is why this table cannot prove *which* guard fired: dropping the
+		// decoder error alone still returns 400 through the empty name, and dropping
+		// both leaves the deep-nesting case answered by the route lookup instead.
+		// Measured 2026-12-10: with both guards weakened the deep case answers 403,
+		// so the boundary here is "never forwarded", not "a particular guard fired".
+		// The status is the contract; the guard that produced it is not.		{"wrong field type", `{"model":123}`, http.StatusBadRequest},
+		// A body nested past the decoder's own limit. Which guard refuses it cannot be
+		// pinned (the 400 above comes from three places), but "the upstream was never
+		// called" is the part that matters and the part every guard must preserve.
+		{"too deeply nested", strings.Repeat("[", 20_000) + strings.Repeat("]", 20_000), http.StatusBadRequest},
 		{"exact limit", valid + strings.Repeat(" ", MaxBody-len(valid)), http.StatusOK},
 		{"over limit", valid + strings.Repeat(" ", MaxBody-len(valid)+1), http.StatusRequestEntityTooLarge},
 	} {
