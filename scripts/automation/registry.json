@@ -570,10 +570,11 @@
         "sec02.redact",
         "sec02.preview",
         "task08.go_desktop",
-        "sec02.previewsample"
+        "sec02.previewsample",
+        "sec02.jsonshape"
       ],
       "audit_ref": "docs/workbench/redaction-subsystem.md",
-      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。样例预览已接入本地 CLI 和桌面设置（sec02.preview、task08.go_desktop）。桌面使用已保存的网关配置，显示改写文本和停用状态，离页清除样例与结果。Chromium 通过 Go 桥接检查未配置、启用、停用和离页清理。占位符编号只用于样例。命中位置已落地（sec02.preview）：引擎在改写后的文本上给出每处命中的起止（PreviewLine.start/end，按码点计而非字节，中文与 emoji 才不会切错），桌面用同一份出站文本切片把每处命中包成 mark——不复制第二份文本，所以显示的东西不可能与实际出站漂移；停用态一处都不标，因为那时没有发生改写。真实钥匙串生命周期验收进不了自动门禁，原因在 API 而不是在缺环境：读取走 SecKeychainFindGenericPassword（go-core/remote/secret_darwin.go），这个旧接口不支持 kSecUseAuthenticationUI，非交互进程访问非自身创建的条目会弹系统授权框——门禁里没人点，只能挂住或失败。现有三条用例（TestSetSecretValidationAndDeletion / TestSecretWriteFailureIsSurfaced / TestSecretReadOnlyForSendPath）只覆盖校验与失败路径，没有一条真连钥匙串，这是如实状态而不是漏测。要验只能在带用户交互的会话里手动跑一次「写入→读回→删除→确认已不存在」；若将来要自动化，需先改成支持 kSecUseAuthenticationUI 的 SecItemCopyMatching 并重新验证既有读写行为。逐请求预览的可落地子集已落地：CLI 的 gateway redact-preview --body 对一份真实请求体跑网关自己的改写路径（server.RedactJSON），因此能看到协议感知本身——只改 JSON 字符串值、数字与 key 不碰，非法 JSON 直接拒绝而不是声称改写成功；输出自报两条限制（占位符编号只用于样例、只预览这一份请求体）。仍本轮核清一处自造待办：需求第 70 行写的是「预览/白名单可退」，其中「预览」已实现（CLI 与桌面样例预览），「白名单可退」对应的就是 PolicyOff——该类不保护、原文出站（go-core/redact/redact.go 的 PolicyOff 注释 leaves the value untouched，go-core/redact/allowlist_test.go 用 TestPolicyOffKeepsTheValueInClear 钉住）。所以这一项**已完成**；我此前写成「按会话白名单」，把「按类」误读成「按会话」，需求里并没有「按会话」三个字。跨轮引用（占位符跨请求还原）确实需要可信会话身份，那是另一件事。设置页预览的总开关此前零断言（go-core/redact/preview.go 无测试引用），现由 sec02.previewsample 覆盖：关闭时原样返回且全部类别点名明文、开启时改写并计数，以及「未测量」与「未发现」由 LeavesInClear 区分。三处可编译变异各被拒。 待做：发送前拦截并确认（网关是无界面服务端，没有交互通道，要做需另立审批队列子系统）、跨轮引用（需真实会话身份）。",
+      "coverage_note": "partial — S1 引擎与测试（go-core/redact：校验位、流式安全、AES-GCM 映射）；S2 已落地出站改写（只动 JSON 字符串值，数字与 key 不碰）、请求级入站还原（非流式/流式/缓存命中，只还原本次请求生成的占位符且不碰帧结构）、密封映射归档（gateway/redactstore：AES-GCM、原子发布、无 key 即拒绝、错 key 失败关闭；归档只留记录，不作还原授权）、Restore 按占位符表精确匹配并支持自定义 Format；PolicyOff 维持原义——该类不保护、原文出站。样例预览已接入本地 CLI 和桌面设置（sec02.preview、task08.go_desktop）。桌面使用已保存的网关配置，显示改写文本和停用状态，离页清除样例与结果。Chromium 通过 Go 桥接检查未配置、启用、停用和离页清理。占位符编号只用于样例。命中位置已落地（sec02.preview）：引擎在改写后的文本上给出每处命中的起止（PreviewLine.start/end，按码点计而非字节，中文与 emoji 才不会切错），桌面用同一份出站文本切片把每处命中包成 mark——不复制第二份文本，所以显示的东西不可能与实际出站漂移；停用态一处都不标，因为那时没有发生改写。真实钥匙串生命周期验收进不了自动门禁，原因在 API 而不是在缺环境：读取走 SecKeychainFindGenericPassword（go-core/remote/secret_darwin.go），这个旧接口不支持 kSecUseAuthenticationUI，非交互进程访问非自身创建的条目会弹系统授权框——门禁里没人点，只能挂住或失败。现有三条用例（TestSetSecretValidationAndDeletion / TestSecretWriteFailureIsSurfaced / TestSecretReadOnlyForSendPath）只覆盖校验与失败路径，没有一条真连钥匙串，这是如实状态而不是漏测。要验只能在带用户交互的会话里手动跑一次「写入→读回→删除→确认已不存在」；若将来要自动化，需先改成支持 kSecUseAuthenticationUI 的 SecItemCopyMatching 并重新验证既有读写行为。逐请求预览的可落地子集已落地：CLI 的 gateway redact-preview --body 对一份真实请求体跑网关自己的改写路径（server.RedactJSON），因此能看到协议感知本身——只改 JSON 字符串值、数字与 key 不碰，非法 JSON 直接拒绝而不是声称改写成功；输出自报两条限制（占位符编号只用于样例、只预览这一份请求体）。仍本轮核清一处自造待办：需求第 70 行写的是「预览/白名单可退」，其中「预览」已实现（CLI 与桌面样例预览），「白名单可退」对应的就是 PolicyOff——该类不保护、原文出站（go-core/redact/redact.go 的 PolicyOff 注释 leaves the value untouched，go-core/redact/allowlist_test.go 用 TestPolicyOffKeepsTheValueInClear 钉住）。所以这一项**已完成**；我此前写成「按会话白名单」，把「按类」误读成「按会话」，需求里并没有「按会话」三个字。跨轮引用（占位符跨请求还原）确实需要可信会话身份，那是另一件事。设置页预览的总开关此前零断言（go-core/redact/preview.go 无测试引用），现由 sec02.previewsample 覆盖：关闭时原样返回且全部类别点名明文、开启时改写并计数，以及「未测量」与「未发现」由 LeavesInClear 区分。三处可编译变异各被拒。 待做：发送前拦截并确认（网关是无界面服务端，没有交互通道，要做需另立审批队列子系统）、跨轮引用（需真实会话身份）。 矩阵第一格里「数字/key 命中即拒绝」的含义已由 sec02.jsonshape 钉清（2026-12-10）：拒绝的是**替换**而不是请求——数字、布尔、null 与 key 原样保留，只有字符串值被替换；三处变异各被具体断言拒绝（key 被替换时证据里能直接看到占位符变成了字段名）。",
       "status": "partial"
     },
     "GW-11": {
@@ -8147,6 +8148,33 @@
         "一处等同变异如实登记：把 min(maxInt(cached,0), input) 换成别的钳位写法结果相同（缓存读大于输入时两种写法都得 input），测不出差别，不为一处造夹具。",
         "边界：只判净用量算术，不判上游为什么报出比 input 更大的缓存读；只在本机 macOS 实跑，纯内存判据。"
       ]
+    },
+    "sec02.jsonshape": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestRedactJSONLeavesNumbersBooleansNullsAndKeysAlone$",
+        "./gateway/server/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/gateway/server/redact_json_shape_test.go"
+      ],
+      "source": [
+        "SEC-02 矩阵第一格写着「JSON 只脱字符串值、数字/key 命中即拒绝」。这一格此前只有「整个 body 不是 JSON 对象」那一条断言（喂一个 `{`），数字与 key 的处理零覆盖。",
+        "「拒绝」在这里的确切含义必须先写清，否则两种读法会做出两套行为：拒绝**替换**（占位符不写进数字或 key——塞进数字会让请求不再合法 JSON，塞进 key 会让上游看到的字段名变样，两种都是把脱敏做成了改坏请求）；拒绝**请求**（返回错误，实现没有这样做，也不该这样做——一个字段里出现数字不该让整次对话失败）。本判据钉的是第一种。",
+        "判据：一行里同时放要脱敏的字符串值、数字、布尔、null，以及一个长得像手机号的 key。断言数字仍是 json.Number 原值、布尔与 null 原样、key 不被改名（哪怕它长得像手机号）、而字符串值里的号码被替换成占位符且占位符可见。",
+        "三处变异各被具体断言拒绝，证据直观：数字也替换报 a number must be left as a number 且实际值打成字符串 \"1024\"；key 也替换报 a key must never be rewritten，keys now 里能直接看到 [[PHONE_1]]；字符串值不脱敏报 the phone in a string value must be redacted 且计数为空。",
+        "边界：只判 RedactJSON 的树遍历形状，不判上游是否接受该请求；只在本机 macOS 实跑，纯内存判据。"
+      ]
     }
   },
   "agents": {
@@ -8267,6 +8295,7 @@
       "not01.contracts",
       "gw03.protocolmatrix",
       "sec02.redact",
+      "sec02.jsonshape",
       "sec02.preview",
       "gw11.config",
       "gw11.serve",
@@ -8567,6 +8596,7 @@
       "plan.capture",
       "not01.contracts",
       "sec02.redact",
+      "sec02.jsonshape",
       "sec02.preview",
       "gw11.config",
       "gw11.serve",
