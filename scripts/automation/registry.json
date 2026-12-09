@@ -365,9 +365,10 @@
         "gw09.gwmatrix",
         "gw09.tuicolumn",
         "gw09.providerexport",
-        "gw09.renderallowlist"
+        "gw09.renderallowlist",
+        "gw09.renderclamp"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。 通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -7614,6 +7615,32 @@
         "只加用例，不改生产代码。",
         "计数更正：上一条提交信息写「20 个 --- PASS」，实测是 19 个（四个顶层用例 + 15 个子用例）。提交信息已入库不改写，数在此更正。"
       ]
+    },
+    "gw09.renderclamp": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestUTF8ClipKeepsWholeRunesWithinTheBudget|^TestFirstCharsCountsRunesNotBytes|^TestClampHoldsTheByteBudgetForEveryShape|^TestClampKeepsTheFirstLineWhenItFits|^TestClampClipsTheTitleToTheHeaderBudget|^TestClampIsANoopBelowTheLimit",
+        "./render/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/render/clamp_test.go"
+      ],
+      "source": [
+        "go-core/render 的 clamp、UTF8Clip、FirstChars 都在通知正文与标题的生产路径上，此前都没有直接用例。clamp 的注释写着「强制 ntfy 字节上限」，而缺陷正相反（BUG-071）：它先把首行原样取出、余量夹到 0，首行超过 4096 时正文就超上限，超出量等于首行的溢出量；ntfy 对超限正文整条拒收，于是「某次通知没送到」不留痕迹。实测首行 4596 字节时正文 4597 字节、超出 501。修法是先把首行也按预算截断，再扣掉那个换行字节（截到满预算再加换行仍超 1 字节）。",
+        "六条用例：UTF8Clip 按字节预算保留整符（九种边界，含中文与四字节 emoji，逐条核对长度、有效性与「输出必须是输入前缀」）；FirstChars 按码位而非字节计数；clamp 的九种正文形状都必须守住预算且保持有效 UTF-8（短文本、恰好满、超一字节、超长首行两种、多短行、纯中文、含换行的中文、emoji）；首行能留就逐字保留；标题受 255 字节且必须纯 ASCII；未超限时一字不改。",
+        "变异验证：七处可编译变异全部变红——首行不截断（即该缺陷本身）、UTF8Clip 忽略预算、UTF8Clip 放行一个符文、FirstChars 忽略上限、FirstChars 全丢、标题不截断、clamp 从不执行。前四条命中的是子用例。改编时把 UTF8Clip 与 FirstChars 的锚点错写进 render.go（它们其实在 text.go），锚点未命中后改正才得到红。",
+        "计数与口径：本检查项只覆盖截断与预算这一层，不含 URL 编码、预览脱敏（那两条分别在 gw09.renderallowlist 与其它项）。"
+      ]
     }
   },
   "agents": {
@@ -7878,7 +7905,8 @@
       "task03.authorization",
       "task08.storeddecode",
       "plan.purgeexpired",
-      "not05.normalize"
+      "not05.normalize",
+      "gw09.renderclamp"
     ],
     "browser": [
       "not01.latencyui",
@@ -8156,7 +8184,8 @@
       "task03.authorization",
       "task08.storeddecode",
       "plan.purgeexpired",
-      "not05.normalize"
+      "not05.normalize",
+      "gw09.renderclamp"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -8694,6 +8723,13 @@
       "status": "closed",
       "requirement": "AUTO-01",
       "evidence": "scripts/automation/agent_driver.py 的 _run 在 return 之前还要跑 finally 里的进程组回收；os.killpg 或 proc.wait 抛异常时（macOS 对只剩不可回收成员的组返回 EPERM），finally 会覆盖掉已经算好的 125/124，把「输出超限」或「超时」报成 execution_failed，诊断指错了层。本机连跑 16 条用例全绿、runner 上也曾经绿，所以此前被当作抖动，实际是只在负载机器上命中的覆盖缺陷。修法：(1) _cleanup_group 把 PermissionError 视同没有可回收成员，SIGKILL 后未回收的 leader 不再抛 TimeoutExpired；(2) finally 里回收失败一律吞掉。回归 test_cleanup_failure_cannot_replace_the_measured_verdict 用抛 OSError 的替身跑超限、超时与普通运行三种情形；去掉保护的变异会让本机报出与 CI 逐字相同的 'execution_failed' != 'output_limit'。归在 automation.driver。"
+    },
+    {
+      "id": "BUG-071",
+      "title": "ntfy 正文的首行超过预算时，clamp 输出的正文会超上限",
+      "status": "closed",
+      "requirement": "GW-09",
+      "evidence": "go-core/render/render.go 的 clamp 注释写着「强制 ntfy 字节上限」，实现却先把首行原样取出、再把余量夹到 0：首行超过 4096（NTFYByteLimit）时拼出的正文就超上限，超出量正好等于首行的溢出量。ntfy 对超限正文整条拒收，于是「某次通知没送到」不留任何痕迹。实测首行 4596 字节时正文 4597 字节、超出 501。修法：先把首行也按预算截断（并扣掉与正文连接的那个换行字节——截到满预算再加换行仍超 1 字节，这处是写用例时被 4097 打回来才发现的），再把余量给后续行。回归 TestClampHoldsTheByteBudgetForEveryShape 的九种形状各守预算；变异「首行不截断」让两条超长首行子用例变红。归在 gw09.renderclamp。"
     }
   ],
   "profile_counts": null
