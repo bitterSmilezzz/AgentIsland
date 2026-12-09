@@ -892,8 +892,13 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "无法读取网关观测设置")
 			return
 		}
+		// The page sends `windowMs`; `window_ms` is also accepted because a
+		// caller in this repository used it. Reading only one spelling silently
+		// discarded the other, so the window the user asked for never reached the
+		// reader and the view always fell back to the single aggregate.
 		var args struct {
-			WindowMS int64 `json:"window_ms"`
+			WindowMS  int64 `json:"window_ms"`
+			WindowMS2 int64 `json:"windowMs"`
 		}
 		if len(request.Args) > 0 {
 			if err := json.Unmarshal(request.Args, &args); err != nil {
@@ -901,7 +906,15 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, ReadGatewayObservation(current.GatewayStateDir, args.WindowMS))
+		window := args.WindowMS
+		if window == 0 {
+			window = args.WindowMS2
+		}
+		if window < 0 {
+			writeError(w, http.StatusBadRequest, "invalid observation arguments")
+			return
+		}
+		writeJSON(w, ReadGatewayObservation(current.GatewayStateDir, window))
 		return
 	case "provider_scan_tools":
 		writeJSON(w, provider.ScanTools(a.CodexHome))
