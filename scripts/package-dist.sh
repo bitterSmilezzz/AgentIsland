@@ -11,7 +11,10 @@
 #   2. ditto creates the zip preserving bundle attributes;
 #   3. hdiutil creates the UDZO DMG with a drag-to-Applications layout;
 #   4. unzip -t plus a codesign --verify --strict on the extracted copy;
-#   5. hdiutil verify checksums and imageinfo confirm the DMG format.
+#   5. hdiutil verify checksums and imageinfo confirm the DMG format;
+#   6. the release manifest is written from the artifacts themselves and then
+#      verified by re-reading them, so a rename can no longer make the update
+#      endpoint answer 404 silently (see docs/spec/待决项对照.md section 5).
 set -euo pipefail
 
 usage() {
@@ -105,10 +108,18 @@ if [ "$dmg_format" != UDZO ]; then
     exit 1
 fi
 
+echo "==> [5/5] 生成并核对更新清单"
+manifest_endpoint="${AGENTISLAND_UPDATE_ENDPOINT:-https://github.com/bitterSmilezzz/AgentIsland/releases/latest/download/latest.json}"
+go -C "$repo/go-core" run ./cmd/manifest-check write \
+    -dir "$staging" -version "$version" -endpoint "$manifest_endpoint" \
+    -platform "darwin/$arch=$zip_name" -platform "darwin/$arch-dmg=$dmg_name"
+go -C "$repo/go-core" run ./cmd/manifest-check verify -dir "$staging"
+
 if [ "$check_only" = yes ]; then
     echo "分发产物校验通过：AgentIsland $version ($arch)"
     exit 0
 fi
-mv -- "$staging/$bundle_name" "$staging/$zip_name" "$staging/$dmg_name" "$output_dir/"
+mv -- "$staging/$bundle_name" "$staging/$zip_name" "$staging/$dmg_name" "$staging/latest.json" "$output_dir/"
 echo "打包完成：$output_dir/$zip_name"
 echo "打包完成：$output_dir/$dmg_name"
+echo "打包完成：$output_dir/latest.json"
