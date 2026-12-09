@@ -133,8 +133,8 @@
         "sup03.attentioncount"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线 sup03.sessions（57 条断言）测 app/ui/js/sessions-page.js 的 sessionRows/filterSessionRows/sessionOpenAction/sessionListHtml，覆盖本需求的三个关键判据：提醒绑定触发它的会话运行（rows[0].records[0].runId 必须是当前来源对应的那条运行）、历史记录不得继承任务的当前来源（rows[1] 显式断言「history never inherits task current source」）、并发不串号（同一 task 下多个 source 的 run 分别归位，missing task 的 run 不并入）。打开来源不自动批准：sessionOpenAction 只给出来源与运行记录，不产生批准动作。Rust 侧 sup03.sessions 与本需求同名，Go 侧仍在用，不是缺口。 提醒绑定事件版本已落地并由 sup03.eventversion 覆盖（2026-12-09）：bindTaskAttention 在点击前逐个核对任务、运行与文档 revision，任一不符就报「事项已更新，请重新点击」且不发命令；用例真跑点击路径，五组断言与五条变异各自成立（变异第一版放在 .scratch 导致相对导入失败，那种红已作废重跑）。待处理聚合的「统计不重复」已由 sup03.attentioncount 覆盖（2026-12-09）：十格断言覆盖同运多事项、同优先择一、关闭事项、跨任务共用运行、外来运行、失败与等人分档、两种排序与畸形重复，十一处变异各被具体子用例拒绝，一处等同变异如实登记。范围收窄：本项不再有待做项。",
-      "status": "partial"
+      "coverage_note": "done — Go 主线 sup03.sessions（57 条断言）测 app/ui/js/sessions-page.js 的 sessionRows/filterSessionRows/sessionOpenAction/sessionListHtml，覆盖本需求的三个关键判据：提醒绑定触发它的会话运行（rows[0].records[0].runId 必须是当前来源对应的那条运行）、历史记录不得继承任务的当前来源（rows[1] 显式断言「history never inherits task current source」）、并发不串号（同一 task 下多个 source 的 run 分别归位，missing task 的 run 不并入）。打开来源不自动批准：sessionOpenAction 只给出来源与运行记录，不产生批准动作。Rust 侧 sup03.sessions 与本需求同名，Go 侧仍在用，不是缺口。 提醒绑定事件版本已落地并由 sup03.eventversion 覆盖（2026-12-09）：bindTaskAttention 在点击前逐个核对任务、运行与文档 revision，任一不符就报「事项已更新，请重新点击」且不发命令；用例真跑点击路径，五组断言与五条变异各自成立（变异第一版放在 .scratch 导致相对导入失败，那种红已作废重跑）。待处理聚合的「统计不重复」已由 sup03.attentioncount 覆盖（2026-12-09）：十格断言覆盖同运多事项、同优先择一、关闭事项、跨任务共用运行、外来运行、失败与等人分档、两种排序与畸形重复，十一处变异各被具体子用例拒绝，一处等同变异如实登记。范围收窄：本项不再有待做项。",
+      "status": "done"
     },
     "SUP-04": {
       "title": "资源健康、诊断与来源解释",
