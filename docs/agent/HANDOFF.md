@@ -17,7 +17,7 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 补九处零覆盖的生产入口并修一处移植缺口。断言：验证清单新增与标记（`task05.checklist`，同时修掉 ChecklistMark 接受任意拼写的问题——归档侧用 CheckStatus 枚举，非法状态在解码时就被拒）、任意版本恢复（`task05.versionrestore`）、版本比较的跨链拒绝（`task05.comparepair`）、需处理事项人工处理（`task01.attentionhandled`，显式断言绝不写成 accepted）、采样快照写入（`task01.observationprojection`）、看板拖拽改状态（`task01.boardstatus`）、费用解析的估算标记（`gw08.costresolve`）、合并冲突中止后必须查树（`task07.mergeabort`）、设置只读路径不归档（`ops01.settingsreadonly`）。每处都有可编译变异，逐条核对 --- FAIL 与具名用例；两条变异如实登记为不可区分（看板 noop 短路、Merge 的无新提交分支），原因写在用例注释里。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `636cfb2c` 的 macOS 证据包中 `ci` **257/257**、`package` **3/3**，无失败或阻塞。`task03.recoveryplan` 通过单元判据检查。批量恢复尚未接入应用启动流程。[运行记录](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48236715871) |
+| 最近完整回执 | `5a0bb6e1`（[48247345724](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48247345724)）的 macOS 证据包：`ci` **257/257**、`package` **3/3**，`failed_or_blocked` 为空；三平台 success。`gw01.probecommand` 与 `gw01.authgate` 均 passed——后者覆盖本轮重定向与只读读取上限的回归。 |
 | 需求 | 45 条，已完成 2、部分完成 40、未开始 3。 |
 | 检查项 | 263 条。`fast` 237、`ci` 257。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
