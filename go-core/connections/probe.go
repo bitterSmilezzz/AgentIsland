@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	probeTimeout    = 20 * time.Second
-	probeMaxBody    = 64 * 1024
+	probeTimeout    = 5 * time.Second
+	probeMaxBody    = 512 * 1024
 	probeMaxBalance = 1 << 40
 )
 
@@ -169,7 +169,7 @@ func Probe(ctx context.Context, item Connection, read RefreshTokenFunc, get Gett
 		return result, ProbeFailedOffline.FailureError("余额查询请求失败")
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, probeMaxBody))
+	body, err := readBoundedBody(response.Body)
 	if err != nil {
 		return result, errors.New("余额查询响应不可读")
 	}
@@ -207,6 +207,21 @@ func quotaAddress(item Connection) (string, error) {
 		return "", errors.New("余额相对路径格式无效")
 	}
 	return base.ResolveReference(relative).String(), nil
+}
+
+// readBoundedBody reads at most one byte past the budget, so "the body is
+// larger than the limit" and "the body ended" stay different answers. Reading
+// exactly the limit would truncate an oversized body into a legal prefix — a
+// short but valid JSON answer, reported as a real reading.
+func readBoundedBody(body io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(body, probeMaxBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > probeMaxBody {
+		return nil, errors.New("body exceeds the read-only budget")
+	}
+	return raw, nil
 }
 
 func applyProbeAuth(request *http.Request, scheme AuthScheme, token string) {
@@ -307,7 +322,7 @@ func ExchangeRefreshToken(ctx context.Context, target *url.URL, clientID, refres
 		return "", errors.New("令牌交换请求失败")
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, probeMaxBody))
+	body, err := readBoundedBody(response.Body)
 	if err != nil {
 		return "", errors.New("令牌响应不可读")
 	}

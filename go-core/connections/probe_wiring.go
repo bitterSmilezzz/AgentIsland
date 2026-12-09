@@ -47,9 +47,18 @@ func NewRefreshTokenFunc(lookup KeychainLookup) RefreshTokenFunc {
 	}
 }
 
-// Built-in probes use the endpoint explicitly declared for each stage.
+// Built-in probes use the endpoint explicitly declared for each stage, and
+// nothing else: no redirect, no environment proxy, no compressed response.
+// Inheriting http.DefaultTransport would quietly add all three, which the
+// read-only transport contract forbids.
+var probeTransport = &http.Transport{
+	Proxy:              nil,
+	DisableCompression: true,
+}
+
 var defaultProbeClient = &http.Client{
-	Timeout: probeTimeout,
+	Timeout:   probeTimeout,
+	Transport: probeTransport,
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	},

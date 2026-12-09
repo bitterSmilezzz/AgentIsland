@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func fixtureConnection() Connection {
@@ -197,6 +198,53 @@ func TestProbeNeedsSomethingToProbe(t *testing.T) {
 	item.Quota = nil
 	if _, err := Probe(context.Background(), item, nil, nil, nil); err == nil {
 		t.Fatal("an undeclared connection must say there is nothing to probe")
+	}
+}
+
+func TestProbeHonoursTheReadOnlyTransportLimits(t *testing.T) {
+	if probeTimeout != 5*time.Second {
+		t.Errorf("the request budget is %v, want 5s", probeTimeout)
+	}
+	if probeMaxBody != 512*1024 {
+		t.Errorf("the body budget is %d bytes, want 512 KiB", probeMaxBody)
+	}
+	carrier, ok := defaultProbeClient.Transport.(*http.Transport)
+	if !ok || carrier == nil || carrier.Proxy != nil || !carrier.DisableCompression {
+		t.Fatal("the built-in client must not inherit a proxy or accept compressed responses")
+	}
+
+	// A response just under the budget is read whole; one over it is refused
+	// rather than truncated into a shorter body that still parses.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/big" {
+			w.Write([]byte(`{"data":{"balance":1}}`))
+			for i := 0; i < probeMaxBody; i++ {
+				w.Write([]byte(" "))
+			}
+			return
+		}
+		w.Write([]byte(`{"data":{"balance":1}}`))
+	}))
+	defer server.Close()
+
+	item := fixtureConnection()
+	item.Refresh = nil
+	item.CredentialRef = nil
+	item.Auth = AuthScheme{Kind: "none"}
+	item.BaseURL = server.URL + "/"
+	item.Quota = &QuotaConfig{Endpoint: "/quota", BalancePath: "data.balance"}
+	result, err := ProbeWithDefaults(context.Background(), item, nil)
+	if err != nil || result.Balance == nil {
+		t.Fatalf("a small response must be read: %+v %v", result, err)
+	}
+
+	item.Quota = &QuotaConfig{Endpoint: "/big", BalancePath: "data.balance"}
+	result, err = ProbeWithDefaults(context.Background(), item, nil)
+	// A truncated body whose prefix is legal JSON is the dangerous shape: it
+	// would be read as a real balance. The refusal has to happen on length.
+	if err == nil || err.Error() != "余额查询响应不可读" || result.Balance != nil {
+		t.Fatalf("an oversized response must be refused: %+v %v", result, err)
 	}
 }
 
