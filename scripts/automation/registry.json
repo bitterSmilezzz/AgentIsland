@@ -116,10 +116,11 @@
       "checks": [
         "sup02.actions",
         "sup02.firstsnap",
-        "sup02.confirmreplay"
+        "sup02.confirmreplay",
+        "sup02.sourceexpiry"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；仍未验的是把旧运行上未处理事项作废那条路径。待验：会话过期与未知。",
+      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；仍未验的是把旧运行上未处理事项作废那条路径。过期与未知的分开表达已由 sup02.sourceexpiry 覆盖（2026-12-09）：未发布样本报「不可用」、已发布样本里找不到会话报「已过期」、空样本仍可读，五处变异各被具体断言拒绝；LinkSource 返回结构化 Error 而非导出值这一不一致另登记为 BUG-073。待验：会话过期后在界面上的具体读数（本条只判错误分类，不判界面呈现）。",
       "status": "partial"
     },
     "SUP-03": {
@@ -7861,6 +7862,33 @@
         "另有两处如实登记为未验证：把「关闭旧运行上未处理事项」那段删掉的变异，本轮用例不含旧关口数据，没有变红；锚点写成 false 那种只让 finished 判据失效的改法已单独验证变红，与它不同的「连旧事项都不作废」这条路径仍缺判据。",
         "边界：只在内存与临时目录上判，不碰界面；只在本机 macOS 实跑。"
       ]
+    },
+    "sup02.sourceexpiry": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestObservedSourcesSeparatesUnavailableFromExpired$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/observed_reason_test.go"
+      ],
+      "source": [
+        "SUP-02 的「过期与未知各自独立表达」此前只断言 err != nil：把「未发布样本」也说成「来源已过期」时既有用例照样通过（2026-12-09 实测）。这两种情况在界面上是两种处置——「本构建没接观测」无从刷新，「来源已变化」刷新即可。",
+        "新判据用 errors.Is 分别钉住：未发布存储的 List/Target 报 ErrObservationsUnavailable；已发布样本里找不到该会话、以及 Publish(nil) 之后，Target 报 ErrSourceExpired；Publish(nil) 的 List 是可读的空样本而不是不可用。",
+        "五处变异各被具体断言拒绝：List 把未观测说成过期、Target 把未观测说成过期、Target 把过期说成未观测、空样本当成未观测、LinkSource 的 code 换成不可用那一类。",
+        "ANTI 范围：本条只判「过期」与「未知」两类不混同，不判两类内部的具体形状。LinkSource 返回的是结构化 Error 而非导出值 ErrSourceExpired，这条不一致已登记为 BUG-073，未在本轮改动。",
+        "边界：只在本机 macOS 实跑，内存判据，不碰界面与磁盘。"
+      ]
     }
   },
   "agents": {
@@ -7892,6 +7920,7 @@
       "sup03.eventversion",
       "sup03.attentioncount",
       "sup02.firstsnap",
+      "sup02.sourceexpiry",
       "sup02.confirmreplay",
       "sup05.islandclick",
       "sup05.islandreturn",
@@ -8158,6 +8187,7 @@
       "sup03.eventversion",
       "sup03.attentioncount",
       "sup02.firstsnap",
+      "sup02.sourceexpiry",
       "sup02.confirmreplay",
       "sup05.islandclick",
       "sup05.islandreturn",
@@ -8973,6 +9003,13 @@
       "status": "closed",
       "requirement": "GW-09",
       "evidence": "go-core/provider/restore.go 的 skillsConfigMap 要求 skills.Get(\"config\").Table() != nil 才继续解析，但 skills.config 的真实形状是数组表（[[skills.config]]）——accessor 通过 Array() 报告元素、Table() 恒为 nil。于是任何真实 Skills 配置都被读成「不支持的形式」，SkillsBackupChanges 永远返回兜底文案「Skills 结构不在摘要范围」，还原前最该看到的「哪个 skill 会被开或关」永远不出现。修法：改用 IsArrayOfTables()（包里已有）。实证：修前六条 Skills 用例全部落到兜底分支，修后逐条命中各自的期望动作；把判定改回 Table() 的变异让 restored_as_enabled / restored_as_disabled 变红。归在 gw09.restoreview。"
+    },
+    {
+      "id": "BUG-073",
+      "title": "来源过期的两种错误不可用同一判据判定：Target 返回导出值，LinkSource 返回结构化 Error",
+      "status": "open",
+      "requirement": "SUP-02",
+      "evidence": "go-core/tasks/observed.go：Target 在来源失效时返回 ErrSourceExpired（第 178 行），LinkSource 在同一情形返回 Error{Code: \"source_expired\"}（第 192 行）。errors.Is(err, ErrSourceExpired) 只对前者成立，调用方要同时处理两种形状；2026-12-09 新判据 TestObservedSourcesSeparatesUnavailableFromExpired 第一次跑就红在这里（linking a replaced session is expired, got 来源会话已更新，请刷新来源列表），本轮按现状收窄断言为按 code 判定，未改产品行为。危害有限：两种错误都被归到「过期」这一类，界面文案不错；但同一个语义有两种不可互换的表示，下一位接线者按 errors.Is 写判定会静默漏掉 LinkSource 那条。"
     }
   ],
   "profile_counts": null
