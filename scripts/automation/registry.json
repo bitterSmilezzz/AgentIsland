@@ -505,9 +505,10 @@
         "task08.pagerender",
         "task08.page",
         "ops01.schedulersnapshot",
-        "task08.trigger"
+        "task08.trigger",
+        "task08.storeddecode"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），缺的是执行体——daemon 注入的是 schedule.NoExecutor，到期任务只会被记成 NotConfigured 并按 Abandon 收尾，所以「定时任务真的跑起来」今天不成立。这是产品决策而非缺环境，见 docs/spec/待决项对照.md 第四节。调度视图读取此前零断言（go-core/internal/schedule/snapshot.go 无测试引用），现由 ops01.schedulersnapshot 覆盖：只有可调度状态驱动唤醒时间、无任务时回落到 60 秒空闲间隔、多个可唤醒任务取最早一个。三处可编译变异各被拒。 触发那一半已补上判据（task08.trigger，2026-12-09 移植自 archive 的 task_trigger.rs）：去重键含任务 id 与来源、空与超长上游 id 一律拒绝、不合格事件不占去重位、去重表有上限且淘汰数上报。这一片是纯判据，不接执行体，所以它不改变「定时任务真的跑起来」今天不成立这件事——执行体形态仍未定案（docs/spec/待决项对照.md 第四节）。 待做：真实执行体",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），缺的是执行体——daemon 注入的是 schedule.NoExecutor，到期任务只会被记成 NotConfigured 并按 Abandon 收尾，所以「定时任务真的跑起来」今天不成立。这是产品决策而非缺环境，见 docs/spec/待决项对照.md 第四节。调度视图读取此前零断言（go-core/internal/schedule/snapshot.go 无测试引用），现由 ops01.schedulersnapshot 覆盖：只有可调度状态驱动唤醒时间、无任务时回落到 60 秒空闲间隔、多个可唤醒任务取最早一个。三处可编译变异各被拒。 触发那一半已补上判据（task08.trigger，2026-12-09 移植自 archive 的 task_trigger.rs）：去重键含任务 id 与来源、空与超长上游 id 一律拒绝、不合格事件不占去重位、去重表有上限且淘汰数上报。这一片是纯判据，不接执行体，所以它不改变「定时任务真的跑起来」今天不成立这件事——执行体形态仍未定案（docs/spec/待决项对照.md 第四节）。 待做：真实执行体 任务表的读取判据已补齐（task08.storeddecode）：字段级拒绝逐条审核，缺省与零值分开，编码器写出的线名必须能被解码器读回。此前这些分支只被「schema 未来」和「JSON 坏」两条经由文件系统的用例间接走到。",
       "status": "partial"
     },
     "TASK-09": {
@@ -7530,6 +7531,33 @@
         "顺手修掉一处缺陷并登记 BUG-069：claim 版本为 0 此前被当成合法，而 0 表示「没传 claim」。",
         "如实定性：内存判据、未接线。没有生产路径调用它，需求不因本片变成覆盖。"
       ]
+    },
+    "task08.storeddecode": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestDecodeRejectsAFieldTheStoreCannotInterpret|^TestDecodeKeepsTheDistinctionsTheStoreDepends|^TestDecodeRejectsControlCharactersAndLoneSurrogatesEverywhere|^TestEncodeAndDecodeAgreeOnEveryWireName",
+        "./internal/schedule/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/internal/schedule/store_decode_test.go"
+      ],
+      "source": [
+        "调度任务表的读取契约（TASK-08 持久化）。go-core/internal/schedule/store.go 的 decodeStore 此前只有「schema 未来」和「JSON 坏」两条经由文件系统的用例间接走到字段级拒绝分支，取值范围、未知种类、重复 id、计数器上限、null 与缺省的区别都没有直接断言。用例喂合成字节：不建文件、不拿锁。",
+        "四组断言：字段级拒绝逐条并核对拒绝文案（避免拒绝理由漂移）—— root 不是对象、schema 缺失/非整数/未知、tasks 缺失、task 不是对象、id 缺失/空/超长、spec 缺失/非对象/kind 缺失/未知种类、once 缺 target_ms、hourly 缺 minute/负数/超过 255/等于 60、daily 的 24/60、weekly 的 0 与 8、overlap 缺失与未知、state 未知、run_id 缺 is_running 或格式非法、retries_left 为 2、计数器负值、queued_overlaps 超上限、budget_limit 非整数、重复 id、last_tick_ms 非整数、孤立代理、非法 UTF-8；缺省与零值的区别（旧文件没有计数器与「跑了零次」是两件事，显式 null 的 budget_limit 与 null 的 last_tick 都要保持缺省）；编码与解码的线名一致（编码器写出来的字节必须能被解码器读回去）。",
+        "变异验证：十八处可编译变异，十五条各自变红并逐条核对 --- FAIL 与子用例名（schema、重复 id、id 长度、overlap、state、run_id、retries、queued、budget_limit、last_tick、hourly 60、时钟范围、spec 范围与缺省 retries=1、null budget、孤立代理、utf8 校验）。",
+        "三处如实登记为重叠防线：json.Valid 与孤立代理检查重叠（后者更严）；spec 字段 >255 与时钟范围检查重叠（256 已被 daily/weekly 的范围先拒）；这两条删掉仍绿，不构造只为凑红的伪用例。",
+        "只加用例，不改生产代码。"
+      ]
     }
   },
   "agents": {
@@ -7791,7 +7819,8 @@
       "task03.supervise",
       "task03.handshake",
       "task08.trigger",
-      "task03.authorization"
+      "task03.authorization",
+      "task08.storeddecode"
     ],
     "browser": [
       "not01.latencyui",
@@ -8066,7 +8095,8 @@
       "task03.supervise",
       "task03.handshake",
       "task08.trigger",
-      "task03.authorization"
+      "task03.authorization",
+      "task08.storeddecode"
     ],
     "client": [
       "task04.claudeplanclient"
