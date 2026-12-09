@@ -115,10 +115,11 @@
       "title": "会话工作/等待/完成/离线/异常",
       "checks": [
         "sup02.actions",
-        "sup02.firstsnap"
+        "sup02.firstsnap",
+        "sup02.confirmreplay"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 待验：会话过期与未知；真实来源的独立确认重放。",
+      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；仍未验的是把旧运行上未处理事项作废那条路径。待验：会话过期与未知。",
       "status": "partial"
     },
     "SUP-03": {
@@ -7833,6 +7834,33 @@
         "一处等同变异如实登记：默认分支里的 counted[run.ID] = false 回滚在当前代码上不可观测——能走到那个分支的运行根本没有被置位，删掉它没有任何用例会红；它是防御性重复，不是独立防线。",
         "边界：只在本机 macOS 实跑；只在内存数据上判，不碰磁盘与界面。"
       ]
+    },
+    "sup02.confirmreplay": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestProjectObservationsKeepsTwoIndependentConfirmations$|^TestProjectObservationsDoesNotMistakeAnotherSourceForAReplay$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/project_observation_confirm_test.go"
+      ],
+      "source": [
+        "SUP-02 的两条待验里，「同一确认只算一次」此前只有「同一事件重放静默」这一半有人钉着（go.core 里的 TestProjectObservationsIsSilentOnARepeatedEvent），而「两次独立确认各自出现」零覆盖：一条把任何第二次事件都当重放的实现，能让既有用例全绿。",
+        "新判据两条用例：不同指纹的两次确认各自产生自己的运行与收据，任务跟到最新那次，旧收据仍指向旧运行；同指纹但来源不同的两次确认也必须各自落地——收据键是「来源 + 指纹」两样都要核对，只比指纹会让绑在另一个会话上的任务永远等不到自己那次确认。同一来源把同一指纹再来一遍才是重放，两次重放都不写。",
+        "四处变异各自被具体断言拒绝：收据不核对指纹→「the second confirmation must land」（两次只落到一条）；收据不核对来源→「a confirmation from another bound source must land too」；完成态后仍复用旧运行→「two independent confirmations must be two runs, got 1」；收据记成空运行→首次确认就写不进（关联完整性拒绝）。",
+        "另有两处如实登记为未验证：把「关闭旧运行上未处理事项」那段删掉的变异，本轮用例不含旧关口数据，没有变红；锚点写成 false 那种只让 finished 判据失效的改法已单独验证变红，与它不同的「连旧事项都不作废」这条路径仍缺判据。",
+        "边界：只在内存与临时目录上判，不碰界面；只在本机 macOS 实跑。"
+      ]
     }
   },
   "agents": {
@@ -7864,6 +7892,7 @@
       "sup03.eventversion",
       "sup03.attentioncount",
       "sup02.firstsnap",
+      "sup02.confirmreplay",
       "sup05.islandclick",
       "sup05.islandreturn",
       "sup05.islandmotion",
@@ -8129,6 +8158,7 @@
       "sup03.eventversion",
       "sup03.attentioncount",
       "sup02.firstsnap",
+      "sup02.confirmreplay",
       "sup05.islandclick",
       "sup05.islandreturn",
       "sup05.islandmotion",
