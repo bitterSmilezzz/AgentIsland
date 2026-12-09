@@ -828,5 +828,29 @@ class RegistryTests(unittest.TestCase):
                 self.assertEqual(audit_windows_hook_proof(self.registry, workflow_jobs(workflow)), [expected])
 
 
+class RegistrySizeTests(unittest.TestCase):
+    """The registry is read by tools with a hard byte ceiling.
+
+    break_check.py refuses a snapshot whose registry exceeds 1 MiB (it is the
+    only reader that caps it, and it must: an oversized registry would blow up
+    the snapshot). Hitting that ceiling shows up as `invalid_registry` — a
+    failure that says nothing about why. 2026-12-10 the file stood at 744 KB,
+    so this test holds a line well below the ceiling and reports the number.
+    """
+
+    LIMIT = 900 * 1024
+
+    def test_registry_stays_under_the_reader_ceiling(self):
+        path = ROOT / "scripts/automation/registry.json"
+        size = path.stat().st_size
+        with self.subTest(size=size):
+            self.assertLess(
+                size, self.LIMIT,
+                f"registry.json is {size} bytes; break_check.py refuses anything over 1048576. "
+                "Trim prose in a check's `source` rather than raising the ceiling — the ceiling "
+                "exists to keep one oversized entry out of every snapshot.",
+            )
+
+
 if __name__ == '__main__':
     unittest.main()
