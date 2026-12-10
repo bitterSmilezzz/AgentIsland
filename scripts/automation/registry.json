@@ -261,10 +261,11 @@
         "gw07.workspaces",
         "gw07.provfeedback",
         "gw07.adopt",
-        "gw07.codexparse"
+        "gw07.codexparse",
+        "gw07.claudeparse"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。Codex 之外的客户端适配暂不做，并写清取证条件：接管改的是「客户端指向哪个 provider」这一层——Codex 落在 config.toml 的 model_providers，而本机 .claude/settings.json 只有 env/permissions/hooks，其中没有任何 base URL 字段（实测键名：DISABLE_ERROR_REPORTING、DISABLE_TELEMETRY），本机 .cursor/mcp.json 同理不是 provider 配置。在没有真实文件可取证、也没有稳定上游契约的情况下写 Render，等于凭空发明字段名再拿它当验收标准。取证条件：该客户端在本机产生真实配置文件且含 provider/base URL 字段，或上游公布稳定 schema；满足后才照 Codex 同一套闭环（备份→复核→原子替换→还原逐字节相同）接下一个适配器。会话重定位同样缺取证，本轮已列出目录核实：本机 ~/.claude/sessions 目录存在但为空（0 条目），~/.claude 下没有 projects 目录，~/.claude.json 里也没有 projects 记录——也就是说本机装有 Claude Code 但从未产生过会话。而重定位要验的正是「项目文件夹改名后旧会话仍可用」，没有真实会话文件就既无法实现也无法验收（会话目录按项目路径编码这一层必须对着真实文件才能确认）。解封条件：本机产生至少一个真实的 Claude Code 会话文件，且能观察它在项目目录改名后的表现。待做：会话重定位（缺取证，条件见上）。订阅登录共享也在本条目范围外单独登记于 GW-16（附带「显式授权与影响预览」细则），不在此重复列——同一件事写两处会让两处各自漂移。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows MSIX 双写已列为非目标平台缺口。 Codex 产出解析（原本 0.0% 覆盖的两条生产可达函数）已由 gw07.codexparse 覆盖（2026-12-10）：认出两种事件形状、十一条拒绝各有着落，包覆盖率 38.7%→49.2%；两处重叠防线如实登记。",
+      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。Codex 之外的客户端适配暂不做，并写清取证条件：接管改的是「客户端指向哪个 provider」这一层——Codex 落在 config.toml 的 model_providers，而本机 .claude/settings.json 只有 env/permissions/hooks，其中没有任何 base URL 字段（实测键名：DISABLE_ERROR_REPORTING、DISABLE_TELEMETRY），本机 .cursor/mcp.json 同理不是 provider 配置。在没有真实文件可取证、也没有稳定上游契约的情况下写 Render，等于凭空发明字段名再拿它当验收标准。取证条件：该客户端在本机产生真实配置文件且含 provider/base URL 字段，或上游公布稳定 schema；满足后才照 Codex 同一套闭环（备份→复核→原子替换→还原逐字节相同）接下一个适配器。会话重定位同样缺取证，本轮已列出目录核实：本机 ~/.claude/sessions 目录存在但为空（0 条目），~/.claude 下没有 projects 目录，~/.claude.json 里也没有 projects 记录——也就是说本机装有 Claude Code 但从未产生过会话。而重定位要验的正是「项目文件夹改名后旧会话仍可用」，没有真实会话文件就既无法实现也无法验收（会话目录按项目路径编码这一层必须对着真实文件才能确认）。解封条件：本机产生至少一个真实的 Claude Code 会话文件，且能观察它在项目目录改名后的表现。待做：会话重定位（缺取证，条件见上）。订阅登录共享也在本条目范围外单独登记于 GW-16（附带「显式授权与影响预览」细则），不在此重复列——同一件事写两处会让两处各自漂移。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows MSIX 双写已列为非目标平台缺口。 Codex 产出解析（原本 0.0% 覆盖的两条生产可达函数）已由 gw07.codexparse 覆盖（2026-12-10）：认出两种事件形状、十一条拒绝各有着落，包覆盖率 38.7%→49.2%；两处重叠防线如实登记。 Claude 产出解析（原本 0.0% 覆盖的 claudeArtifactBody 等）已由 gw07.claudeparse 覆盖（2026-12-10）：三种 kind 各自被认出、六种拒绝形状各有着落、tool_result-only 不当作新轮；包覆盖率 49.2%→58.8%，一处变异有效变红、三处如实登记为重叠防线。",
       "status": "partial"
     },
     "GW-08": {
@@ -8233,6 +8234,34 @@
         "效果：capabilities 包覆盖率 61.0% → 79.9%，editBlock 0.0% → 80.0%、editInline 0.0% → 83.7%、startsWith 0.0% → 100%、inlineComma 0.0% → 75.0%。",
         "边界：只判文本改写，不判 provider/mcp 侧是否真的接受该 TOML（那由各自的用例覆盖）；夹具里的值刻意用单层标量——本仓的 TOML 解析器不接受嵌套内联表，这一点在写夹具时踩到过。只在本机 macOS 实跑。"
       ]
+    },
+    "gw07.claudeparse": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestClaudeArtifactBodyReadsResultReview$|^TestClaudeArtifactBodyReadsAPlan$|^TestClaudeArtifactBodyReadsAQuestion$|^TestClaudeArtifactBodyRefusesWhatIsNotAnArtifact$|^TestClaudeStartsAnotherTurnDistinguishesAToolResultOnlyReply$",
+        "./sessioncatalog/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/sessioncatalog/claude_artifact_parse_test.go"
+      ],
+      "source": [
+        "Claude 一侧与上一轮补的 Codex 同形：ObserveClaudeArtifactWithCapture 由采样器调用（go-desktop/cmd/agentisland/sampler_darwin.go），ReadClaudeArtifact 由任务面板调用（go-desktop/internal/uiassets/ui.go），而 claudeArtifactBody 等函数语句覆盖是 0.0%。上一轮只补了 Codex 那一半，这是同一个缺口在另一个方言上的另一半。",
+        "判据三类：result_review 把每个 text block 按顺序拼起来、ref 不符必须拒（这正是「提醒绑定具体事件」的落点）；plan_approval 读 ExitPlanMode 的内联 plan；answer 读 AskUserQuestion 并在 claude 方言下把「可多选」写进正文。另加一组拒绝形状：非 JSON、非法 UTF-8、user 记录、sidechain 记录、别 session、message.role 不是 assistant，三种 kind 各自都不该认。",
+        "另补 claudeStartsAnotherTurn 的五格：只有 tool_result 的 user 记录不是新轮（那是对上一条结果的回应），含其他块或没有 content 才是新轮。这条决定「晚到的 tool_result 会不会被当成新轮次」。",
+        "变异实测：不写「可多选」→ 报出「a multi-select question must say so」并打出实际正文。另三处（接受 sidechain、不核对 sessionId、不核对 message.role）**没有变红**，因为 claudeArtifactBody 后面还有多道核对（缺 sessionId、stop_reason 不符、content 形状）会各自拒掉——这是多处重叠的必然结果，如实登记为重叠防线，不为一处造夹具。",
+        "效果：包覆盖率 49.2% → 58.8%，claudeArtifactBody 0.0% → 80.4%、claudeStartsAnotherTurn 0.0% → 100%、decodeClaudeArtifactDoc 0.0% → 100%。",
+        "边界：只判解析，不判真实会话文件的读取、代次核对与 capture 回调（plan 的落盘路径由 ClaudeCapture 承担，本轮不覆盖）；只在本机 macOS 实跑，纯内存判据。"
+      ]
     }
   },
   "agents": {
@@ -8286,6 +8315,7 @@
       "gw02.ifacemodels",
       "gw07.workspaces",
       "gw07.codexparse",
+      "gw07.claudeparse",
       "gw07.provfeedback",
       "gw08.budgets",
       "gw08.otlpfailure",
@@ -8566,6 +8596,7 @@
       "gw02.ifacemodels",
       "gw07.workspaces",
       "gw07.codexparse",
+      "gw07.claudeparse",
       "gw07.provfeedback",
       "gw08.budgets",
       "gw08.otlpfailure",
