@@ -211,10 +211,10 @@ func CSV(timeline Timeline, now time.Time) Export {
 		csv.WriteString(fmt.Sprintf("%s,%s,%s,%d,%s,%s\n", escapeCSV(timestampText(now)), escapeCSV(rangeLabel(timeline.Range)), escapeCSV(source.AgentID), source.Tokens, escapeCSV(text), escapeCSV(status)))
 	}
 	if timeline.Unaccounted > 0 {
-		// The per-row status column cannot carry a source that has no row. A
-		// trailing note keeps the same fact visible in CSV, which CONTEXT asks
-		// every surface to state.
-		csv.WriteString(fmt.Sprintf("# 本期未计入的来源：%d 个源没计入——它们存在但读不到\n", timeline.Unaccounted))
+		// Keep the note in the status column. Empty usage fields distinguish it
+		// from a measured source.
+		note := fmt.Sprintf("本期未计入的来源：%d 个源没计入——它们存在但读不到", timeline.Unaccounted)
+		fmt.Fprintf(&csv, "%s,%s,,,,%s\n", escapeCSV(timestampText(now)), escapeCSV(rangeLabel(timeline.Range)), escapeCSV(note))
 	}
 	return Export{Filename: "AgentIsland_TokenReport_" + fileTimestamp(now) + ".csv", Content: csv.String()}
 }

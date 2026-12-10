@@ -17,15 +17,16 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 用量报表补齐 CONTEXT「Token 数据覆盖」：读不到的来源此前被静默丢弃，现在计入 `Unaccounted` 并在合计旁写明「N 个源没计入」（BUG-077）；Markdown 与 CSV 两个导出出口都写出这个数量（gw08.exportcount）。再往前一格是同一主题的另一面——不可读的 SQLite 账本不再冒充「已连接、零用量」（BUG-076）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `8f816fb0` 的 macOS 证据包：`ci` 288/288、`package` 3/3，`failed_or_blocked` 均为空，Windows 与 Linux 同样通过（[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48470402669)）。BUG-076 与 BUG-077 两条报表修复都已获原生证明。 |
+| macOS 原生回执 | `85aff287` 的 `ci` 291/291、`package` 3/3，两个 profile 的 `failed_or_blocked` 均为空。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48477827211) |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 297 条。`fast` 271、`ci` 291。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **本轮新收口的一件事**：`automation.driver` 在 `3baf9e71` 上红过一次，曾被当成 runner 抖动——实际是 `_run` 的 `finally` 用清理步骤覆盖了已算好的测量结论（BUG-070）。回归用抛 `OSError` 的替身把顺序钉住，变异能让本机报出与 CI 逐字相同的断言。这是本轮唯一一次「CI 先红、本机后复现」的缺陷，记录在此以免下次再把它当抖动放过。
 
-**最需要你注意的一件事**：40 项 partial 里，卡住最多需求的是**一条还没人拍板的决策**，不是缺环境。
-具体见下一节。
+`42d85b20` 的 macOS 门禁曾因 `go-core/report/exports_test.go` 缺少登记而失败。`a521fc94` 补齐 `gw08.exportcount` 后通过。后续回归用标准 CSV 读取器发现提示行只有一列，BUG-078 修为六列并保留原有用量行。URL 凭据回归增加了空 userinfo，原先误判为等价的「密码判断恒为真」变异由该用例拒绝。
+
+当前 39 项需求部分完成。受管理任务与定时任务的执行方式是共同阻塞点，见下一节。
 
 ## 1. 五分钟上手
 

@@ -2453,6 +2453,7 @@
         "go-core/projectauth/validate_test.go",
         "go-core/prompts/backups_test.go",
         "go-core/prompts/instructions_test.go",
+        "go-core/prompts/private_url_test.go",
         "go-core/prompts/prompts_test.go",
         "go-core/prompts/testdata/backups.json",
         "go-core/prompts/testdata/default-library.json",
@@ -8335,7 +8336,7 @@
         "go-core/report/exports_test.go"
       ],
       "source": [
-        "CONTEXT「Token 数据覆盖」要求所有对外表面都能分辨「没查到」与「确实是零」：Markdown 与 CSV 是两个导出出口，读者拿到的是一份文件，不能只在界面上说明。本判据断言有未计入来源时两个出口都写出数量，都能读时两个出口都不凭空写一句。四处可编译变异各自命中具体断言：Markdown 不写、CSV 不写、两处把数量各改成 +1（注还在但数错了）。"
+        "CONTEXT「Token 数据覆盖」要求所有对外表面都能分辨「没查到」与「确实是零」：Markdown 与 CSV 是两个导出出口，读者拿到的是一份文件，不能只在界面上说明。本判据断言有未计入来源时两个出口都写出数量，都能读时两个出口都不凭空写一句。四处可编译变异各自命中具体断言：Markdown 或 CSV 漏写，以及两个格式各自把数量写错。CSV 回归使用标准读取器核对标题、来源行与提示行均有六列，提示位于状态列，Agent、Tokens 和费用为空（BUG-078）。"
       ]
     },
     "sup01.installedcache": {
@@ -9572,6 +9573,13 @@
       "status": "closed",
       "requirement": "GW-08",
       "evidence": "CONTEXT「Token 数据覆盖」要求合计旁写出几个源没计入。原 BuildTimelineSources 对「不可用且本期零」的来源直接 continue，既不进来源行也不计数，Markdown 也无对应行。现 Timeline 增加 Unaccounted，报表在合计后写明数量。gw08.unaccounted 覆盖；两处变异分别命中计数与出口。"
+    },
+    {
+      "id": "BUG-078",
+      "title": "用量 CSV 的未计入来源提示破坏列数",
+      "status": "closed",
+      "requirement": "GW-08",
+      "evidence": "go-core/report/report.go 曾追加单列提示，标准 CSV 读取器按标题的六列解析时报告 wrong number of fields。现在提示写入状态列，来源、Tokens 与费用为空。gw08.exportcount 验证标准读取器可解析，既有来源行与数量均保留。"
     }
   ],
   "profile_counts": null

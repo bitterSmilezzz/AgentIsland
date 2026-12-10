@@ -20,8 +20,9 @@ func TestKnownPrivateSeesAPasswordWithoutAUsername(t *testing.T) {
 		t.Fatal("a URL carrying a username was treated as ordinary text")
 	}
 
-	// A URL with neither must stay silent, or every link would be withheld.
-	if KnownPrivate("https://example.test/path?page=2") {
-		t.Fatal("a plain URL was rejected")
+	for _, link := range []string{"https://example.test/path?page=2", "https://@example.test/path"} {
+		if KnownPrivate(link) {
+			t.Fatalf("a URL with no username or password was rejected: %q", link)
+		}
 	}
 }
