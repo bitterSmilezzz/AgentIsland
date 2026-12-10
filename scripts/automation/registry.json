@@ -6013,7 +6013,8 @@
       "source": [
         "GW-08 的用量上下文报告合并。go-core/tokens/report.go 两个函数此前零测试引用：BuildContextReport 与 MergeContextReports 都在生产路径上（agent_report.go 的 BuildAgentReport 与 MergeAgentReports 调用它们），而既有 agent_report_test.go 只走单 agent 路径，从不经过合并。",
         "三条用例：单 agent 自身上限 ContextRowLimit 截断且溢出计入 other_matched_tokens、matched 含溢出、unmatched 等于总数减去 matched；跨 agent 合并后行数仍封顶、合并丢下的行折进 OtherMatchedTokens、合并后 MatchedTokens 等于输入之和（即不丢也不重复计入）；排序按权重降序、同权按 agent id 稳定。",
-        "变异验证（五处可编译变异全部变红）：去掉单 agent 的 index >= ContextRowLimit、去掉合并的 len(merged.Rows) > ContextRowLimit、把 merged.MatchedTokens += merged.OtherMatchedTokens 归零、把合并排序的权重分支改成恒假、把合并的溢出折加改成 += 0。"
+        "变异验证（五处可编译变异全部变红）：去掉单 agent 的 index >= ContextRowLimit、去掉合并的 len(merged.Rows) > ContextRowLimit、把 merged.MatchedTokens += merged.OtherMatchedTokens 归零、把合并排序的权重分支改成恒假、把合并的溢出折加改成 += 0。",
+        "排序的第三级 tie-break 此前没被走到：pointerText 在两个测量视图里都是 0.0%。同一 agent 同权重时按 provider 名排序，且 nil（没有记录 provider）排在最前；去掉这一级时稳定排序会保留输入顺序，面板在两次合并间换序而没有任何用例会红。两条用例分别钉住「nil 位次」与「两个具名 provider 的顺序」，输入顺序刻意与期望相反，两处变异分别命中各自断言。"
       ]
     },
     "task01.boardderivation": {
