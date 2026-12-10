@@ -19,7 +19,7 @@
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `8f816fb0` 的 macOS 证据包：`ci` 288/288、`package` 3/3，`failed_or_blocked` 均为空，Windows 与 Linux 同样通过（[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48470402669)）。BUG-076 与 BUG-077 两条报表修复都已获原生证明。 |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
-| 检查项 | 296 条。`fast` 270、`ci` 290。 |
+| 检查项 | 297 条。`fast` 271、`ci` 291。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **本轮新收口的一件事**：`automation.driver` 在 `3baf9e71` 上红过一次，曾被当成 runner 抖动——实际是 `_run` 的 `finally` 用清理步骤覆盖了已算好的测量结论（BUG-070）。回归用抛 `OSError` 的替身把顺序钉住，变异能让本机报出与 CI 逐字相同的断言。这是本轮唯一一次「CI 先红、本机后复现」的缺陷，记录在此以免下次再把它当抖动放过。
