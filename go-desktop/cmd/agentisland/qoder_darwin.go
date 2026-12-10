@@ -116,7 +116,13 @@ func (source *qoderTranscript) sample(now time.Time) (sessionprobe.Probe, int64)
 			source.files[path] = entry
 		}
 		probe := entry.probe
-		if probe.Signal != nil && probe.Signal.Kind == sessionprobe.SignalCompleted && now.Sub(info.ModTime()) > sessionprobe.QoderCompletionWindow {
+		age := now.Sub(info.ModTime())
+		if age < 0 {
+			// A timestamp ahead of the clock means the wall clock moved
+			// backwards: no freshness can be claimed from it.
+			continue
+		}
+		if probe.Signal != nil && probe.Signal.Kind == sessionprobe.SignalCompleted && age > sessionprobe.QoderCompletionWindow {
 			probe.Signal = nil
 		}
 		if probe.Signal != nil {

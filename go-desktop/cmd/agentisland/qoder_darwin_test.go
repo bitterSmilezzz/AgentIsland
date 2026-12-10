@@ -84,6 +84,34 @@ func TestSamplerPublishesQoderCompletionFromAnchoredProcess(t *testing.T) {
 	}
 }
 
+func TestQoderDatedAheadIsNotReportedAsCompleted(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".qoder", "projects", "project", "session.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const prompt = `{"promptId":"first","humanInput":true,"message":{"role":"user"}}`
+	const finished = `{"message":{"role":"assistant","id":"completed","stop_reason":"end_turn"}}`
+	if err := os.WriteFile(path, []byte(prompt+"\n"+finished+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, future, future); err != nil {
+		t.Fatal(err)
+	}
+	sampler := newProcessSampler("", home)
+	for _, profile := range sampler.profiles {
+		if profile.ID == "qoder" {
+			sampler.profiles = []agents.AgentProfile{profile}
+			break
+		}
+	}
+	process := processSample{pid: 77, start: 3, name: "Qoder", path: "/Applications/Qoder.app/Contents/MacOS/Qoder"}
+	snapshot := sampler.snapshotSamples([]processSample{process}, time.Now(), settings.Default()).Snapshots[0]
+	if snapshot.Level == "completed" {
+		t.Fatalf("a transcript dated ahead of the clock was reported as completed: %+v", snapshot)
+	}
+}
 func TestQoderFallsBackAcrossCandidates(t *testing.T) {
 	home := t.TempDir()
 	root := filepath.Join(home, ".qoder", "projects")
