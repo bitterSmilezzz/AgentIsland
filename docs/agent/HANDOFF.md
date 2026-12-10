@@ -17,7 +17,7 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 用量报表补齐 CONTEXT「Token 数据覆盖」的最后一条：读不到的来源此前被静默丢弃，现在计入 `Unaccounted` 并在合计旁写明「N 个源没计入」（BUG-077）。上一轮修的是同一主题的另一面——不可读的 SQLite 账本不再冒充「已连接、零用量」（BUG-076）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `d7510a56` 的 macOS 证据包：`ci` 287/287、`package` 3/3，`failed_or_blocked` 均为空，Windows 与 Linux 任务同样通过（[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48467186818)）。BUG-076 的修复与 `gw08.reportdb` 已获原生证明。 |
+| 最近完整回执 | `8f816fb0` 的 macOS 证据包：`ci` 288/288、`package` 3/3，`failed_or_blocked` 均为空，Windows 与 Linux 同样通过（[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48470402669)）。BUG-076 与 BUG-077 两条报表修复都已获原生证明。 |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 294 条。`fast` 268、`ci` 288。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
