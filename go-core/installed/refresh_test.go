@@ -3,6 +3,7 @@ package installed
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -52,7 +53,13 @@ func TestRefreshReplacesInsteadOfMergingAndStaysWarm(t *testing.T) {
 	}
 
 	// The refresh must actually look at the filesystem, not just reset the clock.
-	script := filepath.Join(dir, probe)
+	// The spelling is platform-specific: Windows resolves a bare name to
+	// `name.exe`, so writing the bare one there would test nothing.
+	spelling := probe
+	if runtime.GOOS == "windows" {
+		spelling = probe + ".exe"
+	}
+	script := filepath.Join(dir, spelling)
 	if err := os.WriteFile(script, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
