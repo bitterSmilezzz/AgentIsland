@@ -494,11 +494,8 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 	}
 	if len(s.tokenRoots) > 0 && (s.tokenAt.IsZero() || now.Sub(s.tokenAt) >= time.Minute) {
 		for agent, roots := range s.tokenRoots {
-			report := tokens.ScanRoots(roots, now.UnixMilli())
-			if database, ok := s.usageDB[agent]; ok {
-				report = tokens.MergeReports(report, tokens.ScanDatabase(database.Path, database.Schema, now.UnixMilli()))
-			}
-			if report.TokensTotal > 0 {
+			report, available := tokens.ReadSourceWindow(roots, s.usageDB[agent], now.UnixMilli(), tokens.WindowMS("day"))
+			if available {
 				s.tokenUsage[agent] = &engine.TokenUsage{Tokens24h: report.Tokens24h, TokensTotal: report.TokensTotal, Cost24h: report.Cost24h, CostTotal: report.CostTotal, CostEstimated: report.CostEstimated}
 			} else {
 				delete(s.tokenUsage, agent)

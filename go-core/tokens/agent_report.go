@@ -7,13 +7,14 @@ import (
 
 // AgentReport is the usage detail of one agent in the shape the analysis page
 // expects: last-day totals, per-model rows, hourly buckets and the recorded
-// conversation context.
+// conversation context. Usage is nil when no source could be measured.
 type AgentReport struct {
 	Context24h  ContextReport `json:"context24h"`
-	Usage       UsageSummary  `json:"usage"`
+	Usage       *UsageSummary `json:"usage"`
 	Models24h   []ModelUsage  `json:"models24h"`
 	ModelsTotal []ModelUsage  `json:"models_total"`
 	Hourly30d   [][2]int64    `json:"hourly30d"`
+	Unaccounted int           `json:"unaccounted,omitempty"`
 }
 
 // UsageSummary is the aggregated usage of one agent.
@@ -35,23 +36,39 @@ type AgentSource struct {
 
 // BuildAgentReport scans the agent's sources and renders the report.
 func BuildAgentReport(source AgentSource, now time.Time) AgentReport {
-	collector := NewCollector(now.UnixMilli(), WindowMS("month"))
-	collector.AddRoots(source.Roots)
-	if source.Database != nil {
-		collector.AddDatabase(source.Database.Path, source.Database.Schema)
+	nowMS, windowMS := now.UnixMilli(), WindowMS("month")
+	collector := NewCollector(nowMS, windowMS)
+	var rows []UsageLine
+	readRoots := true
+	ledgerReadable := false
+	if db := source.Database; db != nil {
+		rows, ledgerReadable = readDatabaseRows(db.Path, db.Schema)
+		if db.replacesRollout() {
+			readRoots = !ledgerReadable
+		}
 	}
+	rootsReadable := readRoots && collector.AddRoots(source.Roots)
+	if !rootsReadable && len(collector.Series().ModelsAll) > 0 {
+		// Discard the incomplete JSONL batch before adding any measured ledger.
+		collector = NewCollector(nowMS, windowMS)
+	}
+	collector.addDatabaseRows(rows)
 	series := collector.Series()
 	report := AgentReport{
-		Usage: UsageSummary{
+		Models24h:   ModelList(series.Models24h),
+		ModelsTotal: ModelList(series.ModelsAll),
+		Hourly30d:   HourlyList(series.Hourly),
+	}
+	if ledgerReadable || rootsReadable {
+		report.Usage = &UsageSummary{
 			Tokens24h:     series.Tokens24h,
 			TokensTotal:   series.TokensAll,
 			Cost24h:       series.Cost24h,
 			CostTotal:     series.CostAll,
 			CostEstimated: series.CostEstimated(),
-		},
-		Models24h:   ModelList(series.Models24h),
-		ModelsTotal: ModelList(series.ModelsAll),
-		Hourly30d:   HourlyList(series.Hourly),
+		}
+	} else if len(source.Roots) > 0 || source.Database != nil {
+		report.Unaccounted = 1
 	}
 	report.Context24h = BuildContextReport(source.ID, source.Name, series.Tokens24h, series.Context)
 	return report
@@ -77,6 +94,13 @@ func MergeAgentReports(reports []AgentReport) AgentReport {
 	hourly := map[int64]int64{}
 	contexts := []ContextReport{}
 	for _, report := range reports {
+		merged.Unaccounted += report.Unaccounted
+		if report.Usage == nil {
+			continue
+		}
+		if merged.Usage == nil {
+			merged.Usage = &UsageSummary{}
+		}
 		merged.Usage.Tokens24h += report.Usage.Tokens24h
 		merged.Usage.TokensTotal += report.Usage.TokensTotal
 		merged.Usage.Cost24h += report.Usage.Cost24h

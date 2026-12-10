@@ -133,7 +133,7 @@ type API struct {
 	MotionEdge      string
 	EngineState     func() any
 	EngineReport    func(agentID string) any
-	TokenForecast   func() forecast.Report
+	TokenForecast   func() *forecast.Report
 	AgentTree       func(agent string) (trees.Report, bool)
 	TaskEvents      *events.Queue
 	// NotifyLatency is the HTTP-accept-to-enqueue measurement NOT-01 asks for.

@@ -37,7 +37,9 @@ func (c *Collector) Series() *Series {
 	return c.series
 }
 
-// AddRoots scans every JSONL file under the roots.
+// AddRoots scans every JSONL file under the roots. It reports whether a source
+// was found and its walk completed without read errors. Missing alternative
+// roots do not invalidate a successful walk.
 //
 // Roots may repeat or nest — a caller that lists both ~/.claude and
 // ~/.claude/projects walks the same file twice. Deduping the roots alone would
@@ -46,33 +48,58 @@ func (c *Collector) Series() *Series {
 // local-id usage lines (Claude writes those) are counted twice, because the
 // per-file dedupe table is rebuilt for every addFile call, while the cross-file
 // table only catches ids that are marked crossFile.
-func (c *Collector) AddRoots(roots []string) {
+func (c *Collector) AddRoots(roots []string) bool {
+	return scanUsageFiles(roots, c.addFile)
+}
+
+// scanUsageFiles shares file identity and readability rules across the two
+// usage scanners. A failed read can still leave usable rows in the caller.
+func scanUsageFiles(roots []string, scan func(string) bool) bool {
 	claimed := newFileClaim()
+	found, failed := false, false
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".jsonl") {
+			if err != nil {
+				if path != root || !os.IsNotExist(err) {
+					failed = true
+				}
+				return nil
+			}
+			if entry.IsDir() {
+				found = true
+				return nil
+			}
+			if !strings.HasSuffix(strings.ToLower(entry.Name()), ".jsonl") {
 				return nil
 			}
 			if !claimed.take(path) {
 				return nil
 			}
-			c.addFile(path)
+			found = true
+			if !scan(path) {
+				failed = true
+			}
 			return nil
 		})
 	}
+	return found && !failed
 }
 
 // AddDatabase reads a recorded SQLite ledger.
 func (c *Collector) AddDatabase(path, schema string) {
-	for _, row := range ScanDatabaseRows(path, schema) {
+	c.addDatabaseRows(ScanDatabaseRows(path, schema))
+}
+
+func (c *Collector) addDatabaseRows(rows []UsageLine) {
+	for _, row := range rows {
 		c.series.Add(row, c.cutoff24, c.cutoffWin)
 	}
 }
 
-func (c *Collector) addFile(path string) {
+func (c *Collector) addFile(path string) bool {
 	file, err := os.Open(path)
 	if err != nil {
-		return
+		return false
 	}
 	defer file.Close()
 	type entry struct {
@@ -124,15 +151,13 @@ func (c *Collector) addFile(path string) {
 	for _, item := range entries {
 		c.series.Add(item.line, c.cutoff24, c.cutoffWin)
 	}
+	return scanner.Err() == nil
 }
 
 // fileClaim answers "has this file already contributed to this scan?".
 //
-// Both scan paths walk roots independently, and either one can meet the same
-// file twice: roots may repeat, nest, or reach one file through a different
-// name. The key is the resolved path so those forms agree. It lives beside the
-// walkers rather than in either one, because two copies of this rule is exactly
-// how one of them gets forgotten.
+// Roots may repeat, nest, or reach one file through a different name. The key
+// is the resolved path so those forms agree.
 type fileClaim map[string]bool
 
 func newFileClaim() fileClaim { return fileClaim{} }

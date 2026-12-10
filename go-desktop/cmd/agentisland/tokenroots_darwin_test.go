@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/csv"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"agentisland.local/core/report"
 	"agentisland.local/core/settings"
 )
 
@@ -71,5 +75,94 @@ func TestSamplerMergesRecordedSQLiteUsage(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("dim snapshot missing: %+v", state.Snapshots)
+	}
+}
+
+func TestSamplerAndExportsDistinguishEmptyFromUnreadableJSONL(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name            string
+		createDirectory bool
+		brokenFile      bool
+		readable        bool
+	}{
+		{name: "missing directory"},
+		{name: "readable empty directory", createDirectory: true, readable: true},
+		{name: "file scan fails", createDirectory: true, brokenFile: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			dir := filepath.Join(home, "sessions")
+			if tc.createDirectory {
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var validRow []byte
+			if tc.brokenFile {
+				validRow = []byte("{\"type\":\"token_usage_record\",\"timestamp\":\"" + now.Add(-time.Minute).Format(time.RFC3339Nano) + "\",\"payload\":{\"response_id\":\"prefix\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n")
+				brokenJSONL := append(validRow, bytes.Repeat([]byte("x"), 4*1024*1024+1)...)
+				if err := os.WriteFile(filepath.Join(dir, "usage.jsonl"), brokenJSONL, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sampler := newProcessSampler(home, "")
+			state := sampler.snapshotSamples(nil, now, settings.Default())
+			found := false
+			for _, snapshot := range state.Snapshots {
+				if snapshot.ID == "codex" {
+					found = true
+					usage := snapshot.TokenUsage
+					if (usage != nil) != tc.readable || (usage != nil && usage.Tokens24h != 0) {
+						t.Errorf("live usage = %+v, want measured zero = %t", usage, tc.readable)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("Codex snapshot missing")
+			}
+
+			timeline := sampler.tokenTimeline("day")
+			markdown := report.Markdown(timeline, 0, 0, now).Content
+			csvText := strings.TrimPrefix(report.CSV(timeline, now).Content, "\ufeff")
+			rows, err := csv.NewReader(strings.NewReader(csvText)).ReadAll()
+			if err != nil || len(rows) != 2 || len(rows[1]) != 6 {
+				t.Fatalf("CSV must contain a header and one six-column row: %v, %v", rows, err)
+			}
+			if tc.readable {
+				if timeline.Unaccounted != 0 || len(timeline.Sources) != 1 || !timeline.Sources[0].IsAvailable {
+					t.Errorf("readable export = %+v, want one measured source", timeline)
+				}
+				if row := rows[1]; row[2] != "codex" || row[3] != "0" || row[5] != "已连接" {
+					t.Errorf("readable CSV = %v, want measured zero", row)
+				}
+				if !strings.Contains(markdown, "周期内 Token 消耗：**0** (0 tokens)") {
+					t.Errorf("empty readable export must state zero tokens: %s", markdown)
+				}
+			} else {
+				if timeline.Unaccounted != 1 || len(timeline.Sources) != 0 {
+					t.Errorf("unreadable export = %+v, want one unaccounted source", timeline)
+				}
+				if row := rows[1]; row[2] != "" || row[3] != "" || row[4] != "" || !strings.Contains(row[5], "1 个源没计入") {
+					t.Errorf("unreadable CSV = %v, want absent usage fields and the missing count", row)
+				}
+				if !strings.Contains(markdown, "周期内 Token 消耗：—") || !strings.Contains(markdown, "周期内费用估算：—") || !strings.Contains(markdown, "累计历史总用量：—") || !strings.Contains(markdown, "1 个源没计入") {
+					t.Errorf("unreadable export must preserve unknown usage: %s", markdown)
+				}
+			}
+			if tc.brokenFile {
+				if err := os.WriteFile(filepath.Join(dir, "usage.jsonl"), validRow, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				state = sampler.snapshotSamples(nil, now.Add(time.Minute), settings.Default())
+				if state.GrandTotal.Tokens24h != 15 {
+					t.Errorf("successful rescan must recover 15 tokens: %+v", state.GrandTotal)
+				}
+				recovered := sampler.tokenTimeline("day")
+				if recovered.Unaccounted != 0 || recovered.Tokens != 15 {
+					t.Errorf("successful rescan must restore the export: %+v", recovered)
+				}
+			}
+		})
 	}
 }

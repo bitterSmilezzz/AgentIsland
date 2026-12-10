@@ -45,8 +45,13 @@ func TestTokenForecastCommand(t *testing.T) {
 	if absent.Code != http.StatusServiceUnavailable {
 		t.Fatalf("absent: %d %s", absent.Code, absent.Body.String())
 	}
-	api.TokenForecast = func() forecast.Report {
-		return forecast.Evaluate(12080000, 0.84, 0, time.UnixMilli(1781488800000))
+	api.TokenForecast = func() *forecast.Report { return nil }
+	if unknown := layoutCall(api, "token_forecast", "{}"); unknown.Code != http.StatusOK || strings.TrimSpace(unknown.Body.String()) != "null" {
+		t.Fatalf("unknown forecast: %d %s", unknown.Code, unknown.Body.String())
+	}
+	api.TokenForecast = func() *forecast.Report {
+		result := forecast.Evaluate(12080000, 0.84, 0, time.UnixMilli(1781488800000))
+		return &result
 	}
 	report := layoutCall(api, "token_forecast", "{}")
 	if report.Code != http.StatusOK || !strings.Contains(report.Body.String(), "\"projectedMonthEndTokens\"") || !strings.Contains(report.Body.String(), "\"forecastSummary\"") {

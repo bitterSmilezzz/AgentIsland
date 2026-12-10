@@ -15,9 +15,9 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | 用量报表补齐 CONTEXT「Token 数据覆盖」：读不到的来源此前被静默丢弃，现在计入 `Unaccounted` 并在合计旁写明「N 个源没计入」（BUG-077）；Markdown 与 CSV 两个导出出口都写出这个数量（gw08.exportcount）。再往前一格是同一主题的另一面——不可读的 SQLite 账本不再冒充「已连接、零用量」（BUG-076）。 |
+| 最近的改动 | 扫描中断时不发布失败批次的部分用量、模型或小时桶，成功重读后恢复（BUG-083）。读数不全时停止月底外推，后台 `token_forecast` 返回 `null`（BUG-082）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| macOS 原生回执 | `85aff287` 的 `ci` 291/291、`package` 3/3，两个 profile 的 `failed_or_blocked` 均为空。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48477827211) |
+| macOS 原生回执 | `3d58150b` 的 `ci` 291/291、`package` 3/3，两个 profile 的 `failed_or_blocked` 均为空。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48488946468) |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 297 条。`fast` 271、`ci` 291。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
@@ -135,7 +135,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | 项 | 现状 | 缺了会怎样 |
 | :--- | :--- | :--- |
 | macOS CI runner | 免费额度下 `macos-latest` 排队上限约 15 分钟 | 排队超过上限的 macOS job 会以 `runner: ""`、0 个步骤被取消，整份回执记为 `failure`——**这不是代码失败**（同批 Windows/Linux 通常 success）。`concurrency` 已按 SHA 分组、`cancel-in-progress: true`，不同提交互不取消；仓库侧没有 `timeout-minutes` 可调，改不了这个上限。要拿某提交的回执，`gh workflow run build.yml --ref main` 触发一次，并取消同 SHA 的 push 运行避免争用 |
-| `playwright` | `npm i playwright` + `npx playwright install chromium`（两条都要，前者只装 JS 包） | **2026-12-10 核准确的数字**：registry 里 16 个 `browser-check.mjs` 检查项在本机逐条实跑，`ok=16 blocked=0 other_failing=0`。此前「22 项一律 `blocked (exit 3)`」的记录作废——那是 JS 包在、浏览器二进制不在的状态。**`go-desktop` 侧那 8 个浏览器回归不是「默认 Skip、要手工传变量」**：检查项 `task08.go_desktop` 自己通过 `scripts/test-go-desktop.py` 设 `AGENTISLAND_GO_BROWSER_CHECK`，所以门禁里本来就会跑。直接跑 `go -C go-desktop test ./...` 会看到 9 个 Skip，那是**没有经过门禁**的调用方式，不是门禁缺口。经门禁（`task08.go_desktop`）实测只剩 **1 个 Skip**：`TestEnumerateReadsDisplaysAndToolWindows`，原因是桌面会话锁定（`macOS session is locked; CoreGraphics reports no active displays`）。这同时解释了「真实屏幕枚举」长期未验的根因：锁屏时 CoreGraphics 报零显示器，需要用户在解锁的会话里跑一次。 |
+| `playwright` | `npm i playwright` + `npx playwright install chromium`（两条都要，前者只装 JS 包） | **2026-12-10 核准确的数字**：registry 里 16 个 `browser-check.mjs` 检查项在本机逐条实跑，`ok=16 blocked=0 other_failing=0`。此前「22 项一律 `blocked (exit 3)`」的记录作废——那是 JS 包在、浏览器二进制不在的状态。**`go-desktop` 侧那 8 个浏览器回归不是「默认 Skip、要手工传变量」**：检查项 `task08.go_desktop` 自己通过 `scripts/test-go-desktop.py` 设 `AGENTISLAND_GO_BROWSER_CHECK`，所以门禁里本来就会跑。直接跑 `go -C go-desktop test ./...` 会看到 9 个 Skip，那是**没有经过门禁**的调用方式，不是门禁缺口。经门禁（`task08.go_desktop`）实测只剩 **1 个 Skip**：`TestEnumerateReadsDisplaysAndToolWindows`，原因是桌面会话锁定（`macOS session is locked; CoreGraphics reports no active displays`）。一次解锁会话的单项回执为 `displays=1 windows=1 warnings=0`。最近一次复跑时会话已锁定，该用例跳过。多屏、无刘海、不同缩放和原生焦点仍需逐项验收。 |
 | 隔离 VM | 来宾 macOS 27.0.1，宿主 27.2.1 | **BUG-020**：原生 VM 验收阻塞；不得放宽 `require_matching_builds`。解封要用户在来宾装系统更新（需管理员密码），用户操作 |
 | Rust 夹具再生 | 可通过 `gh workflow run build.yml --ref archive/rust-final-2026-11-29` 触发。 | **BUG-029 已关闭**。归档 `9522ebe` 的 `gateway.goparity` 重新生成十份夹具并逐字节比对通过。主线 `4654725e` 的十份夹具与归档相同。归档整轮因其他检查失败。[运行 47624483489](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/47624483489) |
 | Windows 原生运行 | 当前范围外 | BUG-038、BUG-040 保留未修。Windows 恢复纳入范围后，再做原生运行与所有者信任边界验收。 |

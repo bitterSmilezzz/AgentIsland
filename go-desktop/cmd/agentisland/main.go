@@ -248,8 +248,9 @@ func main() {
 	}
 	var agentHomePath string
 	if *demo || *motionSmoke {
-		api.TokenForecast = func() forecast.Report {
-			return forecast.Evaluate(12080000, 0.84, api.SettingsSnapshot().DailyTokenBudget, time.Now())
+		api.TokenForecast = func() *forecast.Report {
+			result := forecast.Evaluate(12080000, 0.84, api.SettingsSnapshot().DailyTokenBudget, time.Now())
+			return &result
 		}
 	} else {
 		home, _ := os.UserHomeDir()

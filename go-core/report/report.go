@@ -2,7 +2,6 @@ package report
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -111,22 +110,8 @@ func BuildTimelineSources(roots map[string][]string, databases map[string]tokens
 		agents[agent] = true
 	}
 	for agent := range agents {
-		directories := roots[agent]
-		available := false
-		for _, directory := range directories {
-			if info, err := os.Stat(directory); err == nil && info.IsDir() {
-				available = true
-			}
-		}
-		report := tokens.ScanRootsWindow(directories, now.UnixMilli(), duration)
-		if database, ok := databases[agent]; ok {
-			databaseReport, readable := tokens.ReadDatabaseWindow(database.Path, database.Schema, now.UnixMilli(), duration)
-			available = available || readable
-			report = tokens.MergeReports(report, databaseReport)
-		}
-		if report.Tokens24h == 0 && !available {
-			// The source exists but nothing in it could be read. Keep the count so
-			// the report can say so, instead of silently dropping the agent.
+		report, available := tokens.ReadSourceWindow(roots[agent], databases[agent], now.UnixMilli(), duration)
+		if !available {
 			timeline.Unaccounted++
 			continue
 		}
@@ -156,11 +141,20 @@ func Markdown(timeline Timeline, grandTokens int64, grandCostValue float64, now 
 	md.WriteString("# AgentIsland Token 消费与用量分析报表\n")
 	md.WriteString("- 导出时间：" + timestampText(now) + "\n")
 	md.WriteString("- 统计周期：" + rangeLabel(timeline.Range) + "\n")
-	md.WriteString(fmt.Sprintf("- 周期内 Token 消耗：**%s** (%d tokens)\n", compact(timeline.Tokens), timeline.Tokens))
-	md.WriteString(fmt.Sprintf("- 周期内费用估算：**%s**%s\n", costTextValue, estimatedText))
-	md.WriteString(fmt.Sprintf("- 累计历史总用量：%s (%s)\n", compact(grandTokens), cost.FormatCost(grandCostValue)))
+	measured := len(timeline.Sources) > 0 || timeline.Tokens != 0 || timeline.Cost != 0
+	if measured {
+		md.WriteString(fmt.Sprintf("- 周期内 Token 消耗：**%s** (%d tokens)\n", compact(timeline.Tokens), timeline.Tokens))
+		md.WriteString(fmt.Sprintf("- 周期内费用估算：**%s**%s\n", costTextValue, estimatedText))
+	} else {
+		md.WriteString("- 周期内 Token 消耗：—\n- 周期内费用估算：—\n")
+	}
+	if measured || grandTokens != 0 || grandCostValue != 0 {
+		md.WriteString(fmt.Sprintf("- 累计历史总用量：%s (%s)\n", compact(grandTokens), cost.FormatCost(grandCostValue)))
+	} else {
+		md.WriteString("- 累计历史总用量：—\n")
+	}
 	if timeline.Unaccounted > 0 {
-		md.WriteString(fmt.Sprintf("- 本期未计入的来源：%d 个源没计入——它们存在但读不到，上面那几行的数字**不含它们的用量**\n", timeline.Unaccounted))
+		md.WriteString(fmt.Sprintf("- 本期未计入的来源：%d 个源没计入，对应数据未能读取\n", timeline.Unaccounted))
 	}
 	uncosted := []string{}
 	for _, source := range timeline.Sources {
@@ -213,7 +207,7 @@ func CSV(timeline Timeline, now time.Time) Export {
 	if timeline.Unaccounted > 0 {
 		// Keep the note in the status column. Empty usage fields distinguish it
 		// from a measured source.
-		note := fmt.Sprintf("本期未计入的来源：%d 个源没计入——它们存在但读不到", timeline.Unaccounted)
+		note := fmt.Sprintf("本期未计入的来源：%d 个源没计入，对应数据未能读取", timeline.Unaccounted)
 		fmt.Fprintf(&csv, "%s,%s,,,,%s\n", escapeCSV(timestampText(now)), escapeCSV(rangeLabel(timeline.Range)), escapeCSV(note))
 	}
 	return Export{Filename: "AgentIsland_TokenReport_" + fileTimestamp(now) + ".csv", Content: csv.String()}

@@ -41,6 +41,45 @@ try {
   assert.match(await summary(), /未接入/);
   assert.equal(await panel.locator('table').count(), 0);
 
+  const usageHost = page.locator('.wb-content [data-report-root]');
+  const usageTotals = usageHost.locator('.usage-totals');
+  const reportResponse = { usage: null, unaccounted: 2, hourly30d: [], models24h: [] };
+  const renderLocalUsage = async () => {
+    await nav('settings').click();
+    await loadPanel();
+    await usageHost.locator('xpath=self::*[@aria-busy="false"]').waitFor({ timeout: 5000 });
+  };
+  const sendLocalUsage = async route => {
+    if (route.request().postDataJSON()?.cmd === 'get_report') {
+      await route.fulfill({ json: reportResponse });
+    } else await route.continue();
+  };
+  await page.route('**/api/invoke', sendLocalUsage);
+  await renderLocalUsage();
+  assert.match(await usageHost.innerText(), /暂无用量明细 · 2 个源没计入/);
+  assert.equal(await usageTotals.count(), 0);
+
+  reportResponse.usage = { tokens24h: 0, tokens_total: 0, cost24h: 0 };
+  delete reportResponse.unaccounted;
+  await renderLocalUsage();
+  assert.equal(await usageTotals.locator('.big-num').first().innerText(), '0');
+  assert.equal(await usageTotals.locator('[data-usage-coverage]').count(), 0);
+  const forecast = usageHost.locator('.usage-forecast');
+  assert.equal(await forecast.locator('.big-num').first().innerText(), '0');
+
+  reportResponse.usage = { tokens24h: 45, tokens_total: 45, cost24h: 0.5 };
+  await renderLocalUsage();
+  assert.ok(Number(await forecast.locator('.big-num').first().innerText()) > 0);
+  assert.match(await forecast.locator('.big-num').nth(1).innerText(), /^~\$/);
+
+  reportResponse.unaccounted = 1;
+  await renderLocalUsage();
+  assert.equal(await usageTotals.locator('.big-num').first().innerText(), '45');
+  assert.equal(await usageTotals.locator('[data-usage-coverage]').innerText(), '1 个源没计入');
+  assert.equal(await forecast.locator('.big-num').count(), 0);
+  assert.match(await forecast.innerText(), /用量来源不完整.*暂无法预估/);
+  await page.unroute('**/api/invoke', sendLocalUsage);
+
   await saveDirectory(join(root, 'missing'));
   await loadPanel();
   assert.match(await summary(), /待核对/);

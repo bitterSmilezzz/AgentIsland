@@ -3,8 +3,6 @@ package tokens
 import (
 	"bufio"
 	"os"
-	"path/filepath"
-	"strings"
 )
 
 type ModelUsage struct {
@@ -25,6 +23,20 @@ type Report struct {
 	Hourly        map[int64]int64
 }
 
+// ReadSourceWindow reads a tool's usage and reports whether any source could
+// be measured. ZCode's rollout is used only if its ledger cannot be read.
+func ReadSourceWindow(roots []string, database Database, nowMS, windowMS int64) (Report, bool) {
+	if database.Path == "" {
+		return readRootsWindow(roots, nowMS, windowMS)
+	}
+	ledger, readable := ReadDatabaseWindow(database.Path, database.Schema, nowMS, windowMS)
+	if readable && database.replacesRollout() {
+		return ledger, true
+	}
+	rootReport, rootsReadable := readRootsWindow(roots, nowMS, windowMS)
+	return MergeReports(rootReport, ledger), rootsReadable || readable
+}
+
 // ScanRoots sums every JSONL usage line under the roots for the 24h window.
 func ScanRoots(roots []string, nowMS int64) Report {
 	return ScanRootsWindow(roots, nowMS, 24*3600*1000)
@@ -34,6 +46,11 @@ func ScanRoots(roots []string, nowMS int64) Report {
 // the Rust ledger: revisable lines collapse to their most complete revision per
 // file, ordinary ids dedupe per file, and cross-file ids dedupe for the whole scan.
 func ScanRootsWindow(roots []string, nowMS, windowMS int64) Report {
+	report, _ := readRootsWindow(roots, nowMS, windowMS)
+	return report
+}
+
+func readRootsWindow(roots []string, nowMS, windowMS int64) (Report, bool) {
 	report := Report{Models: map[string]ModelUsage{}, Models24h: map[string]ModelUsage{}, Hourly: map[int64]int64{}}
 	cutoff := nowMS - windowMS
 	seenCrossFile := map[string]bool{}
@@ -59,27 +76,20 @@ func ScanRootsWindow(roots []string, nowMS, windowMS int64) Report {
 		model.Cost += parsed.Cost
 		report.Models[parsed.Model] = model
 	}
-	// Same rule as Collector.AddRoots: a file contributes once, however many roots reach it.
-	claimed := newFileClaim()
-	for _, root := range roots {
-		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".jsonl") {
-				return nil
-			}
-			if !claimed.take(path) {
-				return nil
-			}
-			processUsageFile(path, add, seenCrossFile)
-			return nil
-		})
+	readable := scanUsageFiles(roots, func(path string) bool {
+		return processUsageFile(path, add, seenCrossFile)
+	})
+	if !readable && len(report.Models) > 0 {
+		// A scan that stops early cannot publish a total for this source.
+		return Report{Models: map[string]ModelUsage{}, Models24h: map[string]ModelUsage{}, Hourly: map[int64]int64{}}, false
 	}
-	return report
+	return report, readable
 }
 
-func processUsageFile(path string, add func(UsageLine), seenCrossFile map[string]bool) {
+func processUsageFile(path string, add func(UsageLine), seenCrossFile map[string]bool) bool {
 	file, err := os.Open(path)
 	if err != nil {
-		return
+		return false
 	}
 	defer file.Close()
 	type entry struct {
@@ -125,4 +135,5 @@ func processUsageFile(path string, add func(UsageLine), seenCrossFile map[string
 	for _, item := range entries {
 		add(item.line)
 	}
+	return scanner.Err() == nil
 }

@@ -764,11 +764,11 @@ Go 采样器新增的 completed/attention 事件会异步交给通知调度器�
 
 ## 用量明细报告（第 139 轮）
 
-`get_report` 不再只有演示数据。Go 按 Agent 组装分析页所需的用量明细：24 小时与累计总量、按模型分布、30 天逐小时桶，以及会话来源核对表。会话来源只记录会话服务与请求模型，身份必须与同文件的 `session_meta` / `turn_context` 记录一致才对得上，对不上的用量记为未核对。字段名与前端契约一致（`context24h`、`usage`、`models24h`、`models_total`、`hourly30d`）。全部 Agent 汇总时按模型与小时桶合并，来源表最多 32 行。
+`get_report` 不再只有演示数据。Go 按 Agent 组装分析页所需的用量明细：24 小时与累计总量、按模型分布、30 天逐小时桶，以及会话来源核对表。会话来源只记录会话服务与请求模型，身份必须与同文件的 `session_meta` / `turn_context` 记录一致才对得上，对不上的用量记为未核对。字段名与前端契约一致（`context24h`、`usage`、`models24h`、`models_total`、`hourly30d`）。全部 Agent 汇总时按模型与小时桶合并，来源表最多 32 行。没有可读来源时 `usage` 为 `null`，可读但无用量的来源保留零值。汇总包含部分来源时，合计下显示未计入的工具来源数量。实时采样及用量导出使用同一套 JSONL 目录与文件读取判定。可读空目录保留实测零，未读取的数据在实时卡片及 Markdown 中显示 `—`，CSV 用量字段留空。JSONL 扫描或 SQLite 明细查询中断时，失败批次的已读记录不进入计算。
 
 ## SQLite 用量账本
 
-Go 读取四族记录型用量：DimAgent 的 `usage_ledger`、MiniMax 的 `local_runtime_token_usage`、OpenCode 与 MiMo 的 assistant 消息，以及 ZCode 的 canonical `message` 表。Dim 的净 token 为 `promptTokens − cacheReadTokens` 加 `completionTokens`；OpenCode 为 input + output + reasoning + cache.write；ZCode 为 input − cache.read 加 output。数据库成本是记录值，不标记为估算；同一 Agent 的 JSONL 与数据库两个来源按模型合并。Token 报表的 day/week/month 时间窗也查询这些账本，并按 Agent 合并来源。JSONL 根同时覆盖 Dim 会话目录、ZCode rollout、WorkBuddy 两个 projects 目录。
+Go 读取四族记录型用量：DimAgent 的 `usage_ledger`、MiniMax 的 `local_runtime_token_usage`、OpenCode 与 MiMo 的 assistant 消息，以及 ZCode 的 canonical `message` 表。Dim 的净 token 为 `promptTokens − cacheReadTokens` 加 `completionTokens`；OpenCode 为 input + output + reasoning + cache.write；ZCode 为 input − cache.read 加 output。数据库成本是记录值。ZCode 的 rollout 是 SQLite 账本的镜像。实时采样、分析页及 day/week/month 导出在账本可读时采用其结果，包括空账本。账本缺失或读取失败时回退到 rollout。DimAgent 等有独立 JSONL 和 SQLite 记录的来源仍按 Agent 合并。JSONL 根也覆盖 WorkBuddy 两个 projects 目录。
 
 ## 用量扫描与 Codex/Claude 取数（第 164 轮）
 
@@ -860,7 +860,7 @@ Markdown 审计报告按 Rust 版式迁入：头部合计与口径说明、健�
 
 把 Rust/Swift 同口径的月末预估迁到 `go-core/forecast`：24 小时活跃度线性外推到当月天数，预算乘用饱和运算防溢出，金额与 token 排版（含 `12.00M` 尾零与 `$0.00` 兜底）只在一处实现。
 
-`token_forecast` 命令接入引擎总量与设置里的日预算；Rust 生成 5 组夹具（含无预算、耗尽配额、预算健康、无活跃、极值）逐字段对拍通过。
+`token_forecast` 使用启用工具的 24 小时用量与设置中的日预算。没有启用来源或任一来源缺少用量读数时返回 `null`。使用实测读数时，预测公式与 Rust 的五组夹具逐字段一致。工作台用量分析在来源不完整时保留已读用量，暂停月底预估。
 
 ## 工具扫描与设置保存命令（第 148 轮）
 

@@ -596,11 +596,16 @@ export function pageAnalytics(eng, showGateway = false) {
     </div>`;
 }
 
+function usageCoverageText(unaccounted) {
+  return Number.isInteger(unaccounted) && unaccounted > 0 ? `${unaccounted} 个源没计入` : '';
+}
+
 function renderReportBody(report, showContext = false) {
   const u = report.usage;
   const now = new Date();
   const remaining = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate());
   const hourly = report.hourly30d;
+  const coverage = usageCoverageText(report.unaccounted);
 
   const records=hourRecords(hourly),peak24=Math.max(1,...records.map(record=>record.tokens??0));
   const heat=records.map(record=>{const label=`${new Date(record.ts).toLocaleString()} · ${record.tokens===null?'无小时记录':`${record.tokens} tokens`}`;const alpha=record.tokens===null?0:record.tokens===0?0.08:Math.max(0.15,Math.sqrt(record.tokens/peak24)*0.9);return `<i role="img" aria-label="${esc(label)}" title="${esc(label)}"${record.tokens===null?' class="is-missing"':''} style="background:color-mix(in srgb, var(--cyan) ${Math.round(alpha*100)}%, transparent)"></i>`;});
@@ -610,11 +615,12 @@ function renderReportBody(report, showContext = false) {
   return `
     <div class="card-box usage-forecast">
       <h4>月底前预估</h4>
+      ${coverage ? '<p class="c-faint">用量来源不完整，暂无法预估。</p>' : `
       <div class="totals" style="margin-top:8px;justify-content:flex-start;gap:14px">
         <div><div class="big-num" style="font-size:14px">${compact(u.tokens24h * remaining)}</div><div class="num-label">剩余用量</div></div>
         <div><div class="big-num c-working" style="font-size:14px">${costText(u.cost24h, u.cost_estimated) ? `~$${(u.cost24h * remaining).toFixed(2)}` : '—'}</div><div class="num-label">剩余费用</div></div>
         <div><div class="big-num" style="font-size:14px">${remaining} 天</div><div class="num-label">剩余天数</div></div>
-      </div>
+      </div>`}
     </div>
     <div class="card-box usage-totals">
       <div class="totals">
@@ -622,6 +628,7 @@ function renderReportBody(report, showContext = false) {
         <div><div class="big-num">${costText(u.cost24h, u.cost_estimated) || '—'}</div><div class="num-label">费用</div></div>
         <div><div class="big-num">${compact(u.tokens_total)}</div><div class="num-label">累计</div></div>
       </div>
+      ${coverage ? `<p class="c-faint" data-usage-coverage>${coverage}</p>` : ''}
     </div>
     ${trendCardHtml()}
     <div class="card-box usage-rhythm">
@@ -691,8 +698,7 @@ function renderDetailBody(report, snap) {
           <div class="hbar"><i style="width:${Math.max(2, 100 * m.tokens / maxT)}%"></i></div>
         </div>`;
   }).join('') || `
-        <div class="c-faint" style="font-size:11px;margin-top:6px">未发现本地明细</div>
-        <div class="c-faint" style="font-size:9.5px;margin-top:4px">暂无可读取的用量记录。— 表示尚未获取数据。</div>`}
+        <div class="c-faint" style="font-size:11px;margin-top:6px">本期暂无模型用量</div>`}
     </div>`;
 }
 
@@ -878,8 +884,9 @@ export async function hydrateReport() {
     if (!current()) return;
     body.setAttribute('aria-busy','false');
     body.dataset.reportReady = 'true';
-    if (!report) {
-      body.innerHTML = `<div class="report-empty">${navigationIcon('chart')}<span>暂无用量明细</span></div>`;
+    if (!report?.usage) {
+      const coverage = usageCoverageText(report?.unaccounted);
+      body.innerHTML = `<div class="report-empty">${navigationIcon('chart')}<span>暂无用量明细${coverage ? ' · ' + coverage : ''}</span></div>`;
       return;
     }
     const snap = st.engine?.snapshots.find((entry) => entry.id === agentId);

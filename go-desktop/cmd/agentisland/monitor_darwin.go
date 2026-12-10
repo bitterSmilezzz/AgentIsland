@@ -13,23 +13,42 @@ import (
 	"agentisland.local/core/otlp"
 	"agentisland.local/core/plan"
 	"agentisland.local/core/report"
+	"agentisland.local/core/settings"
 	"agentisland.local/core/tasks"
 	"agentisland.local/core/trees"
 	"agentisland.local/desktop/internal/engine"
 	"agentisland.local/desktop/internal/uiassets"
 )
 
+// tokenForecast uses the same enabled usage sources as the analysis page. A
+// missing source invalidates the projection, while measured zero still counts.
+func (s *processSampler) tokenForecast(state engine.State, current settings.Settings, now time.Time) *forecast.Report {
+	sources := s.usageSources(current.DisabledAgents)
+	if len(sources) == 0 {
+		return nil
+	}
+	usage := make(map[string]*engine.TokenUsage, len(state.Snapshots))
+	for _, snapshot := range state.Snapshots {
+		usage[snapshot.ID] = snapshot.TokenUsage
+	}
+	var tokens int64
+	var cost float64
+	for _, source := range sources {
+		measured := usage[source.ID]
+		if measured == nil {
+			return nil
+		}
+		tokens += measured.Tokens24h
+		cost += measured.Cost24h
+	}
+	result := forecast.Evaluate(tokens, cost, current.DailyTokenBudget, now)
+	return &result
+}
+
 func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 	var sampler *processSampler
 	var liveState func() engine.State
 	if !api.Demo {
-		api.TokenForecast = func() forecast.Report {
-			current := api.EngineState()
-			if state, ok := current.(engine.State); ok {
-				return forecast.Evaluate(state.GrandTotal.Tokens24h, state.GrandTotal.Cost24h, api.SettingsSnapshot().DailyTokenBudget, time.Now())
-			}
-			return forecast.Evaluate(0, 0, api.SettingsSnapshot().DailyTokenBudget, time.Now())
-		}
 		sampler = newProcessSampler(api.SourceCodexHome, agentHomePath)
 		sampler.claudeHome = api.SourceClaudeHome
 		sampler.bindEventQueue(api.TaskEvents)
@@ -51,7 +70,7 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 				return nil
 			}
 			report := sampler.tokenReport(agentID, api.SettingsSnapshot().DisabledAgents)
-			if agentID != "" && report.Usage.TokensTotal == 0 && report.Usage.Tokens24h == 0 && len(report.Models24h) == 0 {
+			if agentID != "" && report.Usage == nil {
 				return nil
 			}
 			return report
@@ -86,6 +105,10 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 		}
 		liveState = state
 		api.EngineState = func() any { return state() }
+		api.TokenForecast = func() *forecast.Report {
+			current := api.SettingsSnapshot()
+			return sampler.tokenForecast(sampler.snapshotState(current), current, time.Now())
+		}
 		go func() {
 			ticker := time.NewTicker(2 * time.Second)
 			defer ticker.Stop()
