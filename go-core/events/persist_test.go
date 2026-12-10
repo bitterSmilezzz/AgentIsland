@@ -100,6 +100,98 @@ func TestNotifyLedgerPreservesMalformedFile(t *testing.T) {
 	}
 }
 
+func TestNotifyLedgerRejectsTrailingData(t *testing.T) {
+	valid := []byte(`{"schema_version":1,"identities":[],"pending":[]}`)
+	for _, tc := range []struct {
+		name   string
+		suffix string
+		valid  bool
+	}{
+		{name: "whitespace", suffix: " \n\t", valid: true},
+		{name: "second document", suffix: "\n{}"},
+		{name: "damaged tail", suffix: "\n{broken"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "notify-ledger.json")
+			original := append(append([]byte(nil), valid...), tc.suffix...)
+			writeLedgerFixture(t, path, original)
+			queue := NewQueue()
+			t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+			err := queue.EnablePersistence(path)
+			if tc.valid {
+				if err != nil {
+					t.Fatalf("trailing whitespace: %v", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != "通知账本损坏" {
+				t.Fatalf("unexpected result for trailing data: %v", err)
+			}
+			if err := queue.Push(Event{ID: "new", AgentID: "codex", EventType: "completed"}); err != nil {
+				t.Fatal(err)
+			}
+			queue.ClosePersistence(time.Second)
+			if got, err := os.ReadFile(path); err != nil || string(got) != string(original) {
+				t.Fatalf("malformed ledger must retain its original bytes: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestNotifyLedgerChecksCombinedIdentityCapacity(t *testing.T) {
+	identities := make([]string, ledgerIdentityCap)
+	for i := range identities {
+		identities[i] = fmt.Sprintf("identity-%d", i)
+	}
+	for _, tc := range []struct {
+		name      string
+		pendingID string
+		overflow  bool
+	}{
+		{name: "pending identity already in window", pendingID: identities[len(identities)-1]},
+		{name: "pending identity exceeds window", pendingID: "outside-window", overflow: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "notify-ledger.json")
+			original, err := json.Marshal(ledgerPayload{SchemaVersion: ledgerSchema, Identities: identities,
+				Pending: []storedEvent{{ID: tc.pendingID, AgentID: "codex", EventType: "completed"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeLedgerFixture(t, path, original)
+			queue := NewQueue()
+			t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+			err = queue.EnablePersistence(path)
+			if !tc.overflow {
+				if err != nil || queue.RestoredCount() != 1 {
+					t.Fatalf("pending ID already in the window must count once: restored=%d, err=%v", queue.RestoredCount(), err)
+				}
+				return
+			}
+			if err == nil {
+				queue.Ack()
+				if !queue.FlushPersistence(time.Second) {
+					t.Fatal("unexpectedly accepted, then failed to save")
+				}
+				_, restartErr := readLedger(path)
+				t.Fatalf("combined identities exceeded capacity but restored; after acknowledgment, the next read returned %v", restartErr)
+			}
+			if err.Error() != "通知账本身份超过上限" || !queue.PersistenceStatus().Blocked || queue.RestoredCount() != 0 || queue.Head() != nil {
+				t.Fatalf("overflow must block before restoration: status=%+v, err=%v", queue.PersistenceStatus(), err)
+			}
+			if _, err := readLedger(path); err == nil {
+				t.Fatal("ledger reader must reject overflow before restoration")
+			}
+			queue.Ack()
+			queue.ClosePersistence(time.Second)
+			if got, err := os.ReadFile(path); err != nil || string(got) != string(original) {
+				t.Fatal("overflow ledger must retain its original bytes")
+			}
+		})
+	}
+}
+
 func TestNotifyLedgerRejectsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target.json")

@@ -207,14 +207,7 @@ func main() {
 		}
 	}
 
-	app := application.New(application.Options{
-		Name:        "AgentIsland",
-		Description: "Agent 会话灵动岛监控器",
-		Assets:      application.AssetOptions{Handler: uiassets.Handler(api)},
-		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
-		},
-	})
+	app := application.New(desktopApplicationOptions(api, api.TaskEvents))
 	app.Window.NewWithOptions(shellWindowOptions(*shell))
 	api.Window = wailsWindow{app: app, name: *shell}
 	api.Workbench = wailsWindow{app: app, name: "workbench"}
@@ -280,6 +273,10 @@ func main() {
 	}
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		// Run returning an error means the platform loop never reached the
+		// shutdown hook, so the ledger is closed here too. os.Exit skips deferred
+		// work, which is why this cannot be a defer.
+		closeNotifyLedger(api.TaskEvents)
 		os.Exit(1)
 	}
 }

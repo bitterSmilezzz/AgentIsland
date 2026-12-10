@@ -164,9 +164,6 @@ func (q *Queue) EnablePersistence(path string) error {
 		q.identities[id] = true
 		q.order = append(q.order, id)
 	}
-	if len(q.order) > ledgerIdentityCap {
-		return q.disableLocked(state, errors.New("通知账本身份超过上限"))
-	}
 	events := make([]Event, 0, len(payload.Pending))
 	for _, stored := range payload.Pending {
 		event, ok := restoreEvent(stored)
@@ -178,6 +175,9 @@ func (q *Queue) EnablePersistence(path string) error {
 			q.identities[event.ID] = true
 			q.order = append(q.order, event.ID)
 		}
+	}
+	if len(q.order) > ledgerIdentityCap {
+		return q.disableLocked(state, errors.New("通知账本身份超过上限"))
 	}
 	if len(events) > pendingCap {
 		return q.disableLocked(state, errors.New("通知账本待处理数超过上限"))
@@ -221,6 +221,9 @@ func readLedger(path string) (*ledgerPayload, error) {
 	if err := decoder.Decode(&payload); err != nil {
 		return nil, errors.New("通知账本损坏")
 	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return nil, errors.New("通知账本损坏")
+	}
 	if payload.SchemaVersion != ledgerSchema || len(payload.Identities) > ledgerIdentityCap || len(payload.Pending) > pendingCap {
 		return nil, errors.New("通知账本版本或容量无效")
 	}
@@ -237,9 +240,15 @@ func readLedger(path string) (*ledgerPayload, error) {
 			return nil, errors.New("通知账本事件身份重复或无效")
 		}
 		pendingSeen[event.ID] = true
+		// Restore adds pending IDs to the deduplication window. Check the
+		// union before a later acknowledgment can write an oversized ledger.
+		seen[event.ID] = true
 		if _, ok := restoreEvent(event); !ok {
 			return nil, errors.New("通知账本事件字段无效")
 		}
+	}
+	if len(seen) > ledgerIdentityCap {
+		return nil, errors.New("通知账本身份超过上限")
 	}
 	return &payload, nil
 }

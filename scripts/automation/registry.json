@@ -238,10 +238,11 @@
         "not01.ledgerresidue",
         "not01.queuesoak",
         "not01.intakelatency",
-        "not01.crashrecovery"
+        "not01.crashrecovery",
+        "not01.shutdownflush"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 结构化 hook 由 not01.intakelatency 覆盖 HTTP handler 入口至成功入队的计时，含请求体读取、解码和写入锁等待。受控时钟构造 20 条独立入队事件，断言 nearest-rank p95 等于 1 秒，样本少于 20 条时报告未知。旧实现的隔离对照因漏计请求体读取而被拒。同毫秒提交的两条独立通知现在各自入队并记录样本（BUG-056）。进程级恢复由 not01.crashrecovery 覆盖，发布账本的子进程被强杀后重新加载账本并核对事件与身份。not01.queuesoak 另测队列入口及同进程重开，不作为 HTTP 时延或进程崩溃的证据。尚需在真实来源与正常本机负载下核实提醒时延，Chief 分派的实际生产事件仍受 TASK-02 执行体约束。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 结构化 hook 由 not01.intakelatency 覆盖 HTTP handler 入口至成功入队的计时，含请求体读取、解码和写入锁等待。受控时钟构造 20 条独立入队事件，断言 nearest-rank p95 等于 1 秒，样本少于 20 条时报告未知。旧实现的隔离对照因漏计请求体读取而被拒。同毫秒提交的两条独立通知现在各自入队并记录样本（BUG-056）。进程级恢复由 not01.crashrecovery 覆盖，发布账本的子进程被强杀后重新加载账本并核对事件与身份。账本只接受单一 JSON 文档，并以持久化身份与待处理事件身份的并集核对上限。无效文件停写且保留原字节（BUG-086、BUG-087，go-core/events/persist_test.go）。not01.queuesoak 另测队列入口及同进程重开，不作为 HTTP 时延或进程崩溃的证据。退出路径的账本保存此前只存在于测试里（BUG-088）：生产入口只 EnablePersistence，全仓 ClosePersistence 的调用者全是测试，正常退出没有有界保存。现由 not01.shutdownflush 覆盖——断言 desktopApplicationOptions 构造出的 Options.OnShutdown 非空，并执行它核对退出前入队的事件确实落盘、SavedGeneration 追上 Generation、无残留 pending；同时钉住 Close 与 Flush 的差别（关闭后再入队的事件永不落盘）、无持久化队列与 nil 队列都不阻塞。五处可编译变异各命中不同断言。真实 GUI 退出的原生观测尚未取得。待验：真实 GUI 退出时账本落盘的原生观测。 尚需在真实来源与正常本机负载下核实提醒时延，Chief 分派的实际生产事件仍受 TASK-02 执行体约束。",
       "status": "partial"
     },
     "GW-02": {
@@ -8418,6 +8419,38 @@
       "source": [
         "ProjectDependenciesUpdate 是可达入口，但依赖校验的拒绝路径此前一次都没被触发：既有 crud 用例只走成功分支。拒绝 code 会被界面与调用方拿去分支，必须稳定且可区分。本项覆盖 unknown_dependency / duplicate_dependency / self_dependency / dependency_cycle 四个码与第 8 层允许、第 9 层拒绝的深度边界。五处可编译变异各自命中具体断言；其中去掉重复检测会落到 read_only、去掉自依赖检测会落到 dependency_cycle，都说明多道防线共用同一出口时必须逐个钉住 code。"
       ]
+    },
+    "not01.shutdownflush": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-timeout",
+        "60s",
+        "-run",
+        "^(TestDesktopOptionsCloseTheLedgerOnExit|TestShutdownClosesInsteadOfOnlyFlushing|TestShutdownWithoutAPersistentQueueDoesNotBlock|TestShutdownHookIsNilSafe)$",
+        "./cmd/agentisland/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/cmd/agentisland/notify_shutdown_test.go"
+      ],
+      "source": [
+        "NOT-01 的正常退出保存：本项补的是「接线」，不是「又测一遍 ClosePersistence」。此前的状态是生产入口 go-desktop/cmd/agentisland/main.go 只用 EnablePersistence 打开了账本，全文没有任何 ClosePersistence 或 FlushPersistence 调用——帐本只靠异步 worker 落盘，正常退出路径上根本没有有界保存，而 docs/spec/通知入站账本设计.md 的退出 flush 条款要求退出时限时等待（设计值 2 秒）。",
+        "用例 TestDesktopOptionsCloseTheLedgerOnExit 断言的不是 helper 自己，而是 desktopApplicationOptions 构造出来的 application.Options：OnShutdown 必须非空，且执行它之后磁盘上确实有退出前入队的那条事件、SavedGeneration 已推进到 Generation、没有残留 pending。之所以要测构造结果，是因为这个缺陷的形态就是「什么都没注册」——只测 helper 会在 main 没接线时照样全绿。",
+        "第二条 TestShutdownClosesInsteadOfOnlyFlushing 钉住 Close 与 Flush 的差别：FlushPersistence 只等当前快照并让持久化继续可用，退出过程中迟到的生产者还能入队并发布；ClosePersistence 先置 stopping，写边界随即拒绝新快照。用例在关闭后再 Push 一条，轮询 300ms 断言它永不落盘，同时断言关闭前那条仍在账本里。",
+        "第三条 TestShutdownWithoutAPersistentQueueDoesNotBlock 与第四条 TestShutdownHookIsNilSafe 覆盖两种「没有账本」的情形：demo 与 motion 运行不启用持久化，关闭它若等待就白付 2 秒；nil 队列更无法用账本自己的超时收敛，守卫只能是「不存在就立即返回」。nil 用例刻意直接调用而不是放进 goroutine——解引用 nil 是 panic，panic 得记在这条用例名下，而不是变成背景 goroutine 的裸进程崩溃。",
+        "接线细节：Options.OnShutdown 是 Wails v3.1.0 唯一保证在进程消失前执行的退出钩子（application.Options 文档：OnShutdown 在应用即将终止时调用，关闭流程阻塞直到它返回）。darwin 上的到达路径是 AppKit applicationShouldTerminate: → cleanup() → InvokeSync 逐个执行 shutdownTasks，因此它在主线程上运行、退出会等它返回——这正是必须绑 2 秒上限的理由，无界等待会让应用拒绝退出，比丢掉最后一个快照更糟。",
+        "Run 早退单独处理：app.Run() 返回错误说明平台循环没走到退出钩子，main 在该分支也调用 closeNotifyLedger 再 os.Exit(1)。不能写成 defer——os.Exit 不执行 defer，那会让「看起来接了」变成另一处静默。",
+        "变异五处（全部可编译，各自命中的断言不同）：①去掉 OnShutdown 字段 → register no shutdown hook；②ClosePersistence 换成 FlushPersistence → an event accepted after shutdown reached the ledger；③钩子体置空 → the event pushed before exit is not on disk；④nil 分支返回 false → a nil queue must report success；⑤钩子闭包关闭 nil 而不是传入队列 → the event pushed before exit is not on disk。脚本在 .scratch 用 Go overlay 每次只改一个锚点，生产工作树未被修改。",
+        "证据分层（不得混为一条）：本项证明的是「退出钩子已注册且行为有界、只关不刷」——即接线层与语义层。真实 GUI 退出（AppKit 真正发起终止时账本是否落盘）没有原生观测：Go 主线没有 scripts/native-gates-vm.py，本机也无法在不碰用户运行实例的前提下真退出一次生产二进制。因此不声明「真实退出已验收」，该条留在待验里。"
+      ]
     }
   },
   "agents": {
@@ -8712,7 +8745,8 @@
       "gw09.restoreview",
       "not06.manifestcheck",
       "task03.rolechange",
-      "task01.depend"
+      "task01.depend",
+      "not01.shutdownflush"
     ],
     "browser": [
       "not01.latencyui",
@@ -9020,7 +9054,8 @@
       "gw09.restoreview",
       "not06.manifestcheck",
       "task03.rolechange",
-      "task01.depend"
+      "task01.depend",
+      "not01.shutdownflush"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -9663,6 +9698,27 @@
       "status": "closed",
       "requirement": "GW-14",
       "evidence": "合计为 `null` 时导出仍写 `asDouble: 0`，采集端无法区分「没读到」与「确实是零」。`otlp.Snapshot` 增加 `TotalsUnknown`，未知时省略 tokens 与 cost 两条 gauge，实测零与已知值照常导出。`TestUnknownTotalsAreOmittedInsteadOfSentAsZero` 覆盖三态，变异把未知写成零即失败。"
+    },
+    {
+      "id": "BUG-086",
+      "title": "通知账本忽略首份 JSON 后的损坏内容",
+      "status": "closed",
+      "requirement": "NOT-01",
+      "evidence": "go-core/events/persist.go 原只解码首份 JSON，尾随第二份文档或损坏内容会被忽略。现在读取要求首份文档之后仅有空白；go-core/events/persist_test.go 验证尾随内容被拒绝，后续入队不会覆盖原文件。"
+    },
+    {
+      "id": "BUG-087",
+      "title": "通知账本恢复后可能保存一份下次启动无法读取的超限账本",
+      "status": "closed",
+      "requirement": "NOT-01",
+      "evidence": "合成账本的持久化身份已满 1024 条，待处理事件另带一个新身份。修复前恢复成功，确认事件后写出 1025 条身份，下次读取返回容量无效。现在 go-core/events/persist.go 先校验去重后的并集并在恢复阶段复核。go-core/events/persist_test.go 验证超限停写并保留原字节，已有身份的待处理事件不重复计数。"
+    },
+    {
+      "id": "BUG-088",
+      "title": "正常退出没有关闭通知账本，退出路径上没有有界保存",
+      "status": "closed",
+      "requirement": "NOT-01",
+      "evidence": "生产入口 go-desktop/cmd/agentisland/main.go 原先只调用 EnablePersistence 打开 go-core/events 的通知账本，全仓对 ClosePersistence 的调用只出现在测试里，正常退出没有任何有界保存，而 docs/spec/通知入站账本设计.md 要求退出时限时 flush。现在 main 通过 desktopApplicationOptions 注册 Options.OnShutdown → closeNotifyLedger，按 2 秒上限调用 ClosePersistence（只关不刷，关闭后迟到事件不再落盘），Run 返回错误的分支也关闭后再 os.Exit(1)。回归在 go-desktop/cmd/agentisland/notify_shutdown_test.go，五处可编译变异各命中不同断言；真实 GUI 退出的原生观测仍待验。"
     }
   ],
   "profile_counts": null

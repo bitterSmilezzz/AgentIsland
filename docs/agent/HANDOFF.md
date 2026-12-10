@@ -15,12 +15,14 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | 合计未知时 OTLP 不再推送零用量（BUG-085）；合计为 `null` 时界面显示 `—`（BUG-084）。此前扫描中断不发布半批数据（BUG-083），读数不全时停止月底外推（BUG-082）。 |
+| 最近的改动 | 正常退出接上有界账本保存（BUG-088，`not01.shutdownflush`）：此前生产入口只开账本、全仓没有关闭调用。另有通知账本拒绝尾随 JSON 数据（BUG-086）与合并后超限的身份窗口（BUG-087）。合计未知时 OTLP 省略用量指标（BUG-085）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| macOS 原生回执 | `1a3b83bb` 的 `ci` 292/292、`package` 3/3，`failed_or_blocked` 为空；三平台均通过。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48526491064) |
+| macOS 原生回执 | `b42b94da` 的 `ci` 292/292、`package` 3/3，`failed_or_blocked` 均为空。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531845969) |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
-| 检查项 | 297 条。`fast` 271、`ci` 291。 |
+| 检查项 | 299 条。`fast` 273、`ci` 293。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
+
+`d30c2e9b` 只更新了交接文档。GitHub 将它的 macOS 作业标为取消，日志及证据包不可用，无法确认取消原因。后续 `b42b94da` 的 macOS 作业通过并保留了证据包。[已取消作业](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531102464/job/149098421163)
 
 **本轮新收口的一件事**：`automation.driver` 在 `3baf9e71` 上红过一次，曾被当成 runner 抖动——实际是 `_run` 的 `finally` 用清理步骤覆盖了已算好的测量结论（BUG-070）。回归用抛 `OSError` 的替身把顺序钉住，变异能让本机报出与 CI 逐字相同的断言。这是本轮唯一一次「CI 先红、本机后复现」的缺陷，记录在此以免下次再把它当抖动放过。
 
@@ -175,7 +177,11 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 7. **`tools.write` 拒绝覆盖本会话未读过的已存在文件**：提交信息写到全新文件名，否则会用旧信息提交并推送。
 8. **表格中间插段落会把 Markdown 表格截断成两个**——说明文字要放在表后。
 9. **插入锚点要唯一**：`| TASK-07 |` 在两张表里都出现，按它插入会插错表；改用小节标题定位表尾。
-12. **先分清「读取已挡下」与「真没挡」**：`EnablePersistence` 里四个 `q.disableLocked` 分支零覆盖，但 `readLedger` 在读取阶段已把同样的形状（身份无效/重复、事件字段无效、容量超限）拒掉，它们是**重叠防线**。想造用例时先核对两段校验的检查顺序与口径：身份上限那道在 pending 循环之前，pending 补入的新 ID 根本不会触发它。造不出真实形状就不要写用例，更不要把重叠防线记成缺口。
+15. **「已实现」不等于「已接线」**：`Queue.ClosePersistence` 一直存在、一直有测试，但生产入口从没调用过它——全仓唯一调用者全是测试文件，于是正常退出根本没有有界保存（BUG-088）。判据不是读函数存不存在，而是查**调用点**：`grep` 生产代码里谁调它。接线缺陷的形态是「什么都没注册」，所以回归必须断言构造出来的 `application.Options.OnShutdown` 非空并执行它，只测 helper 会在 main 没接线时照样全绿。
+
+16. **退出钩子里不能无界等待**：Wails 的 `OnShutdown` 在主线程上运行（darwin 经 AppKit `applicationShouldTerminate:` → `cleanup()` → `InvokeSync`），关闭流程会等它返回。无界 flush 会让应用拒绝退出，比丢掉最后一个快照更糟，所以必须带上限（本条实现用 2 秒）。同时 `os.Exit` 不执行 `defer`——`app.Run()` 返回错误那条分支要显式调用关闭，写成 defer 等于没接。
+
+12. **区分重复校验与恢复后的状态约束**：`readLedger` 早已校验身份列表和待处理列表各自的长度。两者合并后仍可超限，旧恢复路径会接受这份账本，确认后保存一份下次读不了的文件（BUG-087）。读取时校验并集，恢复阶段再核对内存边界。
 11. **覆盖率 0.0% 先当作测量误差**：单包测量看不到别的包对它的调用。`config.PriceTable`／`PriceHistoryTable` 单独跑是 0.0%，把 `cmd/agentisland-core` 与之一同测量即 100%。判「真缺口」的条件是生产调用点存在，且**调用它的那个包的测试**与它同测后仍为 0.0%；同时分清死代码——`layoutstore.emptyHash` 与 `gateway/server.responseStarted` 全仓无调用点，给它们补测试只会造出假覆盖。
 10. **不要用关键词扫描代替逐条核实**：Rust 与 Go 的检查项 id 差集会严重高估缺口（TASK-08 的 15 个「Rust 独有」id
     实际全部已实现，只是门禁粒度不同）。
