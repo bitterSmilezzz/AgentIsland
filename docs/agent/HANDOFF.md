@@ -17,7 +17,7 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | GW-08 的用量报表改用 SQLite 汇总查询的结果判断来源可用性（BUG-076）。缺表和损坏的数据库不再被标成「已连接、用量为零」；可读的空账本仍显示零；JSONL 与 SQLite 的用量照旧合并。`gw08.reportdb` 同时修好了原有的双来源合并用例：它的 JSONL 夹具此前不产生用量，因此从未验证过两来源相加。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 最近完整回执 | `edf8c1bf` 的 macOS 证据包：`ci` 286/286、`package` 3/3，`failed_or_blocked` 均为空（[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48462250480)）。本次报表修复在该提交之后，需新回执确认。 |
+| 最近完整回执 | `d7510a56` 的 macOS 证据包：`ci` 287/287、`package` 3/3，`failed_or_blocked` 均为空，Windows 与 Linux 任务同样通过（[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48467186818)）。BUG-076 的修复与 `gw08.reportdb` 已获原生证明。 |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 293 条。`fast` 267、`ci` 287。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
