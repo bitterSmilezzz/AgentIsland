@@ -17,7 +17,7 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 合计未知时 OTLP 不再推送零用量（BUG-085）；合计为 `null` 时界面显示 `—`（BUG-084）。此前扫描中断不发布半批数据（BUG-083），读数不全时停止月底外推（BUG-082）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| macOS 原生回执 | `0adcae13` 的 `ci` 291/291、`package` 3/3，两 profile 的 `failed_or_blocked` 均为空；三平台均通过。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48516254501) |
+| macOS 原生回执 | `1860d933` 的 `ci` 291/291、`package` 3/3，`failed_or_blocked` 为空；三平台均通过。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48521779936) |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 297 条。`fast` 271、`ci` 291。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
