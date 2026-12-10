@@ -3327,7 +3327,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/observe_test.go",
-        "go-core/gateway/sliding_test.go"
+        "go-core/gateway/sliding_test.go",
+        "go-core/gateway/sliding_served_test.go"
       ],
       "source": [
         "2026-11-30 B5 首片：观测聚合为纯判定层。三类结局分开统计：ok、failed、interrupted——慢与没结束是不同问题。",
@@ -3341,7 +3342,8 @@
         "分位不跨窗口平均是核心口径：p95 不可加，两个窗口 p95 的平均是没有任何一个窗口测过的数。每个窗口保留自己的 durations 并各自回答分位；Total 只把计数相加并保留全部样本，所以聚合分位是真实的分位而不是平均出来的假数。",
         "接进 gateway stats --window-ms：输出的每个窗口带自己的计数与分位；窗口上限 4 个，避免长账本把回答撑到无界。现在这个 CLI 真的能回答「最近几个窗口各自怎么样」，而不是只有一个总数。",
         "新增用例 TestSliding*（分桶、分位不平均、越界与未来请求拒绝、最老窗口淘汰、坏构造、中断不进样本）与 TestGatewayStatsSlidingWindows（CLI 面）。变异 5/5 变红并复绿。",
-        "未做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。"
+        "未做：真实采集端验收、真实通知通道端到端验收（本机未配置通道）、Web 控制台。",
+        "缓存命中在滑动窗口里走 AddServed（go-core/cmd/agentisland-core/stats.go:69，同一处也在 alert.go:138 与 export.go:58），此前零覆盖——既有用例全部走 Add。它必须与 Add 有区别：命中在账本里时长记 0，那个 0 是「没有测量」而不是「瞬时」，混进时长样本会让两个 800/900ms 请求加两个命中的中位数塌到 0。四条断言覆盖计数、不进样本、与平铺视图一致、窗口外拒绝；四处可编译变异各自命中具体断言。"
       ]
     },
     "gw14.stats": {
