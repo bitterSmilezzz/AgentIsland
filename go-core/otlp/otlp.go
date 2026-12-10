@@ -24,11 +24,15 @@ const (
 )
 
 type Snapshot struct {
-	TokensTotal   int64   `json:"tokens_total"`
-	CostTotal     float64 `json:"cost_total"`
-	AgentsRunning uint32  `json:"agents_running"`
-	PendingEvents int     `json:"pending_events"`
-	Version       string  `json:"version"`
+	TokensTotal int64   `json:"tokens_total"`
+	CostTotal   float64 `json:"cost_total"`
+	// TotalsUnknown marks a caller that measured nothing: the two total gauges
+	// are omitted instead of sent as 0, because a collector cannot tell a sent
+	// zero from a machine that never read usage.
+	TotalsUnknown bool   `json:"totals_unknown,omitempty"`
+	AgentsRunning uint32 `json:"agents_running"`
+	PendingEvents int    `json:"pending_events"`
+	Version       string `json:"version"`
 	// Gateway carries the request-side readings. It is a pointer so a caller
 	// that only knows the four above does not export invented zeros for it.
 	Gateway *GatewaySnapshot `json:"gateway,omitempty"`
@@ -57,13 +61,18 @@ func (s Snapshot) payload(now time.Time) map[string]any {
 	gauge := func(name, unit string, value any) map[string]any {
 		return map[string]any{"name": name, "unit": unit, "gauge": map[string]any{"dataPoints": []any{map[string]any{"asDouble": value, "timeUnixNano": nanos}}}}
 	}
-	metrics := []any{
-		gauge(MetricTokens, "1", s.TokensTotal),
-		gauge(MetricCost, "USD", s.CostTotal),
+	metrics := []any{}
+	if !s.TotalsUnknown {
+		metrics = append(metrics,
+			gauge(MetricTokens, "1", s.TokensTotal),
+			gauge(MetricCost, "USD", s.CostTotal),
+		)
+	}
+	metrics = append(metrics,
 		gauge(MetricAgentsRunning, "1", s.AgentsRunning),
 		gauge(MetricPendingEvents, "1", s.PendingEvents),
 		gauge(MetricEntriesCounted, "1", s.EntriesCounted),
-	}
+	)
 	if s.Gateway != nil {
 		metrics = append(metrics, s.Gateway.Metrics(nanos)...)
 	}

@@ -15,7 +15,7 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | 运行中工具缺读数时合计用量为 `null`、界面显示 `—`（BUG-084）。此前扫描中断不再发布半批数据（BUG-083），读数不全时停止月底外推（BUG-082）。 |
+| 最近的改动 | 合计未知时 OTLP 不再推送零用量（BUG-085）；合计为 `null` 时界面显示 `—`（BUG-084）。此前扫描中断不发布半批数据（BUG-083），读数不全时停止月底外推（BUG-082）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | macOS 原生回执 | `1ebe0dba` 的 `ci` 291/291、`package` 3/3，两个 profile 的 `failed_or_blocked` 均为空；三个平台作业均通过。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48508338906) |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |

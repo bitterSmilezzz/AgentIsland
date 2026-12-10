@@ -193,6 +193,9 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 		snapshot := otlp.Snapshot{AgentsRunning: running, PendingEvents: state.PendingEvents, Version: api.Version}
 		if total := state.GrandTotal; total != nil {
 			snapshot.TokensTotal, snapshot.CostTotal = total.TokensTotal, total.CostTotal
+		} else {
+			// A partial machine total would be exported as a measured zero.
+			snapshot.TotalsUnknown = true
 		}
 		return otlp.Export(endpoint, snapshot, time.Now())
 	}

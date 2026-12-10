@@ -1,11 +1,13 @@
 package otlp
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,4 +78,44 @@ func TestVersionFlowsIntoScope(t *testing.T) {
 	if scope["version"] != "9.9.9" {
 		t.Fatalf("scope: %+v", scope)
 	}
+}
+
+// 合计未知时不能发出 0：采集端会把「这台机器没查到用量」当成「确实花了 0」。
+// 这条口径写在 CONTEXT「Token 数据覆盖」里，适用于所有对外表面。
+func TestUnknownTotalsAreOmittedInsteadOfSentAsZero(t *testing.T) {
+	post := func(t *testing.T, snapshot Snapshot) string {
+		t.Helper()
+		received := &bytes.Buffer{}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			received.Reset()
+			_, _ = received.ReadFrom(r.Body)
+			w.WriteHeader(http.StatusOK)
+		}))
+		t.Cleanup(server.Close)
+		if _, err := Export(server.URL, snapshot, time.UnixMilli(1781488800000)); err != nil {
+			t.Fatalf("export: %v", err)
+		}
+		return received.String()
+	}
+	t.Run("measured zero stays visible", func(t *testing.T) {
+		body := post(t, Snapshot{TokensTotal: 0, CostTotal: 0})
+		if !strings.Contains(body, MetricTokens) || !strings.Contains(body, MetricCost) {
+			t.Fatalf("a measured zero must still be exported: %s", body)
+		}
+	})
+	t.Run("unknown totals are omitted", func(t *testing.T) {
+		body := post(t, Snapshot{TotalsUnknown: true})
+		if strings.Contains(body, MetricTokens) || strings.Contains(body, MetricCost) {
+			t.Fatalf("an unknown total must not be sent as zero: %s", body)
+		}
+		if !strings.Contains(body, MetricAgentsRunning) {
+			t.Fatalf("the remaining gauges must survive: %s", body)
+		}
+	})
+	t.Run("a known total keeps its value", func(t *testing.T) {
+		body := post(t, Snapshot{TokensTotal: 1200, CostTotal: 0.42})
+		if !strings.Contains(body, MetricTokens) || !strings.Contains(body, MetricCost) {
+			t.Fatalf("a known total must be exported: %s", body)
+		}
+	})
 }
