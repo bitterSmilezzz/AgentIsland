@@ -15,11 +15,11 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | GW-08 的用量报表改用 SQLite 汇总查询的结果判断来源可用性（BUG-076）。缺表和损坏的数据库不再被标成「已连接、用量为零」；可读的空账本仍显示零；JSONL 与 SQLite 的用量照旧合并。`gw08.reportdb` 同时修好了原有的双来源合并用例：它的 JSONL 夹具此前不产生用量，因此从未验证过两来源相加。 |
+| 最近的改动 | 用量报表补齐 CONTEXT「Token 数据覆盖」的最后一条：读不到的来源此前被静默丢弃，现在计入 `Unaccounted` 并在合计旁写明「N 个源没计入」（BUG-077）。上一轮修的是同一主题的另一面——不可读的 SQLite 账本不再冒充「已连接、零用量」（BUG-076）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 最近完整回执 | `d7510a56` 的 macOS 证据包：`ci` 287/287、`package` 3/3，`failed_or_blocked` 均为空，Windows 与 Linux 任务同样通过（[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48467186818)）。BUG-076 的修复与 `gw08.reportdb` 已获原生证明。 |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
-| 检查项 | 293 条。`fast` 267、`ci` 287。 |
+| 检查项 | 294 条。`fast` 268、`ci` 288。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 **本轮新收口的一件事**：`automation.driver` 在 `3baf9e71` 上红过一次，曾被当成 runner 抖动——实际是 `_run` 的 `finally` 用清理步骤覆盖了已算好的测量结论（BUG-070）。回归用抛 `OSError` 的替身把顺序钉住，变异能让本机报出与 CI 逐字相同的断言。这是本轮唯一一次「CI 先红、本机后复现」的缺陷，记录在此以免下次再把它当抖动放过。
