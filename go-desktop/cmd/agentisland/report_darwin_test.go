@@ -140,7 +140,7 @@ func TestZCodeUsagePrefersCanonicalLedger(t *testing.T) {
 
 			sampler := newProcessSampler("", home)
 			state := sampler.snapshotSamples(nil, now, settings.Default())
-			if got := state.GrandTotal; got.Tokens24h != tc.want || got.TokensTotal != tc.want || got.Cost24h != tc.cost || got.CostTotal != tc.cost {
+			if got := state.GrandTotal; got == nil || got.Tokens24h != tc.want || got.TokensTotal != tc.want || got.Cost24h != tc.cost || got.CostTotal != tc.cost {
 				t.Errorf("live usage = %+v, want %d tokens at cost %.2f", got, tc.want, tc.cost)
 			}
 			usage := sampler.tokenUsage["zcode"]

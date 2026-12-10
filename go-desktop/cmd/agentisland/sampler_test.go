@@ -71,6 +71,15 @@ func TestSamplerReadsCodexTokenUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	sampler := newProcessSampler(home, "")
+	// The grand total is unknown while any other running tool has no usage
+	// reading, and which tools run depends on the host. Restrict the profile set
+	// so this case measures the Codex total and nothing else.
+	for _, profile := range sampler.profiles {
+		if profile.ID == "codex" {
+			sampler.profiles = []agents.AgentProfile{profile}
+			break
+		}
+	}
 	state := sampler.snapshotState(settings.Default())
 	for _, snapshot := range state.Snapshots {
 		if snapshot.ID != "codex" {
@@ -79,7 +88,7 @@ func TestSamplerReadsCodexTokenUsage(t *testing.T) {
 		if snapshot.TokenUsage == nil || snapshot.TokenUsage.TokensTotal != 800 {
 			t.Fatalf("codex usage: %+v", snapshot.TokenUsage)
 		}
-		if state.GrandTotal.TokensTotal != 800 {
+		if state.GrandTotal == nil || state.GrandTotal.TokensTotal != 800 {
 			t.Fatalf("grand total: %+v", state.GrandTotal)
 		}
 		return

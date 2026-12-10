@@ -30,7 +30,7 @@ func TestAuditMarkdownUsesQueueOrderAndEngineTotal(t *testing.T) {
 
 	state := engine.State{
 		Snapshots:  []engine.Snapshot{{Name: "Codex", TokenUsage: &engine.TokenUsage{Tokens24h: 100, Cost24h: 0.25}}},
-		GrandTotal: engine.TokenUsage{Tokens24h: 900, Cost24h: 1.25},
+		GrandTotal: &engine.TokenUsage{Tokens24h: 900, Cost24h: 1.25},
 	}
 	content := auditMarkdown(state, queue, now).Content
 	if !strings.Contains(content, "900 tokens ($1.25)") || !strings.Contains(content, "下表逐条相加为 100 tokens") {

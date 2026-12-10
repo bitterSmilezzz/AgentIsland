@@ -62,8 +62,12 @@ func auditMarkdown(state engine.State, queue *events.Queue, now time.Time) audit
 			})
 		}
 	}
-	grandTotal := audit.Usage(state.GrandTotal)
-	return audit.Markdown(auditSnapshots(state), history, &grandTotal, now)
+	var grandTotal *audit.Usage
+	if total := state.GrandTotal; total != nil {
+		converted := audit.Usage(*total)
+		grandTotal = &converted
+	}
+	return audit.Markdown(auditSnapshots(state), history, grandTotal, now)
 }
 
 func resolveHomes(codexHome, agentHome, home string) (string, string) {

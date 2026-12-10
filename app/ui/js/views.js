@@ -1049,7 +1049,7 @@ const workbenchDescriptions = {
 
 function navigationSummary(engine) {
   if (!engine) return '<span class="nav-machine-label">本机状态</span><p>等待采样</p>';
-  return `<span class="nav-machine-label">本机状态</span><div class="nav-machine-values"><div><strong>${engine.snapshots.filter(isVisible).length}</strong><span>在线</span></div><div><strong>${compact(engine.grand_total.tokens24h)}</strong><span>24h tokens</span></div></div><p>数据保存在本机</p>`;
+  return `<span class="nav-machine-label">本机状态</span><div class="nav-machine-values"><div><strong>${engine.snapshots.filter(isVisible).length}</strong><span>在线</span></div><div><strong>${engine.grand_total?.tokens24h == null ? '—' : compact(engine.grand_total.tokens24h)}</strong><span>24h tokens</span></div></div><p>数据保存在本机</p>`;
 }
 
 const attentionMarkup = new WeakMap();
@@ -1257,7 +1257,7 @@ function workbenchSummary(eng) {
   const running = eng.snapshots.filter(isVisible);
   const count = running.length;
   const attention = running.filter(s => s.level === 'attention').length;
-  return `<div><strong>${count}</strong><span>在线智能体</span></div><div><strong>${compact(eng.grand_total.tokens24h)}</strong><span>24h tokens</span></div><div><strong>${attention}</strong><span>待确认</span></div>`;
+  return `<div><strong>${count}</strong><span>在线智能体</span></div><div><strong>${eng.grand_total?.tokens24h == null ? '—' : compact(eng.grand_total.tokens24h)}</strong><span>24h tokens</span></div><div><strong>${attention}</strong><span>待确认</span></div>`;
 }
 
 /** 报告面板的交互：生成（两种格式）与复制。 */

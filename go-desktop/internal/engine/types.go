@@ -66,27 +66,29 @@ type Snapshot struct {
 }
 
 type State struct {
-	Snapshots         []Snapshot `json:"snapshots"`
-	GrandTotal        TokenUsage `json:"grand_total"`
-	LatestEvent       any        `json:"latest_event"`
-	SessionNavigation any        `json:"session_navigation"`
-	EventNavigation   any        `json:"event_navigation"`
-	PendingEvents     int        `json:"pending_events"`
-	RecentOutbound    []any      `json:"recent_outbound"`
-	DockEdge          string     `json:"dock_edge"`
-	ShellMode         string     `json:"shell_mode"`
-	SidebarEdge       string     `json:"sidebar_edge"`
-	SidebarWidth      float64    `json:"sidebar_width"`
-	Appearance        string     `json:"appearance"`
-	AnyWorking        bool       `json:"any_working"`
-	HasAttention      bool       `json:"has_attention"`
-	Demo              bool       `json:"demo"`
-	NotifyLatency     any        `json:"notify_latency"`
-	NotifyOutbound    any        `json:"notify_outbound_latency"`
-	NotifyPersistence any        `json:"notify_persistence"`
-	NotifyUnacked     int        `json:"notify_unacked"`
-	NotifyDuplicates  int64      `json:"notify_duplicates"`
-	NotifyConflicts   int64      `json:"notify_conflicts"`
-	NotifyEvicted     int64      `json:"notify_evicted"`
-	NotifyRestored    int64      `json:"notify_restored"`
+	Snapshots []Snapshot `json:"snapshots"`
+	// GrandTotal is nil when any running tool has no usage reading: a partial
+	// sum would read as a complete one for the whole machine.
+	GrandTotal        *TokenUsage `json:"grand_total"`
+	LatestEvent       any         `json:"latest_event"`
+	SessionNavigation any         `json:"session_navigation"`
+	EventNavigation   any         `json:"event_navigation"`
+	PendingEvents     int         `json:"pending_events"`
+	RecentOutbound    []any       `json:"recent_outbound"`
+	DockEdge          string      `json:"dock_edge"`
+	ShellMode         string      `json:"shell_mode"`
+	SidebarEdge       string      `json:"sidebar_edge"`
+	SidebarWidth      float64     `json:"sidebar_width"`
+	Appearance        string      `json:"appearance"`
+	AnyWorking        bool        `json:"any_working"`
+	HasAttention      bool        `json:"has_attention"`
+	Demo              bool        `json:"demo"`
+	NotifyLatency     any         `json:"notify_latency"`
+	NotifyOutbound    any         `json:"notify_outbound_latency"`
+	NotifyPersistence any         `json:"notify_persistence"`
+	NotifyUnacked     int         `json:"notify_unacked"`
+	NotifyDuplicates  int64       `json:"notify_duplicates"`
+	NotifyConflicts   int64       `json:"notify_conflicts"`
+	NotifyEvicted     int64       `json:"notify_evicted"`
+	NotifyRestored    int64       `json:"notify_restored"`
 }

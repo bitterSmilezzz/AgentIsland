@@ -158,15 +158,25 @@ func MakeOffline(profile agents.AgentProfile, installed *bool) Snapshot {
 func BuildState(snapshots []Snapshot, edge, shell, sidebarEdge, appearance string) State {
 	working := false
 	attention := false
-	grandTotal := TokenUsage{}
+	grandTotal := &TokenUsage{}
+	measured := true
 	for index := range snapshots {
-		if usage := snapshots[index].TokenUsage; usage != nil {
-			grandTotal.Tokens24h += usage.Tokens24h
-			grandTotal.TokensTotal += usage.TokensTotal
-			grandTotal.Cost24h += usage.Cost24h
-			grandTotal.CostTotal += usage.CostTotal
-			grandTotal.CostEstimated = grandTotal.CostEstimated || usage.CostEstimated
+		usage := snapshots[index].TokenUsage
+		if usage == nil {
+			if snapshots[index].ProcessRunning {
+				measured = false
+			}
+			continue
 		}
+		grandTotal.Tokens24h += usage.Tokens24h
+		grandTotal.TokensTotal += usage.TokensTotal
+		grandTotal.Cost24h += usage.Cost24h
+		grandTotal.CostTotal += usage.CostTotal
+		grandTotal.CostEstimated = grandTotal.CostEstimated || usage.CostEstimated
+	}
+	var total *TokenUsage
+	if measured {
+		total = grandTotal
 	}
 	for _, snap := range snapshots {
 		if snap.Level == "working" {
@@ -177,7 +187,7 @@ func BuildState(snapshots []Snapshot, edge, shell, sidebarEdge, appearance strin
 		}
 	}
 	return State{
-		Snapshots: snapshots, GrandTotal: grandTotal,
+		Snapshots: snapshots, GrandTotal: total,
 		LatestEvent: nil, SessionNavigation: map[string]any{}, EventNavigation: map[string]any{},
 		PendingEvents: 0, RecentOutbound: []any{},
 		DockEdge: edge, ShellMode: shell, SidebarEdge: sidebarEdge, SidebarWidth: 320,

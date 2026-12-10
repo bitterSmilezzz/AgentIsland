@@ -190,7 +190,11 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 				running++
 			}
 		}
-		return otlp.Export(endpoint, otlp.Snapshot{TokensTotal: state.GrandTotal.TokensTotal, CostTotal: state.GrandTotal.CostTotal, AgentsRunning: running, PendingEvents: state.PendingEvents, Version: api.Version}, time.Now())
+		snapshot := otlp.Snapshot{AgentsRunning: running, PendingEvents: state.PendingEvents, Version: api.Version}
+		if total := state.GrandTotal; total != nil {
+			snapshot.TokensTotal, snapshot.CostTotal = total.TokensTotal, total.CostTotal
+		}
+		return otlp.Export(endpoint, snapshot, time.Now())
 	}
 	api.TokenReportCSV = func(rangeValue string) report.Export {
 		if sampler == nil {
@@ -206,8 +210,9 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 		grandTokens := int64(0)
 		grandCost := 0.0
 		if liveState != nil {
-			grandTokens = liveState().GrandTotal.TokensTotal
-			grandCost = liveState().GrandTotal.CostTotal
+			if total := liveState().GrandTotal; total != nil {
+				grandTokens, grandCost = total.TokensTotal, total.CostTotal
+			}
 		}
 		return report.Markdown(timeline, grandTokens, grandCost, time.Now())
 	}

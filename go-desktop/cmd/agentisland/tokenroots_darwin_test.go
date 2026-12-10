@@ -155,7 +155,7 @@ func TestSamplerAndExportsDistinguishEmptyFromUnreadableJSONL(t *testing.T) {
 					t.Fatal(err)
 				}
 				state = sampler.snapshotSamples(nil, now.Add(time.Minute), settings.Default())
-				if state.GrandTotal.Tokens24h != 15 {
+				if state.GrandTotal == nil || state.GrandTotal.Tokens24h != 15 {
 					t.Errorf("successful rescan must recover 15 tokens: %+v", state.GrandTotal)
 				}
 				recovered := sampler.tokenTimeline("day")
