@@ -20,21 +20,28 @@ func ScanDatabase(path, schema string, nowMS int64) Report {
 
 // ScanDatabaseWindow reads recorded usage inside the requested window.
 func ScanDatabaseWindow(path, schema string, nowMS, windowMS int64) Report {
+	report, _ := ReadDatabaseWindow(path, schema, nowMS, windowMS)
+	return report
+}
+
+// ReadDatabaseWindow reports whether the usage totals could be read. A readable
+// ledger with no usage in the window returns true and zero totals.
+func ReadDatabaseWindow(path, schema string, nowMS, windowMS int64) (Report, bool) {
 	report := Report{Models: map[string]ModelUsage{}}
 	if path == "" {
-		return report
+		return report, false
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return report
+		return report, false
 	}
 	dsn, err := sqlitedsn.File(path, "mode=ro&_pragma=busy_timeout(1000)")
 	if err != nil {
-		return report
+		return report, false
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return report
+		return report, false
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -54,7 +61,7 @@ func ScanDatabaseWindow(path, schema string, nowMS, windowMS int64) Report {
 	case "opencode":
 		table, err := openCodeMessageTable(db)
 		if err != nil {
-			return report
+			return report, false
 		}
 		net := "COALESCE(json_extract(data,'$.tokens.input'),0)+COALESCE(json_extract(data,'$.tokens.output'),0)+COALESCE(json_extract(data,'$.tokens.reasoning'),0)+COALESCE(json_extract(data,'$.tokens.cache.write'),0)"
 		aggregate = "SELECT COALESCE(SUM(t),0),COALESCE(SUM(c),0),COALESCE(SUM(CASE WHEN time_created>=?1 THEN t ELSE 0 END),0),COALESCE(SUM(CASE WHEN time_created>=?1 THEN c ELSE 0 END),0) FROM (SELECT time_created,COALESCE(json_extract(data,'$.cost'),0) AS c," + net + " AS t FROM " + table + " WHERE json_extract(data,'$.role')='assistant')"
@@ -64,7 +71,7 @@ func ScanDatabaseWindow(path, schema string, nowMS, windowMS int64) Report {
 		aggregate = "SELECT COALESCE(SUM(t),0),COALESCE(SUM(c),0),COALESCE(SUM(CASE WHEN time_created>=?1 THEN t ELSE 0 END),0),COALESCE(SUM(CASE WHEN time_created>=?1 THEN c ELSE 0 END),0) FROM (SELECT time_created,MAX(COALESCE(json_extract(data,'$.cost'),0),0) AS c," + net + " AS t FROM message WHERE json_valid(data) AND json_extract(data,'$.role')='assistant')"
 		models = "SELECT COALESCE(json_extract(data,'$.modelID'),json_extract(data,'$.modelId'),'unknown'),COALESCE(SUM(" + net + "),0),COALESCE(SUM(MAX(COALESCE(json_extract(data,'$.cost'),0),0)),0) FROM message WHERE json_valid(data) AND json_extract(data,'$.role')='assistant' GROUP BY 1 ORDER BY 2 DESC"
 	default:
-		return report
+		return report, false
 	}
 
 	cutoffArg := any(cutoff)
@@ -73,7 +80,7 @@ func ScanDatabaseWindow(path, schema string, nowMS, windowMS int64) Report {
 	}
 	var tokensTotal, tokens24, cost24, costTotal sql.NullFloat64
 	if err := db.QueryRow(aggregate, cutoffArg).Scan(&tokensTotal, &costTotal, &tokens24, &cost24); err != nil {
-		return Report{Models: map[string]ModelUsage{}}
+		return report, false
 	}
 	report.TokensTotal = int64(tokensTotal.Float64)
 	report.Tokens24h = int64(tokens24.Float64)
@@ -82,14 +89,14 @@ func ScanDatabaseWindow(path, schema string, nowMS, windowMS int64) Report {
 
 	rows, err := db.Query(models)
 	if err != nil {
-		return report
+		return report, true
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var model sql.NullString
 		var tokensValue, cost sql.NullFloat64
 		if err := rows.Scan(&model, &tokensValue, &cost); err != nil {
-			return report
+			return report, true
 		}
 		name := model.String
 		if name == "" {
@@ -101,7 +108,7 @@ func ScanDatabaseWindow(path, schema string, nowMS, windowMS int64) Report {
 		entry.Cost += cost.Float64
 		report.Models[name] = entry
 	}
-	return report
+	return report, true
 }
 
 func openCodeMessageTable(db *sql.DB) (string, error) {

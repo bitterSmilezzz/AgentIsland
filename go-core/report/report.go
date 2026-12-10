@@ -116,10 +116,9 @@ func BuildTimelineSources(roots map[string][]string, databases map[string]tokens
 		}
 		report := tokens.ScanRootsWindow(directories, now.UnixMilli(), duration)
 		if database, ok := databases[agent]; ok {
-			if info, err := os.Stat(database.Path); err == nil && info.Mode().IsRegular() {
-				available = true
-			}
-			report = tokens.MergeReports(report, tokens.ScanDatabaseWindow(database.Path, database.Schema, now.UnixMilli(), duration))
+			databaseReport, readable := tokens.ReadDatabaseWindow(database.Path, database.Schema, now.UnixMilli(), duration)
+			available = available || readable
+			report = tokens.MergeReports(report, databaseReport)
 		}
 		if report.Tokens24h == 0 && !available {
 			continue
