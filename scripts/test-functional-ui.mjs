@@ -81,10 +81,15 @@ import assert from 'node:assert/strict';
 globalThis.getComputedStyle = () => ({});
 
 const listeners = new Map();
-let settings = { dock_edge: 'top', appearance: 'light', cpu_threshold: 6,
+const shell = process.env.TEST_NAVIGATION_SHELL ?? 'island';
+const initialPlacementCommand = { island: 'place_island', sidebar: 'place_sidebar' }[shell];
+let placementAttempts = 0;
+let settings = { dock_edge: 'top', sidebar_edge: 'right', appearance: 'light', cpu_threshold: 6,
   remote_kind: 'smtpEmail', remote_channels: { smtpEmail: {} }, remote_policy: { master_enabled: false } };
 const patches = [];
 let failSave = false;
+let failSidebar = true;
+let sidebarWrites = 0;
 const secretWrites = [];
 let testSends = 0;
 const root = mk();
@@ -93,6 +98,9 @@ window.__TAURI__ = {
   core: { invoke: async (command, args) => {
     if (command === 'get_settings') return { ...settings };
     if (command === 'get_boot_args') return {};
+    if (command === initialPlacementCommand && ++placementAttempts === 1) {
+      throw new Error('work area is unavailable');
+    }
     if (command === 'window_is_visible') return true;
     if (command === 'get_engine_state') return { snapshots: [], grand_total: {tokens24h: 0}, marker: 'fresh' };
     if (command === 'drain_navigation') return [];
@@ -101,6 +109,12 @@ window.__TAURI__ = {
     if (command === 'remote_send_test') { testSends++; return '平台已受理'; }
     if (command === 'remote_status') return { kind: settings.remote_kind, secretName: `remote.${settings.remote_kind}`,
       insecureEndpoint: 'fixture-warning', policy: settings.remote_policy, limitations: 'fixture' };
+    if (command === 'set_sidebar_edge') {
+      sidebarWrites++;
+      if (failSidebar) throw new Error('fixture-placement-failed');
+      settings = { ...settings, sidebar_edge: args.edge };
+      return settings.sidebar_edge;
+    }
     if (command === 'patch_settings') {
       if (failSave) throw new Error('fixture-write-failed');
       patches.push(args.patch);
@@ -114,6 +128,19 @@ try {
   const { getState } = await import('../app/ui/js/main.js');
   for (let i=0; i<100 && !listeners.has('deeplink://navigate'); i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.ok(listeners.has('settings://changed'), 'every window must subscribe to shared settings');
+  if (initialPlacementCommand) {
+    assert.ok(listeners.has('engine://tick'), 'initial placement failure must not prevent live subscriptions');
+    const tick = { payload: { snapshots: [], grand_total: { tokens24h: 0 } } };
+    assert.equal(placementAttempts, 1, 'the initial placement was attempted');
+    await listeners.get('ui://visibility')({ payload: false });
+    await listeners.get('engine://tick')(tick);
+    assert.equal(placementAttempts, 1, 'a hidden window must not retry placement');
+    await listeners.get('ui://visibility')({ payload: true });
+    await listeners.get('engine://tick')(tick);
+    assert.equal(placementAttempts, 2, 'the next visible tick retries the failed startup placement');
+    await listeners.get('engine://tick')(tick);
+    assert.equal(placementAttempts, 2, 'successful placement must end startup retries');
+  }
   if (process.env.TEST_NAVIGATION_SHELL === 'workbench') {
     // 快捷导航只在 workbench 壳里挂（views.js renderWorkbench → bindQuickNavigation）。
     // 断言它的部件确实是从产品写进 dialog 的标记里解析出来的，桩不许退化成「任意选择器给个空壳」。
@@ -168,6 +195,24 @@ try {
   assert.equal(getState().settings.cpu_threshold, 24);
   assert.equal(control.value, 24);
   assert.ok(notices.at(-1).includes('fixture-write-failed'), 'save failure must be visible, without appendChild string errors');
+  let moveSidebar;
+  const side = { dataset: { set: 'sidebar_edge' }, tagName: 'SELECT', value: 'left',
+    closest: () => row, addEventListener: (_, handler) => { moveSidebar = handler; } };
+  const settingsPatchCount = patches.length;
+  failSave = false;
+  document.querySelector = selector => selector === '[data-settings-root]' ? { querySelectorAll: () => [side] } : null;
+  bindSettings();
+  await moveSidebar();
+  assert.equal(patches.length, settingsPatchCount, 'sidebar preference must not be pre-saved through patch_settings');
+  assert.equal(settings.sidebar_edge, 'right', 'failed sidebar placement must retain the stored preference');
+  assert.equal(side.value, 'right', 'failed sidebar placement restores the displayed preference');
+  failSidebar = false;
+  side.value = 'left';
+  await moveSidebar();
+  assert.equal(settings.sidebar_edge, 'left', 'the dedicated command stores the preference once');
+  assert.equal(getState().settings.sidebar_edge, 'left', 'accepted sidebar placement updates the displayed preference');
+  assert.equal(sidebarWrites, 2, 'one dedicated call per click');
+  assert.equal(patches.length, settingsPatchCount);
   await listeners.get('ui://visibility')({ payload: false });
   assert.equal(getState().windowVisible, false);
   let hiddenDomReads = 0;

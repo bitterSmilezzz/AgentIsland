@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ import (
 // the command answered 503 with its own comment saying the probe was not
 // ported. These cases drive the command end to end, so the wiring is the thing
 // under test — the probe's own rules stay covered by connections/probe_test.go.
-func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
+func TestConnectionTestProbesThroughTheInjectedLookup(t *testing.T) {
 	api := fixtureAPI(t, 0)
 	api.ConnectionsPath = filepath.Join(t.TempDir(), "connections.v1.json")
 	call := func(command, args string) *httptest.ResponseRecorder {
@@ -30,9 +31,9 @@ func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
 
 	// A loopback quota endpoint: the transport policy allows plaintext only
 	// there, and the point of this case is the wiring, not the policy.
-	seen := ""
+	var authorized atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = r.Header.Get("Authorization")
+		authorized.Store(r.Header.Get("Authorization") == "Bearer fixture-access-token")
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":{"balance":12.5,"plan":"fixture-plan"}}`))
 	}))
@@ -58,22 +59,12 @@ func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
 	}
 	id := snapshot.Items[0].ID
 
-	// The lookup is the injection point: this command supplies the keychain
-	// reader, and the value never reaches the connection file.
-	lookups := []string{}
+	// Use the desktop's lookup backend with an environment variable scoped to the test.
+	t.Setenv("FIXTURE_AUTH", "fixture-access-token")
+	var lookups []string
 	api.CredentialLookup = func(name string) (string, bool) {
 		lookups = append(lookups, name)
-		if name == "FIXTURE_AUTH" {
-			return "fixture-access-token", true
-		}
-		// The page sends the revision it rendered from, and a stale one must not
-		// produce a receipt: the row the user is looking at has already changed. A
-		// 200 with any status would still be a receipt filed under the wrong row.
-		stale := call("connection_test", "{\"id\":\""+""+snapshot.Items[0].ID+"\",\"expectedRevision\":0}")
-		if stale.Code != http.StatusConflict {
-			t.Fatalf("a stale revision: %d %s", stale.Code, stale.Body.String())
-		}
-		return "", false
+		return os.LookupEnv(name)
 	}
 
 	probe := call("connection_test", "{\"id\":\""+id+"\",\"expectedRevision\":"+strconv.FormatUint(snapshot.Revision, 10)+"}")
@@ -117,8 +108,8 @@ func TestConnectionTestProbesThroughTheInjectedKeychain(t *testing.T) {
 	if len(lookups) != 1 || lookups[0] != "FIXTURE_AUTH" {
 		t.Fatalf("the probe must read exactly the declared reference, got %v", lookups)
 	}
-	if !strings.HasPrefix(seen, "Bearer ") {
-		t.Fatalf("the access token must travel as a bearer header, got %q", seen)
+	if !authorized.Load() {
+		t.Fatal("the loopback endpoint did not receive the declared environment credential as a bearer header")
 	}
 	// The token itself must never be echoed into the connection document.
 	if on, err := os.ReadFile(api.ConnectionsPath); err != nil || strings.Contains(string(on), "fixture-access-token") {

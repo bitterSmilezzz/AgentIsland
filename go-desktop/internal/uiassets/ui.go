@@ -122,6 +122,7 @@ type API struct {
 	Window          WindowControl
 	Workbench       WindowControl
 	Frames          FrameControl
+	FrameShell      string
 	Login           LoginControl
 	LayoutAccess    LayoutAccess
 	Layout          *layout.Store
@@ -1200,36 +1201,24 @@ func (a *API) invoke(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid shell arguments")
 			return
 		}
-		store := settings.NewStore(a.SettingsDir)
-		current := store.Load()
-		patch := map[string]json.RawMessage{}
-		if request.Cmd == "set_shell_mode" {
-			encoded, _ := json.Marshal(strings.ToLower(arguments.Mode))
-			patch["shell_mode"] = encoded
-		} else {
+		if request.Cmd == "set_sidebar_edge" {
 			encoded, _ := json.Marshal(arguments.Edge)
-			patch["sidebar_edge"] = encoded
-		}
-		next, err := current.Patch(patch)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			next, err := a.updateSidebarPlacement(map[string]json.RawMessage{"sidebar_edge": encoded})
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, next.SidebarEdge)
+			a.Events.broadcast("settings://changed", next)
 			return
 		}
-		if err := store.Save(next); err != nil {
+		encoded, _ := json.Marshal(strings.ToLower(arguments.Mode))
+		next, err := a.saveSetting(map[string]json.RawMessage{"shell_mode": encoded})
+		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if request.Cmd == "set_shell_mode" {
-			writeJSON(w, next.ShellMode)
-		} else {
-			if a.Frames != nil {
-				if err := a.placeSidebarFrame(); err != nil {
-					writeError(w, http.StatusInternalServerError, err.Error())
-					return
-				}
-			}
-			writeJSON(w, next.SidebarEdge)
-		}
+		writeJSON(w, next.ShellMode)
 	case "prompts_list", "prompt_save", "prompt_remove":
 		if a.PromptsLibrary == "" {
 			writeError(w, http.StatusServiceUnavailable, "prompt library is not configured")

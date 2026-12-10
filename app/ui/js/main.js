@@ -34,6 +34,18 @@ import { isSidebar, isWorkbench, SHELL } from './shell.js';
 let windowVisible = true;
 let refreshVisibleWindow = () => {};
 
+// A native screen may not be ready at boot. Keep the shell and its subscriptions
+// alive, then retry placement on visible ticks until the bridge can place it.
+function retryInitialPlacement(place) {
+  let pending = true;
+  return async () => {
+    if (!pending) return;
+    pending = false;
+    try { await place(); }
+    catch { pending = true; }
+  };
+}
+
 const $root = () => document.getElementById('root');
 
 /** 把工作台窗口叫到前面。深链与托盘共用这一条。 */
@@ -55,11 +67,15 @@ export const getState = () => state;
 export const setState = (patch) => Object.assign(state, patch);
 
 export async function saveSettings(patch) {
-  const settings = await invoke('patch_settings', { patch });
-  state.settings = settings;
+  if (Object.keys(patch).length === 1 && Object.hasOwn(patch, 'sidebar_edge')) {
+    const sidebar_edge = await invoke('set_sidebar_edge', { edge: String(patch.sidebar_edge) });
+    state.settings = { ...state.settings, sidebar_edge };
+  } else {
+    state.settings = await invoke('patch_settings', { patch });
+  }
   draftGuard.saved(patch);
   updateWorkbenchDraftStatus();
-  return settings;
+  return state.settings;
 }
 
 // MARK: 主题
@@ -358,7 +374,8 @@ async function boot() {
     return;
   }
   if (isSidebar()) {
-    await invoke('place_sidebar').catch(() => {});
+    const placeSidebar = retryInitialPlacement(() => invoke('place_sidebar'));
+    await placeSidebar();
     // 启动路由也认（与灵动岛同一条约定：`--route=provider` 这类参数由托盘/命令行走）。
     // 侧边栏原先不认它，于是「用一个参数直接开到某一页」在两种形态下行为不一致。
     if (state.bootRoute) state.route = state.bootRoute;
@@ -380,6 +397,7 @@ async function boot() {
     await listen('engine://tick', (e) => {
       state.engine = e.payload;
       if (!windowVisible) return;
+      void placeSidebar();
       // **只有「实时列表」这一页随推送重画**。分析页、档位页是「进来时渲染一次」：
       // 每 2 秒重画一次会把它们打回「加载中」，档位页还会把用户正在填的表单冲掉
       // （同一个坑在分析页上也踩过一次）。
@@ -429,15 +447,20 @@ async function boot() {
   // 空白界面那件事查了十几轮还查不到，正是因为「启动走到哪一步」根本看不见。
   invoke('log_from_ui', { message: 'island boot：窄条已渲染' }).catch(() => {});
 
-  const size = sliverSize(state.settings.dock_edge);
-  await invoke('place_island', { width: size.w, height: size.h });
-  invoke('log_from_ui', { message: 'island boot：place_island 已返回' }).catch(() => {});
+  const placeSliver = retryInitialPlacement(async () => {
+    const size = sliverSize(state.settings.dock_edge);
+    await invoke('place_island', { width: size.w, height: size.h });
+    invoke('log_from_ui', { message: 'island boot：place_island 已返回' }).catch(() => {});
+  });
+  await placeSliver();
 
   refreshVisibleWindow = () => { applyLayout(); scheduleRender(); };
   // 引擎推送
   await listen('engine://tick', (e) => {
     state.engine = e.payload;
-    if (windowVisible) scheduleRender();
+    if (!windowVisible) return;
+    if (!state.expanded) void placeSliver();
+    scheduleRender();
   });
   await listen('tray://toggle', () => (state.expanded ? collapse() : expand()));
   await subscribeNavigation(async (e) => {

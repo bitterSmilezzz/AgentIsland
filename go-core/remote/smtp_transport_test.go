@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"agentisland.local/core/render"
+	"agentisland.local/core/settings"
 )
 
 const smtpFixtureHost = "smtp.fixture.test"
@@ -130,6 +131,127 @@ func TestSMTPReturnsRetryableFailureWhenServerStopsResponding(t *testing.T) {
 	}
 }
 
+func TestSMTPRejectionKeepsRecipientAndContentVerdictsDistinct(t *testing.T) {
+	cases := []struct {
+		name   string
+		atData bool
+		want   DeliveryState
+	}{
+		{name: "recipient 550", want: DeliveryBounced},
+		{name: "content 554", atData: true, want: DeliveryUnknown},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			transport, _, serverResult := startSMTPFixture(t, func(connection *tls.Conn) error {
+				reader, err := smtpFixtureAtRecipient(connection)
+				if err != nil {
+					return err
+				}
+				reply := "550 recipient refused\r\n"
+				if test.atData {
+					if _, err := io.WriteString(connection, "250 recipient accepted\r\n"); err != nil {
+						return err
+					}
+					if line, err := reader.ReadLine(); err != nil || line != "DATA" {
+						return fmt.Errorf("SMTP fixture expected DATA: %v", err)
+					}
+					reply = "554 content refused\r\n"
+				}
+				_, err = io.WriteString(connection, reply)
+				return err
+			})
+			n := newTestNotifier(func(request render.Request) outcome {
+				return transport.send(request, time.Now())
+			}, func(Channel) (string, bool) { return "fixture-value", true })
+			config := settings.ChannelConfig{
+				SMTPHost: smtpFixtureHost, SMTPPort: 465,
+				SMTPUser: "sender@example.test", SMTPTo: "recipient@example.test",
+			}
+			result := n.DispatchResult(testInputs(), testPolicy(), SmtpEmail, config, Presence{})
+			if err := <-serverResult; err != nil {
+				t.Fatal(err)
+			}
+			if result.Kind != ResultFailed || result.Tries != 1 {
+				t.Fatalf("an SMTP 5xx must fail once: %+v", result)
+			}
+			history := n.Recent()
+			if len(history) != 1 || history[0].Delivery != test.want || history[0].Accepted || history[0].DeliveryLabel != test.want.Label() {
+				t.Fatalf("delivery history did not preserve %s: %+v", test.want, history)
+			}
+		})
+	}
+}
+
+func TestSMTPRetryRequiresAnExplicitRefusalAfterData(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		firstReply   string
+		wantTries    int
+		wantDelivery DeliveryState
+	}{
+		{name: "lost final reply", wantTries: 1, wantDelivery: DeliveryUnknown},
+		{name: "explicit temporary refusal", firstReply: "451 temporarily refused\r\n", wantTries: 2, wantDelivery: DeliveryAccepted},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bodies := 0
+			n := newTestNotifier(func(request render.Request) outcome {
+				receivedBody := false
+				reply := test.firstReply
+				if bodies != 0 {
+					reply = "250 message accepted\r\n"
+				}
+				transport, _, serverResult := startSMTPFixture(t, func(connection *tls.Conn) error {
+					reader, err := smtpFixtureAtRecipient(connection)
+					if err != nil {
+						return err
+					}
+					if _, err := io.WriteString(connection, "250 recipient accepted\r\n"); err != nil {
+						return err
+					}
+					if line, err := reader.ReadLine(); err != nil || line != "DATA" {
+						return fmt.Errorf("SMTP fixture expected DATA: %v", err)
+					}
+					if _, err := io.WriteString(connection, "354 send the body\r\n"); err != nil {
+						return err
+					}
+					if _, err := reader.ReadDotBytes(); err != nil {
+						return fmt.Errorf("SMTP fixture expected a complete body: %w", err)
+					}
+					receivedBody = true
+					if reply == "" {
+						return nil // Drop the connection after receiving the body.
+					}
+					_, err = io.WriteString(connection, reply)
+					return err
+				})
+				out := transport.send(request, time.Now())
+				if err := <-serverResult; err != nil {
+					t.Fatal(err)
+				}
+				if receivedBody {
+					bodies++
+				}
+				return out
+			}, func(Channel) (string, bool) { return "fixture-value", true })
+			config := settings.ChannelConfig{
+				SMTPHost: smtpFixtureHost, SMTPPort: 465,
+				SMTPUser: "sender@example.test", SMTPTo: "recipient@example.test",
+			}
+			result := n.DispatchResult(testInputs(), testPolicy(), SmtpEmail, config, Presence{})
+			if result.Tries != test.wantTries || bodies != test.wantTries {
+				t.Fatalf("SMTP server received %d complete messages across %d attempts, want %d", bodies, result.Tries, test.wantTries)
+			}
+			history := n.Recent()
+			if len(history) != 1 || history[0].Delivery != test.wantDelivery || history[0].Accepted != (test.wantDelivery == DeliveryAccepted) {
+				t.Fatalf("SMTP history did not preserve %s: %+v", test.wantDelivery, history)
+			}
+			if test.wantDelivery == DeliveryUnknown && (result.Kind != ResultUnconfirmed || !strings.HasPrefix(result.Text, "未确认受理")) {
+				t.Fatalf("lost acknowledgement must stay unconfirmed: %q", result.Text)
+			}
+		})
+	}
+}
+
 func startSMTPFixture(t *testing.T, serve func(*tls.Conn) error) (smtpTransport, render.Request, <-chan error) {
 	t.Helper()
 	return startSMTPFixtureWith(t, serve, nil)
@@ -191,12 +313,12 @@ func startSMTPFixtureWith(t *testing.T, serve func(*tls.Conn) error, shape func(
 	return transport, request, finished
 }
 
-func serveSMTPFixture(connection *tls.Conn, silentAfterRecipient bool) error {
+func smtpFixtureAtRecipient(connection *tls.Conn) (*textproto.Reader, error) {
 	if err := connection.Handshake(); err != nil {
-		return fmt.Errorf("SMTP fixture TLS handshake: %w", err)
+		return nil, fmt.Errorf("SMTP fixture TLS handshake: %w", err)
 	}
 	if connection.ConnectionState().ServerName != smtpFixtureHost {
-		return errors.New("SMTP client did not send the configured server name in TLS")
+		return nil, errors.New("SMTP client did not send the configured server name in TLS")
 	}
 	reader := textproto.NewReader(bufio.NewReader(connection))
 	for _, step := range []struct{ reply, command string }{
@@ -206,13 +328,21 @@ func serveSMTPFixture(connection *tls.Conn, silentAfterRecipient bool) error {
 		{"250 sender accepted", "RCPT TO:<recipient@example.test>"},
 	} {
 		if _, err := io.WriteString(connection, step.reply+"\r\n"); err != nil {
-			return err
+			return nil, err
 		}
 		line, err := reader.ReadLine()
 		if err != nil || !strings.HasPrefix(line, step.command) {
 			// Log the expected command only. An unexpected line may contain AUTH data.
-			return fmt.Errorf("SMTP fixture expected %q: %v", step.command, err)
+			return nil, fmt.Errorf("SMTP fixture expected %q: %v", step.command, err)
 		}
+	}
+	return reader, nil
+}
+
+func serveSMTPFixture(connection *tls.Conn, silentAfterRecipient bool) error {
+	reader, err := smtpFixtureAtRecipient(connection)
+	if err != nil {
+		return err
 	}
 	if silentAfterRecipient {
 		if _, err := reader.ReadLine(); !errors.Is(err, io.EOF) {

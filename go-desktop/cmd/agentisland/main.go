@@ -193,21 +193,16 @@ func main() {
 		os.Exit(2)
 	}
 	api := &uiassets.API{Store: *store, BootRoute: *route, TodosDir: *todosDir, SettingsDir: *settingsDir, PromptsLibrary: *promptsLibrary, WorkspacesPath: *workspacesStore, ConnectionsPath: *connectionsStore, LayoutRulesPath: *layoutRules, LayoutJournalPath: *layoutJournal, TasksPath: *tasksStore, ChiefResourcesPath: *chiefResourcesStore, ProviderDir: *providerDir, ExportDir: *exportDir, InstructionBackupsDir: *instructionBackupsDir, CodexHome: *codexHome, AgentHome: *agentHome, ClaudeHome: *claudeHome, Version: currentVersion()}
-	// The connection probe borrows the keychain reader the notification path
-	// already uses: one credential backend, not a second convention for the
-	// same namespace.
-	// A connection credential reference is an environment variable name — the
-	// schema refuses any other kind — so the probe reads the process
-	// environment. Reading the keychain here would look correct and never
-	// resolve a stored reference.
-	api.CredentialLookup = func(name string) (string, bool) { return os.LookupEnv(name) }
+	// Connection credential references name variables in the desktop process environment.
+	api.CredentialLookup = os.LookupEnv
 	if *receipt {
 		api.OnSnapshot = func(tasks int) {
 			fmt.Printf("UI_RECEIPT {\"command\":\"schedule_snapshot\",\"tasks\":%d}\n", tasks)
 		}
 	}
 
-	app := application.New(desktopApplicationOptions(api, api.TaskEvents))
+	options := desktopApplicationOptions(api)
+	app := application.New(options)
 	app.Window.NewWithOptions(shellWindowOptions(*shell))
 	api.Window = wailsWindow{app: app, name: *shell}
 	api.Workbench = wailsWindow{app: app, name: "workbench"}
@@ -230,6 +225,7 @@ func main() {
 		api.ProjectPicker = newSkillPicker(app, *shell)
 	}
 	api.Frames = wailsFrames{app: app, name: *shell}
+	api.FrameShell = *shell
 	api.LaunchSession = launchSession
 	api.Demo = *demo || *motionSmoke
 	api.Expand = *expand || *motionSmoke
@@ -273,10 +269,8 @@ func main() {
 	}
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		// Run returning an error means the platform loop never reached the
-		// shutdown hook, so the ledger is closed here too. os.Exit skips deferred
-		// work, which is why this cannot be a defer.
-		closeNotifyLedger(api.TaskEvents)
+		// Run can fail before Wails calls the shutdown hook.
+		options.OnShutdown()
 		os.Exit(1)
 	}
 }

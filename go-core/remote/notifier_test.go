@@ -142,6 +142,32 @@ func TestNotifierAcceptedRecordsAndThrottles(t *testing.T) {
 	}
 }
 
+func TestNotifierUnconfirmedAcceptanceBreaksTheKnownFailureStreak(t *testing.T) {
+	result := outcome{text: "connection failure before submission"}
+	n := newTestNotifier(func(render.Request) outcome { return result }, func(Channel) (string, bool) { return "", false })
+	dispatch := func() Result {
+		return n.DispatchResult(testInputs(), testPolicy(), CustomHTTP, testConfig(), Presence{})
+	}
+	for i := 1; i < EscalateAfterFailures; i++ {
+		dispatch()
+	}
+	result = outcome{acceptanceUnknown: true, text: "final acknowledgement missing"}
+	if got := dispatch(); got.Kind != ResultUnconfirmed || got.Tries != 1 || len(n.Escalations()) != 0 {
+		t.Fatalf("unconfirmed acceptance escalated as a definite failure: %+v, escalations: %v", got, n.Escalations())
+	}
+	result = outcome{text: "connection failure before submission"}
+	for i := 1; i < EscalateAfterFailures; i++ {
+		dispatch()
+	}
+	if got := n.Escalations(); len(got) != 0 {
+		t.Fatalf("failures separated by an unconfirmed receipt must not form a streak: %v", got)
+	}
+	dispatch()
+	if got := n.Escalations(); len(got) != 1 || got[0] != string(CustomHTTP) {
+		t.Fatalf("consecutive definite failures stopped escalating: %v", got)
+	}
+}
+
 func TestNotifierRetriesTemporaryFailureAndEscalates(t *testing.T) {
 	sequence := []outcome{{text: "connection reset"}, {accepted: true}}
 	index := 0

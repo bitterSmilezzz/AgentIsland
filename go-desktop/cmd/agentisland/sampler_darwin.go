@@ -205,7 +205,7 @@ func (s *processSampler) bindEventQueue(queue *events.Queue) {
 			}
 			event.Target = agents.Resolve(profile, source)
 		}
-		if err := queue.Push(event); err == nil && s.notifyOutbound != nil {
+		if added, err := queue.Enqueue(event); err == nil && added && s.notifyOutbound != nil {
 			s.notifyOutbound(event)
 		}
 	}

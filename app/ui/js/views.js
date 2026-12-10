@@ -2074,7 +2074,6 @@ export function bindSettings() {
       try {
         await saveSettings({ [key]: value });
         if (key === 'shell_mode') await invoke('set_shell_mode', { mode: String(value) });
-        if (key === 'sidebar_edge') await invoke('set_sidebar_edge', { edge: String(value) });
         if (field.type === 'number') el.value = st.settings[key];
         // 形态 / 外观 / 紧凑 / 微细条 / 贴边：五件都走同一条布局通道
         if (key === 'appearance' || key === 'compact_view' || key === 'dock_edge') {

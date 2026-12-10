@@ -12,15 +12,15 @@ import (
 // them differently.
 func TestBounceIsARecipientVerdictNotATransportFailure(t *testing.T) {
 	cases := []struct {
-		stage string
+		stage smtpStage
 		code  int
 		want  bool
 	}{
-		{"RCPT", 550, true},
-		{"RCPT", 551, true},
-		{"DATA", 554, false},
-		{"RCPT", 450, false},
-		{"MAIL", 552, false},
+		{smtpStageRecipient, 550, true},
+		{smtpStageRecipient, 551, true},
+		{smtpStageContent, 554, false},
+		{smtpStageRecipient, 450, false},
+		{smtpStageSender, 552, false},
 	}
 	for _, c := range cases {
 		out := smtpFailure(c.stage, &textproto.Error{Code: c.code})

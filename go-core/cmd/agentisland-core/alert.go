@@ -32,7 +32,8 @@ type alertAnswer struct {
 	Delivered bool `json:"delivered"`
 	// Delivery is the notifier's own answer, in its own words, including why it
 	// declined. Empty when nothing was attempted.
-	Delivery string `json:"delivery,omitempty"`
+	Delivery       string            `json:"delivery,omitempty"`
+	DeliveryStatus remote.ResultKind `json:"delivery_status,omitempty"`
 	// Attempted separates "sent and accepted" from "the gate said no": delivered
 	// stays false for both, and a reader needs the difference.
 	Attempted bool `json:"attempted"`
@@ -107,7 +108,7 @@ func runGatewayAlert(args []string) int {
 		out.DedupKey = gateway.AlertKey(threshold, windowStart)
 	}
 	if command == "fire" && evaluation.Fired && out.EventKind != "" && *settingsDir != "" {
-		code := fireAlert(&out, threshold, evaluation, *stateDir, *settingsDir, *channel, *presence, *nowMS, windowStart)
+		code := fireAlert(&out, threshold, *stateDir, *settingsDir, *channel, *presence, *nowMS, windowStart, remote.NewNotifier().DispatchResult)
 		if code != 0 {
 			return code
 		}
@@ -149,7 +150,9 @@ func evaluateAlert(stateDir string, threshold gateway.Threshold, nowMS, windowMS
 // (quiet hours, someone at the keyboard, throttle) is a successful run that
 // chose not to send, and saying otherwise would make every quiet night look
 // like a broken cron job.
-func fireAlert(out *alertAnswer, threshold gateway.Threshold, evaluation gateway.Evaluation, stateDir, settingsDir, channelName, presenceMode string, nowMS, windowStart int64) int {
+type alertDispatch func(render.Inputs, settings.Policy, remote.Channel, settings.ChannelConfig, remote.Presence) remote.Result
+
+func fireAlert(out *alertAnswer, threshold gateway.Threshold, stateDir, settingsDir, channelName, presenceMode string, nowMS, windowStart int64, dispatch alertDispatch) int {
 	lock, held, err := alertstate.Acquire(stateDir, time.UnixMilli(nowMS))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gateway: alert lock:", err)
@@ -187,7 +190,7 @@ func fireAlert(out *alertAnswer, threshold gateway.Threshold, evaluation gateway
 		presenceSignals = remote.PresenceSignals()
 	}
 	out.Attempted = true
-	delivery := remote.NewNotifier().DispatchResult(
+	delivery := dispatch(
 		render.Inputs{AgentID: "gateway-alert", AgentName: "AgentIsland 网关", Kind: out.EventKind, Message: &out.Message},
 		loaded.RemotePolicy,
 		remote.Channel(channel),
@@ -195,12 +198,12 @@ func fireAlert(out *alertAnswer, threshold gateway.Threshold, evaluation gateway
 		presenceSignals,
 	)
 	out.Delivery = delivery.Text
+	out.DeliveryStatus = delivery.Kind
 	out.Delivered = delivery.Kind == remote.ResultAccepted
 	switch delivery.Kind {
-	case remote.ResultAccepted, remote.ResultGated, remote.ResultUnconfigured:
-		// Accepted, or a gate said no. Either way this window has been handled:
-		// retrying a declined alert would route around the user's switch, and
-		// retrying an accepted one would send a duplicate.
+	case remote.ResultAccepted, remote.ResultUnconfirmed, remote.ResultGated, remote.ResultUnconfigured:
+		// Keep the window closed after a gate declines or the remote could have
+		// accepted the alert. Only a known failed send leaves it eligible.
 		state.Add(gateway.RuleString(threshold), windowStart, nowMS)
 		if err := state.Save(stateDir, time.UnixMilli(nowMS)); err != nil {
 			fmt.Fprintln(os.Stderr, "gateway: alert state:", err)

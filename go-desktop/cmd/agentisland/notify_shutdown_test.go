@@ -1,9 +1,11 @@
 package main
 
 import (
-	"encoding/json"
+	"bytes"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,147 +13,98 @@ import (
 	"agentisland.local/desktop/internal/uiassets"
 )
 
-// TestDesktopOptionsCloseTheLedgerOnExit is the anchor for the graceful path.
-//
-// The defect it pins is an absence, not a wrong value: the windowed process
-// enabled notification persistence and never closed it, so the ledger was only
-// ever saved by the asynchronous worker and the exit path had no bounded flush
-// at all. Asserting the hook exists is therefore the point — a test of the
-// helper alone passed while the process registered nothing.
 func TestDesktopOptionsCloseTheLedgerOnExit(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notify-ledger.json")
+	api := &uiassets.API{}
+	// Match main: Wails receives its options before the queue is initialized.
+	options := desktopApplicationOptions(api)
+	if options.OnShutdown == nil {
+		t.Fatal("desktop options did not register a shutdown hook")
+	}
 	queue := events.NewQueue()
+	api.TaskEvents = queue
+	path := filepath.Join(t.TempDir(), "notify-ledger.json")
 	if err := queue.EnablePersistence(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Push(events.Event{ID: "exit-01", AgentID: "codex", EventType: "completed", Timestamp: 1}); err != nil {
+	t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+	if err := queue.Push(events.Event{ID: "before-exit", AgentID: "codex", EventType: "completed"}); err != nil {
 		t.Fatal(err)
 	}
-	// The worker is not given time to publish before the hook runs: the hook has
-	// to finish the write itself. Waiting first would let a hook that does
-	// nothing still look correct.
-	options := desktopApplicationOptions(&uiassets.API{TaskEvents: queue}, queue)
-	if options.OnShutdown == nil {
-		t.Fatal("the application options register no shutdown hook: the ledger is never closed on exit")
-	}
-	before := queue.PersistenceStatus().SavedGeneration
+	generation := queue.PersistenceStatus().Generation
 
 	options.OnShutdown()
 
-	pending := readPendingForTest(t, path)
-	if !pendingHas(pending, "exit-01", "completed") {
-		t.Fatalf("the event pushed before exit is not on disk: %v", pending)
+	if err := queue.Push(events.Event{ID: "after-exit", AgentID: "codex", EventType: "completed"}); err != nil {
+		t.Fatal(err)
 	}
 	status := queue.PersistenceStatus()
-	if status.SavedGeneration <= before || status.SavedGeneration != status.Generation {
-		t.Fatalf("shutdown did not publish the last snapshot: %+v", status)
+	if status.Generation != generation {
+		t.Fatalf("the shutdown hook left the production queue accepting ledger snapshots: generation %d, want %d", status.Generation, generation)
 	}
-	if status.Pending {
-		t.Fatalf("shutdown returned with a snapshot still pending: %+v", status)
+	if status.Pending || status.SavedGeneration != generation {
+		t.Fatalf("the pre-shutdown snapshot did not finish saving: %+v", status)
+	}
+
+	reopened := events.NewQueue()
+	if err := reopened.EnablePersistence(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { reopened.ClosePersistence(time.Second) })
+	event, pending, _ := reopened.Snapshot()
+	if event == nil || event.ID != "before-exit" || event.EventType != "completed" || pending != 0 {
+		t.Fatalf("reopened ledger must contain only the event received before shutdown: event=%+v pending=%d", event, pending)
 	}
 }
 
-// TestShutdownClosesInsteadOfOnlyFlushing pins the difference between the two
-// available calls, which is not cosmetic. FlushPersistence waits for the
-// snapshot already handed to the worker and leaves persistence live, so a late
-// producer can still enqueue and publish while the process is tearing down.
-// ClosePersistence sets stopping first, and the write boundary refuses further
-// snapshots. An event pushed after the hook must therefore never reach the file.
-//
-// Replacing ClosePersistence with FlushPersistence compiles and keeps every
-// other assertion green; only this one goes red, because the late event lands.
-func TestShutdownClosesInsteadOfOnlyFlushing(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notify-ledger.json")
+func TestDesktopOptionsShutdownReportsLedgerPublishFailure(t *testing.T) {
+	api := &uiassets.API{}
+	options := desktopApplicationOptions(api)
+	if options.OnShutdown == nil {
+		t.Fatal("desktop options did not register a shutdown hook")
+	}
 	queue := events.NewQueue()
+	api.TaskEvents = queue
+	path := filepath.Join(t.TempDir(), "notify-ledger.json")
 	if err := queue.EnablePersistence(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Push(events.Event{ID: "before-exit", AgentID: "codex", EventType: "attention", Timestamp: 1}); err != nil {
+	t.Cleanup(func() { queue.ClosePersistence(time.Second) })
+
+	// Occupy the destination after enabling persistence so the worker fails
+	// at publication rather than rejecting the ledger during startup.
+	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	closeNotifyLedger(queue)
+	if err := queue.Push(events.Event{ID: "before-exit", AgentID: "codex", EventType: "completed"}); err != nil {
+		t.Fatal(err)
+	}
 
-	// A refused push is not the failure being tested: the queue may legitimately
-	// accept the event into memory. What must not happen is that event reaching
-	// the ledger after shutdown.
-	if err := queue.Push(events.Event{ID: "after-exit", AgentID: "codex", EventType: "attention", Timestamp: 2}); err != nil {
-		t.Logf("push after shutdown refused: %v", err)
+	var shutdownLog bytes.Buffer
+	previousOutput := log.Writer()
+	log.SetOutput(&shutdownLog)
+	t.Cleanup(func() { log.SetOutput(previousOutput) })
+	options.OnShutdown()
+
+	status := queue.PersistenceStatus()
+	if status.Generation != 1 || status.AttemptedGeneration != 1 || status.SavedGeneration != 0 || status.Pending || status.Failures != 1 || status.Blocked {
+		t.Fatalf("shutdown did not finish the failed publication: %+v", status)
 	}
-	// Poll instead of sleeping once: a live worker publishes within milliseconds,
-	// so watching the file for a bounded window distinguishes "never written" from
-	// "not written yet" without depending on one scheduling moment.
-	deadline := time.Now().Add(300 * time.Millisecond)
-	for {
-		if pendingHas(readPendingForTest(t, path), "after-exit", "attention") {
-			t.Fatal("an event accepted after shutdown reached the ledger: persistence was flushed but not closed")
-		}
-		if time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !pendingHas(readPendingForTest(t, path), "before-exit", "attention") {
-		t.Fatalf("the pre-shutdown event is missing from the ledger: %v", readPendingForTest(t, path))
+	if !strings.Contains(shutdownLog.String(), "notification ledger did not finish saving before shutdown") {
+		t.Fatal("shutdown returned without reporting the ledger publication failure")
 	}
 }
 
-// TestShutdownWithoutAPersistentQueueDoesNotBlock keeps a demo or motion run
-// from paying the timeout on every quit. ClosePersistence returns at once when
-// nothing enabled persistence, so a hang here would mean the guard reads the
-// wrong condition.
-func TestShutdownWithoutAPersistentQueueDoesNotBlock(t *testing.T) {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		closeNotifyLedger(events.NewQueue())
-	}()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("shutdown blocked on a queue that never enabled persistence")
+func TestDesktopOptionsShutdownWithoutPersistence(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		queue *events.Queue
+	}{
+		{name: "no queue"},
+		{name: "memory only", queue: events.NewQueue()},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := &uiassets.API{TaskEvents: test.queue}
+			desktopApplicationOptions(api).OnShutdown()
+		})
 	}
-}
-
-// TestShutdownHookIsNilSafe covers the other absence: a caller with no queue at
-// all. The queue's own timeout cannot bound waiting on nothing, so the guard has
-// to be the absence itself. The call is direct rather than wrapped in a goroutine
-// on purpose: dereferencing nil panics, and a panic belongs to this test, not to
-// a background goroutine that reports a naked process crash.
-func TestShutdownHookIsNilSafe(t *testing.T) {
-	if !closeNotifyLedger(nil) {
-		t.Fatal("a nil queue must report success: there is nothing to flush")
-	}
-}
-
-func pendingHas(pending []map[string]any, id, kind string) bool {
-	for _, entry := range pending {
-		if entry["id"] == id && entry["event_type"] == kind {
-			return true
-		}
-	}
-	return false
-}
-
-// readPendingForTest reads the raw pending entries rather than going through the
-// package's own reader: the question is what landed on disk, and that reader
-// turns a corrupt file into one error that says nothing about which events made
-// it. A missing file means nothing was written, which is an empty list, not an
-// unreadable one — the difference between those two is what the exit hook is
-// judged on.
-func readPendingForTest(t *testing.T, path string) []map[string]any {
-	t.Helper()
-	body, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		t.Fatalf("ledger unreadable after shutdown: %v", err)
-	}
-	var payload struct {
-		Pending []map[string]any `json:"pending"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		t.Fatalf("ledger is not json after shutdown: %v", err)
-	}
-	return payload.Pending
 }

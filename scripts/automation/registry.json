@@ -172,6 +172,7 @@
         "sup05.nativemotionres",
         "shell.functionalui",
         "shell.workbench",
+        "shell.sidebar",
         "sup05.deeplink.workbench",
         "sup05.deeplink.cold",
         "sup05.reducedmotion",
@@ -184,7 +185,7 @@
         "sup05.edgeshape"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线二十二项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。 窗口放置参数的数值解析（go-desktop/internal/uiassets/placement.go 的 numberArg）此前零断言，现由 automation.godesktoptests 的全树运行覆盖：缺键与 null 读作未提供、0 算已提供、非数字被拒。两处可编译变异各被拒。 多屏与选屏此前零断言（选择逻辑在 go-desktop/cmd/agentisland/frames.go，而测试用 fakeFrames 直接返回固定值）：现由 sup05.multiscreen 覆盖三种摆放模式与全部回落分支，三处可编译变异各被具体断言拒绝。真实屏幕枚举仍需图形会话验收。「快速中断」已由 sup05.islandmotion 补上（隔离副本把 interrupted 改成恒假即命中）；「无刘海」仍未覆盖：sup05.edgeshape 只钉住装饰用的贴边轮廓（四条边的镜像、半径与方向，两处变异各被拒），不是物理屏幕刘海的安全区，二者不是同一件事。故本条仍为 partial。",
+      "coverage_note": "partial — Go 主线二十三项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。 窗口放置参数的数值解析（go-desktop/internal/uiassets/placement.go 的 numberArg）此前零断言，现由 automation.godesktoptests 的全树运行覆盖：缺键与 null 读作未提供、0 算已提供、非数字被拒。两处可编译变异各被拒。 多屏与选屏此前零断言（选择逻辑在 go-desktop/cmd/agentisland/frames.go，而测试用 fakeFrames 直接返回固定值）：现由 sup05.multiscreen 覆盖三种摆放模式与全部回落分支，三处可编译变异各被具体断言拒绝。本机单屏隔离进程已用 AppKit 对拍工作区和缩放，逻辑工作区 1470×813、缩放 2 倍，外接屏模式回退到主屏。隔离内嵌界面已验正常冷启动时灵动岛和侧边栏首个落位命令取得可用工作区。多屏、无刘海和原生焦点仍需图形会话验收。「快速中断」已由 sup05.islandmotion 补上（隔离副本把 interrupted 改成恒假即命中）；「无刘海」仍未覆盖：sup05.edgeshape 只钉住装饰用的贴边轮廓（四条边的镜像、半径与方向，两处变异各被拒），不是物理屏幕刘海的安全区，二者不是同一件事。故本条仍为 partial。 BUG-090 修复暂时不可用的工作区被折成零的问题。桌面 HTTP 桥接拒绝此次落位，保留原生窗口几何。灵动岛与侧边栏保持启动并在可见的采样回合重试，成功后停止。go-desktop/internal/uiassets/placement_test.go 与 shell.functionalui、shell.sidebar 覆盖桌面拒绝和界面恢复。 已修正落位失败后偏好仍写盘（BUG-093）及设置侧栏位置误移动其他形态（BUG-094）。go-desktop/internal/uiassets/placement_test.go 核对工作区缺失、原生拒绝、设置发布失败及窗口形态。shell.functionalui 与 shell.sidebar 验证界面只调用侧栏专用保存入口。",
       "status": "partial"
     },
     "TASK-01": {
@@ -242,7 +243,7 @@
         "not01.shutdownflush"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 结构化 hook 由 not01.intakelatency 覆盖 HTTP handler 入口至成功入队的计时，含请求体读取、解码和写入锁等待。受控时钟构造 20 条独立入队事件，断言 nearest-rank p95 等于 1 秒，样本少于 20 条时报告未知。旧实现的隔离对照因漏计请求体读取而被拒。同毫秒提交的两条独立通知现在各自入队并记录样本（BUG-056）。进程级恢复由 not01.crashrecovery 覆盖，发布账本的子进程被强杀后重新加载账本并核对事件与身份。账本只接受单一 JSON 文档，并以持久化身份与待处理事件身份的并集核对上限。无效文件停写且保留原字节（BUG-086、BUG-087，go-core/events/persist_test.go）。not01.queuesoak 另测队列入口及同进程重开，不作为 HTTP 时延或进程崩溃的证据。退出路径的账本保存此前只存在于测试里（BUG-088）：生产入口只 EnablePersistence，全仓 ClosePersistence 的调用者全是测试，正常退出没有有界保存。现由 not01.shutdownflush 覆盖——断言 desktopApplicationOptions 构造出的 Options.OnShutdown 非空，并执行它核对退出前入队的事件确实落盘、SavedGeneration 追上 Generation、无残留 pending；同时钉住 Close 与 Flush 的差别（关闭后再入队的事件永不落盘）、无持久化队列与 nil 队列都不阻塞。五处可编译变异各命中不同断言。真实 GUI 退出的原生观测尚未取得。待验：真实 GUI 退出时账本落盘的原生观测。 尚需在真实来源与正常本机负载下核实提醒时延，Chief 分派的实际生产事件仍受 TASK-02 执行体约束。",
+      "coverage_note": "partial — Go 主线现有门禁：not01.attention 与 not01.latencyui（未知、样本不足、阈值边界、慢样本、丢弃、读取失败与只读刷新，后端链路由通知契约测试覆盖）；not01.ledgerorder 钉住账本发布顺序（并发保存不得让旧快照覆盖新快照，变异 1/1 变红，20 轮与 -race 通过，修复 BUG-034）；not01.identitycap 钉住身份表上限只有一处声明（淘汰判据与恢复校验共用 ledgerIdentityCap，变异 1/1 变红）；not01.ledgerresidue 钉住发布失败不留暂存文件（变异 1/1 变红）。Rust 侧 not01.ledgerrestart（重启后通知账本恢复）在 Go 侧已有等价实现：go-core/events/persist_test.go 覆盖恢复、坏文件保留、拒绝符号链接与未知 Agent、并发入队。Windows 已加入句柄级权限校验、重解析点拒绝和私有 ACL 暂存。amd64 与 arm64 核心库及账本测试已交叉编译。Windows 账本的 8 条用例覆盖 6 类契约，已由 47223390422 逐项判为 --- PASS、整份日志 --- SKIP 为 0：恢复、坏文件保留、链接拒绝、未知来源拒绝、并发入队、ACL、Everyone 授权拒绝与跨进程锁。判定步骤维持 TestNotifyLedger 前缀，今后每轮打印逐项结果。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各自走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每种类型用独立临时账本，一类不能替另一类作答。隔离变异把七类折叠为 completed 时，六个子用例分别报 must come back unchanged。同一轮还发现并修复 BUG-041（未知类型毒化账本）。 逐类断言已补：go-core/events/kindmatrix_test.go 的 TestEveryRegisteredKindSurvivesTheLedger 用表驱动子测试，对 completed、attention、question、failure、review、schedule、chief、costSpike 八类各走入队→Flush→重开→RestoredCount==1→快照头 EventType 一致，每类用独立临时账本。隔离变异把七类折叠为 completed 时，attention、costSpike、question、failure、review、schedule、chief 七个子用例全部报 must come back unchanged。同一轮修复 BUG-041：未知非空类型在 Push 被拒；无类型事件只留内存、不写入账本；恢复端仍按白名单拒绝空 event_type。三条判据各有回归，变异均命中预期断言。 L7 长时与背压已有门禁 not01.queuesoak：固定时长与速率驱动生产 push/ack 路径，全程断言待处理窗口不越界，结束后断言淘汰计数、身份不混淆、持久化未降级，并重开账本验证恢复；CI 默认 2 秒 200/s，可用环境变量拉长。本条不再列为待做。 结构化 hook 由 not01.intakelatency 覆盖 HTTP handler 入口至成功入队的计时，含请求体读取、解码和写入锁等待。受控时钟构造 20 条独立入队事件，断言 nearest-rank p95 等于 1 秒，样本少于 20 条时报告未知。旧实现的隔离对照因漏计请求体读取而被拒。同毫秒提交的两条独立通知现在各自入队并记录样本（BUG-056）。进程级恢复由 not01.crashrecovery 覆盖，发布账本的子进程被强杀后重新加载账本并核对事件与身份。账本只接受单一 JSON 文档，并以持久化身份与待处理事件身份的并集核对上限。无效文件停写且保留原字节（BUG-086、BUG-087，go-core/events/persist_test.go）。not01.queuesoak 另测队列入口及同进程重开，不作为 HTTP 时延或进程崩溃的证据。正常退出保存由 not01.shutdownflush 覆盖（BUG-088）。回归按生产顺序在构造 Options 后初始化队列，核对关闭后已提交的快照落盘、迟到事件不再推进账本代次。隔离无窗口进程已在本机走过 AppKit 终止，并回读到账本仅含退出前的合成事件。本机隔离进程的 AppKit 默认菜单经进程内 Cmd-Q 事件触发终止，已核对退出后账本可读。待验：真实来源到提醒的时延、Chief 分派源事件。",
       "status": "partial"
     },
     "GW-02": {
@@ -352,7 +353,7 @@
         "not02.delivery",
         "not02.latencyconsistency"
       ],
-      "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。**2026-12-03 核清「SMTP 服务端」这件事的两半**：同步的那一半**已有**验收——scripts/test-smtp-delivery.py 里的 MockSmtpServer 是真实本地 TCP 端点，跑完整 EHLO→AUTH→MAIL FROM→RCPT TO→DATA→QUIT 序列，并区分 5xx 永久拒绝与 4xx 可重试。因此「SMTP 服务端」不是缺口。**核实后仍存在的缺口（SMTP TLS 与超时已在 2026-12-04 补齐，故下列四项）**：① **异步 DSN 退信**——真实 MTA 在事后把退信通知发回来，需要另一个常驻接收端，是独立子系统（本构建明确收不到：go-core/remote/notifier.go 的注释写明 which this build cannot receive；go-core/remote/bounce_test.go 钉着「退信是收件人判决、不是传输失败」「投递标签从不声称送达」）。② **模板细则**——邮件**类别已由需求基线给出**（docs/spec/需求.md 第 39 行写明「事件邮件、失败、摘要/报告」三类），缺的是每类的触发条件、模板内容与逐类验收细则；矩阵只有「模板Unicode」一个场景 token，未细化到逐类。待做：异步 DSN 退信接收、模板细则、重复发送与撤销、合成收件箱到白名单真邮箱的送达验收。逐项核实结论：not02.smtp（scripts/test-smtp-delivery.py）只跑本地**明文** TCP 会话，覆盖 EHLO/AUTH、RFC 2047 主题、dot-stuffing 与 535/550/421 分类；go-core/remote/send_test.go 三个用例覆盖响应分类、业务回复与凭据不外漏。**SMTP TLS 与超时在 2026-12-04 已由 not02.smtptls 补上**（见下段），这两项不再是缺口。**2026-12-04 新增 not02.smtptls（465 隐式 TLS 与无响应超时）**：走生产路径 go-core/remote/send.go 的 smtpTransport，不再是 Python 镜像的明文会话。六个用例：生产构造器的三条锚（roots 为 nil 即系统信任根、timeout 等于 deliveryTimeout、deliveryTimeout 本身是 10s）；tlsConfig 的 MinVersion 为 TLS 1.2、ServerName 是配置 host、InsecureSkipVerify 为假且 RootCAs 即 transport.roots；只提供 TLS 1.0/1.1 的服务端在握手阶段被拒（实测服务端回报 client offered only unsupported versions）；回环随机端口上真正完成隐式 TLS、SNI、AUTH PLAIN 与 MAIL/RCPT/DATA 并读回 250；证书主机名不匹配时在 SMTP 之前就以「SMTP 连接失败」拒绝；RCPT 后静默的服务端让客户端按自己的预算返回可重试的「SMTP 收件人失败」，并断言耗时不低于预算且不高于 2s——低于夹具 4s 看门狗，证明是客户端预算生效而非服务端断开。变异 4/4 在隔离副本中被具体断言拒绝：MinVersion 降到 1.0、构造器改用自造信任根、读截止置零、tlsConfig 加 InsecureSkipVerify；编译失败与零用例的试作已弃用，不计入。范围：合成证书只在测试内作为信任根；未向真实邮箱发信、未用真实凭据、未运行 STARTTLS 或自签证书配置（ADR 0005 只走 465），也不证明送达。平台：**仅 darwin 实跑**，linux/windows 未运行，不能算三平台通过。**其余缺口**：重复发送与撤销——go-core/remote/notifier.go 的 AgentID|Kind 键是**节流**用途（claim 配 ThrottleSeconds），不是去重，而重复发送抑制与撤销都没有实现，也没有验收。白名单：全仓（go-core、go-desktop）检索 allowlist/白名单/Recipients 均无收件白名单实现，故「合成收件箱到白名单真邮箱」的送达链路不存在。",
+      "coverage_note": "partial — SMTP 协议端到端（not02.smtp：真实本地 TCP 会话验证 EHLO/AUTH/MAIL/RCPT/DATA、RFC 2047 Base64 中英文主题、dot-stuffing、535/550/421 分类）；投递状态三态（not02.delivery：unknown/accepted/bounced，bounced 取自 RCPT 阶段 5xx，标签不声称送达）。**2026-12-03 核清「SMTP 服务端」这件事的两半**：同步的那一半**已有**验收——scripts/test-smtp-delivery.py 里的 MockSmtpServer 是真实本地 TCP 端点，跑完整 EHLO→AUTH→MAIL FROM→RCPT TO→DATA→QUIT 序列，并区分 5xx 永久拒绝与 4xx 可重试。因此「SMTP 服务端」不是缺口。**核实后仍存在的缺口（SMTP TLS 与超时已在 2026-12-04 补齐，仍有待做项）**：① **异步 DSN 退信**——真实 MTA 在事后把退信通知发回来，需要另一个常驻接收端，是独立子系统（本构建明确收不到：go-core/remote/notifier.go 的注释写明 which this build cannot receive；go-core/remote/bounce_test.go 钉着「退信是收件人判决、不是传输失败」「投递标签从不声称送达」）。② **模板细则**——邮件**类别已由需求基线给出**（docs/spec/需求.md 第 39 行写明「事件邮件、失败、摘要/报告」三类），缺的是每类的触发条件、模板内容与逐类验收细则；矩阵只有「模板Unicode」一个场景 token，未细化到逐类。待做：异步 DSN 退信接收、模板细则、重复发送与撤销、合成收件箱到白名单真邮箱的送达验收。逐项核实结论：not02.smtp（scripts/test-smtp-delivery.py）只跑本地**明文** TCP 会话，覆盖 EHLO/AUTH、RFC 2047 主题、dot-stuffing 与 535/550/421 分类；go-core/remote/send_test.go 三个用例覆盖响应分类、业务回复与凭据不外漏。**SMTP TLS 与超时在 2026-12-04 已由 not02.smtptls 补上**（见下段），这两项不再是缺口。**2026-12-04 新增 not02.smtptls（465 隐式 TLS 与无响应超时）**：走生产路径 go-core/remote/send.go 的 smtpTransport，不再是 Python 镜像的明文会话。基础用例：生产构造器的三条锚（roots 为 nil 即系统信任根、timeout 等于 deliveryTimeout、deliveryTimeout 本身是 10s）；tlsConfig 的 MinVersion 为 TLS 1.2、ServerName 是配置 host、InsecureSkipVerify 为假且 RootCAs 即 transport.roots；只提供 TLS 1.0/1.1 的服务端在握手阶段被拒（实测服务端回报 client offered only unsupported versions）；回环随机端口上真正完成隐式 TLS、SNI、AUTH PLAIN 与 MAIL/RCPT/DATA 并读回 250；证书主机名不匹配时在 SMTP 之前就以「SMTP 连接失败」拒绝；RCPT 后静默的服务端让客户端按自己的预算返回可重试的「SMTP 收件人失败」，并断言耗时不低于预算且不高于 2s——低于夹具 4s 看门狗，证明是客户端预算生效而非服务端断开。变异 4/4 在隔离副本中被具体断言拒绝：MinVersion 降到 1.0、构造器改用自造信任根、读截止置零、tlsConfig 加 InsecureSkipVerify；编译失败与零用例的试作已弃用，不计入。范围：合成证书只在测试内作为信任根；未向真实邮箱发信、未用真实凭据、未运行 STARTTLS 或自签证书配置（ADR 0005 只走 465），也不证明送达。平台：**仅 darwin 实跑**，linux/windows 未运行，不能算三平台通过。**其余缺口**：重复发送与撤销——go-core/remote/notifier.go 的 AgentID|Kind 键是**节流**用途（claim 配 ThrottleSeconds），不是去重，跨投递调用的幂等与撤销仍待做。白名单：全仓（go-core、go-desktop）检索 allowlist/白名单/Recipients 均无收件白名单实现，故「合成收件箱到白名单真邮箱」的送达链路不存在。 本机回环 TLS 复现并修复两处生产问题：RCPT 550 同步拒绝原被记为未确认，现与 DATA 554 分开（BUG-091）。正文提交后最终回执丢失会重发完整邮件，现保留未确认受理并停止本次重试；明确 451 仍可重试（BUG-092）。两条由 not02.smtptls 覆盖。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -364,7 +365,7 @@
         "not05.normalize",
         "not05.retryafter"
       ],
-      "coverage_note": "partial — 通知策略与交付状态已落地并指向真实用例（not05.notifier）：渠道开关、静默时段、去重（并发共享一次发送）、节流、重试与永久／限流分类、故障升级（连续 3 次失败）、逐条具名抑制原因、交付三态分开（unknown／accepted／bounced，accepted 的 Label 固定为「已受理，未确认送达」，从不声称送达）；GUI 侧的策略配置入口已完成并已挂 remote 路由（app/ui/js/views.js 的 hydrateRemote）：九个事件开关、节流秒数、静默起止、只在人不在时发、无输入判定、渠道选择、发送测试、入队延迟诊断、高级模板与签名；发送记录（hydrateRemoteHistory）逐条显示 Go 侧给的 deliveryLabel，故障升级槽在高级设置之外可见——三处都刻意不把「已受理」说成「已送达」；明确不做：「收到／已读」两态无法追踪——现有平台不提供送达与已读回执（go-core/remote/view.go 的 Limitations 已写明「平台受理不代表手机收到或已读」），系统只声称已受理、不伪造；若要补这两态，须先接入提供已读回执的通道，属另一子系统；旧说明里的「通知中心页」属 NOT-01（即时事件与通知中心）范围，不在 NOT-05，已移出本需求。 通知凭据保存入口的参数约束由 not05.secretset 守护。缺少非空值时在进入通道校验前拒绝，删除继续由独立命令处理（BUG-045）。 通知策略的钳制边界此前只钉了下界（not05.normalize，2026-12-09 补）：上界、静默时段成对规则、其余字段不被改写，以及离开理由必须用钳制后的阈值，现各有断言。七处可编译变异全部变红。 计数更正：not05.normalize 实测 19 个 --- PASS（四个顶层用例 + 15 个子用例），提交信息里写的 20 个是笔误。 矩阵里「Retry-After」一格已由 not05.retryafter 覆盖（2026-12-10）：合法秒数进理由、非法值不编数字、429/503 仍是限流、400 带 Retry-After 也不改分类；三处变异各被具体断言拒绝。",
+      "coverage_note": "partial — 通知策略与交付状态已落地并指向真实用例（not05.notifier）：渠道开关、静默时段、去重（并发共享一次发送）、节流、重试与永久／限流分类、故障升级（连续 3 次失败）、逐条具名抑制原因、交付三态分开（unknown／accepted／bounced，accepted 的 Label 固定为「已受理，未确认送达」，从不声称送达）；GUI 侧的策略配置入口已完成并已挂 remote 路由（app/ui/js/views.js 的 hydrateRemote）：九个事件开关、节流秒数、静默起止、只在人不在时发、无输入判定、渠道选择、发送测试、入队延迟诊断、高级模板与签名；发送记录（hydrateRemoteHistory）逐条显示 Go 侧给的 deliveryLabel，故障升级槽在高级设置之外可见——三处都刻意不把「已受理」说成「已送达」；明确不做：「收到／已读」两态无法追踪——现有平台不提供送达与已读回执（go-core/remote/view.go 的 Limitations 已写明「平台受理不代表手机收到或已读」），系统只声称已受理、不伪造；若要补这两态，须先接入提供已读回执的通道，属另一子系统；旧说明里的「通知中心页」属 NOT-01（即时事件与通知中心）范围，不在 NOT-05，已移出本需求。 通知凭据保存入口的参数约束由 not05.secretset 守护。缺少非空值时在进入通道校验前拒绝，删除继续由独立命令处理（BUG-045）。 通知策略的钳制边界此前只钉了下界（not05.normalize，2026-12-09 补）：上界、静默时段成对规则、其余字段不被改写，以及离开理由必须用钳制后的阈值，现各有断言。七处可编译变异全部变红。 计数更正：not05.normalize 实测 19 个 --- PASS（四个顶层用例 + 15 个子用例），提交信息里写的 20 个是笔误。 矩阵里「Retry-After」一格已由 not05.retryafter 覆盖（2026-12-10）：合法秒数进理由、非法值不编数字、429/503 仍是限流、400 带 Retry-After 也不改分类；三处变异各被具体断言拒绝。 未确认受理与失败分开，未确认回执不计入连续确定失败。not05.notifier 已校正测试选择，包含节流、历史边界和故障升级等 TestNotifier 系列（BUG-096）。 采样历史比通知账本更早淘汰标识。采样适配器现仅转发队列首次入队的事件，消除两层窗口之间的重复发送（BUG-097，go-desktop/cmd/agentisland/sampler_test.go，由 automation.godesktoptests 执行）。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -406,7 +407,7 @@
         "gw01.probecommand",
         "gw01.plaintextgate"
       ],
-      "coverage_note": "partial — Go 两项门禁：gw01.refreshui（401 刷新三件套的表单映射与回填）与 gw01.connectionsui（真浏览器认证方案联动、提交体、余额只在回执带读数时渲染），另有 gw11.credential 覆盖凭据后端解析。Rust 侧的 gw01.authgate 是**认证探测**：对 loopback peer 做 RFC 6749 refresh_token 交换、按用户声明的端点与 JSON 路径提取额度、明文远程端点在保存期即拒绝，并证明门禁能拒变异。Go 侧只有表单层，没有探测入口。**核实更正（2026-12-09）：这一条此前写成待做是过期的。** 设置界面的「读取状态」按钮早就在 app/ui/js/connections-page.js 里存在（data-connection-test → invoke('connection_test')，带 expectedRevision），scripts/test-connections-page.mjs 在真浏览器里点它，并断言余额只在回执带读数时出现、显示的是回执原文、没有读数时不许渲染占位——断言在 gw01.connectionsui 里。命令层与探测本体分别由 gw01.probecommand 与 gw01.authgate 覆盖。所以「接入界面的入口」不是缺口。**核实更正（2026-12-08）：探测本体确实有断言，但它没有一个生产调用者** —— `connections.Probe(` 在全仓只出现在 `go-core/connections/probe_test.go`（10 条用例），`go-core`/`go-desktop` 的非测试代码零命中；而 Probe 需要三个注入点（读取凭据的 RefreshTokenFunc、发请求的 Getter、RFC 6749 换 token 的 TokenExchanger），这三个生产实现都不存在。所以这一格缺的不是「补一个按钮」，而是「把探测接到真实凭据与真实 HTTP 上」。macOS 侧不依赖任何待决口径：凭据读取走既有钥匙串入口，传输判定复用 connections.transportPolicy。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：本条不含任何非 macOS 前提。 生产接线已落地并由 gw01.probewiring 覆盖：凭据读取的三种失败互相可辨、空白值算缺失、请求器可用调用方 client、无凭据源时探测必须失败而不是跳过换 token。三处可编译变异各被拒。命令层接线随后也已落地并由 gw01.probecommand 覆盖（2026-12-09）：connection_test 不再返回 503，而是按 id 读连接、用注入的 KeychainLookup 解析凭据、再走 ProbeWithDefaults；main 把它接到remote.SecretRead，与通知路径共用同一钥匙串后端。顺带修掉一处缺陷——Probe 曾在「声明了引用但没有读取器」时静默跳过读取并发出不带凭据的请求，那属于应当失败关闭而不是匿名成功的情形，现由 go-core/connections/credential_reader_test.go 钉住。仍缺的是真实上游端到端——那需要用户自己的服务与凭据，不在本阶段可验范围内。 ",
+      "coverage_note": "partial — 设置页针对已保存连接提供「读取状态」。浏览器用例 gw01.connectionsui 与 gw01.refreshui 覆盖认证方案表单与回执显示，余额缺失时不填零。真实桥接命令根据连接 ID 和配置修订调用 ProbeWithDefaults，过期返回 409。gw01.probecommand 通过合成的环境变量和回环端点验证凭据、余额回执与拒绝分类，gw01.authgate 和 gw01.probewiring 覆盖 RFC 6749 令牌刷新、凭据缺失和传输判据，gw01.plaintextgate 覆盖远程明文拒绝。生产入口通过 os.LookupEnv 读取桌面进程环境。通过 Finder 或登录项启动时，终端里导出的变量不会自动进入桌面进程。待验：真实上游端到端。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -655,7 +656,7 @@
         "gw14.observationwindow"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 观侧面板的窗口参数此前被静默丢弃（2026-12-09 修）：前端传 windowMs、后端只读 window_ms，分桶路径因而已零覆盖。现两种拼写都接受并由 gw14.observationwindow 覆盖，用例同时把一直没被执行的四窗口分桶写成断言。 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。Web 控制台已落地为本仓的真实载体（gw14.console）：设置页新增只读观测面板，读数复用 CLI 的 gateway stats（同一套 Observation/Sliding，不是第二套算术），呈现请求数、错误率、延迟分位、错误分类与四个滑动窗口；未测量时比率保持缺省并渲染成「—」，空账本不填 0。它不是对外 Web 入口——那一条已按 GW-09 的定案明确不做。OTLP 导出侧已有接收端验收：go-core/otlp/otlp_test.go 的 TestExportPostsAggregatesWithoutAuthorization 起真实 httptest 服务端接收请求、校验四个基础指标齐全且无 Authorization 头，go-core/otlp/denominator_test.go 另有同型——此前把它记为「缺 collector」是错的，接收端可以由本机起而不是必须有外部 collector。真实通知通道端到端**已有本机验收**：gw14.alert 的 TestAlertFireSendsThroughNotifierAndConsumesWindow 从阈值评估一路走到真实 HTTP 接收端（httptest.NewServer）并断言收到的 body；go-core/remote/send_test.go 用真实 NewNotifier() + httptest 覆盖受理、永久拒绝、重定向不跟随与业务码回执。此前把这一项归为「外部（缺通道凭据）」是错的——接收端可以由本机起，不需要外部服务。**需求原文里还有一格从未落地、此前也没被登记**（2026-12-06 核实）：docs/spec/需求.md 第 74 行的 GW-14 列了「playground」，而全仓大小写不敏感检索（app/、go-core/、go-desktop/、scripts/）零命中，测试矩阵的 GW-14 场景行也没有这一格——也就是说它既没实现，也没进矩阵，覆盖说明还写着「没验的只有两件」，等于把它静默丢了。这不是「缺断言」而是**未做功能**，已登记进 docs/spec/未做项论证.md 的决策节：playground 要发真实上游请求，前置是 SEC-02 的审批队列与凭据边界口径（ADR 0009），本构建没有交互通道，所以先要一条决策而不是先写代码。仍然没验的只有两件，都属于外部或平台限制：真实第三方平台的回执（需凭据）、SMTP 通道（只支持 465 隐式 TLS，本地自签服务端会被证书校验拒绝，见 ADR 0005）。 **Web 控制台的渲染层此前零覆盖**（2026-12-06 补）：Go 侧已证明 measured 与 nil 的数据语义，但 app/ui/js/gateway-observation.js 把 nil 印成 0.0% 这类失效没有测试；现由 gw14.consolepanel 覆盖六组判据（未测量禁止任何百分比、已测量的真零必须印出、NaN 落破折号、未配置独立文案、读取失败播报、只读与不跨窗口平均声明），四处变异各自被拒。 请求日志查询此前一直被当成「没验」而不是「没做」：2026-12-10 核实，Gateway 的 go-core/gateway/observe.go 只产按窗口聚合的桶（分位、错误率、完成率），账本只提供 intent/result 写入与导出，没有任何逐条请求的查询入口。九个检查项覆盖分位、告警去重、面板与导出一致，没有一个能对应「查一条请求」。 要解封它得先有一条决策：日志存哪里、按什么键筛、保留多久、谁能读。 待做：请求日志查询。",
+      "coverage_note": "partial — 观侧面板的窗口参数此前被静默丢弃（2026-12-09 修）：前端传 windowMs、后端只读 window_ms，分桶路径因而已零覆盖。现两种拼写都接受并由 gw14.observationwindow 覆盖，用例同时把一直没被执行的四窗口分桶写成断言。 观测聚合（gw14.metrics）、CLI stats（gw14.stats，含按滑动窗口分桶输出各自分位）、OTLP 导出接线（gw14.export）、告警决策与投递（gw14.alert：阈值解析、真窗口评估、事件类映射、走 remote.Notifier 的四道策略门、跨进程窗口状态与独占锁）、滑动窗口聚合（go-core/gateway/sliding.go：按请求时间戳分桶，分位不跨窗口平均）已落地。OTLP 导出的 tokens_total 同样只含真实花费（gw14.export 的变异用例：计入节省用量时导出 240 而非 120）。缓存命中不再被当成一次 0 毫秒请求：命中记录只计入已服务请求数，不进入分位样本（gw14.stats / gw14.export 的同型用例；此前两条 100ms 请求加两条命中的中位数报成 0，导出侧在缓存占多数时 p95 也塌到 0）。Web 控制台已落地为本仓的真实载体（gw14.console）：设置页新增只读观测面板，读数复用 CLI 的 gateway stats（同一套 Observation/Sliding，不是第二套算术），呈现请求数、错误率、延迟分位、错误分类与四个滑动窗口；未测量时比率保持缺省并渲染成「—」，空账本不填 0。它不是对外 Web 入口——那一条已按 GW-09 的定案明确不做。OTLP 导出侧已有接收端验收：go-core/otlp/otlp_test.go 的 TestExportPostsAggregatesWithoutAuthorization 起真实 httptest 服务端接收请求、校验四个基础指标齐全且无 Authorization 头，go-core/otlp/denominator_test.go 另有同型——此前把它记为「缺 collector」是错的，接收端可以由本机起而不是必须有外部 collector。真实通知通道端到端**已有本机验收**：gw14.alert 的 TestAlertFireSendsThroughNotifierAndConsumesWindow 从阈值评估一路走到真实 HTTP 接收端（httptest.NewServer）并断言收到的 body；go-core/remote/send_test.go 用真实 NewNotifier() + httptest 覆盖受理、永久拒绝、重定向不跟随与业务码回执。此前把这一项归为「外部（缺通道凭据）」是错的——接收端可以由本机起，不需要外部服务。**需求原文里还有一格从未落地、此前也没被登记**（2026-12-06 核实）：docs/spec/需求.md 第 74 行的 GW-14 列了「playground」，而全仓大小写不敏感检索（app/、go-core/、go-desktop/、scripts/）零命中，测试矩阵的 GW-14 场景行也没有这一格——也就是说它既没实现，也没进矩阵，覆盖说明还写着「没验的只有两件」，等于把它静默丢了。这不是「缺断言」而是**未做功能**，已登记进 docs/spec/未做项论证.md 的决策节：playground 要发真实上游请求，前置是 SEC-02 的审批队列与凭据边界口径（ADR 0009），本构建没有交互通道，所以先要一条决策而不是先写代码。仍然没验的只有两件，都属于外部或平台限制：真实第三方平台的回执（需凭据）、SMTP 通道（只支持 465 隐式 TLS，本地自签服务端会被证书校验拒绝，见 ADR 0005）。 **Web 控制台的渲染层此前零覆盖**（2026-12-06 补）：Go 侧已证明 measured 与 nil 的数据语义，但 app/ui/js/gateway-observation.js 把 nil 印成 0.0% 这类失效没有测试；现由 gw14.consolepanel 覆盖六组判据（未测量禁止任何百分比、已测量的真零必须印出、NaN 落破折号、未配置独立文案、读取失败播报、只读与不跨窗口平均声明），四处变异各自被拒。 请求日志查询此前一直被当成「没验」而不是「没做」：2026-12-10 核实，Gateway 的 go-core/gateway/observe.go 只产按窗口聚合的桶（分位、错误率、完成率），账本只提供 intent/result 写入与导出，没有任何逐条请求的查询入口。九个检查项覆盖分位、告警去重、面板与导出一致，没有一个能对应「查一条请求」。 要解封它得先有一条决策：日志存哪里、按什么键筛、保留多久、谁能读。 待做：请求日志查询。 告警接入未确认受理回执（BUG-095）：去重账本可写时，同一窗口不会重新发送；正常失败仍有重试资格。",
       "status": "partial"
     },
     "GW-15": {
@@ -1855,7 +1856,7 @@
       "requires_live_service": false,
       "requires_spending": false,
       "source": [
-        "NOT-02 的 465 隐式 TLS 与无响应超时：走生产路径 go-core/remote/send.go 的 smtpTransport，不再是 Python 镜像的明文会话。六个用例各自钉一件事。",
+        "NOT-02 的 465 隐式 TLS 与无响应超时：走生产路径 go-core/remote/send.go 的 smtpTransport，不再是 Python 镜像的明文会话。覆盖 TLS、超时与回执状态。",
         "TestSMTPProductionTransportKeepsTheAnchoredSettings：生产构造器的三条锚（roots 为 nil 即系统信任根、timeout 等于 deliveryTimeout、deliveryTimeout 本身是 10s）。夹具自带 roots 与预算，若不直接断言构造器，生产侧改成自造信任根或永不超时仍然全绿。",
         "TestSMTPTransportDeclaresVersionAndVerification：tlsConfig 的 MinVersion 是 TLS 1.2、ServerName 是配置的 host、InsecureSkipVerify 为假且 RootCAs 就是 transport.roots。",
         "TestSMTPRefusesAServerThatOnlyOffersObsoleteVersions：只提供 TLS 1.0/1.1 的服务端被客户端在握手阶段拒绝（实测服务端回报 client offered only unsupported versions），结果是连接阶段失败而不是被受理。",
@@ -1863,7 +1864,9 @@
         "TestSMTPRejectsWrongCertificateName：证书主机名不匹配时在 SMTP 之前就以「SMTP 连接失败」拒绝，服务端握手失败。",
         "TestSMTPReturnsRetryableFailureWhenServerStopsResponding：RCPT 后静默的服务端让客户端按自己的截止时间返回可重试的「SMTP 收件人失败」；同时断言耗时 ≥ 预算（截止真的生效）且 ≤ 2s（低于夹具 4s 看门狗，证明是客户端预算而不是服务端断开）。",
         "变异 4/4 在隔离副本中被拒：MinVersion 降到 1.0 → 声明断言与过期版本用例同时红（后者实测握手成功并进入会话建立）；构造器改为 x509.NewCertPool() → 信任根断言红；读截止改成 time.Time{} → 超时用例在 4.00s 红并指出看门狗先于预算；tlsConfig 加 InsecureSkipVerify → 声明断言与错证书名用例同时红。编译失败与零用例的试作已弃用，不计入。",
-        "范围：只证明生产 Go 协议路径与合成证书的隐式 TLS、主机名校验、最低版本与无响应超时。合成证书仅在测试内作为信任根。没有向真实邮箱发信，没有用真实凭据，没有运行 STARTTLS 或自签证书配置（ADR 0005 只走 465），也不证明送达——送达仍是未做项。"
+        "范围：只证明生产 Go 协议路径与合成证书的隐式 TLS、主机名校验、最低版本与无响应超时。合成证书仅在测试内作为信任根。没有向真实邮箱发信，没有用真实凭据，没有运行 STARTTLS 或自签证书配置（ADR 0005 只走 465），也不证明送达——送达仍是未做项。",
+        "TestSMTPRejectionKeepsRecipientAndContentVerdictsDistinct 对比 RCPT 550 与 DATA 554，并核对生产通知历史。两个拒绝都只尝试一次，只有 RCPT 永久拒绝记为同步退信。",
+        "TestSMTPRetryRequiresAnExplicitRefusalAfterData 由 TLS 服务端读完整正文后断开，或明确返回 451。前者只收到一次正文且历史无受理确认，后者允许重试后受理。隔离把阶段判据移到发信人或撤掉不明回执的重试守卫，分别触发退信状态和收到两份正文的断言。"
       ],
       "test_files": [
         "go-core/remote/smtp_transport_test.go"
@@ -3764,7 +3767,8 @@
         "2026-12-01 B5 告警决策层与投递（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。投递从 remote.Notifier.Dispatch 走，总开关、事件类、静默时段、仅离开时与节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。Notifier 新增结构化结果（accepted/gated/unconfigured/failed）：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合，改一句话就会让调用方把「没发」当「发了」。降级与失败在窗口占用上必须相反——被策略拦下说明用户的选择已经生效，重试等于绕开它；发送失败则不消耗窗口，否则就丢掉这条告警。跨进程状态在 gateway/alertstate：文件 + 独占锁，避免 cron 每分钟重启进程后每窗口重复发送，陈旧锁按时间回收。变异验证（隔离副本十二条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、把 gated 分类成 accepted、把 unconfigured 分类成 gated、把 failed 分类成 accepted、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝，均实测变红。未做：Web 控制台、真实通知通道的端到端验收（本机未配置任何通道）。",
         "【已知交叉】go-core/gateway/observe_test.go 同一文件里既有观测测试（TestPercentileUsesNearestRank、TestInterruptedRequestsStayOutOfThePercentile、TestEmptyObservationIsNotHealthy、TestErrorClassesAreCounted）又有告警测试（TestThresholdDirection、TestMinimumRequestsKeepsATinySampleQuiet、TestAlertDedupRaisesOncePerWindow）。该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中三个告警测试，这是文件混合造成的交叉，不是声明遗漏。彻底解法是把该文件按语义拆成两个，那属于代码改动，登记层不擅自做。",
         "【跨检查项重叠】该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中两个告警测试（TestThresholdDirection、TestAlertDedupRaisesOncePerWindow），这是文件混合造成的交叉。",
-        "2026-12-09 命令里原本还带着 ./remote/，实测该包对本项恒为 \"no tests to run\"（告警投递的用例在 go-core/gateway 与 cmd/agentisland-core）。多余的目标会让 remote 包编译失败时也把本项弄红，故删除。"
+        "2026-12-09 命令里原本还带着 ./remote/，实测该包对本项恒为 \"no tests to run\"（告警投递的用例在 go-core/gateway 与 cmd/agentisland-core）。多余的目标会让 remote 包编译失败时也把本项弄红，故删除。",
+        "SMTP 受理不明确时记录为 unconfirmed，告警记住本窗口，下一轮定时执行不再重发。普通确定失败保留原重试资格。回归从实际告警窗口处理入口调用两次，并验证下一个窗口仍可发送。"
       ]
     },
     "gw14.export": {
@@ -4102,7 +4106,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestNotifier|TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestRateLimitAndEscalatedChannelDoNotRetry|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry)$",
+        "^(TestNotifier.*|TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestRateLimitAndEscalatedChannelDoNotRetry|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry)$",
         "./remote/"
       ],
       "command_env": {
@@ -4121,7 +4125,8 @@
       "source": [
         "2026-12-01 NOT-05 策略与交付状态：此前该需求只挂 not01.latencyui（通知时延 UI，属 NOT-01），等于 NOT-05 没有属于自己的验收。本项指向 remote/notifier.go 的真实用例。",
         "覆盖 NOT-05 要求的可测部分：渠道开关与静默（GatesBeforeNetwork + decline 原因）、去重（同时通知共享一次发送）、节流（AcceptedRecordsAndThrottles）、重试与永久失败分类、故障升级（RetriesTemporaryFailureAndEscalates）、抑制原因（未发：总开关未开/该类事件已关闭/静默时段/有人在机器前/节流命中）、受理与收到分开（FailedSendIsNotReportedAsAccepted、GatedDeclineIsNeverClassifiedAsAccepted）。",
-        "command_env 只作「变体」标记：notifier_test.go 已由 go.core 全量门禁覆盖，注册表允许带 command_env 的变体与全量项共用一个测试文件，避免同一文件被两个专用门禁各写一套断言而漂移。"
+        "command_env 只作「变体」标记：notifier_test.go 已由 go.core 全量门禁覆盖，注册表允许带 command_env 的变体与全量项共用一个测试文件，避免同一文件被两个专用门禁各写一套断言而漂移。",
+        "未确认受理不推进连续确定失败计数。go-core/remote/notifier_test.go 的正例保留确定失败升级，隔离去掉分支后报告未确认被错误升级。-run 调整为匹配全部 TestNotifier 系列（BUG-096）。"
       ]
     },
     "sup04.sustained": {
@@ -5877,7 +5882,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/connections/probe_test.go",
-        "go-core/connections/credential_reader_test.go"
+        "go-core/connections/credential_reader_test.go",
+        "go-core/connections/probe_failure_test.go"
       ],
       "source": [
         "GW-01 待做的「认证探测」：Go 侧此前只有表单层。新增 go-core/connections/probe.go，对已保存连接做只读探测——按 RFC 6749 用 refresh_token 换 access_token，再按用户声明的点分隔路径取余额与套餐。",
@@ -5886,7 +5892,8 @@
         "隔离变异四处均命中指定断言：去掉令牌端点策略、去掉额度端点策略、把缺失余额折成 0、拒绝字符串读数。第一版变异有两处不可编译（未使用变量），已换成可编译形态后才计入证据。",
         "凭证边界：RefreshTokenFunc 由调用方注入，本包不读环境或钥匙串；测试用闭包返回夹具值，不触及真实凭据。",
         "原生回执 47685622367（c92d6694）：macOS、Windows、Linux 核心库三个 job 均 success；macos-ci-evidence 的 ci 201/201、package 3/3，failed_or_blocked 为空，本项逐项为 passed —— 不是被跳过。",
-        "2026-12-09 新增 go-core/connections/credential_reader_test.go：声明了凭据引用却没有读取器时必须失败。此前 Probe 的条件写成 item.CredentialRef != nil && read != nil，会把读取静默跳过、发出不带凭据的请求，上游若答了会被当成真实读数；refresh 分支对同一形态是拒绝的。现改为声明了引用就必须有读取器（ErrNoCredentialStore），该用例与 probe_test.go 同属本检查项的 -run 正则覆盖范围。"
+        "2026-12-09 新增 go-core/connections/credential_reader_test.go：声明了凭据引用却没有读取器时必须失败。此前 Probe 的条件写成 item.CredentialRef != nil && read != nil，会把读取静默跳过、发出不带凭据的请求，上游若答了会被当成真实读数；refresh 分支对同一形态是拒绝的。现改为声明了引用就必须有读取器（ErrNoCredentialStore），该用例与 probe_test.go 同属本检查项的 -run 正则覆盖范围。",
+        "探测失败分类（凭据、传输、上游响应等）由 go-core/connections/probe_failure_test.go 覆盖，TestProbeClassifiesRefusalsByCause 由本检查项的 TestProbe 前缀选中。"
       ]
     },
     "automation.coverageclaims": {
@@ -7306,12 +7313,12 @@
       "command": [
         "go",
         "-C",
-        "go-core",
+        "go-desktop",
         "test",
         "-count=1",
         "-run",
-        "^TestProbeClassifiesRefusalsByCause$",
-        "./connections/"
+        "^TestConnectionTest(ProbesThroughTheInjectedLookup|KeepsItsRefusalsDistinct)$",
+        "./internal/uiassets/"
       ],
       "host_os": [
         "darwin",
@@ -7321,17 +7328,12 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-desktop/internal/uiassets/connection_probe_test.go",
-        "go-core/connections/probe_failure_test.go"
+        "go-desktop/internal/uiassets/connection_probe_test.go"
       ],
       "source": [
-        "2026-12-09 GW-01 的「测试连接」入口此前是 503 加一句「服务检测未接入本构建」。探测本体（connections.Probe 与 ProbeWithDefaults）有断言，但接线层 ProbeWithDefaults 从未被任何非测试代码引用。",
-        "接线后 connection_test 按 id 从连接库读取该连接（新增 connections.Item，纯读不要求 document revision——探测没有要守卫的写，要求 revision 会让「测这条连接」在别人改任意一行时失败），用注入的 KeychainLookup 解析凭据引用，再走 ProbeWithDefaults；main 把 KeychainLookup 接到 remote.SecretRead，与通知路径共用同一钥匙串后端。",
-        "顺带修掉一处缺陷：Probe 读凭据的条件是 item.CredentialRef != nil && read != nil，声明了引用却没有读取器时会把读取静默跳过，请求不带任何凭据发出去，上游若答了会被当成真实读数；refresh 分支对同一形态是拒绝的。现改为声明了引用就必须有读取器，否则 ErrNoCredentialStore，由 go-core/connections/credential_reader_test.go 单独钉住。",
-        "用例端到端：回环 quota 端点 + 注入 lookup，余额与 plan 返回、lookup 只读声明的那一个引用、Authorization 是 Bearer、凭据值不落进连接文件；四条拒绝各自可辨（未知 id 404、缺 id 400、无连接库 503、凭据缺失 400 且不发请求）。",
-        "变异验证（五条）：恢复 503、不注入 lookup、删掉 found 检查、删掉读取器检查、恢复 read != nil 的静默跳过 —— 逐条被具体断言拒绝。其中「不注入 lookup」与「删掉 found 检查」第一版因脚本 anchor 带转义没命中而显示存活，改成行级替换后才真正变红。",
-        "边界：本项只覆盖命令层接线与探测的调用，不覆盖探测本身的策略（transit policy、令牌交换、余额解析已由 connections/probe_test.go 覆盖），也不覆盖界面按钮（GW-01 仍缺「在哪一页提供入口」的界面契约）。",
-        "2026-12-09 修正上一轮的两处错误并补失败分类：回执形状改成界面读的键（connection_id / status / reason / checked_at_ms / balance.raw_text），凭据来源改为环境变量（schema 只接受 environment）。探测层新增 ProbeFailure 与 FailureOf，把 401、403、传输失败、凭据失败分成四个类别，由 go-core/connections/probe_failure_test.go 逐条钉住；六条可编译变异各被拒绝。"
+        "设置页「读取状态」调用 connection_test，带连接 ID 和所见修订。桥接在探测前拒绝过期修订，按已保存连接配置调用 ProbeWithDefaults。生产入口的 CredentialLookup 取桌面进程环境。",
+        "桌面测试以合成的进程环境变量和回环额度端点核对凭据引用、实际 Bearer 请求头、余额、套餐和连接 ID。缺凭据返回 auth_failed 与 credential_unavailable。连接文件不写凭据值。",
+        "BUG-089 修复前，本检查项只运行核心库失败分类用例，没有选中已登记的桌面桥接文件。现用桌面包的两条测试。核心库失败分类仍由 gw01.authgate 执行。"
       ]
     },
     "gw06.retrywait": {
@@ -8430,7 +8432,7 @@
         "-timeout",
         "60s",
         "-run",
-        "^(TestDesktopOptionsCloseTheLedgerOnExit|TestShutdownClosesInsteadOfOnlyFlushing|TestShutdownWithoutAPersistentQueueDoesNotBlock|TestShutdownHookIsNilSafe)$",
+        "^(TestDesktopOptionsCloseTheLedgerOnExit|TestDesktopOptionsShutdownWithoutPersistence|TestDesktopOptionsShutdownReportsLedgerPublishFailure)$",
         "./cmd/agentisland/"
       ],
       "host_os": [
@@ -8442,15 +8444,28 @@
         "go-desktop/cmd/agentisland/notify_shutdown_test.go"
       ],
       "source": [
-        "NOT-01 的正常退出保存：本项补的是「接线」，不是「又测一遍 ClosePersistence」。此前的状态是生产入口 go-desktop/cmd/agentisland/main.go 只用 EnablePersistence 打开了账本，全文没有任何 ClosePersistence 或 FlushPersistence 调用——帐本只靠异步 worker 落盘，正常退出路径上根本没有有界保存，而 docs/spec/通知入站账本设计.md 的退出 flush 条款要求退出时限时等待（设计值 2 秒）。",
-        "用例 TestDesktopOptionsCloseTheLedgerOnExit 断言的不是 helper 自己，而是 desktopApplicationOptions 构造出来的 application.Options：OnShutdown 必须非空，且执行它之后磁盘上确实有退出前入队的那条事件、SavedGeneration 已推进到 Generation、没有残留 pending。之所以要测构造结果，是因为这个缺陷的形态就是「什么都没注册」——只测 helper 会在 main 没接线时照样全绿。",
-        "第二条 TestShutdownClosesInsteadOfOnlyFlushing 钉住 Close 与 Flush 的差别：FlushPersistence 只等当前快照并让持久化继续可用，退出过程中迟到的生产者还能入队并发布；ClosePersistence 先置 stopping，写边界随即拒绝新快照。用例在关闭后再 Push 一条，轮询 300ms 断言它永不落盘，同时断言关闭前那条仍在账本里。",
-        "第三条 TestShutdownWithoutAPersistentQueueDoesNotBlock 与第四条 TestShutdownHookIsNilSafe 覆盖两种「没有账本」的情形：demo 与 motion 运行不启用持久化，关闭它若等待就白付 2 秒；nil 队列更无法用账本自己的超时收敛，守卫只能是「不存在就立即返回」。nil 用例刻意直接调用而不是放进 goroutine——解引用 nil 是 panic，panic 得记在这条用例名下，而不是变成背景 goroutine 的裸进程崩溃。",
-        "接线细节：Options.OnShutdown 是 Wails v3.1.0 唯一保证在进程消失前执行的退出钩子（application.Options 文档：OnShutdown 在应用即将终止时调用，关闭流程阻塞直到它返回）。darwin 上的到达路径是 AppKit applicationShouldTerminate: → cleanup() → InvokeSync 逐个执行 shutdownTasks，因此它在主线程上运行、退出会等它返回——这正是必须绑 2 秒上限的理由，无界等待会让应用拒绝退出，比丢掉最后一个快照更糟。",
-        "Run 早退单独处理：app.Run() 返回错误说明平台循环没走到退出钩子，main 在该分支也调用 closeNotifyLedger 再 os.Exit(1)。不能写成 defer——os.Exit 不执行 defer，那会让「看起来接了」变成另一处静默。",
-        "变异五处（全部可编译，各自命中的断言不同）：①去掉 OnShutdown 字段 → register no shutdown hook；②ClosePersistence 换成 FlushPersistence → an event accepted after shutdown reached the ledger；③钩子体置空 → the event pushed before exit is not on disk；④nil 分支返回 false → a nil queue must report success；⑤钩子闭包关闭 nil 而不是传入队列 → the event pushed before exit is not on disk。脚本在 .scratch 用 Go overlay 每次只改一个锚点，生产工作树未被修改。",
-        "证据分层（不得混为一条）：本项证明的是「退出钩子已注册且行为有界、只关不刷」——即接线层与语义层。真实 GUI 退出（AppKit 真正发起终止时账本是否落盘）没有原生观测：Go 主线没有 scripts/native-gates-vm.py，本机也无法在不碰用户运行实例的前提下真退出一次生产二进制。因此不声明「真实退出已验收」，该条留在待验里。"
+        "回归按 main 初始化顺序构造 Options 后再设置队列，经 OnShutdown 保存后重开隔离账本，确认仅恢复退出前的事件。关闭开始后，采样器迟到的 Push 仍可更新内存，但不会发布新快照。另覆盖无队列、仅内存队列。",
+        "f61084d5 在构造 Options 时提前捕获了 nil。新用例实测旧实现报 generation 2, want 1。隔离移除钩子、以 FlushPersistence 代替关闭、提前捕获队列均被断言拒绝，移除 nil 守卫在无队列子用例触发 panic。",
+        "本机无窗口隔离进程从 ApplicationStarted 调用 app.Quit，经过 AppKit 终止后在 PostShutdown 观测。开启关闭时已保存代次追上当前代次，后续 Push 不推进代次，文件只有退出前一条事件。绕过关闭时后续 Push 将代次从 1 推进到 2。对照组的旧代次是否已写由异步调度决定。此探针使用单独 HOME 与设置目录，单列本机证据。退出发布失败回归在启用后占用目标，核对失败代次、无待写快照及告警。隔离绕过日志时命中该回归断言。本机隔离 AppKit 探针同样记录一次告警并成功退出，未留下暂存文件。另一轮以 Go overlay 将写入停滞 30 秒，AppKit 在 2011 毫秒后退出并记录保存未完成。含独立窗口的本机探针收到显示事件后关闭最后一个窗口，从 AppKit 终止回调确认落盘。另一隔离进程检查默认菜单的 Cmd-Q 对应 terminate:，由 AppKit 菜单响应进程内按键，普通 Q 无效，Cmd-Q 终止后原有事件可恢复。没有投递系统级按键。 探针脚本已交付为 scripts/probe-notify-ledger-exit.py（不属于门禁：CI 没有窗口服务器），可在交互式 Mac 上复跑；其中的史料读数（1 1 1 / 1 0 2 / 2011 毫秒）是本机一次性观测，不是持续验证。窗口显示后关闭最后窗口和进程内 Cmd-Q 的读数来自 .scratch 中的一次性脚本，未随仓库交付。"
       ]
+    },
+    "shell.sidebar": {
+      "command": [
+        "node",
+        "scripts/test-functional-ui.mjs"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "command_env": {
+        "TEST_NAVIGATION_SHELL": "sidebar"
+      },
+      "test_files": [
+        "scripts/test-functional-ui.mjs"
+      ],
+      "source": "macOS 侧边栏启动夹具注入首次工作区不可用。断言仍订阅采样，隐藏不重试，可见时在下次采样重试并在首次成功后停止。隔离移除重试后命中 the next visible tick retries the failed startup placement。灵动岛由 shell.functionalui 检查同一判据。"
     }
   },
   "agents": {
@@ -8537,6 +8552,7 @@
       "sup05.nativemotionres",
       "shell.functionalui",
       "shell.workbench",
+      "shell.sidebar",
       "sup05.deeplink.workbench",
       "sup05.deeplink.cold",
       "automation.runner",
@@ -8825,6 +8841,7 @@
       "sup05.nativemotionres",
       "shell.functionalui",
       "shell.workbench",
+      "shell.sidebar",
       "sup05.deeplink.workbench",
       "sup05.deeplink.cold",
       "automation.runner",
@@ -9718,7 +9735,70 @@
       "title": "正常退出没有关闭通知账本，退出路径上没有有界保存",
       "status": "closed",
       "requirement": "NOT-01",
-      "evidence": "生产入口 go-desktop/cmd/agentisland/main.go 原先只调用 EnablePersistence 打开 go-core/events 的通知账本，全仓对 ClosePersistence 的调用只出现在测试里，正常退出没有任何有界保存，而 docs/spec/通知入站账本设计.md 要求退出时限时 flush。现在 main 通过 desktopApplicationOptions 注册 Options.OnShutdown → closeNotifyLedger，按 2 秒上限调用 ClosePersistence（只关不刷，关闭后迟到事件不再落盘），Run 返回错误的分支也关闭后再 os.Exit(1)。回归在 go-desktop/cmd/agentisland/notify_shutdown_test.go，五处可编译变异各命中不同断言；真实 GUI 退出的原生观测仍待验。"
+      "evidence": "生产正常退出原本没有等待通知账本保存。f61084d5 首次接线提前捕获 nil，生产回归实测旧实现退出后代次由 1 变 2。现由 go-desktop/cmd/agentisland/notify_shutdown.go 在退出时读取已初始化队列，按 2 秒上限关闭。Run 失败复用同一回调。Go 回归与隔离无窗口 AppKit 终止对照均通过，窗口操作仍待验。"
+    },
+    {
+      "id": "BUG-089",
+      "title": "连接探测门禁没有运行它声明的桌面桥接测试",
+      "status": "closed",
+      "requirement": "GW-01",
+      "evidence": "gw01.probecommand 原来只从 Go 核心库选择 TestProbeClassifiesRefusalsByCause，未运行其声明的 go-desktop/internal/uiassets/connection_probe_test.go。现由该检查项直接选择桌面桥接测试，核心库失败分类归入原有 gw01.authgate。隔离移除 connection_test 的修订检验后，桌面使用旧修订返回 200，由 TestConnectionTestKeepsItsRefusalsDistinct 拒绝。"
+    },
+    {
+      "id": "BUG-090",
+      "title": "工作区不可用时窗口落位仍写入原点或零尺寸",
+      "status": "closed",
+      "requirement": "SUP-05",
+      "evidence": "隔离桌面桥接 fixture 报告 WorkArea 不可用。修复前 place_island 返回 200 并写原点，place_sidebar 返回 200 并发送 0×0。正常本机冷启动未撞到此条件。现在桥接各入口在未知或无效工作区拒绝原生写入，灵动岛与侧边栏保留引擎订阅并在可见采样时重试。隔离撤掉各自守卫均被断言拒绝。"
+    },
+    {
+      "id": "BUG-091",
+      "title": "SMTP 收件人永久拒绝未显示同步退信",
+      "status": "closed",
+      "requirement": "NOT-02",
+      "evidence": "生产 RCPT 调用传入中文阶段字符串，判定却比较 RCPT。改用同一命名阶段。回环 TLS 的 RCPT 550 记为 bounced，DATA 554 保持 unknown。"
+    },
+    {
+      "id": "BUG-092",
+      "title": "SMTP 最终受理回执丢失后自动重发完整邮件",
+      "status": "closed",
+      "requirement": "NOT-02",
+      "evidence": "回环 TLS 服务端接收完整正文后断开。修复前，同次投递两轮各提交完整正文。现在最终回执缺失时保留未确认受理并停止本次自动重试，明确拒绝的 451 仍可重试。"
+    },
+    {
+      "id": "BUG-093",
+      "title": "窗口拒绝落位后边缘或宽度偏好仍被写入",
+      "status": "closed",
+      "requirement": "SUP-05",
+      "evidence": "在已存在的设置文件上复现三个命令返回 500 后仍写入。现在先取有效工作区并应用窗口几何，再保存偏好。若保存失败且窗口仍保持本次落位，则恢复上一帧。侧栏界面只调用专用保存入口。"
+    },
+    {
+      "id": "BUG-094",
+      "title": "修改侧栏位置会把工作台或灵动岛调整成侧栏尺寸",
+      "status": "closed",
+      "requirement": "SUP-05",
+      "evidence": "set_sidebar_edge 在未区分常驻形态时会把非侧栏窗口移到侧边并应用侧栏尺寸。现在按生产帧适配器绑定的形态决定是否实际落位，非侧栏仅保存偏好。隔离移除该限制后，工作台和灵动岛两个子用例各出现一次错误窗口写入。"
+    },
+    {
+      "id": "BUG-095",
+      "title": "SMTP 受理不明确时下一次定时告警会重发同窗内容",
+      "status": "closed",
+      "requirement": "GW-14",
+      "evidence": "隔离使用未确认回执时，旧窗口处理调用了两次发送。投递端现在返回 unconfirmed，窗口账本记录该次处理，下一轮同窗不重发，后续窗口仍可发送。回执不声称已送达，普通失败保留再次尝试资格。"
+    },
+    {
+      "id": "BUG-096",
+      "title": "通知策略门禁的正则排除了 TestNotifier 开头的用例",
+      "status": "closed",
+      "requirement": "NOT-05",
+      "evidence": "原正则以 $ 锚定 TestNotifier 分支，-list 实际只选中其他五条用例。改为匹配 TestNotifier.*，涵盖门禁策略、历史上限、节流和故障升级。"
+    },
+    {
+      "id": "BUG-097",
+      "title": "来源历史淘汰后重现的同一事件仍会再次触发远程通知",
+      "status": "closed",
+      "requirement": "NOT-05",
+      "evidence": "采样完成历史保留 512 个身份，通知账本保留 1024 个。中间事件填满来源历史后重放旧身份，队列记为重复但旧适配器仍转发，本地复现两次发送。现在 Enqueue 在入队锁内返回是否首次入队，适配器只对首次入队转发。回归带竞态检测连续 30 轮通过，移除该判断即回到两次发送。"
     }
   ],
   "profile_counts": null

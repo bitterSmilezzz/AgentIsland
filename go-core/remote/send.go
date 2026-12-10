@@ -30,6 +30,8 @@ type outcome struct {
 	// failure to reach the server, and the two fix differently — one is a wrong
 	// address, the other is a wrong server or a network problem.
 	bounced bool
+	// A final SMTP response was lost after submitting the body.
+	acceptanceUnknown bool
 }
 
 const (
@@ -161,34 +163,34 @@ func (transport smtpTransport) send(request render.Request, now time.Time) outco
 	defer cancel()
 	socket, err := transport.dialTCP(ctx, "tcp", net.JoinHostPort(target.Host, "465"))
 	if err != nil {
-		return smtpFailure("连接", err)
+		return smtpFailure(smtpStageConnect, err)
 	}
 	defer socket.Close()
 	connection := tls.Client(socket, transport.tlsConfig(target.Host))
 	if err := connection.HandshakeContext(ctx); err != nil {
-		return smtpFailure("连接", err)
+		return smtpFailure(smtpStageConnect, err)
 	}
 	deadline, _ := ctx.Deadline()
 	if err := connection.SetDeadline(deadline); err != nil {
-		return smtpFailure("连接", err)
+		return smtpFailure(smtpStageConnect, err)
 	}
 	client, err := smtp.NewClient(connection, target.Host)
 	if err != nil {
-		return smtpFailure("会话建立", err)
+		return smtpFailure(smtpStageSession, err)
 	}
 	defer client.Close()
 	if err := client.Auth(smtp.PlainAuth("", target.User, target.Password, target.Host)); err != nil {
-		return smtpFailure("认证", err)
+		return smtpFailure(smtpStageAuth, err)
 	}
 	if err := client.Mail(target.From); err != nil {
-		return smtpFailure("发信人", err)
+		return smtpFailure(smtpStageSender, err)
 	}
 	if err := client.Rcpt(target.To); err != nil {
-		return smtpFailure("收件人", err)
+		return smtpFailure(smtpStageRecipient, err)
 	}
 	writer, err := client.Data()
 	if err != nil {
-		return smtpFailure("正文提交", err)
+		return smtpFailure(smtpStageContent, err)
 	}
 	var subject string
 	for _, field := range request.Headers {
@@ -203,25 +205,42 @@ func (transport smtpTransport) send(request render.Request, now time.Time) outco
 		"MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "Date: " + now.Format(time.RFC1123Z), "", request.Body,
 	}, crlf)
 	if _, err := io.WriteString(writer, message); err != nil {
-		return smtpFailure("正文提交", err)
+		return smtpFailure(smtpStageContent, err)
 	}
 	if err := writer.Close(); err != nil {
-		return smtpFailure("正文提交", err)
+		var reply *textproto.Error
+		if errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600 {
+			return smtpFailure(smtpStageContent, err)
+		}
+		// The message terminator may have reached the server even if its
+		// acknowledgement did not come back. Replaying could send it twice.
+		return outcome{acceptanceUnknown: true, text: "SMTP 未返回正文受理确认"}
 	}
 	// DATA was accepted. A failed QUIT must not cause a duplicate send.
 	_ = client.Quit()
 	return outcome{accepted: true}
 }
 
-func smtpFailure(stage string, err error) outcome {
+type smtpStage string
+
+const (
+	smtpStageConnect   smtpStage = "连接"
+	smtpStageSession   smtpStage = "会话建立"
+	smtpStageAuth      smtpStage = "认证"
+	smtpStageSender    smtpStage = "发信人"
+	smtpStageRecipient smtpStage = "收件人"
+	smtpStageContent   smtpStage = "正文提交"
+)
+
+func smtpFailure(stage smtpStage, err error) outcome {
 	var reply *textproto.Error
 	if errors.As(err, &reply) {
 		permanent := reply.Code >= 500 && reply.Code < 600
 		// A permanent refusal of the recipient is a bounce. A permanent refusal
 		// of the content (DATA) is not: the address was fine and the message was
 		// rejected, which the operator fixes by changing what is sent.
-		bounced := permanent && stage == "RCPT"
+		bounced := permanent && stage == smtpStageRecipient
 		return outcome{permanent: permanent, bounced: bounced, text: fmt.Sprintf("SMTP %s返回 %d", stage, reply.Code)}
 	}
-	return outcome{text: "SMTP " + stage + "失败"}
+	return outcome{text: "SMTP " + string(stage) + "失败"}
 }

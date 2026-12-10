@@ -2,9 +2,11 @@ package uiassets
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,21 +17,30 @@ import (
 )
 
 type fakeFrames struct {
-	bounds placement.Frame
-	area   placement.Area
-	frames []placement.Frame
+	bounds          placement.Frame
+	area            placement.Area
+	frames          []placement.Frame
+	areaUnavailable bool
+	frameError      error
+	afterSetFrame   func()
 }
 
 func (f *fakeFrames) Bounds() (placement.Frame, bool) { return f.bounds, true }
 
 func (f *fakeFrames) SetFrame(frame placement.Frame) error {
+	if f.frameError != nil {
+		return f.frameError
+	}
 	f.frames = append(f.frames, frame)
 	f.bounds = frame
+	if f.afterSetFrame != nil {
+		f.afterSetFrame()
+	}
 	return nil
 }
 
 func (f *fakeFrames) WorkArea(mode string, x, y float64) (placement.Area, bool) {
-	return f.area, true
+	return f.area, !f.areaUnavailable
 }
 
 func placementAPI(t *testing.T) (*API, *fakeFrames) {
@@ -41,6 +52,7 @@ func placementAPI(t *testing.T) (*API, *fakeFrames) {
 		area:   placement.Area{X: 0, Y: 0, W: 1440, H: 900},
 	}
 	api.Frames = frames
+	api.FrameShell = "sidebar"
 	return api, frames
 }
 
@@ -98,6 +110,98 @@ func TestPlacementRejectsBadArgumentsAndMissingGeometry(t *testing.T) {
 	}
 }
 
+func TestPlacementDoesNotWriteAFrameWithoutAWorkArea(t *testing.T) {
+	cases := []struct{ command, args string }{
+		{"place_island", "{\"width\":88,\"height\":17}"},
+		{"place_sidebar", "{}"},
+		{"set_dock_edge", "{\"edge\":\"right\"}"},
+		{"set_sidebar_width", "{\"width\":300}"},
+		{"set_sidebar_edge", "{\"edge\":\"left\"}"},
+		{"snap_nearest_edge", "{\"width\":88,\"height\":17}"},
+	}
+	for _, test := range cases {
+		t.Run(test.command, func(t *testing.T) {
+			for _, state := range []string{"missing", "empty"} {
+				t.Run(state, func(t *testing.T) {
+					api, frames := placementAPI(t)
+					if err := settings.NewStore(api.SettingsDir).Save(settings.Default()); err != nil {
+						t.Fatal(err)
+					}
+					path := filepath.Join(api.SettingsDir, "settings.json")
+					original, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if state == "missing" {
+						frames.areaUnavailable = true
+					} else {
+						frames.area.H = 0
+					}
+					response := placementCall(t, api, test.command, test.args)
+					if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "work area is unavailable") {
+						t.Fatalf("unavailable work area must be reported: %d %s", response.Code, response.Body.String())
+					}
+					if len(frames.frames) != 0 {
+						t.Fatalf("unavailable work area changed the native frame: %+v", frames.frames)
+					}
+					after, err := os.ReadFile(path)
+					if err != nil || string(after) != string(original) {
+						t.Fatalf("unavailable work area changed persisted settings: %v", err)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestPlacementSettingsPreserveStateOnEitherWriteFailure(t *testing.T) {
+	t.Run("window refused the frame", func(t *testing.T) {
+		api, frames := placementAPI(t)
+		frames.frameError = errors.New("window refused frame")
+		response := placementCall(t, api, "set_sidebar_edge", "{\"edge\":\"left\"}")
+		if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "window refused frame") {
+			t.Fatalf("native failure was not reported: %d %s", response.Code, response.Body.String())
+		}
+		if _, err := os.Stat(filepath.Join(api.SettingsDir, "settings.json")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("the failed frame published settings: %v", err)
+		}
+	})
+	t.Run("disk rejected settings publication", func(t *testing.T) {
+		api, frames := placementAPI(t)
+		before := frames.bounds
+		path := filepath.Join(api.SettingsDir, "settings.json")
+		frames.afterSetFrame = func() {
+			frames.afterSetFrame = nil
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		response := placementCall(t, api, "set_dock_edge", "{\"edge\":\"right\"}")
+		if response.Code != http.StatusInternalServerError {
+			t.Fatalf("settings failure was not reported: %d %s", response.Code, response.Body.String())
+		}
+		if len(frames.frames) != 2 || frames.frames[0] == before || frames.bounds != before {
+			t.Fatalf("settings failure did not restore the previous frame: %+v", frames.frames)
+		}
+	})
+}
+
+func TestSidebarPreferenceDoesNotMoveADifferentShell(t *testing.T) {
+	for _, shell := range []string{"workbench", "island"} {
+		t.Run(shell, func(t *testing.T) {
+			api, frames := placementAPI(t)
+			api.FrameShell = shell
+			response := placementCall(t, api, "set_sidebar_edge", "{\"edge\":\"left\"}")
+			if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != "\"left\"" {
+				t.Fatalf("side preference was not saved: %d %s", response.Code, response.Body.String())
+			}
+			if got := settings.NewStore(api.SettingsDir).Load().SidebarEdge; got != "left" || len(frames.frames) != 0 {
+				t.Fatalf("side preference = %s; frames applied to %s: %+v", got, shell, frames.frames)
+			}
+		})
+	}
+}
+
 func TestSidebarPlacementSpansTheWorkAreaAndClampsWidth(t *testing.T) {
 	api, frames := placementAPI(t)
 	for _, test := range []struct {
@@ -147,15 +251,16 @@ func TestRepositionAfterDockEdgeChangeKeepsTheWindowSize(t *testing.T) {
 		t.Fatalf("unknown edge must fall back to top")
 	}
 }
+
 // numberArg is the only place a placement argument becomes a number. A JSON
 // null must read as "not supplied" rather than as the value zero: writing zero
 // would silently move the window to the screen origin.
 func TestNumberArgTreatsNullAsNotSupplied(t *testing.T) {
 	args := map[string]json.RawMessage{
-		"null":   json.RawMessage("null"),
-		"value":  json.RawMessage("42.5"),
-		"zero":   json.RawMessage("0"),
-		"text":   json.RawMessage(`"nope"`),
+		"null":  json.RawMessage("null"),
+		"value": json.RawMessage("42.5"),
+		"zero":  json.RawMessage("0"),
+		"text":  json.RawMessage(`"nope"`),
 	}
 	for _, name := range []string{"absent", "null"} {
 		value, present, err := numberArg(args, name)

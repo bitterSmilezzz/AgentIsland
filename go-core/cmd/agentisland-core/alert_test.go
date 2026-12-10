@@ -17,6 +17,8 @@ import (
 	"agentisland.local/core/gateway"
 	"agentisland.local/core/gateway/alertstate"
 	"agentisland.local/core/gateway/ledger"
+	"agentisland.local/core/remote"
+	"agentisland.local/core/render"
 	"agentisland.local/core/settings"
 )
 
@@ -474,5 +476,36 @@ func writeSettings(t *testing.T, dir string, payload map[string]any) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), body, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAlertFireDoesNotResendAnUnconfirmedWindow(t *testing.T) {
+	stateDir, settingsDir := t.TempDir(), t.TempDir()
+	threshold, err := gateway.ParseThreshold("error_rate:above:0.4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	dispatch := func(render.Inputs, settings.Policy, remote.Channel, settings.ChannelConfig, remote.Presence) remote.Result {
+		calls++
+		return remote.Result{Kind: remote.ResultUnconfirmed, Text: "SMTP 未确认受理"}
+	}
+	out := alertAnswer{EventKind: render.EventFailure}
+	if code := fireAlert(&out, threshold, stateDir, settingsDir, "smtpEmail", "away", 180000, 180000, dispatch); code != 0 {
+		t.Fatalf("first fire exited %d", code)
+	}
+	if out.Delivered || !out.Attempted || out.DeliveryStatus != remote.ResultUnconfirmed {
+		t.Fatalf("unconfirmed receipt was lost: %+v", out)
+	}
+	out = alertAnswer{EventKind: render.EventFailure}
+	if code := fireAlert(&out, threshold, stateDir, settingsDir, "smtpEmail", "away", 180001, 180000, dispatch); code != 0 {
+		t.Fatalf("second fire exited %d", code)
+	}
+	if calls != 1 || out.Attempted {
+		t.Fatalf("same alert window was resubmitted: dispatches=%d", calls)
+	}
+	out = alertAnswer{EventKind: render.EventFailure}
+	if code := fireAlert(&out, threshold, stateDir, settingsDir, "smtpEmail", "away", 240000, 240000, dispatch); code != 0 || calls != 2 {
+		t.Fatalf("a later alert window must be eligible: dispatches=%d, exit=%d", calls, code)
 	}
 }

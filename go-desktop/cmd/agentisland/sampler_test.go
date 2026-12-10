@@ -60,6 +60,36 @@ func TestProcessSamplerReadsProcesses(t *testing.T) {
 	}
 }
 
+func TestSamplerDoesNotForwardAQueueDuplicate(t *testing.T) {
+	queue := events.NewQueue()
+	sampler := &processSampler{taskActivity: taskActivity{spans: map[string]workSpan{}}}
+	forwarded := map[string]int{}
+	sampler.notifyOutbound = func(event events.Event) { forwarded[event.ID]++ }
+	sampler.bindEventQueue(queue)
+	snapshot := engine.Snapshot{ID: "codex", Name: "Codex"}
+	observe := func(fingerprint string) {
+		signal := sessionprobe.Signal{Kind: sessionprobe.SignalAttention, Fingerprint: fingerprint}
+		sampler.taskActivity.observe(&snapshot, processSample{}, sessionprobe.Probe{Signal: &signal}, false, time.Now(), 5)
+	}
+
+	const first = "first-notification"
+	observe(first)
+	// Fill the narrower sampling history without expiring the queue's identity.
+	for i := 0; i < completionHistoryLimit; i++ {
+		observe(fmt.Sprintf("intervening-%d", i))
+	}
+	observe(first)
+	if got := queue.Stats().Duplicates; got != 1 {
+		t.Fatalf("the event must be recognized as a repeat by the queue: %d", got)
+	}
+	if got := forwarded[eventIdentity("codex", "attention", first)]; got != 1 {
+		t.Fatalf("a queue duplicate was forwarded to the notifier: sends=%d", got)
+	}
+	if got := len(forwarded); got != completionHistoryLimit+1 {
+		t.Fatalf("unique events did not all reach the notifier: %d", got)
+	}
+}
+
 func TestSamplerReadsCodexTokenUsage(t *testing.T) {
 	home := t.TempDir()
 	sessions := filepath.Join(home, "sessions", "2026", "06", "15")

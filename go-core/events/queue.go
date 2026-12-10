@@ -86,18 +86,25 @@ func eventFingerprint(event Event) string {
 }
 
 func (q *Queue) Push(event Event) error {
+	_, err := q.Enqueue(event)
+	return err
+}
+
+// Enqueue reports whether the event was admitted. A replay is handled without
+// error, but callers should perform delivery side effects only on admission.
+func (q *Queue) Enqueue(event Event) (added bool, err error) {
 	q.mu.Lock()
-	err := q.pushLocked(event)
+	added, err = q.pushLocked(event)
 	q.mu.Unlock()
 	if err == nil {
 		q.saveLedger()
 	}
-	return err
+	return added, err
 }
 
-func (q *Queue) pushLocked(event Event) error {
+func (q *Queue) pushLocked(event Event) (bool, error) {
 	if event.ID == "" {
-		return errors.New("事件身份缺失")
+		return false, errors.New("事件身份缺失")
 	}
 	// Refuse an unregistered kind at the door. It would have to be projected into
 	// the ledger, where the stored event_type is a whitelist: the reader rejects
@@ -110,7 +117,7 @@ func (q *Queue) pushLocked(event Event) error {
 	// ledger, because an empty event_type is not on the whitelist either.
 	if event.EventType != "" {
 		if _, ok := normalizedKind(event.EventType); !ok {
-			return errors.New("事件类型未登记")
+			return false, errors.New("事件类型未登记")
 		}
 	}
 	if q.identities[event.ID] {
@@ -119,7 +126,7 @@ func (q *Queue) pushLocked(event Event) error {
 		if previous, ok := q.fingerprints[event.ID]; ok && previous != fingerprint {
 			q.conflicts++
 		}
-		return nil
+		return false, nil
 	}
 	q.identities[event.ID] = true
 	q.fingerprints[event.ID] = eventFingerprint(event)
@@ -139,7 +146,7 @@ func (q *Queue) pushLocked(event Event) error {
 	event = cloneEvent(event)
 	if q.latest == nil {
 		q.latest = &event
-		return nil
+		return true, nil
 	}
 	if len(q.pending)+1 >= pendingCap {
 		q.evicted++
@@ -151,7 +158,7 @@ func (q *Queue) pushLocked(event Event) error {
 		}
 	}
 	q.pending = append(q.pending, event)
-	return nil
+	return true, nil
 }
 
 func (q *Queue) Ack() {

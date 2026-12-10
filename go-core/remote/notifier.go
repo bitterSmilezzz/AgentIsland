@@ -39,6 +39,8 @@ type ResultKind string
 const (
 	// ResultAccepted means the platform took the message.
 	ResultAccepted ResultKind = "accepted"
+	// ResultUnconfirmed means the message may have been accepted, but no conclusive acknowledgement arrived.
+	ResultUnconfirmed ResultKind = "unconfirmed"
 	// ResultGated means a policy gate declined: master switch, event kind,
 	// quiet hours, away-only, throttle. Nothing left the machine.
 	ResultGated ResultKind = "gated"
@@ -141,6 +143,9 @@ func attemptText(result outcome, tries int) string {
 	if result.throttled {
 		return result.text
 	}
+	if result.acceptanceUnknown {
+		return "未确认受理：" + result.text + "，为避免重复未继续重发"
+	}
 	text := "失败：" + result.text
 	if tries > 1 {
 		return text + fmt.Sprintf("；重试 %d 次仍未送达", tries-1)
@@ -223,7 +228,7 @@ func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, 
 	started := time.Now()
 	result := n.perform(request)
 	tries := 1
-	if !test && !result.accepted && !result.permanent && !result.throttled && !n.isEscalated(channel) {
+	if !test && !result.accepted && !result.permanent && !result.throttled && !result.acceptanceUnknown && !n.isEscalated(channel) {
 		time.Sleep(n.retryDelay)
 		result = n.perform(request)
 		tries++
@@ -236,6 +241,8 @@ func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, 
 		attempt.Accepted = true
 		attempt.Delivery = DeliveryAccepted
 		attempt.DeliveryLabel = DeliveryAccepted.Label()
+	} else if result.acceptanceUnknown {
+		kind = ResultUnconfirmed
 	} else if result.bounced {
 		// The server refused the recipient, which is a delivery verdict rather
 		// than a transport failure: something did answer, and it said no to this
@@ -291,7 +298,8 @@ func (n *Notifier) noteResult(channel Channel, key string, now time.Time, result
 		}
 		delete(n.failureStreak, channel)
 		delete(n.escalated, channel)
-	case result.permanent || result.throttled:
+	case result.permanent || result.throttled || result.acceptanceUnknown:
+		// Only consecutive errors known to have failed count toward escalation.
 		delete(n.failureStreak, channel)
 	default:
 		n.failureStreak[channel]++
