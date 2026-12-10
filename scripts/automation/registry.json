@@ -201,10 +201,11 @@
         "task01.crud",
         "task01.attentionhandled",
         "task01.observationprojection",
-        "task01.boardstatus"
+        "task01.boardstatus",
+        "task01.depend"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 看板拖拽改状态此前零用例（2026-12-09 补）：BoardChangeStatus 接在 go-desktop/internal/uiassets/ui.go 的 task_board_change_status，而 go-core/tasks/board_test.go 只覆盖了拖进项目分组。现由 task01.boardstatus 覆盖——拖放不得写成 accepted、同列拖放是 no-op（文档/任务/运行三层 revision 都不动）、只写落点列容纳得下的状态、四条拒绝阶梯各有其码；五条变异中四条变红，第五条（删掉 noop 短路）实测无副作用，原因已写进用例注释。 需处理事项处理与来源观测投影此前零用例（2026-12-09 补）：WriteStore.Handled 接在 go-desktop/internal/uiassets/ui.go 的 task_mark_handled、ProjectObservations 接在 go-desktop/internal/uiassets/observe_tasks.go 的采样快照写入，两条都是生产可达却从未被执行。现由 task01.attentionhandled 与 task01.observationprojection 覆盖：标记已处理把事项写成 resolved 且 ManualResolution=true、运行从 waiting 回到 queued，并显式断言绝不写成 accepted（错点一次不得冒充来源已批准）；重复点击是 source_expired 而非静默重放；同一观测事件重复到达零写入、收据按来源与指纹去重；未绑定来源、非法指纹、未知 agent、未观测状态、产物 kind 与事件 kind 不一致各自拒绝。变异共十一条（已处理五条、观测六条）逐条变红。 待做：任务删除语义。 任务与项目的 CRUD 现由 task01.crud 覆盖（Create/Update/ProjectCreate/ProjectDelete 的成功与四类拒绝，四处可编译变异各被拒）；任务删除仍无实现，故本条仍为 partial。",
+      "coverage_note": "partial — Go 主线六项门禁覆盖 Rust 侧全部判据：task01.deps 由 task01.projectdeps 覆盖（依赖列表原子持久化与读回、聚合 revision 冲突、未知项目/重复/自依赖/循环/超过 8 层拒绝、删除被依赖项目拒绝），task01.drag 由 task01.dragui 与 task01.dragstatus 覆盖（真实 DOM 拖动、revision 起点绑定、无效 payload 零写、过期拒绝保留草稿）。Rust 侧其余 id 是 rust.default 全量套件。无未移植项。 看板列推导与状态匹配此前零断言（go-core/tasks/board.go 的 BoardColumnOf 与 statusMatchesColumn 无任何测试引用），现由 task01.boardderivation 覆盖：四列推导、待答/失败进 attention、已解决关注不占 attention 列、十三种状态与目标列匹配；九处可编译变异各被拒。 拖入项目分组此前被静默忽略（BUG-052），已修：resolveDrag 的 project_group 分支按归档 Rust 实现（task_board_drag.rs 的 DragAction::ChangeOwnership）返回 errOwnershipChange，BoardMoveProject 据此执行写入；三条用例覆盖真改归属、同项目 no-op 不动聚合 revision、目标项目不存在报 target_not_found 且不写入，三处变异各被拒。 归档写入此前只有负例：已归档任务不可拖、归档筛选视图可搜索，而真正写 go-core/tasks/edits.go 的 Archive 零断言。现由 task01.archivewrite 补上（go-core/tasks/archive_test.go）：归档写下传入时间戳并推进 revision、恢复清空时间戳、旧 revision 的归档必须被 stale_revision 拒绝、未知任务拒绝、磁盘重载与返回值一致。两处可编译变异各被具体断言拒绝。 看板拖拽改状态此前零用例（2026-12-09 补）：BoardChangeStatus 接在 go-desktop/internal/uiassets/ui.go 的 task_board_change_status，而 go-core/tasks/board_test.go 只覆盖了拖进项目分组。现由 task01.boardstatus 覆盖——拖放不得写成 accepted、同列拖放是 no-op（文档/任务/运行三层 revision 都不动）、只写落点列容纳得下的状态、四条拒绝阶梯各有其码；五条变异中四条变红，第五条（删掉 noop 短路）实测无副作用，原因已写进用例注释。 需处理事项处理与来源观测投影此前零用例（2026-12-09 补）：WriteStore.Handled 接在 go-desktop/internal/uiassets/ui.go 的 task_mark_handled、ProjectObservations 接在 go-desktop/internal/uiassets/observe_tasks.go 的采样快照写入，两条都是生产可达却从未被执行。现由 task01.attentionhandled 与 task01.observationprojection 覆盖：标记已处理把事项写成 resolved 且 ManualResolution=true、运行从 waiting 回到 queued，并显式断言绝不写成 accepted（错点一次不得冒充来源已批准）；重复点击是 source_expired 而非静默重放；同一观测事件重复到达零写入、收据按来源与指纹去重；未绑定来源、非法指纹、未知 agent、未观测状态、产物 kind 与事件 kind 不一致各自拒绝。变异共十一条（已处理五条、观测六条）逐条变红。 依赖校验的拒绝码由 task01.depend 覆盖：unknown/duplicate/self/cycle 四个码各自可区分，第 8 层允许、第 9 层拒绝，五处变异各命中具体断言。 待做：任务删除语义。 任务与项目的 CRUD 现由 task01.crud 覆盖（Create/Update/ProjectCreate/ProjectDelete 的成功与四类拒绝，四处可编译变异各被拒）；任务删除仍无实现，故本条仍为 partial。",
       "status": "partial"
     },
     "TASK-04": {
@@ -8388,6 +8389,31 @@
       "source": [
         "同一项目第二次确认时才走 sameRoles（go-core/projectauth/consent.go:271），它决定这次确认算不算「授权变更」，进而决定 GrantVersion 推不推进；此前语句覆盖 0.0%，跨包测量后仍是 0.0%。判错两个方向都严重：少算等于悄悄扩权（角色变了却按旧版本继续有效），多算等于审计里全是假变更。判据用四个形状把它钉死——末尾追加（前缀全同，只差长度）、等长换成员、同集合换顺序、删掉一个成员；另断言规范化后的角色顺序稳定。五处可编译变异各自命中具体断言；其中「只去掉长度检查」必须由「末尾追加」那一格拦下，中间就开始不同的加宽形状拦不住它。"
       ]
+    },
+    "task01.depend": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^(TestProjectDependencyRefusalsKeepTheirOwnCodes|TestProjectDependencyDepthIsRefusedBeyondTheEighthLayer)$",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/project_dependency_refusal_test.go"
+      ],
+      "source": [
+        "ProjectDependenciesUpdate 是可达入口，但依赖校验的拒绝路径此前一次都没被触发：既有 crud 用例只走成功分支。拒绝 code 会被界面与调用方拿去分支，必须稳定且可区分。本项覆盖 unknown_dependency / duplicate_dependency / self_dependency / dependency_cycle 四个码与第 8 层允许、第 9 层拒绝的深度边界。五处可编译变异各自命中具体断言；其中去掉重复检测会落到 read_only、去掉自依赖检测会落到 dependency_cycle，都说明多道防线共用同一出口时必须逐个钉住 code。"
+      ]
     }
   },
   "agents": {
@@ -8681,7 +8707,8 @@
       "gw01.plaintextgate",
       "gw09.restoreview",
       "not06.manifestcheck",
-      "task03.rolechange"
+      "task03.rolechange",
+      "task01.depend"
     ],
     "browser": [
       "not01.latencyui",
@@ -8988,7 +9015,8 @@
       "gw01.plaintextgate",
       "gw09.restoreview",
       "not06.manifestcheck",
-      "task03.rolechange"
+      "task03.rolechange",
+      "task01.depend"
     ],
     "client": [
       "task04.claudeplanclient"
