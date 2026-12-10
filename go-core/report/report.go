@@ -23,6 +23,10 @@ type Timeline struct {
 	Tokens  int64
 	Cost    float64
 	Sources []SourceUsage
+	// Unaccounted counts sources that exist but could not be read. CONTEXT's
+	// coverage rule requires the totals to say how many were left out: a source
+	// nobody could read is not a source that spent zero.
+	Unaccounted int
 }
 
 type Export struct {
@@ -121,6 +125,9 @@ func BuildTimelineSources(roots map[string][]string, databases map[string]tokens
 			report = tokens.MergeReports(report, databaseReport)
 		}
 		if report.Tokens24h == 0 && !available {
+			// The source exists but nothing in it could be read. Keep the count so
+			// the report can say so, instead of silently dropping the agent.
+			timeline.Unaccounted++
 			continue
 		}
 		timeline.Tokens += report.Tokens24h
@@ -152,6 +159,9 @@ func Markdown(timeline Timeline, grandTokens int64, grandCostValue float64, now 
 	md.WriteString(fmt.Sprintf("- 周期内 Token 消耗：**%s** (%d tokens)\n", compact(timeline.Tokens), timeline.Tokens))
 	md.WriteString(fmt.Sprintf("- 周期内费用估算：**%s**%s\n", costTextValue, estimatedText))
 	md.WriteString(fmt.Sprintf("- 累计历史总用量：%s (%s)\n", compact(grandTokens), cost.FormatCost(grandCostValue)))
+	if timeline.Unaccounted > 0 {
+		md.WriteString(fmt.Sprintf("- 本期未计入的来源：%d 个源没计入——它们存在但读不到，上面那几行的数字**不含它们的用量**\n", timeline.Unaccounted))
+	}
 	uncosted := []string{}
 	for _, source := range timeline.Sources {
 		model := source.AgentID
