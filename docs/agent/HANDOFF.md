@@ -153,6 +153,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 - **登记规则**（`scripts/automation/registry.json`）：一个测试文件只能归一个检查项；带 `command_env` 的检查项是唯一合法的共用口子；
   覆盖说明里引用源码要写**仓库相对路径**；「待做：」后只列短名；每个检查项都要被某个 profile 触达。
 - **改 `requirements[].checks` 后必须同时跑** `render-matrix.py --write` 与 `render-status.py --write`，漏一个门禁报漂移。
+- **三道登记门禁的分工已实测（2026-12-10，都用隔离副本做变异验证）**：  `test-undone-coverage.py` 拦「覆盖说明里的待做名目在论证表里找不到」——塞一个假名目进去立刻报红并点名；  `test-coverage-claims.py` 拦「覆盖说明引用了不存在的检查项」——写一个 `sup99.doesnotexist` 立刻报红；  **但它不拦「note 写 done 却没有检查项」**，那一条由 `render-status.py` 的状态机与 `test-test-registry.py` 分别拦下（前者报三条自相矛盾，后者整轮 ERROR）。  所以改登记后看到 `test-coverage-claims.py` 绿不等于登记自洽，必须把 `render-status.py` 与 `test-test-registry.py` 也跑过。
 - **用户真实状态只读**：不要把探测/合成事件投进用户正在运行的应用；验证走隔离实例或临时 fixture。
 - **不要替用户拍板**：问卷超时选中的自动项只是建议，不是批准；`update_goal` 的 blocked 也要三轮同一阻塞才算数。
 - **发版**：`bash scripts/package-app.sh` 出 `.app`，`scripts/package-dist.sh` 出 zip/DMG；版本号四处一致
