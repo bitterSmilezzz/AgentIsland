@@ -189,7 +189,7 @@ func TestSMTPRetryRequiresAnExplicitRefusalAfterData(t *testing.T) {
 		wantTries    int
 		wantDelivery DeliveryState
 	}{
-		{name: "lost final reply", wantTries: 1, wantDelivery: DeliveryUnknown},
+		{name: "lost final reply", wantTries: 1, wantDelivery: DeliveryUnconfirmed},
 		{name: "explicit temporary refusal", firstReply: "451 temporarily refused\r\n", wantTries: 2, wantDelivery: DeliveryAccepted},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -245,7 +245,7 @@ func TestSMTPRetryRequiresAnExplicitRefusalAfterData(t *testing.T) {
 			if len(history) != 1 || history[0].Delivery != test.wantDelivery || history[0].Accepted != (test.wantDelivery == DeliveryAccepted) {
 				t.Fatalf("SMTP history did not preserve %s: %+v", test.wantDelivery, history)
 			}
-			if test.wantDelivery == DeliveryUnknown && (result.Kind != ResultUnconfirmed || !strings.HasPrefix(result.Text, "未确认受理")) {
+			if test.wantDelivery == DeliveryUnconfirmed && (result.Kind != ResultUnconfirmed || !strings.HasPrefix(result.Text, "未确认受理")) {
 				t.Fatalf("lost acknowledgement must stay unconfirmed: %q", result.Text)
 			}
 		})

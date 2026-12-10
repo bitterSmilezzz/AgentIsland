@@ -4488,7 +4488,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestBounceIsARecipientVerdictNotATransportFailure|TestDeliveryLabelsNeverClaimDelivery)",
+        "^(TestBounceIsARecipientVerdictNotATransportFailure|TestDeliveryLabelsNeverClaimDelivery|TestSMTPRejectionKeepsRecipientAndContentVerdictsDistinct)",
         "./remote/"
       ],
       "host_os": [
@@ -4505,7 +4505,9 @@
         "2026-12-01 NOT-02「受理与退信/到达分开」：此前 Attempt.Delivery 是自由字符串，只有 accepted 与 unknown 两种取值；SMTP 的全部 5xx 被混为一类，RECPT 阶段与 DATA 阶段的拒收无法区分。",
         "新增 DeliveryState 三态（unknown / accepted / bounced）与 Label()。bounced 的来源是本轮能观测到的唯一退信：RCPT 阶段的 5xx——服务器明确拒绝了收件地址，与「消息内容被拒」（DATA 5xx）和「连不上服务器」都不是一回事，三者的修法不同。",
         "标签明确不声称送达：accepted 的文案是「已受理，未确认送达」。本构建收不到退信通知（需要运行 SMTP 服务端接 DSN），所以 delivered 这个状态无法观测——写成 delivered 就是猜。用例断言三个标签都不含「已送达/已到达/送达成功」。",
-        "变异两条均变红：bounced 判定不区分阶段 → DATA 554 与 MAIL 552 被判为退信；accepted 标签改成「已送达」→ 文案断言红。"
+        "变异两条均变红：bounced 判定不区分阶段 → DATA 554 与 MAIL 552 被判为退信；accepted 标签改成「已送达」→ 文案断言红。",
+        "本机回环 TLS 会话经生产 smtpTransport 与 Notifier 路径复现：RCPT 550 原被记为 unknown，现与 DATA 554 分开。同一用例并行核对生产历史里的投递状态与标签。",
+        "未确认回执现在有独立投递状态 DeliveryUnconfirmed（\"未确认受理，未继续重发\"），不再与普通失败共用「未确认」。此前的绑定视为已投递，绝不重放。回归同时钉住它不会自称受理或送达。"
       ]
     },
     "not02.latencyconsistency": {

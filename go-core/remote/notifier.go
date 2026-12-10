@@ -66,6 +66,10 @@ const (
 	// DeliveryBounced means the receiving server refused the recipient with a
 	// 5xx at RCPT. The address is wrong or the mailbox is closed.
 	DeliveryBounced DeliveryState = "bounced"
+	// DeliveryUnconfirmed means the message may have been accepted but no conclusive
+	// acknowledgement came back. It is not a failure claim: the body may already be
+	// in the recipient's mailbox, so it must not be replayed.
+	DeliveryUnconfirmed DeliveryState = "unconfirmed"
 )
 
 // Label is the operator-facing wording. Accepted never claims delivery, because
@@ -76,6 +80,8 @@ func (s DeliveryState) Label() string {
 		return "已受理，未确认送达"
 	case DeliveryBounced:
 		return "已退信，地址被拒"
+	case DeliveryUnconfirmed:
+		return "未确认受理，未继续重发"
 	default:
 		return "未确认"
 	}
@@ -243,6 +249,8 @@ func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, 
 		attempt.DeliveryLabel = DeliveryAccepted.Label()
 	} else if result.acceptanceUnknown {
 		kind = ResultUnconfirmed
+		attempt.Delivery = DeliveryUnconfirmed
+		attempt.DeliveryLabel = DeliveryUnconfirmed.Label()
 	} else if result.bounced {
 		// The server refused the recipient, which is a delivery verdict rather
 		// than a transport failure: something did answer, and it said no to this

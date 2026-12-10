@@ -36,7 +36,7 @@ func TestBounceIsARecipientVerdictNotATransportFailure(t *testing.T) {
 // TestDeliveryLabelsNeverClaimDelivery pins the wording the operator reads. No
 // part of this build can observe delivery, so no label may say a message arrived.
 func TestDeliveryLabelsNeverClaimDelivery(t *testing.T) {
-	for _, state := range []DeliveryState{DeliveryUnknown, DeliveryAccepted, DeliveryBounced} {
+	for _, state := range []DeliveryState{DeliveryUnknown, DeliveryAccepted, DeliveryBounced, DeliveryUnconfirmed} {
 		label := state.Label()
 		if label == "" {
 			t.Errorf("%v must have a label", state)
