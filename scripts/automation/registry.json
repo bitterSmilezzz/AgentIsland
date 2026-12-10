@@ -2380,7 +2380,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "2026-12-09 一个测试文件只归一个检查项：go-core/managedrun 的六个测试文件已各有 task03.* 专项检查项，因此 go.core 的全量命令会跑到它们，但 test_files 不重复列出——重复登记被 test-test-registry.py 拒绝，这是既有规则而非疏漏。",
+      "source": "2026-12-09 一个测试文件只归一个检查项：go-core/managedrun 的六个测试文件已各有 task03.* 专项检查项，因此 go.core 的全量命令会跑到它们，但 test_files 不重复列出——重复登记被 test-test-registry.py 拒绝，这是既有规则而非疏漏。 2026-12-10 技能元数据的拒绝路径由 metadata_refusal_test.go 纳入本项：packageName 是解析入口，此前只喂过合法元数据。六种形状各自断言具体文案，另有一条合法输入防止「一律拒绝」也能通过。",
       "test_files": [
         "go-core/agents/navigation_test.go",
         "go-core/agents/profiles_test.go",
@@ -2514,6 +2514,7 @@
         "go-core/skillspackage/edits_test.go",
         "go-core/skillspackage/install_test.go",
         "go-core/skillspackage/inventory_test.go",
+        "go-core/skillspackage/metadata_refusal_test.go",
         "go-core/skillspackage/platform_gate_test.go",
         "go-core/skillspackage/publish_darwin_test.go",
         "go-core/skillspackage/recoveries_test.go",
