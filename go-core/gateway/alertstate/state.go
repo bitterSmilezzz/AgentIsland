@@ -189,7 +189,12 @@ func Acquire(dir string, now time.Time) (*Lock, bool, error) {
 			}
 			return nil, false, statErr
 		}
-		if now.Sub(info.ModTime()) > StaleLock {
+		// Age is measured against the file's own modification time and the real
+		// clock, not the caller's injected reference: callers legitimately pass a
+		// synthetic "now" to test windows, and that must not look like a lock
+		// younger than the file. A wall clock that moved backwards makes the age
+		// negative and would otherwise never clear a killed run's lock.
+		if age := time.Since(info.ModTime()); age < 0 || age > StaleLock {
 			os.Remove(path)
 			continue
 		}

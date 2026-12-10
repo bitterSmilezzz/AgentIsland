@@ -126,6 +126,30 @@ func TestLockExcludesASecondRun(t *testing.T) {
 
 // TestStaleLockIsRecovered pins the ceiling on a lock left by a killed run:
 // otherwise alerting would stop for ever after one crash.
+func TestStaleLockRecoversAfterClockMovesBackwards(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, LockName)
+	// The killed run wrote its lock, then the system clock was moved back: the
+	// lock's timestamp is now ahead of the clock that reads it, so its age is
+	// negative. Without an explicit rule that case never looks stale, and every
+	// later alert run would skip its window forever.
+	future := time.Now().Add(time.Hour)
+	if err := os.WriteFile(path, []byte("999 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, future, future); err != nil {
+		t.Fatal(err)
+	}
+	lock, held, err := Acquire(dir, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held || lock == nil {
+		t.Fatalf("a lock dated ahead of the clock must be reclaimed: held=%v", held)
+	}
+	lock.Release()
+}
+
 func TestStaleLockIsRecovered(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, LockName)
