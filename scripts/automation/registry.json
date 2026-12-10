@@ -313,10 +313,11 @@
         "automation.mcpwire",
         "gw10.endpointceilings",
         "gw10.governanceorder",
-        "gw17.rewrite"
+        "gw17.rewrite",
+        "gw10.tableedit"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 三项门禁覆盖：gw10.prompts（Instructions 与提示词）、gw10.skillspkg（技能包）、gw10.extmatrix（扩展适配矩阵与实现双向核对）。Rust 侧唯一独有项是 rust.default 全量套件。跨子系统的原生核心库回归由 AUTO-01 的 go.core 跟踪。 Windows 技能包的当前平台行为：skillspackage 的 handle-relative 文件层（openat/mkdirat）只在 darwin 与 linux 存在，Windows 走 go-core/skillspackage/files_other.go 并统一返回 ErrUnsupportedPlatform。已按平台不支持实现并按平台区分断言（用例在无文件层平台断言 errors.Is(err, ErrUnsupportedPlatform) 后结束，不跳过，--- SKIP 仍为 0）；这是能力缺口不是等价实现，解封条件＝真写一套 Windows 句柄相对文件层（x/sys/windows 已在依赖里，events、gatewaylock、projectauth 有可参考的句柄与 DACL 用法）。问卷超时自动返回了维持平台不支持的推荐项，尚无用户确认。 **技能包拒绝凭据文件的规则原先无人守卫**（2026-12-06 补）：go-core/skillspackage/tree.go 的 credentialName 列了 auth.json / credentials.json / credentials / id_rsa / id_ed25519 并在 walk 里拒绝复制，但该包没有任何用例断言它。现由 gw10.credentialfiles 覆盖：五个名字逐个拒绝且文案点明「凭据」、无凭据的同形包必须能扫描（负对照）、隐藏文件同样拒绝；三处变异各自被不同断言拒绝。这是 SEC-01「密钥不进仓库」在技能包侧的落点。 **MCP 校验的凭据拒绝规则原先零覆盖**（2026-12-06 补）：go-core/internal/mcpconfig/policy.go 的 Validate 会拒绝 sk- / AIza / -----BEGIN / ghp_ / github_pat_ 五种凭据前缀、控制字符、超长参数与小写环境变量名，但该包只有一条讲备份分类的用例，没有一条调用 Validate。现由 gw10.mcpcredentials 覆盖，五处变异各自被不同断言拒绝。这条与 gw10.credentialfiles 一起构成 SEC-01「密钥不进仓库」在配置写入侧的落点。 **三平台回执**（47607331688 / 4407723a，2026-12-06）：ci profile 190/190 项 passed、package 3/3 项 passed，两份的 failed_or_blocked 均为空；sec01.gatewaytls、gw10.credentialfiles、gw10.mcpcredentials、not06.updatesemantics 四个新增检查项各自 passed。同一轮更早的 47607051315（dea596af）曾失败于「gw10.mcpcredentials: -run matches no test in any declared file」——真因是测试文件被 .gitignore 的 *credentials* 规则吞掉、从未入库；已在 4407723a 改名并补提交，该失败因此关闭。 MCP 线格式编解码（go-core/internal/mcpconfig/wire.go）此前零断言，现由 automation.mcpwire 覆盖：未知字段拒绝、变体字段必填、kind 首位且不夹带残留、nil 切片序列化为空数组。五处可编译变异各被拒。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 上技能包管理已列为非目标平台缺口，不阻塞本阶段验收；macOS 侧技能包管理（清单、安装、恢复预览与恢复、编辑、回收）与 MCP 线格式均已由检查项覆盖。 gw10.endpointceilings 覆盖图像请求边界、JSON 图像/纯文本转录/二进制语音的回复限额，以及图像上游接收请求后、响应开始前的取消传播。五处生产变异各被相应断言拒绝。gw10.governanceorder 验证配置顺序、类型冲突的具名拒绝和跳过后继续。gw17.rewrite 经真实图像 HTTP 入口验证上游收到最后一次改写、账本区分应用与跳过，以及拒绝时无上游调用与账本尝试。这些用例覆盖内置治理重写。M8 规划中的可注册中间件链与阶段独立超时未验证，外部 HTTP 超时属于转发层。 待验：中间件注册和阶段超时、预热显式启用。 口径澄清（2026-12-09）：现有 StageConfig 只能声明 deny/tag/truncate 三种内置阶段，没有第三方注册入口，也没有阶段级超时字段；而 docs/spec/未做项论证.md 的「不做」节已就 GW-17 的「第三方扩展注册机制」定案（本构建没有第三方扩展者，加注册机制只会把 switch 变成注册表而无收益）。两处指的是同一件事，故本格的缺口应写作「未做、且与 GW-17 同一决策定案」，不再写成「口径未定」。预热同理：源码里 warmup 零命中，适配矩阵登记为不具备，属「登记完成、能力不做」。",
+      "coverage_note": "partial — Go 三项门禁覆盖：gw10.prompts（Instructions 与提示词）、gw10.skillspkg（技能包）、gw10.extmatrix（扩展适配矩阵与实现双向核对）。Rust 侧唯一独有项是 rust.default 全量套件。跨子系统的原生核心库回归由 AUTO-01 的 go.core 跟踪。 Windows 技能包的当前平台行为：skillspackage 的 handle-relative 文件层（openat/mkdirat）只在 darwin 与 linux 存在，Windows 走 go-core/skillspackage/files_other.go 并统一返回 ErrUnsupportedPlatform。已按平台不支持实现并按平台区分断言（用例在无文件层平台断言 errors.Is(err, ErrUnsupportedPlatform) 后结束，不跳过，--- SKIP 仍为 0）；这是能力缺口不是等价实现，解封条件＝真写一套 Windows 句柄相对文件层（x/sys/windows 已在依赖里，events、gatewaylock、projectauth 有可参考的句柄与 DACL 用法）。问卷超时自动返回了维持平台不支持的推荐项，尚无用户确认。 **技能包拒绝凭据文件的规则原先无人守卫**（2026-12-06 补）：go-core/skillspackage/tree.go 的 credentialName 列了 auth.json / credentials.json / credentials / id_rsa / id_ed25519 并在 walk 里拒绝复制，但该包没有任何用例断言它。现由 gw10.credentialfiles 覆盖：五个名字逐个拒绝且文案点明「凭据」、无凭据的同形包必须能扫描（负对照）、隐藏文件同样拒绝；三处变异各自被不同断言拒绝。这是 SEC-01「密钥不进仓库」在技能包侧的落点。 **MCP 校验的凭据拒绝规则原先零覆盖**（2026-12-06 补）：go-core/internal/mcpconfig/policy.go 的 Validate 会拒绝 sk- / AIza / -----BEGIN / ghp_ / github_pat_ 五种凭据前缀、控制字符、超长参数与小写环境变量名，但该包只有一条讲备份分类的用例，没有一条调用 Validate。现由 gw10.mcpcredentials 覆盖，五处变异各自被不同断言拒绝。这条与 gw10.credentialfiles 一起构成 SEC-01「密钥不进仓库」在配置写入侧的落点。 **三平台回执**（47607331688 / 4407723a，2026-12-06）：ci profile 190/190 项 passed、package 3/3 项 passed，两份的 failed_or_blocked 均为空；sec01.gatewaytls、gw10.credentialfiles、gw10.mcpcredentials、not06.updatesemantics 四个新增检查项各自 passed。同一轮更早的 47607051315（dea596af）曾失败于「gw10.mcpcredentials: -run matches no test in any declared file」——真因是测试文件被 .gitignore 的 *credentials* 规则吞掉、从未入库；已在 4407723a 改名并补提交，该失败因此关闭。 MCP 线格式编解码（go-core/internal/mcpconfig/wire.go）此前零断言，现由 automation.mcpwire 覆盖：未知字段拒绝、变体字段必填、kind 首位且不夹带残留、nil 切片序列化为空数组。五处可编译变异各被拒。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 上技能包管理已列为非目标平台缺口，不阻塞本阶段验收；macOS 侧技能包管理（清单、安装、恢复预览与恢复、编辑、回收）与 MCP 线格式均已由检查项覆盖。 gw10.endpointceilings 覆盖图像请求边界、JSON 图像/纯文本转录/二进制语音的回复限额，以及图像上游接收请求后、响应开始前的取消传播。五处生产变异各被相应断言拒绝。gw10.governanceorder 验证配置顺序、类型冲突的具名拒绝和跳过后继续。gw17.rewrite 经真实图像 HTTP 入口验证上游收到最后一次改写、账本区分应用与跳过，以及拒绝时无上游调用与账本尝试。这些用例覆盖内置治理重写。M8 规划中的可注册中间件链与阶段独立超时未验证，外部 HTTP 超时属于转发层。 待验：中间件注册和阶段超时、预热显式启用。 口径澄清（2026-12-09）：现有 StageConfig 只能声明 deny/tag/truncate 三种内置阶段，没有第三方注册入口，也没有阶段级超时字段；而 docs/spec/未做项论证.md 的「不做」节已就 GW-17 的「第三方扩展注册机制」定案（本构建没有第三方扩展者，加注册机制只会把 switch 变成注册表而无收益）。两处指的是同一件事，故本格的缺口应写作「未做、且与 GW-17 同一决策定案」，不再写成「口径未定」。预热同理：源码里 warmup 零命中，适配矩阵登记为不具备，属「登记完成、能力不做」。 TOML 表格改写（editBlock 与 editInline，原本 0.0% 覆盖）已由 gw10.tableedit 覆盖（2026-12-10）：整表改写、末尾无换行的插入、内联表三件事各有着落，每条都断言改写后可解析；包覆盖率 61.0%→79.9%，三处变异各被具体断言拒绝。",
       "status": "partial"
     },
     "OPS-01": {
@@ -8204,6 +8205,34 @@
         "效果：包覆盖率 38.7% → 49.2%，parseCodexArtifact 与 validArtifactEventID 到 100%、codexQuestionText 到 100%、renderArtifactQuestions 到 80.6%、hashArtifactJSON 到 83.3%、artifactPrivate 到 75%。",
         "边界：只判解析，不判真实会话文件的读取与代次核对（那由 sessioncatalog 的其他用例覆盖）；只在本机 macOS 实跑，纯内存判据。"
       ]
+    },
+    "gw10.tableedit": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestEditTableRewritesAWholeTableBody$|^TestEditTableAppendsAfterAnUnterminatedLastLine$|^TestEditTableRewritesAnInlineTable$",
+        "./capabilities/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/capabilities/table_edit_body_test.go"
+      ],
+      "source": [
+        "go-core/capabilities 的 EditTable 在生产路径上可达：go-core/provider/apply.go 用它写 Codex 的 model_providers 表，go-core/mcp/preview.go 用它写 mcp_servers 表。既有测试只覆盖了它的**拒绝**分支（根路径、表不存在、跨度被移动），真正做改写的那条语句覆盖是 0.0%：普通表格走 editBlock、内联表走 editInline。",
+        "这两个函数要处理的边界比拒绝多得多：删键要整行删掉、改键只换值不动键、新增键要插在表体末尾并带表名前缀、内联表要在 { ... } 里面做同样三件事、末尾没有换行时插入要自己补一个。这些都没被执行过。",
+        "三条判据：整表改写（改已存在的键、删键整行消失、新键插入、表外内容一字不动、改写后仍可解析）；末尾无换行时插入补换行（否则新键会和上一个值粘成一行）；内联表的改写与删除。每条都断言改写后仍能解析回来——写坏的 TOML 比不改更糟。",
+        "三处变异各被具体断言拒绝：改键时不换值（报出实际文本）、末尾无换行时不补（报出粘成 command = oldargs = [a] 的文本）、删键时不整行删（报出 a removed key must not survive）。另有三处我自己写错的变异（等价替换、只改容量提示、转义出语法错误）没有构成证据，未计入。",
+        "效果：capabilities 包覆盖率 61.0% → 79.9%，editBlock 0.0% → 80.0%、editInline 0.0% → 83.7%、startsWith 0.0% → 100%、inlineComma 0.0% → 75.0%。",
+        "边界：只判文本改写，不判 provider/mcp 侧是否真的接受该 TOML（那由各自的用例覆盖）；夹具里的值刻意用单层标量——本仓的 TOML 解析器不接受嵌套内联表，这一点在写夹具时踩到过。只在本机 macOS 实跑。"
+      ]
     }
   },
   "agents": {
@@ -8268,6 +8297,7 @@
       "gw08.reportpanel",
       "gw08.costresolve",
       "gw10.prompts",
+      "gw10.tableedit",
       "gw10.skillspkg",
       "ops01.memosoak",
       "ops01.memosoakres",
@@ -8547,6 +8577,7 @@
       "gw08.reportpanel",
       "gw08.costresolve",
       "gw10.prompts",
+      "gw10.tableedit",
       "gw10.skillspkg",
       "ops01.memosoak",
       "ops01.memosoakres",
