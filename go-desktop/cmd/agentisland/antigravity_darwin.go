@@ -91,9 +91,14 @@ func (source *antigravityTranscript) sample(now time.Time) (sessionprobe.Probe, 
 				entry.file, entry.probe = nil, sessionprobe.Probe{}
 				continue
 			}
+			// A timestamp ahead of the clock means the wall clock moved backwards,
+			// not that the transcript is fresher than it looks. Clamping to zero
+			// would report a finished task as running; that age is treated as
+			// unknown so no freshness is claimed.
 			age := now.Sub(info.ModTime())
 			if age < 0 {
-				age = 0
+				source.files[path] = &antigravityEntry{}
+				continue
 			}
 			entry.file, entry.probe = info, sessionprobe.ProbeAntigravity(lines, path, age)
 		}

@@ -8,10 +8,33 @@ import (
 
 	"agentisland.local/core/agents"
 	"agentisland.local/core/events"
+	"agentisland.local/core/sessionprobe"
 	"agentisland.local/core/settings"
 	"agentisland.local/desktop/internal/engine"
 )
 
+func TestAntigravityDatedAheadIsNotReportedAsActive(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".gemini", "antigravity", "brain", "sess-2", ".system_generated", "logs", "transcript.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A tool step is "active" only while the transcript is young.
+	toolLine := `{"step_index": 3, "type": "ASSISTANT", "tool_calls": [{"name": "run_terminal", "args": {"toolAction": "npm test"}}]}`
+	if err := os.WriteFile(path, []byte(toolLine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Written, then the wall clock moved back an hour: the timestamp is ahead.
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, future, future); err != nil {
+		t.Fatal(err)
+	}
+	source := &antigravityTranscript{paths: []string{path}}
+	probe, _ := source.sample(time.Now())
+	if probe.Signal != nil && probe.Signal.Kind == sessionprobe.SignalActive {
+		t.Fatalf("a transcript dated ahead of the clock was reported as running: %+v", probe.Signal)
+	}
+}
 func TestSamplerPublishesAntigravityState(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, ".gemini", "antigravity", "brain", "sess-1", ".system_generated", "logs", "transcript.jsonl")
