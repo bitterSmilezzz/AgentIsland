@@ -339,7 +339,7 @@
         "ops01.settingsreadonly"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 设置只读路径的副作用此前零断言（2026-12-09 补）：settings.Store.ReadOnly 是顶栏、脱敏预览与任务面板共四条生产路径的读入口，它与 Load 只差「解析失败时是否归档」。现由 ops01.settingsreadonly 覆盖：畸形文件时 ReadOnly 报错且文件逐字节不变、目录无 .broken- 产物；同夹具里 Load 必须归档且归档内容等于原文件；空目录串与文件不存在分开表达，任何一次读都不创建文件。四条变异逐条变红。 Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、ops01.diskfull，以及 pkg01.bundle/regressions/dist。Rust 侧三项的真实状态：ops01.nativegates 是原生 VM 门禁，受 BUG-020 阻塞（宿主与来宾 macOS build 不一致，不得放宽）；ops01.diskfull 已移植为 Go 侧的 ops01.diskfull（见下）；ops01.soakphases 是冷/热/稳态分段判据（按连续稳定采样进入稳态，冷启动峰值不作基线），Go 侧的增长判据按有界 RSS 序列与峰值回撤计算（ADR 0019），不按阶段划分。磁盘满注入已落地（ops01.diskfull）：go-core/gateway/config/diskfull_unix_test.go 用 RLIMIT_FSIZE 在重跑本测试二进制的子进程里注入（限额不可逆，且超限发 SIGXFSZ，子进程只回报测量值、断言全在父进程），两条用例分别固定「重新发布失败时原件逐字节不变」与「首次发布失败时不产生配置文件」，并各自断言不留暂存残留。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original。此前这里写的「原子写需要一个可注入失败的写入点／store 没有 Writer 缝」是错的——原子写（暂存+fsync+rename）在 Publish 里早已成立，缺的只是注入手段。待做：分段判据。**口径未定，是一条产品决策**：真实协议输出只有 idle/open/released 三种 phase 且首条即 idle，没有「首个 idle 之前」的采样，故冷段在真实数据上无从定义；试写的「连续 3 条落在 5% 带内」两个数也无任何来源，已撤回。三项待拍板（冷段定义、热与稳态分界、带内含义）与三条候选见 docs/spec/待决项对照.md 第八节，倾向先给协议补启动采样再定口径。",
+      "coverage_note": "partial — 设置清洗的两条规则也已补上（同一检查项 ops01.settingsreadonly）：工具预算键只接受纯工具名并截断到 128 条，跳过版本只接受三段号（v 前缀与空白规整、pre-release 与 build 归 core）。 设置只读路径的副作用此前零断言（2026-12-09 补）：settings.Store.ReadOnly 是顶栏、脱敏预览与任务面板共四条生产路径的读入口，它与 Load 只差「解析失败时是否归档」。现由 ops01.settingsreadonly 覆盖：畸形文件时 ReadOnly 报错且文件逐字节不变、目录无 .broken- 产物；同夹具里 Load 必须归档且归档内容等于原文件；空目录串与文件不存在分开表达，任何一次读都不创建文件。四条变异逐条变红。 Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、ops01.diskfull，以及 pkg01.bundle/regressions/dist。Rust 侧三项的真实状态：ops01.nativegates 是原生 VM 门禁，受 BUG-020 阻塞（宿主与来宾 macOS build 不一致，不得放宽）；ops01.diskfull 已移植为 Go 侧的 ops01.diskfull（见下）；ops01.soakphases 是冷/热/稳态分段判据（按连续稳定采样进入稳态，冷启动峰值不作基线），Go 侧的增长判据按有界 RSS 序列与峰值回撤计算（ADR 0019），不按阶段划分。磁盘满注入已落地（ops01.diskfull）：go-core/gateway/config/diskfull_unix_test.go 用 RLIMIT_FSIZE 在重跑本测试二进制的子进程里注入（限额不可逆，且超限发 SIGXFSZ，子进程只回报测量值、断言全在父进程），两条用例分别固定「重新发布失败时原件逐字节不变」与「首次发布失败时不产生配置文件」，并各自断言不留暂存残留。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original。此前这里写的「原子写需要一个可注入失败的写入点／store 没有 Writer 缝」是错的——原子写（暂存+fsync+rename）在 Publish 里早已成立，缺的只是注入手段。待做：分段判据。**口径未定，是一条产品决策**：真实协议输出只有 idle/open/released 三种 phase 且首条即 idle，没有「首个 idle 之前」的采样，故冷段在真实数据上无从定义；试写的「连续 3 条落在 5% 带内」两个数也无任何来源，已撤回。三项待拍板（冷段定义、热与稳态分界、带内含义）与三条候选见 docs/spec/待决项对照.md 第八节，倾向先给协议补启动采样再定口径。",
       "status": "partial"
     },
     "NOT-02": {
@@ -7194,7 +7194,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestReadOnly",
+        "^(TestReadOnly|TestNormalized)",
         "./settings/"
       ],
       "host_os": [
@@ -7205,14 +7205,16 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/settings/readonly_test.go"
+        "go-core/settings/readonly_test.go",
+        "go-core/settings/normalize_edges_test.go"
       ],
       "source": [
         "2026-12-09 settings.Store.ReadOnly 是顶栏（go-desktop/cmd/agentisland/top_darwin.go）、脱敏预览（go-desktop/internal/uiassets/redact_preview.go）与任务面板（go-desktop/internal/uiassets/ui.go 两处）共四条生产路径的读入口，此前零用例。它和 Load 只差一个副作用：Load 会把解析失败的文件归档为 settings.json.broken-<stamp>，ReadOnly 不归档。",
         "「只读界面不得移动用户数据」就是这一条差别，按文件断言：畸形文件时 ReadOnly 报错、文件逐字节不变、目录里没有 .broken- 产物；同一夹具里紧接着调用 Load 作对照，它必须归档、归档内容逐字节等于原文件、原路径消失。空目录串与「文件不存在」分开表达，两者都返回默认值且任何一次读都不创建文件。",
         "空目录那条第一版观察不到差别：删掉短路后 ReadFile(\"settings.json\") 同样报不存在并落默认值，变异存活。改为在测试工作目录里真的放一份 settings.json 再断言 NewStore(\"\") 必须忽略它，才区分「本构建没有设置文件」与「去读相对路径」。",
         "变异验证（四条）：ReadOnly 归档、ReadOnly 把坏文件当默认值、Load 停止归档、空目录去读相对路径 —— 逐条被对应用例拒绝。",
-        "边界：本项只覆盖读路径的副作用，不覆盖字段 clamp 与 patch 守卫（已有 TestDirtyValuesAreClampedNotTrusted 与 TestPatchRefusesUnknownAndGuardedFields），也不覆盖写路径的原子发布（TestSaveIsAtomicAndArchivesCorruptFile 已有）。"
+        "边界：本项只覆盖读路径的副作用，不覆盖字段 clamp 与 patch 守卫（已有 TestDirtyValuesAreClampedNotTrusted 与 TestPatchRefusesUnknownAndGuardedFields），也不覆盖写路径的原子发布（TestSaveIsAtomicAndArchivesCorruptFile 已有）。",
+        "设置从磁盘进入界面时还有两条清洗规则此前零覆盖（core 与 desktop 两个测量视图都是 0.0%）：safeID 决定工具预算的键能否保留（会出现在顶栏预算与账本），parseSemver 决定「跳过这个版本」是不是真版本号（决定是否还提醒更新）。判据覆盖：预算键只接受纯工具名并拒绝路径、空格、超长、空与零预算，超容量按排序截断到 128 条；跳过版本只接受三段号，v 前缀与空白被规整、pre-release 与 build 元数据归到 core，拒绝少段、多段、空段、超长段与负数。七处可编译变异各自命中具体断言。"
       ]
     },
     "task05.comparepair": {
