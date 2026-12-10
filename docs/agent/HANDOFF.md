@@ -175,6 +175,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 7. **`tools.write` 拒绝覆盖本会话未读过的已存在文件**：提交信息写到全新文件名，否则会用旧信息提交并推送。
 8. **表格中间插段落会把 Markdown 表格截断成两个**——说明文字要放在表后。
 9. **插入锚点要唯一**：`| TASK-07 |` 在两张表里都出现，按它插入会插错表；改用小节标题定位表尾。
+11. **覆盖率 0.0% 先当作测量误差**：单包测量看不到别的包对它的调用。`config.PriceTable`／`PriceHistoryTable` 单独跑是 0.0%，把 `cmd/agentisland-core` 与之一同测量即 100%。判「真缺口」的条件是生产调用点存在，且**调用它的那个包的测试**与它同测后仍为 0.0%；同时分清死代码——`layoutstore.emptyHash` 与 `gateway/server.responseStarted` 全仓无调用点，给它们补测试只会造出假覆盖。
 10. **不要用关键词扫描代替逐条核实**：Rust 与 Go 的检查项 id 差集会严重高估缺口（TASK-08 的 15 个「Rust 独有」id
     实际全部已实现，只是门禁粒度不同）。
 11. **门禁偶发红先查根因，不要重跑当通过**：本轮完整门禁首轮红在 `TestNotifyLedgerHandlesConcurrentEnqueues`，
