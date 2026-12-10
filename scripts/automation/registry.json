@@ -260,10 +260,11 @@
       "checks": [
         "gw07.workspaces",
         "gw07.provfeedback",
-        "gw07.adopt"
+        "gw07.adopt",
+        "gw07.codexparse"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。Codex 之外的客户端适配暂不做，并写清取证条件：接管改的是「客户端指向哪个 provider」这一层——Codex 落在 config.toml 的 model_providers，而本机 .claude/settings.json 只有 env/permissions/hooks，其中没有任何 base URL 字段（实测键名：DISABLE_ERROR_REPORTING、DISABLE_TELEMETRY），本机 .cursor/mcp.json 同理不是 provider 配置。在没有真实文件可取证、也没有稳定上游契约的情况下写 Render，等于凭空发明字段名再拿它当验收标准。取证条件：该客户端在本机产生真实配置文件且含 provider/base URL 字段，或上游公布稳定 schema；满足后才照 Codex 同一套闭环（备份→复核→原子替换→还原逐字节相同）接下一个适配器。会话重定位同样缺取证，本轮已列出目录核实：本机 ~/.claude/sessions 目录存在但为空（0 条目），~/.claude 下没有 projects 目录，~/.claude.json 里也没有 projects 记录——也就是说本机装有 Claude Code 但从未产生过会话。而重定位要验的正是「项目文件夹改名后旧会话仍可用」，没有真实会话文件就既无法实现也无法验收（会话目录按项目路径编码这一层必须对着真实文件才能确认）。解封条件：本机产生至少一个真实的 Claude Code 会话文件，且能观察它在项目目录改名后的表现。待做：会话重定位（缺取证，条件见上）。订阅登录共享也在本条目范围外单独登记于 GW-16（附带「显式授权与影响预览」细则），不在此重复列——同一件事写两处会让两处各自漂移。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows MSIX 双写已列为非目标平台缺口。",
+      "coverage_note": "partial — Go 主线新增通用接管适配器契约与注册表，闭环（备份→复核→原子替换→还原后逐字节相同）由 gw07.adopt 验收并接入 Codex；另有 gw07.workspaces 与 gw07.provfeedback。Codex 之外的客户端适配暂不做，并写清取证条件：接管改的是「客户端指向哪个 provider」这一层——Codex 落在 config.toml 的 model_providers，而本机 .claude/settings.json 只有 env/permissions/hooks，其中没有任何 base URL 字段（实测键名：DISABLE_ERROR_REPORTING、DISABLE_TELEMETRY），本机 .cursor/mcp.json 同理不是 provider 配置。在没有真实文件可取证、也没有稳定上游契约的情况下写 Render，等于凭空发明字段名再拿它当验收标准。取证条件：该客户端在本机产生真实配置文件且含 provider/base URL 字段，或上游公布稳定 schema；满足后才照 Codex 同一套闭环（备份→复核→原子替换→还原逐字节相同）接下一个适配器。会话重定位同样缺取证，本轮已列出目录核实：本机 ~/.claude/sessions 目录存在但为空（0 条目），~/.claude 下没有 projects 目录，~/.claude.json 里也没有 projects 记录——也就是说本机装有 Claude Code 但从未产生过会话。而重定位要验的正是「项目文件夹改名后旧会话仍可用」，没有真实会话文件就既无法实现也无法验收（会话目录按项目路径编码这一层必须对着真实文件才能确认）。解封条件：本机产生至少一个真实的 Claude Code 会话文件，且能观察它在项目目录改名后的表现。待做：会话重定位（缺取证，条件见上）。订阅登录共享也在本条目范围外单独登记于 GW-16（附带「显式授权与影响预览」细则），不在此重复列——同一件事写两处会让两处各自漂移。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows MSIX 双写已列为非目标平台缺口。 Codex 产出解析（原本 0.0% 覆盖的两条生产可达函数）已由 gw07.codexparse 覆盖（2026-12-10）：认出两种事件形状、十一条拒绝各有着落，包覆盖率 38.7%→49.2%；两处重叠防线如实登记。",
       "status": "partial"
     },
     "GW-08": {
@@ -8175,6 +8176,34 @@
         "三处变异各被具体断言拒绝，证据直观：数字也替换报 a number must be left as a number 且实际值打成字符串 \"1024\"；key 也替换报 a key must never be rewritten，keys now 里能直接看到 [[PHONE_1]]；字符串值不脱敏报 the phone in a string value must be redacted 且计数为空。",
         "边界：只判 RedactJSON 的树遍历形状，不判上游是否接受该请求；只在本机 macOS 实跑，纯内存判据。"
       ]
+    },
+    "gw07.codexparse": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestParseCodexArtifactReadsTheTwoRecognisedShapes$|^TestParseCodexArtifactRefusesWhatIsNotAnArtifact$",
+        "./sessioncatalog/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/sessioncatalog/codex_artifact_parse_test.go"
+      ],
+      "source": [
+        "go-core/sessioncatalog 里有两条生产可达的解析函数，语句覆盖此前是 0.0%：采样器用 ObserveCodexArtifact 把会话文件变成任务来源（go-desktop/cmd/agentisland/sampler_darwin.go），任务面板用 ReadCodexArtifact 读回产出正文（go-desktop/internal/uiassets/ui.go）。整段解析从未被执行过。",
+        "判据分两半。认出那半：function_call/request_user_input 被认成「需要回答」、event_msg/task_complete 被认成「结果就绪」，两种都要带 id 与正文引用。拒绝那半更重要——把不该展示的记录认成产出，用户会在任务面板里读到不属于他的内容：非 JSON、尾部多余内容、非法 UTF-8、未知事件类型、带 error 的完成事件、空或超长 call id、含控制字符的 id、空白问题文本、缺 questions 键、问题超过 10 条、arguments 不是 JSON，共十一条各自被拒。",
+        "四处变异各被具体断言拒绝，证据带完整记录：接受带 error 的完成事件、不拒绝超长 call id（报出 257 个 a 的 id）、接受尾部多余内容、不限制问题数量（报出 q0 开头的问题）。",
+        "两处如实登记为重叠防线：删掉 renderArtifactQuestions 里的空白文本判定后，parseCodexArtifact 末尾还有一次 strings.TrimSpace(record.text) == \"\" 挡住；删掉问题字段的类型判定后同样被那次空白判定挡住。两种情况都不变红，不为一处造夹具。",
+        "效果：包覆盖率 38.7% → 49.2%，parseCodexArtifact 与 validArtifactEventID 到 100%、codexQuestionText 到 100%、renderArtifactQuestions 到 80.6%、hashArtifactJSON 到 83.3%、artifactPrivate 到 75%。",
+        "边界：只判解析，不判真实会话文件的读取与代次核对（那由 sessioncatalog 的其他用例覆盖）；只在本机 macOS 实跑，纯内存判据。"
+      ]
     }
   },
   "agents": {
@@ -8227,6 +8256,7 @@
       "gw02.modeldir",
       "gw02.ifacemodels",
       "gw07.workspaces",
+      "gw07.codexparse",
       "gw07.provfeedback",
       "gw08.budgets",
       "gw08.otlpfailure",
@@ -8505,6 +8535,7 @@
       "gw02.modeldir",
       "gw02.ifacemodels",
       "gw07.workspaces",
+      "gw07.codexparse",
       "gw07.provfeedback",
       "gw08.budgets",
       "gw08.otlpfailure",
