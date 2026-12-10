@@ -17,7 +17,7 @@
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
 | 最近的改动 | 扫描中断时不发布失败批次的部分用量、模型或小时桶，成功重读后恢复（BUG-083）。读数不全时停止月底外推，后台 `token_forecast` 返回 `null`（BUG-082）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| macOS 原生回执 | `3d58150b` 的 `ci` 291/291、`package` 3/3，两个 profile 的 `failed_or_blocked` 均为空。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48488946468) |
+| macOS 原生回执 | `3a15aaf6` 的 `ci` 291/291、`package` 3/3，两个 profile 的 `failed_or_blocked` 均为空；三个平台作业均通过。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48498963491) |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 297 条。`fast` 271、`ci` 291。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
