@@ -78,9 +78,14 @@ func (source *dshTranscript) sample(now time.Time) (sessionprobe.Probe, int64) {
 		}
 		source.file, source.data, source.bad = info, body, false
 	}
+	// A timestamp ahead of the clock means the wall clock moved backwards
+	// since this cache was written, not that the session is fresher than it
+	// looks. Clamping to zero would report a long-finished run as actively
+	// running-and inflating work time; a future stamp is treated as unknown age
+	// so the projection cannot claim freshness it never observed.
 	age := now.Sub(info.ModTime())
 	if age < 0 {
-		age = 0
+		return sessionprobe.Probe{}, info.ModTime().UnixMilli()
 	}
 	probe := sessionprobe.ProbeDSH(source.data, source.path, age)
 	return probe, info.ModTime().UnixMilli()

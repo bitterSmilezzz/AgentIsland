@@ -111,7 +111,7 @@
         "sup01.installedcache"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。 界面「已安装/未安装」所依赖的缓存由 sup01.installedcache 覆盖：采样器每拍重扫的 Refresh 与 RefreshIfNeeded 此前零覆盖，现在替换而非合并、重扫后仍是 Warm、推进刷新时间三条都被钉住；同一格还钉住 ScanBundles 的负数证据——三种「读不出来」的形状各自独立，任一支漏计都会把「没读到」说成「没装」。",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。 界面「已安装/未安装」所依赖的缓存由 sup01.installedcache 覆盖：采样器每拍重扫的 Refresh 与 RefreshIfNeeded 此前零覆盖，现在替换而非合并、重扫后仍是 Warm、推进刷新时间三条都被钉住；同一格还钉住 ScanBundles 的负数证据——三种「读不出来」的形状各自独立，任一支漏计都会把「没读到」说成「没装」。 DSH 探针在时钟回拨后不再把未来时间戳钳成零而误报活跃（BUG-099，go-desktop/cmd/agentisland/dsh_darwin_test.go）。",
       "status": "partial"
     },
     "SUP-02": {
@@ -9809,6 +9809,13 @@
       "status": "closed",
       "requirement": "GW-14",
       "evidence": "Acquire 以调用方时钟与锁文件 mtime 的差判定过期。时钟回拨后差值为负，恒不大于 5 分钟，被强杀进程留下的锁永不回收，之后每次告警运行都报「另一个告警运行持有状态锁」而静默跳过其窗口。改为按真实时钟计算年龄，负年龄按陈旧处理；隔离去掉该分支即命中 a lock dated ahead of the clock must be reclaimed。"
+    },
+    {
+      "id": "BUG-099",
+      "title": "时钟回拨后 DSH 探针把早已结束的会话报成执行中",
+      "status": "closed",
+      "requirement": "SUP-01",
+      "evidence": "dsh_darwin.go 的 sample 把负 age 钳成 0，ProbeDSH 只按 age > 30 分钟判是否活跃，于是时间戳领先时钟的缓存被当成正在执行，虚增工作时长。现在负 age 返回未知探针而不是钳零；回归把缓存 mtime 设到未来，修复前报 running，修复后为空探针，原有用例仍通过。"
     }
   ],
   "profile_counts": null

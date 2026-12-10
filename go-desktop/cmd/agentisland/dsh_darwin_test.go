@@ -8,10 +8,32 @@ import (
 
 	"agentisland.local/core/agents"
 	"agentisland.local/core/events"
+	"agentisland.local/core/sessionprobe"
 	"agentisland.local/core/settings"
 	"agentisland.local/desktop/internal/engine"
 )
 
+func TestDSHProjectionDatedAheadIsNotTreatedAsActive(t *testing.T) {
+	home := t.TempDir()
+	cache := filepath.Join(home, ".dsh", "sessions", "fixture.json")
+	if err := os.MkdirAll(filepath.Dir(cache), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	payload := `{"record":{"rows":{"approval":{"val":{}},"title":{"val":"fixture"},"sessionStats":{"val":{"openStep":{"step":1,"turn":1},"steps":1,"lastTurn":1}}}}}`
+	if err := os.WriteFile(cache, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Written, then the wall clock moved back an hour: the timestamp is ahead.
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(cache, future, future); err != nil {
+		t.Fatal(err)
+	}
+	source := &dshTranscript{path: cache}
+	probe, _ := source.sample(time.Now())
+	if probe.Signal != nil && probe.Signal.Kind == sessionprobe.SignalActive {
+		t.Fatalf("a cache dated ahead of the clock was reported as running: %+v", probe.Signal)
+	}
+}
 func TestSamplerPublishesDSHProjection(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, ".dsh", "storages", "session_projcache", "sessions", "sess-42.json")
