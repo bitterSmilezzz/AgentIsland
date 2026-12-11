@@ -14,10 +14,9 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | **本地领先 `origin/main` 12 个提交，均未推送**（远端 HEAD 仍是 `f61084d5`）。最新 `d196bbbe`（文档：预热从「待验」改回登记已定的「不做」）、`f0de846d`（文档：更正本文 §4.5 的限制条数）、`3b87cdd8`（文档：合并 README 两条重复限制）。其前是四个时钟回拨修复（BUG-098..101：告警锁永不回收、DSH／反重力／Qoder 探针把未来时间戳的旧转录报成执行中或已完成）与通知退信／投递状态三处修正（`eee3d6c8`、`e0d754a5`），各有可编译变异被具体断言拒绝。更早一轮：正常退出接上有界账本保存（BUG-088，`not01.shutdownflush`）、通知账本拒绝尾随 JSON 数据（BUG-086）、合并后超限的身份窗口（BUG-087）、合计未知时 OTLP 省略用量指标（BUG-085）、连接探测改跑桌面桥接回归（BUG-089）、窗口工作区不可用时拒绝无效落位并重试（BUG-090）、回环 TLS 验证收件人拒绝记为同步退信且回执丢失不重发已提交正文（BUG-091/092）、告警单独记录未确认受理且同窗不重发（BUG-095/096）、来源历史淘汰后重现的旧事件不再绕过判重（BUG-097）。本机回执：`f0de846d` 的 `ci` 294/294 与 `package` 3/3，两份 `failed_or_blocked` 为空、源码指纹前后一致。**未推送，因此没有任何 GitHub 回执对应这些提交**；退出账本探针 `scripts/probe-notify-ledger-exit.py` 已随仓库交付（不入门禁）。 |
+| 最近的改动 | **本地有未推送提交（截至 2026-12-11 共 15 个；现算请用 `git rev-list --count origin/main..HEAD`，不要引用某个固定数字）**，远端 HEAD 仍是 `f61084d5`。前 9 个是代码与登记修正：四个时钟回拨修复（BUG-098..101：告警锁永不回收，DSH／反重力／Qoder 探针把时间戳在未来的旧转录报成执行中或已完成）与通知退信／投递状态三处（`eee3d6c8`、`e0d754a5`），各有可编译变异被具体断言拒绝；更早一轮还有正常退出接上有界账本保存（BUG-088）、账本拒绝尾随 JSON（BUG-086）、身份窗口超限（BUG-087）、OTLP 省略未知用量（BUG-085）、连接探测改跑桌面桥接回归（BUG-089）、工作区不可用拒绝落位并重试（BUG-090）、回环 TLS 退信与不重发（BUG-091/092）、告警未确认受理（BUG-095/096）、旧事件不绕过判重（BUG-097）。后 6 个（至 `1b82404b`）只改文档与覆盖说明——README 合并两条重复限制、本文 §4.5 限制条数、未做项论证把预热改回「不做」、本文 §0、待决项对照标题计数、登记把预热移出待验——**不改变任何需求状态**（done/partial/planned 三项计数不变）。**未推送，因此没有任何 GitHub 回执对应这些提交**；退出账本探针 `scripts/probe-notify-ledger-exit.py` 已随仓库交付（不入门禁）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| macOS 原生回执 | 远端最新只到 `b42b94da` 的 `ci` 292/292、`package` 3/3（`failed_or_blocked` 为空）[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531845969)；此后 12 个本地提交**只有本机回执**（`d196bbbe` 之前的可用回执在 `f0de846d`：`ci` 294/294、`package` 3/3，指纹一致），推送需用户明确授权 |
+| macOS 原生回执 | 远端最新只到 `b42b94da` 的 `ci` 292/292、`package` 3/3（`failed_or_blocked` 为空）[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531845969)；此后未推送的本地提交**只有本机回执**，最近一份干净的绑定在 `1b82404b`：`ci` 294/294、`package` 3/3，两份 `failed_or_blocked` 为空、源码指纹前后一致（`10e3cdaf896ea520f3`）。本机回执不等于 GitHub 回执；推送需用户明确授权 |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 300 条。`fast` 274、`ci` 294。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
