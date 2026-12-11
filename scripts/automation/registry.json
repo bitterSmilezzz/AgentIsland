@@ -8626,7 +8626,7 @@
         "go-core",
         "test",
         "-count=1",
-        "-run",
+        "TestPlan|TestOnlySignal|TestExecute|TestVerify|TestSignalled|TestSelfAndAncestors|TestObservationPlan|TestHungObserver|TestHungReason",
         "TestPlan|TestOnlySignal|TestExecute|TestVerify|TestSignalled|TestSelfAndAncestors",
         "./cleaner/"
       ],
@@ -8639,7 +8639,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/cleaner/plan_test.go",
-        "go-core/cleaner/execute_test.go"
+        "go-core/cleaner/execute_test.go",
+        "go-core/cleaner/observe_test.go"
       ],
       "source": [
         "2026-12-11 移植终止计划（clean 子命令的最后一层判据）：归档 cleaner.rs 的 plan 与 Anomaly::identity。plan 是纯函数——输入两份进程表（扫描时刻与动手前复核）与异常列表，输出每个 pid 该做什么，它不发任何信号，所以三条安全规则都能用构造出来的表离线断言。",
@@ -8661,7 +8662,7 @@
         "go-desktop",
         "test",
         "-count=1",
-        "-run",
+        "^TestCheckOrphans|^TestObserveFrames|^TestCleanerObservationAgreesWithTheEngine",
         "^TestCheckOrphans",
         "./cmd/agentisland/"
       ],
@@ -8671,11 +8672,14 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-desktop/cmd/agentisland/check_darwin_test.go"
+        "go-desktop/cmd/agentisland/check_darwin_test.go",
+        "go-desktop/cmd/agentisland/observe_frames_test.go",
+        "go-desktop/cmd/agentisland/hung_parity_test.go"
       ],
       "source": [
         "macOS 只读 check 复用原生进程表、档案与 Codex 和 Claude Code 会话目录。解释器 argv 用于识别入口，僵尸、标准应用、近期活跃与未知会话来源不会进入报告。",
-        "本项使用合成进程表与隔离会话目录。编译后二进制由 sup01.clidispatch 守住，用隔离目录启动 check 并核对未评估持续高负载提示和参数拒绝。"
+        "本项使用合成进程表与隔离会话目录。编译后二进制由 sup01.clidispatch 守住，用隔离目录启动 check 并核对未评估持续高负载提示和参数拒绝。",
+        "持续高负载观测（--observe）：窗口与 CPU 阈值取自设置（RunawayDurationThreshold / RunawayCPUThreshold），无声明窗口时不产判决；窗口未满、缺读数、观测不连贯一律记为未测。采样循环与等待被注入，用例可在微秒内跑完一个窗口。go-core 与 go-desktop 是独立模块，cleaner 自带一份同口径规则，由 hung_parity_test.go 用同一读数序列对拍引擎的 SustainedObservation，5 种序列（全程高、一次回落、正好等于阈值、略低于阈值、中间缺读数）逐条一致。"
       ]
     },
     "gw09.cliclean": {

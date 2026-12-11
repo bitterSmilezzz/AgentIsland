@@ -7,10 +7,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	"agentisland.local/core/agents"
 	"agentisland.local/core/cleaner"
+	"agentisland.local/core/settings"
 	"agentisland.local/core/trees"
 )
 
@@ -79,6 +81,10 @@ func runCheck(args []string) int {
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
 	codexHome := flags.String("codex-home", "", "Codex home directory")
 	agentHome := flags.String("agent-home", "", "user home for session roots")
+	// --observe uses the configured sustained window. Without it, a single sample
+	// is taken and the report says the sustained-load half was not evaluated.
+	observe := flags.Bool("observe", false, "sample repeatedly over the configured window to judge sustained load")
+	settingsDir := flags.String("settings-dir", "", "explicit directory for settings.json")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -94,13 +100,109 @@ func runCheck(args []string) int {
 		fmt.Fprintln(os.Stderr, "进程表不可用，排查未完成。")
 		return 1
 	}
-	scan := scanProcesses(samples, agents.BuiltinProfiles(), sessionRoots(*codexHome, *agentHome), now, readProcessArgs)
+	roots := sessionRoots(*codexHome, *agentHome)
+	scan := scanProcesses(samples, agents.BuiltinProfiles(), roots, now, readProcessArgs)
+	if *observe {
+		return reportWithObservation(scan, roots, *settingsDir)
+	}
 	if len(scan.anomalies) == 0 {
 		fmt.Println("本次扫描未发现疑似孤儿进程。")
 	}
 	for _, anomaly := range scan.anomalies {
 		fmt.Printf("%s · PID %d · %s\n", anomaly.AgentName, anomaly.PID, "疑似"+anomaly.Type.Label())
 	}
-	fmt.Println("会话静默检查覆盖 Codex 和 Claude Code 的本地会话目录。无法读取会话活动的进程状态未知。单次采样未评估持续高负载。")
+	fmt.Println("会话静默检查覆盖 Codex 和 Claude Code 的本地会话目录。无法读取会话活动的进程状态未知。单次采样未评估持续高负载，需要它请加 --observe。")
 	return 0
+}
+
+// reportWithObservation runs the sustained-load half.
+//
+// The window and the CPU threshold come from the operator's settings, and a
+// settings read failure falls back to the documented defaults -- the same source
+// the workbench uses, so the CLI cannot invent a threshold the app does not have.
+func reportWithObservation(scan procScan, roots map[string][]string, settingsDir string) int {
+	current, err := settings.NewStore(settingsDir).ReadOnly()
+	if err != nil {
+		current = settings.Default()
+	}
+	window := time.Duration(current.RunawayDurationThreshold * float64(time.Second))
+	plan := cleaner.ObservationPlanFor(window, current.RunawayCPUThreshold)
+	if plan.Duration <= 0 {
+		fmt.Println("未声明持续观测窗口，本轮不判持续高负载。")
+		return 0
+	}
+	fmt.Printf("正在观测持续高负载：窗口 %s，每 %s 采一读，共 %d 读。\n", window, plan.Interval, plan.Samples)
+	verdicts := observeFrames(pidsOf(scan.table), plan, sampleCPUFrames(), time.Sleep)
+	sustained := 0
+	for _, verdict := range verdicts {
+		if verdict.Verdict != nil && *verdict.Verdict {
+			fmt.Printf("持续高负载 · PID %d · %s\n", verdict.PID, verdict.Reason)
+			sustained++
+		}
+	}
+	if sustained == 0 {
+		fmt.Println("观测窗口内没有持续高于阈值的进程。（「没测到」不等于「没卡死」，读数不足窗口时一律记为未测。）")
+	}
+	return 0
+}
+
+// observeFrames is the sampling loop, with the readings and the wait injected so
+// a test can run a whole window in microseconds instead of minutes.
+//
+// CPU is a difference between two readings of the same process instance. A
+// process that restarted in between has a new start instant and the difference is
+// refused (sampleCPU returns ok=false) rather than computed across two different
+// processes, which would report a spike that never happened.
+func observeFrames(pids []int, plan cleaner.ObservationPlan, frame func() (map[int]float64, time.Time), wait func(time.Duration)) []cleaner.HungVerdict {
+	observer := cleaner.NewHungObserver(pids, plan)
+	var last time.Time
+	for step := 0; step < plan.Samples; step++ {
+		if step > 0 {
+			wait(plan.Interval)
+		}
+		sample, stamp := frame()
+		last = stamp
+		observer.Observe(stamp, sample)
+	}
+	if last.IsZero() {
+		last = time.Now()
+	}
+	// The verdict is asked at the last reading's instant, not at the wall clock
+	// after the loop: the window is the span the readings actually cover.
+	return observer.Verdicts(last)
+}
+
+// sampleCPUFrames reads the process table and converts two consecutive readings
+// into CPU percentages.
+func sampleCPUFrames() func() (map[int]float64, time.Time) {
+	previous := map[int]sampleMark{}
+	cpus := float64(runtime.NumCPU())
+	var lastAt time.Time
+	return func() (map[int]float64, time.Time) {
+		samples, now := readProcessSamples()
+		delta := 0.0
+		if !lastAt.IsZero() {
+			delta = now.Sub(lastAt).Seconds()
+		}
+		lastAt = now
+		measured := map[int]float64{}
+		for _, sample := range samples {
+			mark := sampleMark{start: sample.start, cpu: sample.cpuNs}
+			if baseline, ok := previous[sample.pid]; ok {
+				if value, valid := sampleCPU(baseline, sample, delta, cpus); valid {
+					measured[sample.pid] = value
+				}
+			}
+			previous[sample.pid] = mark
+		}
+		return measured, now
+	}
+}
+
+func pidsOf(table []trees.Hit) []int {
+	pids := make([]int, 0, len(table))
+	for _, hit := range table {
+		pids = append(pids, int(hit.PID))
+	}
+	return pids
 }
