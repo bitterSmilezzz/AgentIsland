@@ -110,10 +110,11 @@
         "sup01.workgap",
         "sup01.installedcache",
         "sup01.anomaly",
-        "sup01.killorder"
+        "sup01.killorder",
+        "sup01.plan"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。 界面「已安装/未安装」所依赖的缓存由 sup01.installedcache 覆盖：采样器每拍重扫的 Refresh 与 RefreshIfNeeded 此前零覆盖，现在替换而非合并、重扫后仍是 Warm、推进刷新时间三条都被钉住；同一格还钉住 ScanBundles 的负数证据——三种「读不出来」的形状各自独立，任一支漏计都会把「没读到」说成「没装」。 DSH 探针在时钟回拨后不再把未来时间戳钳成零而误报活跃（BUG-099，go-desktop/cmd/agentisland/dsh_darwin_test.go）。 反重力探针也不再在时钟回拨后把旧转录报成工作中（BUG-100，go-desktop/cmd/agentisland/antigravity_darwin_test.go）。 Qoder 探针也不再在时钟回拨后把旧转录报成已完成（BUG-101，go-desktop/cmd/agentisland/qoder_darwin_test.go）。 待做：真实 GUI 拉起验收（需要在有图形会话的机器上打开一次应用）与 Windows 进程采样/窗口排列（非目标平台，延期）。",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。 界面「已安装/未安装」所依赖的缓存由 sup01.installedcache 覆盖：采样器每拍重扫的 Refresh 与 RefreshIfNeeded 此前零覆盖，现在替换而非合并、重扫后仍是 Warm、推进刷新时间三条都被钉住；同一格还钉住 ScanBundles 的负数证据——三种「读不出来」的形状各自独立，任一支漏计都会把「没读到」说成「没装」。 DSH 探针在时钟回拨后不再把未来时间戳钳成零而误报活跃（BUG-099，go-desktop/cmd/agentisland/dsh_darwin_test.go）。 反重力探针也不再在时钟回拨后把旧转录报成工作中（BUG-100，go-desktop/cmd/agentisland/antigravity_darwin_test.go）。 Qoder 探针也不再在时钟回拨后把旧转录报成已完成（BUG-101，go-desktop/cmd/agentisland/qoder_darwin_test.go）。 终止计划已移植（sup01.plan）：clean 子命令最后一层判据，拒绝顺序即安全属性——低于 PID 下限先拒、空身份先拒、证明不了就不动手；僵尸按已退出；孤儿在批量模式下不进计划、逐条点名仍要活动佐证；同一 pid 只排一步且保序。变异 11/11 被拒（一条首次因编译失败不成立，已改可编译形态重跑）。待做：真实 GUI 拉起验收（需要在有图形会话的机器上打开一次应用）与 Windows 进程采样/窗口排列（非目标平台，延期）。",
       "status": "partial"
     },
     "SUP-02": {
@@ -8614,6 +8615,38 @@
         "变异 5/5 被拒：比全文路径、忽略大小写差异、空身份算匹配、root 排在最前、不做倒序（父先）。其中「空身份算匹配」第一次跑时存活——因为我只断言了空对非空，而 baseName(\"\") 也是空，空对空仍相等；补上「两个空身份也不相等」这条断言后才被拒。这一处是变异验证暴露的测试漏洞，已补。",
         "2026-12-11 补 IsAlive 及其前置的僵尸识别：归档把僵尸算作已退出，而 go-core/trees 的 Hit 原本没有僵尸字段、Go 侧全仓 zombie 零命中——缺它会让「发信号后仍在运行」的收据把僵尸报成没死。补法不需要新增系统调用：cgo 采样早已调用 proc_pidinfo(PROC_PIDTBSDINFO)，bsd.pbi_status == SZOMB(5) 就是僵尸状态，只是此前没读。改动三处：trees.Hit 加 Zombie 字段、cgo 采样把它读出来并带进 processSample、trees.Hit 的填充点传递它。IsAlive 因此可以说「僵尸算已退出」；变异 2/2 被拒（把僵尸算存活、把表外 pid 算存活）。边界：僵尸状态只在本机 macOS 的 cgo 采样里读到；纯 Go 或跨平台构建没有这个字段来源，那里 Zombie 恒为 false，等于退回「僵尸算活着」——这一条随 clean 的 macOS 范围成立，不为其他平台声明。"
       ]
+    },
+    "sup01.plan": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "TestPlan|TestLooksOrphan|TestOnlySignal",
+        "./cleaner/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cleaner/plan_test.go"
+      ],
+      "source": [
+        "2026-12-11 移植终止计划（clean 子命令的最后一层判据）：归档 cleaner.rs 的 plan 与 Anomaly::identity。plan 是纯函数——输入两份进程表（扫描时刻与动手前复核）与异常列表，输出每个 pid 该做什么，它不发任何信号，所以三条安全规则都能用构造出来的表离线断言。",
+        "拒绝顺序本身就是安全属性，不是代码风格：低于 PID 下限的进程在身份问题之前就被拒；没记到身份的进程在发信号之前就被拒。因此「比不了」永远不等于「放行」。",
+        "复核基准对根取 Anomaly.command_path、对后代退回扫描表：根的那一份才是「我们以为在杀谁」的凭据，也是界面上那行记录带来的；后代没有各自的异常记录，依据弱一档但仍与复核表比对。用例把两份身份做成只由记录身份才能拒绝的方向，基线下移到扫描表就会放过一个界面上没展示过的进程。",
+        "僵尸按已退出处理：它占着 pid 但不占 CPU 也不占会话，探活会报「还在」，于是收据会把一个已退出的进程写成「杀不掉」。",
+        "孤儿在批量模式下不进计划（PlanOrphanNeedsNaming），逐条点名时仍必须有活动佐证（PlanOrphanNoEvidence）——ppid=1 分不开「终端关掉的遗孤」与「launchd 刻意托管的常驻服务」，后者必有 10 分钟内的会话写入。",
+        "同一个 pid 只排一步且保序去重：两条异常共享子进程时不重复发信号，而顺序本身就是终止顺序，不能为了去重而重排。",
+        "边界：本包的 MinTargetPID 是 100（比归档的 2 保守），所以归档用例里的 10/11/12/50 这类 pid 在本包里全都会被判为受保护、证明不了下面任何一条规则。用例因此全部改用 100 以上的 pid，并单列一条受保护 PID 用例；另有一条固定「受保护的根仍会排它的后代」——那是归档行为，拒绝是按 pid 而不是按异常整体跳过。",
+        "变异 11/11 被拒（其中一条第一次跑时编译失败、不能充当证据，已改成可编译形态重跑）：PID 下限退回 2、根基准退回扫描表、空身份放行、僵尸算存活、复用 pid 照发、本进程照发、批量放孤儿、有佐证的孤儿仍拒（上面那条编译失败即此条）、孤儿忽略活动佐证、同 pid 重复入计划。每条都命中各自断言，命中行号已记录。"
+      ]
     }
   },
   "agents": {
@@ -8914,7 +8947,8 @@
       "not01.shutdownflush",
       "gw01.credentialwiring",
       "sup01.anomaly",
-      "sup01.killorder"
+      "sup01.killorder",
+      "sup01.plan"
     ],
     "browser": [
       "not01.latencyui",
@@ -9228,7 +9262,8 @@
       "not01.shutdownflush",
       "gw01.credentialwiring",
       "sup01.anomaly",
-      "sup01.killorder"
+      "sup01.killorder",
+      "sup01.plan"
     ],
     "client": [
       "task04.claudeplanclient"
