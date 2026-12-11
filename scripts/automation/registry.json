@@ -109,7 +109,8 @@
         "sup01.launch",
         "sup01.workgap",
         "sup01.installedcache",
-        "sup01.anomaly"
+        "sup01.anomaly",
+        "sup01.killorder"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。 界面「已安装/未安装」所依赖的缓存由 sup01.installedcache 覆盖：采样器每拍重扫的 Refresh 与 RefreshIfNeeded 此前零覆盖，现在替换而非合并、重扫后仍是 Warm、推进刷新时间三条都被钉住；同一格还钉住 ScanBundles 的负数证据——三种「读不出来」的形状各自独立，任一支漏计都会把「没读到」说成「没装」。 DSH 探针在时钟回拨后不再把未来时间戳钳成零而误报活跃（BUG-099，go-desktop/cmd/agentisland/dsh_darwin_test.go）。 反重力探针也不再在时钟回拨后把旧转录报成工作中（BUG-100，go-desktop/cmd/agentisland/antigravity_darwin_test.go）。 Qoder 探针也不再在时钟回拨后把旧转录报成已完成（BUG-101，go-desktop/cmd/agentisland/qoder_darwin_test.go）。 待做：真实 GUI 拉起验收（需要在有图形会话的机器上打开一次应用）与 Windows 进程采样/窗口排列（非目标平台，延期）。",
@@ -8584,6 +8585,35 @@
         "变异 6/6 被拒：去掉 PID 下限、取消 .app 豁免、把未测得的窗口当 hung、没有下限时用任意 CPU、孤儿忽略近期活动、孤儿变成可批量。每条都命中各自断言。",
         "边界：这是纯函数，不读进程表也不发信号。接 CLI 的 check 子命令还差一块——把 profile 映射到会话目录以算「近期活动」，而 Go 的 agents.AgentProfile 没有路径字段（见 GW-09 覆盖说明里 A/B 两条方案）。"
       ]
+    },
+    "sup01.killorder": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "TestSameIdentity|TestKillOrder",
+        "./cleaner/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cleaner/order_test.go"
+      ],
+      "source": [
+        "2026-12-11 移植终止前的两道复核（clean 子命令的前置）：归档 cleaner.rs 的 same_identity 与 kill_order。两者回答的问题是「这个 pid 还是我们扫描到的那个进程吗」与「按什么顺序动它」，任一答错都会误杀或漏杀。",
+        "SameIdentity 只比 basename、且忽略大小写：扫描与复核可能把同一可执行文件记成两种路径形状（/usr/local/bin/P 与 /opt/homebrew/bin/P），比全文路径会把合法终止拒掉。这一层刻意弱，所以它不是唯一防线——完整路径仍作为凭据存在 Anomaly 里，且空身份一律不匹配。",
+        "KillOrder 先子后父、root 最后：父先死会让子进程被 launchd 收养、ppid 变 1，之后再无从证明它是谁家的。遍历复用 go-core/trees 的 Build 而不是另写一份，两份遍历早晚会分叉。pid 0 是 kill(2) 的「任意进程组」，永不作为目标。",
+        "变异 5/5 被拒：比全文路径、忽略大小写差异、空身份算匹配、root 排在最前、不做倒序（父先）。其中「空身份算匹配」第一次跑时存活——因为我只断言了空对非空，而 baseName(\"\") 也是空，空对空仍相等；补上「两个空身份也不相等」这条断言后才被拒。这一处是变异验证暴露的测试漏洞，已补。",
+        "边界：仍未做 IsAlive——归档的版本把僵尸算作已退出，而 go-core/trees 的 Hit 没有僵尸字段，Go 侧也没有任何僵尸识别（全仓 zombie 零命中）。缺它会让「发信号后仍在运行」的收据把僵尸报成没死。这是下一块，不是这次的范围。"
+      ]
     }
   },
   "agents": {
@@ -8883,7 +8913,8 @@
       "task01.depend",
       "not01.shutdownflush",
       "gw01.credentialwiring",
-      "sup01.anomaly"
+      "sup01.anomaly",
+      "sup01.killorder"
     ],
     "browser": [
       "not01.latencyui",
@@ -9196,7 +9227,8 @@
       "task01.depend",
       "not01.shutdownflush",
       "gw01.credentialwiring",
-      "sup01.anomaly"
+      "sup01.anomaly",
+      "sup01.killorder"
     ],
     "client": [
       "task04.claudeplanclient"
