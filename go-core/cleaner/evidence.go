@@ -25,6 +25,16 @@ const evidenceMaxDepth = 4 // Codex sessions/<year>/<month>/<day>/<rollout>.
 // roots that do not exist are skipped. A read error or a future session stamp
 // leaves the observation incomplete unless another file establishes activity.
 func ObserveSessionActivity(roots []string, now time.Time) SessionActivity {
+	return observeSessionActivity(roots, now, nil)
+}
+
+// observeSessionActivity is the scan with an optional counter, so a test can prove
+// the walk stops at the first fresh file instead of merely producing the right
+// answer. Without that, an implementation that walked the whole tree and then
+// returned "recent" would pass every other case while making a read-only command
+// expensive on exactly the machines this rule cares about: one agent's brain
+// directory can hold tens of thousands of files.
+func observeSessionActivity(roots []string, now time.Time, visited *int) SessionActivity {
 	seen, complete := false, true
 	for _, root := range roots {
 		if root == "" {
@@ -64,6 +74,9 @@ func ObserveSessionActivity(roots []string, now time.Time) SessionActivity {
 			}
 			if !entry.Type().IsRegular() {
 				return nil
+			}
+			if visited != nil {
+				*visited++
 			}
 			switch strings.ToLower(filepath.Ext(entry.Name())) {
 			case ".jsonl", ".json", ".db", ".sqlite", ".log":

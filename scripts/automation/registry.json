@@ -8629,7 +8629,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestPlan|TestOnlySignal",
+        "TestPlan|TestOnlySignal|TestObserveSessionActivityBounds|TestObserveSessionActivityStops",
         "-run",
         "TestExecute|TestVerify|TestSignalled",
         "-run",
@@ -8648,7 +8648,8 @@
       "test_files": [
         "go-core/cleaner/plan_test.go",
         "go-core/cleaner/execute_test.go",
-        "go-core/cleaner/observe_test.go"
+        "go-core/cleaner/observe_test.go",
+        "go-core/cleaner/evidence_scale_test.go"
       ],
       "source": [
         "2026-12-11 移植终止计划（clean 子命令的最后一层判据）：归档 cleaner.rs 的 plan 与 Anomaly::identity。plan 是纯函数——输入两份进程表（扫描时刻与动手前复核）与异常列表，输出每个 pid 该做什么，它不发任何信号，所以三条安全规则都能用构造出来的表离线断言。",
@@ -8660,7 +8661,8 @@
         "根进程复核通过后才遍历后代。后代身份或父进程关系复核不通过时中止该分支。进程实例出生标识和发信号前复核仍是接入执行入口的缺口。",
         "原版登记的 11/11 误计了重跑和编译失败，前一阶段共 10 条不同的可编译变异。本轮新判据以隔离变异验证：允许拒绝根带出子进程、允许近期活跃的孤儿、允许被拒父进程带出孙进程，分别被对应断言拒绝。",
         "执行与复核分开（2026-12-11 补）：Execute 只把 Signals() 的步骤交给终止函数，全拒绝的计划一个信号都不发；Verify 只把确认退出的进程计入回收内存，僵尸算退出。SelfAndAncestors 是「永不许杀」白名单，空集等于关掉保护，所以 darwin 走 getpid/getppid 最长 64 跳并在链不可用时仍保留自身。变异：执行放过拒绝步骤、复核把存活者内存算进回收、复核保留受保护 pid，三条都命中各自断言。等价变异一处（darwin 下空集兜底分支不可达）如实登记、不计入证据。",
-        "边界：本包的 MinTargetPID 是 100（比归档的 2 保守），所以归档用例里的 10/11/12/50 这类 pid 在本包里全都会被判为受保护、证明不了下面任何一条规则。用例因此全部改用 100 以上的 pid，并单列受保护 PID 用例。"
+        "边界：本包的 MinTargetPID 是 100（比归档的 2 保守），所以归档用例里的 10/11/12/50 这类 pid 在本包里全都会被判为受保护、证明不了下面任何一条规则。用例因此全部改用 100 以上的 pid，并单列受保护 PID 用例。",
+        "证据扫描的规模边界（2026-12-11 补）：check 现在覆盖 9 个档案，其中 antigravity 的 .gemini/antigravity/brain 在本机有 28934 个文件。全陈旧树下会走完整个树（实测 8×250=2000 文件约 0.46s，可接受），但「遇到第一个新鲜文件就停」这条此前没有任何断言——把 SkipAll 改成 return nil 的变异 SURVIVED。补的是计数而非答案：用例记录实际访问的文件数并要求远小于总数，于是「走完整棵树再返回 recent」不能冒充早退。变异命中 evidence_scale_test.go:120（visited 601 of 600）。"
       ]
     },
     "gw09.clicheck": {
