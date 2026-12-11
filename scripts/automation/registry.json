@@ -8492,7 +8492,9 @@
       "test_files": [
         "go-core/managedrun/historystore_test.go",
         "go-core/managedrun/historydelete_test.go",
-        "go-core/managedrun/historylock_test.go"
+        "go-core/managedrun/historylock_test.go",
+        "go-core/managedrun/historykey_test.go",
+        "go-core/managedrun/historykey_refuse_test.go"
       ],
       "source": [
         "2026-12-11 TASK-05 的写入口此前一直缺席，覆盖说明写的是「ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现」。那句话把两件事混在一起：ADR 0045 明确写着「存储层可以在没有生产执行器的情况下独立验收」，所以可写历史的提交事务并不等执行体形态。本次按归档 managed_run_history_segments.rs 移植（SegmentStore 的 append_locked / load_index / publish_index / write_intent / project_used_bytes / recover），口径全部来自 ADR 0045，不是新设计。",
@@ -8507,7 +8509,11 @@
         "这一半的变异验证 9 条：8 条被具体断言拒绝（部分覆盖当成可移除、接受空目标集合、把「没有历史」报成空计划、预览声称已执行、清单不带索引摘要、清单列墓碑段、把「没有历史」报成空清单、漂移不被发现）。余下 1 条经核实是等价变异：去掉 PlanDelete 的段摘要检查后 OpenSegment 的 AEAD 仍会拒绝被篡改的字节，两层防线盯的是同一件事，已写进用例注释，不当作证据。",
         "边界（不宣称已做）：删除的执行（索引写墓碑才是提交点、删文件可重试）与整包加密备份、导入校验不在本切片；ADR 0045 第 9 条本就只到预览。项目密钥的钥匙串存取与产品写入口仍未做，受管理运行本身仍取决于执行体决策。",
         "跨进程锁已落地（2026-12-11 追加）：上一条边界此前写着「段文件的跨进程锁未做」。写者确实还没有，但锁本身不需要等它——ADR 0045 的 acquire_lock 就是这份口径。现在 lockRunDir 先拿按运行目录的进程内表、再拿 OS 锁（darwin/linux 走 flock，Windows 走 LockFileEx），等待上界 5 秒、轮询 20 毫秒，超时报 ErrLockTimeout 而不是无界挂起；锁文件以 O_NOFOLLOW/0600 创建（Windows 拒绝重解析点），且永不删除：删掉一个别人还打开的锁文件，等于让两个进程锁两个同名文件。",
-        "锁的变异验证 3/3 被拒：解锁函数不释放、绕过等待上界、把「忙」当成「已获得」（后两者命中同一断言：父进程不得拿到子进程持有的锁）。另附一条实测记录：macOS 上同进程第二个 fd 请求 LOCK_EX|LOCK_NB 会被拒，所以进程内表在本机是双保险而非唯一防线；用例只记录该行为，某平台若改为允许两个 fd，用例不会误报。跨进程那条用例用测试二进制自个子进程持锁 5 秒，本机实测收到 ErrLockTimeout。"
+        "锁的变异验证 3/3 被拒：解锁函数不释放、绕过等待上界、把「忙」当成「已获得」（后两者命中同一断言：父进程不得拿到子进程持有的锁）。另附一条实测记录：macOS 上同进程第二个 fd 请求 LOCK_EX|LOCK_NB 会被拒，所以进程内表在本机是双保险而非唯一防线；用例只记录该行为，某平台若改为允许两个 fd，用例不会误报。跨进程那条用例用测试二进制自个子进程持锁 5 秒，本机实测收到 ErrLockTimeout。",
+        "项目数据密钥的钥匙串存取（2026-12-11 追加）：归档 managed_history_key.rs 写明「接口先完成，授权/存储入口仍关闭」，并固定服务名 com.agentisland.managed-history.v1 与七个拒绝态。本条按同一口径实现 ProjectKeyStore（Create/Load/Delete）：Create 是 create-only，已存在即拒绝而不是覆盖——覆盖会让所有用旧密钥封存的段变成永久不可读；Load 在密钥缺失时只说缺失，绝不重建，否则调用方会误以为既有密文可读；长度不对的密钥报「格式无效」而不是「缺失」，否则会把调用方引去创建一个盖在旧密文上的新密钥；项目身份为空/超长/含 NUL 直接拒绝，不做清洗（清洗会让两个项目共用一条钥匙串条目）。",
+        "平台边界照归档：darwin+cgo 走真正的钥匙串（SecKeychainFindGenericPassword/Add/Delete，服务名独立于远程通知与项目授权锚），其余平台一律 KeyUnsupportedPlatform 而不是造一个「会静默丢密钥」的存储。服务名单独钉了一条用例：三个服务名任一被别名化，都会让一个子系统的密钥被另一个当成自己的读。",
+        "钥匙串的变异验证 7/7 被拒：Create 覆盖已有条目、Load 顺手造密钥、短密钥报成缺失、接受空项目身份、删除缺失报成功、服务名改成 com.agentisland.remote、拒绝后端改成接受调用。测试全部走内存替身，不碰用户真实钥匙串——macOS 上写入真实条目会弹系统授权框；本机 darwin+cgo 构建下「无钥匙串平台必须拒绝」那条由构建标签另起一文件（historykey_refuse_test.go）在 CGO_ENABLED=0 下实测通过，不用 t.Skip（本仓要求 --- SKIP 为 0）。",
+        "覆盖率读数变化（如实记录，不当退步也不当提升）：managedrun 80.2% → 76.2%。下降来自两个新文件：historykey_darwin.go 0/26（真实钥匙串在测试里不可触达，写真实条目会弹授权框），historykey.go 19.4%（平台无关的类型与身份校验只被替身路径覆盖）。这是可解释的下降，不为把数字做高去改测试或去碰用户钥匙串。"
       ]
     }
   },
