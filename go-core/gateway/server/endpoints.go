@@ -373,9 +373,11 @@ func rewriteEndpointModel(body []byte, contentType string, shape gateway.Endpoin
 		if err != nil {
 			return nil, contentType, err
 		}
-		// The rebuild picks the same boundary it was given, but the caller must
-		// take the value rather than assume that: a body whose boundary and
-		// header disagree is unreadable upstream, and every part would be lost.
+		// The rebuild does NOT keep the caller's boundary: multipart.NewWriter
+		// picks a fresh random one, so the header and the body are a new pair.
+		// That is fine as long as the caller takes this returned Content-Type --
+		// forwarding the original header with the rebuilt body would give the
+		// upstream two boundaries, and every part would be lost.
 		return rewritten.Body, rewritten.ContentType, nil
 	}
 	converted, err := convert.RewriteModel(gateway.ProtocolChat, body, model)
