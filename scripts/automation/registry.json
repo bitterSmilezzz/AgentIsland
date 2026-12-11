@@ -405,7 +405,8 @@
         "gw01.authgate",
         "gw01.probewiring",
         "gw01.probecommand",
-        "gw01.plaintextgate"
+        "gw01.plaintextgate",
+        "gw01.credentialwiring"
       ],
       "coverage_note": "partial — 设置页针对已保存连接提供「读取状态」。浏览器用例 gw01.connectionsui 与 gw01.refreshui 覆盖认证方案表单与回执显示，余额缺失时不填零。真实桥接命令根据连接 ID 和配置修订调用 ProbeWithDefaults，过期返回 409。gw01.probecommand 通过合成的环境变量和回环端点验证凭据、余额回执与拒绝分类，gw01.authgate 和 gw01.probewiring 覆盖 RFC 6749 令牌刷新、凭据缺失和传输判据，gw01.plaintextgate 覆盖远程明文拒绝。生产入口通过 os.LookupEnv 读取桌面进程环境。通过 Finder 或登录项启动时，终端里导出的变量不会自动进入桌面进程。待验：真实上游端到端。",
       "audit_ref": "docs/测试映射盘点.md",
@@ -8519,6 +8520,33 @@
         "恢复路径的隔离诚实性（2026-12-11 修复，BUG 级缺陷）：quarantine 此前把 os.Rename 的错误丢弃，五处调用照着「已隔离」往报告里追加条目。隔离目录不可写、被替换成普通文件、或权限变化时，段字节其实还在原处，而报告说它已被安全移走——这正是 ADR 0045 明确要避免的「悄悄丢内容」的反面：谎报已处理。反例先复现了比预期更坏的结果：同一段被报告了两次（先按 intent 隔离、再被孤儿扫描重复隔离），两次都声称成功而两次都没发生。修法：quarantine 返回 (entry, error)，新增 quarantineOrReport 只在移动真的成功时追加 Quarantined，失败则记 Problems 并保留 journal 意图（留着意图才能让下次恢复重试）；意图只在成功隔离后才删除。变异 2/2 被拒：吞掉 rename 错误、把失败的移动算成已隔离。",
         "本轮系统核实过的「看起来能脱开决策、其实不能」清单（2026-12-11）：为避免再出现「把可做的误归为需决策」这类误判，逐项核实后记在这里，下轮不必重查。(1) NOT-02 退信分类：smtpFailure/smtpStage 已实现且 bounce_test.go 钉着「RCPT 阶段 5xx 才是退信、DATA 阶段 554 不是」，不是缺口；剩下的异步 DSN 需常驻接收端。(2) NOT-02 模板细则：需求基线只给了「事件邮件、失败、摘要/报告」三类名目，摘要的触发条件、内容与逐类验收细则没有原文；由我发明就等于「先发明协议再拿它当验收标准」，属决策。(3) GW-14 请求日志查询：账本有 ReadEntries/Export 与各类计数，但没有按时间/模型/状态筛选的入口，保留多久、谁能读也未定，属决策。(4) GW-13 时间戳范围：tokens 包已明确把「不校验范围」写成断言（13 月滚到次年），这是既有口径不是遗漏，改它会与归档实现分叉。(5) SUP-02 排序失真：待处理概览按调用方写入的 UpdatedMS 从新到旧排，睡眠或改时间会让「谁更新」失真；引入单调序号要先定谁递增、存哪里、跨重启如何续，属决策。(6) GW-03 过深 JSON：20000 层由 Go 解码器自身的 max depth 拦住，不在本仓代码里，改不了守卫身份。唯一被误归并已补上的是段文件跨进程锁（本轮之前）。二轮核实（同日稍后）追加：(7) GW-02 catalog_id/model：CodexProfile 已带 CatalogID *string 并校验 SafeLabel，界面文案写明「仅用于显示，写入用上面的模型 ID」，apply.go 只写 model/model_provider——行为已确定，需求原文没写谁决定上游请求才是所谓「口径」缺口；(8) GW-05/GW-12 Sticky：conditions.go 里定义，生产代码零调用，判据齐全而无接线，卡在会话身份；(9) SUP-01 真实 GUI 拉起：openApplication 是可替换变量、argv 已钉住，真实拉起需在图形会话里打开一个应用，本机可试但会打扰用户窗口且纪律禁止向运行中的应用注入，不做；(10) 预热：go-core 与 go-desktop 里 warmup/prewarm 仍零命中，属「登记为不具备」的能力不做。"
       ]
+    },
+    "gw01.credentialwiring": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "TestServeWiresTheRealCredentialResolver",
+        "./cmd/agentisland-core/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/cmd/agentisland-core/serve_wiring_test.go"
+      ],
+      "source": [
+        "2026-12-11 补的是一条接线判据，不是新功能。gateway 的凭据解析器由 server.New 以参数注入（server.go:273），生产入口 serve.go:87 传的是 credential.Resolve；但现有用例一律传替身（serve_test.go:43 给的是返回 \"secret\" 的桩），因此「真实二进制是否接上了真解析器」没有被任何断言守住——有人把它改成桩，所有测试仍会全绿，而线上再也不解析凭据。这与「handler 从没注册」是同一形状的接线缺陷。",
+        "用例读 serve.go 并断言两件事：server.New 的第三个实参恰为 credential.Resolve；redaction 映射密钥也走 credential.Resolve(cfg.Redaction.MappingRef)，而不是第二条桩路径——两个读取者必须共用同一个后端。手法照 gateway/capability_test.go 读源码核对分派表的既有做法。",
+        "变异验证：把 serve.go 的 server.New(cfg, journal, credential.Resolve) 换成返回 \"stub\" 的闭包，用例立刻变红并点名缺的具体调用（serve_wiring_test.go:27）。"
+      ]
     }
   },
   "agents": {
@@ -8816,7 +8844,8 @@
       "not06.manifestcheck",
       "task03.rolechange",
       "task01.depend",
-      "not01.shutdownflush"
+      "not01.shutdownflush",
+      "gw01.credentialwiring"
     ],
     "browser": [
       "not01.latencyui",
@@ -9127,7 +9156,8 @@
       "not06.manifestcheck",
       "task03.rolechange",
       "task01.depend",
-      "not01.shutdownflush"
+      "not01.shutdownflush",
+      "gw01.credentialwiring"
     ],
     "client": [
       "task04.claudeplanclient"
