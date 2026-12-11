@@ -671,7 +671,7 @@
         "gw15.charbill"
       ],
       "audit_ref": "docs/workbench/unified-master-plan.md",
-      "coverage_note": "partial — 精确答案缓存（gw15.cache）、多模态能力逐格登记与显式拒绝（gw03.multimodal）、端点族（gw15.endpoints）、图像按张计价（gw15.imagebill）、语音按字符计价（gw15.charbill）已落地。三项待做逐项定性：rerank 与 tasks 端点无契约（上游无稳定文档口径，不猜）；语义缓存明确不做（go-core/gateway/cache.go 注释写明近义命中会返回错答案，是不同的失败模式，不在精确缓存里模拟）；外部缓存后端未定义契约（计划只有一句列举，没有「后端是什么、失败怎么办、一致性如何保证」的判定标准）。音频按秒仍不可测（multipart 音频无 duration 字段，文件大小不能冒充时长）。 待做：无（三项均已定性为不做或没有契约）。语义缓存按「不做」定案明确不实现；rerank/tasks 端点与外部缓存后端在上游没有稳定契约，不猜；音频按秒计价缺 duration 字段，属不可测。若要重新打开其中任何一项，须先定对应契约。 **退回 partial（2026-12-11 独立审查）**：本次曾标 done，理由是三项缺口「已定案不做或没有契约」，但审查给出反证：需求原文要求 images/audio/embeddings/rerank/tasks 五格逐格登记，而 rerank 与 tasks 连登记行都不存在（go-core/gateway/endpoint.go 只有六族、go-core/gateway/modality.go 只有五模态、go-core 内 rerank 零命中）。「没有契约」不等于「可以不做」——它只是缺依据，而缺依据本身就是要登记的状态。另：本条「不做」的三项已进未做项论证的定案表，rerank/tasks 没有进表，靠这道门禁绕过了检查。",
+      "coverage_note": "partial — 已落地：精确答案缓存（gw15.cache）、模态矩阵逐格登记与显式拒绝（gw03.multimodal：4 协议 × 5 模态，text/image 支持，audio/file/embedding 一律 unknown 并附原因）、端点族三族（gw15.endpoints：images/generations、embeddings、audio/speech）、图像按张计价（gw15.imagebill）、语音按字符计价（gw15.charbill）。**登记已补齐（2026-12-11），仍为 partial：rerank 与 tasks 两格现已在端点表里以 Supported=false + reason 登记（据此调用会得到具名拒绝而不是 404），但真正的请求/回复形状与用量口径仍未实现。待做：rerank 与 tasks 的实现。** 需求原文要求 images/audio/embeddings/rerank/tasks 逐格登记；现状是 go-core/gateway/endpoint.go 只有六族（images.generations、images.edits、audio.speech、audio.transcriptions、audio.translations、embeddings），rerank 与 tasks 连一行都没有——不是「登记为不支持」，是「根本没登记」。文档侧的口径是「上游没有稳定契约，不猜形状」（docs/code-review/2026-12-01-0020-v0.1.0-gw15-endpoints-review.md）：没有契约就不能猜，但也不能因此把这一格从表里省掉；正确做法是先按保守口径登记为 unknown 并写明缺契约，等拿到契约再填。**已定案不做（不进待做）**：语义缓存（近义命中会返回错答案，是另一种失败模式，go-core/gateway/cache.go 注释写明）；外部缓存后端（没有「后端是什么、失败怎么办、一致性如何保证」的判定标准）。**不可测**：音频按秒计价（multipart 音频无 duration 字段，文件大小不能冒充时长）。口径历史：本条曾于 2026-12-11 被标为 done（理由是上述三项均属「不做或没有契约」），独立审查判为不成立——「没有契约」是缺口而不是「可以不做」，且 rerank/tasks 未进未做项论证的定案表、靠「待做：无」绕过了覆盖门禁。已退回 partial，并给该门禁补了断言：声明「待做：无」的需求必须落到「不做：已定案」节。",
       "status": "partial"
     },
     "GW-16": {
@@ -3852,7 +3852,9 @@
         "新增用例：TestEndpointMultipartForwardsFileAndRedactsText（文件字节与文件名原样到达、prompt 里的地址未明文出站、回复被还原）、TestEndpointImagesEditsServesMultipart、TestEndpointTranslationsServesMultipart、TestEndpointTranscriptionPlainTextReply（拒成 502 的那种形状）、TestEndpointRejectsUnknownResponseFormat（未知取值在上游被调用之前就拒）、TestEndpointMultipartRequiresABoundary（替换原先断言 501 的用例）、表测试改为断言这三族已真的被服务，并新增回复形状解析与 DeclaresReply 的断言。",
         "未做：rerank 与 tasks 端点（无契约）、multipart 端点用量折算金额（audio 目前没有可读的 token 信封）、语义缓存、外部缓存后端。",
         "2026-12-01 修正已发布代码里的一个真实缺陷：multipart 请求走模型别名时，rewriteEndpointModel 重建请求体（因而换了 boundary），但没有把新 Content-Type 同步回去。上游拿着旧 boundary 读新 body，一个 part 都解析不出来，而网关侧看起来像是正常转发。新增 TestEndpointMultipartAliasKeepsBoundaryConsistent：解析后的模型、文件字节与 header 的 boundary 三者必须同时到位。变异验证（隔离副本）：去掉 ContentType 同步后该用例变红（上游 NextPart 立即 EOF）。",
-        "复核时确认 Sliding.Limit() 用 cap(s.window) 不会随淘汰递减：Add 里先 append 再切掉最老元素，append 重新分配后 cap 保持为 limit。探针实测六次淘汰后 limit 一直是 3，因此不改这一处，也不把它记成 bug。"
+        "复核时确认 Sliding.Limit() 用 cap(s.window) 不会随淘汰递减：Add 里先 append 再切掉最老元素，append 重新分配后 cap 保持为 limit。探针实测六次淘汰后 limit 一直是 3，因此不改这一处，也不把它记成 bug。",
+        "2026-12-11 补登记两格（GW-15 的 rerank 与 tasks）：此前端点表只有六族，这两格连一行都没有——不是「登记为不支持」，是「根本没登记」，而需求要求逐格登记。现补入 EndpointRerank / EndpointTasks，形态照端点表注释所说的「表刻意包含本构建不服务的族」：Supported=false、带一句 reason、且不声明任何回复形状与上限（声明形状会指示回复写入器去改写一份没人有契约的正文；写一个正的上限是没有来源的数字）。表一致性用例同步区分两类：服务中的族必须有形状与上限，不服务的族必须有原因且不得声明形状与上限。三条变异各被拒：整行删掉（LookupEndpoint 找不到）、改成 Supported=true、把 reason 清空。",
+        "这条改动的意义是把「未知」与「不存在」分开：省掉这两行等于把「我们没有契约」写成「上游没有这个端点」。拿到上游契约后再填实现，届时只需把 Supported 改回 true 并声明形状与上限。"
       ]
     },
     "task07.gitworktree": {

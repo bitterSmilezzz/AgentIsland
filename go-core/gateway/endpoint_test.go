@@ -44,6 +44,25 @@ func TestEndpointTableIsConsistent(t *testing.T) {
 		if !implemented[ep.Request] {
 			t.Fatalf("%s: request shape %q is not implemented", ep.Name, ep.Request)
 		}
+		if !ep.Supported {
+			// A registered-but-unserved family states the opposite of a served one:
+			// a reason, no reply shape and no ceiling. Declaring a shape would tell
+			// a reply writer to mangle a body nobody has a contract for; a positive
+			// ceiling would be a number with no source.
+			if ep.Reason == "" {
+				t.Fatalf("%s: unserved family must carry a reason", ep.Name)
+			}
+			if len(ep.Replies) != 0 {
+				t.Fatalf("%s: unserved family must not declare a reply shape: %v", ep.Name, ep.Replies)
+			}
+			if ep.MaxRequest != 0 || ep.MaxReply != 0 {
+				t.Fatalf("%s: unserved family must not declare ceilings: request=%d reply=%d", ep.Name, ep.MaxRequest, ep.MaxReply)
+			}
+			continue
+		}
+		if ep.Reason != "" {
+			t.Fatalf("%s: a served family must not carry a refusal reason: %q", ep.Name, ep.Reason)
+		}
 		if len(ep.Replies) == 0 {
 			t.Fatalf("%s: declares no reply shape", ep.Name)
 		}
@@ -66,7 +85,7 @@ func TestEndpointTableIsConsistent(t *testing.T) {
 		default:
 			t.Fatalf("%s: usage kind %q", ep.Name, ep.Usage)
 		}
-		if ep.MaxRequest <= 0 || ep.MaxReply <= 0 {
+		if ep.Supported && (ep.MaxRequest <= 0 || ep.MaxReply <= 0) {
 			t.Fatalf("%s: ceilings must be positive: request=%d reply=%d", ep.Name, ep.MaxRequest, ep.MaxReply)
 		}
 		// An unsupported family must say why, and a supported one has nothing
@@ -190,5 +209,33 @@ func TestLookupEndpointByName(t *testing.T) {
 	}
 	if _, ok := LookupEndpoint(Endpoint("nope")); ok {
 		t.Fatal("an unknown name resolved")
+	}
+}
+
+// GW-15 asks for rerank and tasks to be registered, not necessarily served.
+// Both are in the table with Supported false and a reason, and this test pins
+// the three properties that make the entry honest: the family is findable by
+// name and by path, a call is refused locally rather than answered 404, and
+// nothing in the entry claims an implementation (no reply shape, no ceiling).
+func TestRerankAndTasksAreRegisteredAsUnserved(t *testing.T) {
+	for _, name := range []Endpoint{EndpointRerank, EndpointTasks} {
+		spec, found := LookupEndpoint(name)
+		if !found {
+			t.Fatalf("%s: erasing the row would write 'does not exist' where the truth is 'no contract'", name)
+		}
+		if spec.Supported {
+			t.Fatalf("%s: must not claim to be served", name)
+		}
+		if spec.Reason == "" {
+			t.Fatalf("%s: an unserved family owes the caller a reason", name)
+		}
+		if len(spec.Replies) != 0 || spec.MaxRequest != 0 || spec.MaxReply != 0 {
+			t.Fatalf("%s: must not describe an implementation it does not have: %+v", name, spec)
+		}
+		// The path lookup is what the server uses to decide between "refuse with
+		// a reason" and "404 looks like a typo". Both must resolve to a family.
+		if byPath, found := EndpointAtPath(spec.HTTPPath); !found || byPath.Name != name {
+			t.Fatalf("%s: path %q must resolve back to this family", name, spec.HTTPPath)
+		}
 	}
 }

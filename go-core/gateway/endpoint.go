@@ -15,6 +15,13 @@ const (
 	EndpointAudioTranscriptions Endpoint = "audio.transcriptions"
 	EndpointAudioTranslations   Endpoint = "audio.translations"
 	EndpointEmbeddings          Endpoint = "embeddings"
+	// Rerank and tasks are registered but not served. The table below deliberately
+	// carries families this build does not serve: "unknown" and "not implemented"
+	// are different answers, and only one of them is a local refusal with a reason.
+	// Leaving these two out of the table entirely would write "does not exist"
+	// where the truth is "we have no contract for it yet".
+	EndpointRerank Endpoint = "rerank"
+	EndpointTasks  Endpoint = "tasks"
 )
 
 // EndpointShape is the byte shape on one side of an endpoint call. A multipart
@@ -208,6 +215,24 @@ func AllEndpoints() []EndpointSpec {
 			},
 			Modality: ModalityAudio, Usage: EndpointUsageNone,
 			MaxRequest: audioCeiling, MaxReply: textCeiling, Supported: true,
+		},
+		// Registered, not served. Both carry Supported false and a reason, so a
+		// caller gets a named refusal instead of a 404 that looks like a typo.
+		// No reply shape is declared because guessing one would tell a reply
+		// writer to mangle a body nobody has a contract for; MaxRequest and
+		// MaxReply are zero for the same reason -- there is no documented ceiling
+		// to state, and inventing one would be a number with no source.
+		{
+			Name: EndpointRerank, HTTPPath: "/v1/rerank", UpstreamPath: "/rerank",
+			Request: EndpointShapeJSON, Modality: ModalityText, Usage: EndpointUsageNone,
+			Supported: false,
+			Reason:    "上游没有 rerank 的稳定契约（请求与回复形状、用量口径均未定），本构建不猜形状，登记为不支持",
+		},
+		{
+			Name: EndpointTasks, HTTPPath: "/v1/tasks", UpstreamPath: "/tasks",
+			Request: EndpointShapeJSON, Modality: ModalityText, Usage: EndpointUsageNone,
+			Supported: false,
+			Reason:    "上游没有 tasks 的稳定契约（请求与回复形状、用量口径均未定），本构建不猜形状，登记为不支持",
 		},
 	}
 }
