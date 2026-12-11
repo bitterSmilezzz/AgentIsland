@@ -256,10 +256,11 @@
         "gw02.ifacemodels",
         "gw02.profileui",
         "gw02.profilepage",
-        "gw02.capabilityedit"
+        "gw02.capabilityedit",
+        "gw02.catalogscope"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 四项门禁覆盖 Rust 侧全部判据：gw02.modeldir（模型目录自定义 ID 与映射）、gw02.ifacemodels（档位与目录标识白名单）、gw02.profileui（形状断言）、gw02.profilepage（真浏览器回填与提交体）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。**「配置目标与运行证据分开」已补上可拒错断言**（2026-12-06）：需求原文要求把「显示的是配置」与「是否真能生成、跑的是哪个模型」分开放，界面早有声明文案（接口视图的「手动读取会访问所列地址，不发起生成请求」与「认证仅显示变量名」、模型视图的「运行中的会话保持当前模型」），但 gw02.modeldir 对它们**零断言**——删掉也不会变红。现已在 scripts/test-model-directory.mjs 末尾钉住三条声明，并加两条反向判据（无可读档位时不得出现「配置目标」徽标、空目录必须说「尚未指定模型」）。隔离副本三处变异各自被不同断言拒绝：删接口声明报「接口视图必须声明…」；把模型声明改写成「配置目标即为当前模型」报「模型视图必须声明…」；把空目录文案换成「已配置并生效」报未匹配 /尚未指定模型/。 TOML 表编辑（配置写入的唯一实现）此前零断言，现由 gw02.capabilityedit 覆盖：span 校验、追加分隔、空路径与缺失表移除被拒、根字段就地替换与前置追加、双括号表与标量数组的区分。七处可编译变异各被拒。 待做：自定义模型 ID 的运行映射。",
+      "coverage_note": "partial — Go 四项门禁覆盖 Rust 侧全部判据：gw02.modeldir（模型目录自定义 ID 与映射）、gw02.ifacemodels（档位与目录标识白名单）、gw02.profileui（形状断言）、gw02.profilepage（真浏览器回填与提交体）。Rust 侧唯一独有项是 rust.default 全量套件。无未移植项。**「配置目标与运行证据分开」已补上可拒错断言**（2026-12-06）：需求原文要求把「显示的是配置」与「是否真能生成、跑的是哪个模型」分开放，界面早有声明文案（接口视图的「手动读取会访问所列地址，不发起生成请求」与「认证仅显示变量名」、模型视图的「运行中的会话保持当前模型」），但 gw02.modeldir 对它们**零断言**——删掉也不会变红。现已在 scripts/test-model-directory.mjs 末尾钉住三条声明，并加两条反向判据（无可读档位时不得出现「配置目标」徽标、空目录必须说「尚未指定模型」）。隔离副本三处变异各自被不同断言拒绝：删接口声明报「接口视图必须声明…」；把模型声明改写成「配置目标即为当前模型」报「模型视图必须声明…」；把空目录文案换成「已配置并生效」报未匹配 /尚未指定模型/。 TOML 表编辑（配置写入的唯一实现）此前零断言，现由 gw02.capabilityedit 覆盖：span 校验、追加分隔、空路径与缺失表移除被拒、根字段就地替换与前置追加、双括号表与标量数组的区分。七处可编译变异各被拒。  自定义模型 ID 的运行映射已定案（gw02.catalogscope）：catalog_id 是显示名，只有 model 决定上游请求。这条此前登记为「缺一条决策」，核实后是误判——界面占位自加入起就写明「仅用于显示」，生产代码里 catalog_id 只参与校验与归一化、没有任何读取者。现在把它钉成对 plan 输出字节的断言：设成与 model 不同的值后配置里不得出现它、清空后写出的字节必须一致；让 catalog_id 覆盖 model 的变异被当场拒绝。待做：无。下游上游是否把 catalog_id 当别名解析不在本仓可验证范围内。",
       "status": "partial"
     },
     "GW-07": {
@@ -8717,6 +8718,34 @@
         "8 处可编译变异各被对应断言拒绝：执行放过拒绝步骤、复核把存活者内存算进回收、复核保留受保护 pid、预览可发信号、批量保留孤儿、未匹配目标回退批量、扫描不保留进程表、无根目录算静默。另有 1 处等价变异（darwin 下白名单空集兜底不可达）如实登记、不计入证据。",
         "边界：clean 的终止动作只在真实运行时发生，本项用判据与编译后二进制覆盖，未在自动化里对真实进程发信号。持续高负载观测与其余档案的会话证据仍未接入。"
       ]
+    },
+    "gw02.catalogscope": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestCatalogIDNeverReachesTheWrittenConfiguration",
+        "./provider/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/provider/catalog_scope_test.go"
+      ],
+      "source": [
+        "GW-02 的口径此前写作「缺一条决策：catalog_id 与 model 谁决定上游请求」。核实后它不是待决策：界面占位自加入起就写明「仅用于显示，写入用上面的模型 ID」，PlanCodexApply 的根字段只有 model / model_provider / model_reasoning_effort，catalog_id 在全部生产代码里只出现于校验与归一化（profiles.go），没有任何读取者。所以缺的是「把这条口径钉成断言」，不是「等一条决策」。",
+        "断言在 plan 层而不是 grep 源码：plan 的输出就是要写进用户配置的字节，所以这句话必须是对输出字节的断言。catalog_id 设成与 model 完全不同的值后，写出的配置里不得出现它，且 model 必须是客户端点名的那个；把它清空后写出的字节必须一模一样——它从来不是 plan 的输入。",
+        "变异 1/1 被拒：让 catalog_id 非空时覆盖 model，用例当场报 catalog_id leaked into the configuration 并打印实际写出的 model = \"display-only-id\"。若有人把这个字段接进写入路径，现有全部用例仍会绿，只有这一条会红。",
+        "边界：本项证明的是「本产品的写入路径不读 catalog_id」，不证明上游会把 catalog_id 当成别名解析——上游契约不在本仓可验证范围内。"
+      ]
     }
   },
   "agents": {
@@ -9020,7 +9049,8 @@
       "sup01.killorder",
       "sup01.plan",
       "gw09.clicheck",
-      "gw09.cliclean"
+      "gw09.cliclean",
+      "gw02.catalogscope"
     ],
     "browser": [
       "not01.latencyui",
@@ -9337,7 +9367,8 @@
       "sup01.killorder",
       "sup01.plan",
       "gw09.clicheck",
-      "gw09.cliclean"
+      "gw09.cliclean",
+      "gw02.catalogscope"
     ],
     "client": [
       "task04.claudeplanclient"
