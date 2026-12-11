@@ -50,9 +50,11 @@ const (
 	ResultFailed ResultKind = "failed"
 )
 
-// DeliveryState is how far a message is known to have got. Three states, because
-// the trade press question "did they receive it" has exactly three honest answers
-// on a plain SMTP submission.
+// DeliveryState is how far a message is known to have got. Four states: the
+// honest answers to "did they receive it" on a plain SMTP submission, plus the
+// case where the conversation ended before the server's final word arrived.
+// That last one is not a failure claim — the body may already be delivered —
+// so it must never be replayed, which is why it needs its own value.
 type DeliveryState string
 
 const (
