@@ -164,6 +164,15 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 - **三道登记门禁的分工已实测（2026-12-10，都用隔离副本做变异验证）**：  `test-undone-coverage.py` 拦「覆盖说明里的待做名目在论证表里找不到」——塞一个假名目进去立刻报红并点名；  `test-coverage-claims.py` 拦「覆盖说明引用了不存在的检查项」——写一个 `sup99.doesnotexist` 立刻报红；  **但它不拦「note 写 done 却没有检查项」**，那一条由 `render-status.py` 的状态机与 `test-test-registry.py` 分别拦下（前者报三条自相矛盾，后者整轮 ERROR）。  所以改登记后看到 `test-coverage-claims.py` 绿不等于登记自洽，必须把 `render-status.py` 与 `test-test-registry.py` 也跑过。
 - **另外两道校验器也实测过能拒错（2026-12-10，同样用隔离副本）**：`test-check-selection.py` 在把某检查项的 `-run` 换成选不中任何用例的名字后报红，并点名该检查项与那个正则；`test-docs-index.py` 在往 `docs/spec/` 塞一个未进索引的文档后报红，并点名 not indexed 的文件。这两道与上面三道合起来，登记、选择、文档三类校验都有「能红」的证据，不是只跑绿。
 - **用户真实状态只读**：不要把探测/合成事件投进用户正在运行的应用；验证走隔离实例或临时 fixture。
+- **「零引用」不等于「未接线」——三次实测都栽在这里**（2026-12-11）：
+  ① 我用 grep 查 `catalog_id` 落在哪个包，查错了包就断言「会被静默丢弃」，实际 `CodexProfile` 早有该字段；
+  ② 我按测试函数名 grep multipart 用例，零命中就断言「三族零覆盖」，实际 `multipart_test.go` 有六条，
+     其中 `TestEndpointMultipartAliasKeepsBoundaryConsistent` 断言的正是我以为没人验的那件事——
+     用例是经 `multipartReq(t, path, …)` 构造的，**路径是参数不是字面量**，按字面量搜必然漏；
+  ③ 我按「导出的函数在其它生产文件里出现几次」算出一份 117 项的孤儿清单，抽查 6 项却全部有真实生产引用
+     （`UpdaterReason` 8 处、`EstimateTokens` 3 处…）——我的边界正则漏了带接收者的方法与同文件内引用。
+  可靠的做法不是统计文本，而是：查**调用链的入口**（谁在 `main`/handler/命令表里注册它），
+  或直接跑一条端到端用例看行为是否变化。文本零命中只说明那个词没出现。
 - **不要替用户拍板**：问卷超时选中的自动项只是建议，不是批准；`update_goal` 的 blocked 也要三轮同一阻塞才算数。
 - **发版**：`bash scripts/package-app.sh` 出 `.app`，`scripts/package-dist.sh` 出 zip/DMG；版本号四处一致
   （`VERSION`、`go-desktop/internal/version/version.go`、CHANGELOG 首条、README 版本行）由 `scripts/check-version.py` 校验。
