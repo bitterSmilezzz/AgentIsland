@@ -37,6 +37,9 @@ func desktopCommands() []desktopCommand {
 	if checkAvailable {
 		commands = append(commands, desktopCommand{Name: "check", Run: runCheck})
 	}
+	if cleanAvailable {
+		commands = append(commands, desktopCommand{Name: "clean", Run: runClean})
+	}
 	return commands
 }
 

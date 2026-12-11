@@ -133,6 +133,13 @@ func TestBuiltBinaryDispatchFromAColdBuild(t *testing.T) {
 			t.Fatalf("check with argument: code=%d output=%q", code, output)
 		}
 	}
+	if cleanAvailable {
+		// -n must never signal. With isolated roots there is nothing to select, so
+		// this also pins that an empty scan reports emptiness rather than success.
+		if output, code := run("", "clean", "-n", "--codex-home", filepath.Join(dir, "codex"), "--agent-home", dir); code != 0 || !strings.Contains(output, "没有需要清理的异常") {
+			t.Fatalf("clean -n with isolated roots: code=%d output=%q", code, output)
+		}
+	}
 	// The internal hook is plumbing, not an entry: it refuses extra arguments and
 	// refuses an empty payload, so it can never look like success on no input.
 	if hookOutput, hookCode := run("", "claude-plan-hook", "extra"); hookCode == 0 || !strings.Contains(hookOutput, "unexpected positional arguments") {

@@ -31,6 +31,9 @@ func DesktopEntryCapabilities() []EntryCapability {
 	if checkAvailable {
 		rows = append(rows, EntryCapability{Entry: "cli", Name: "只读排查孤儿进程", Command: "check"})
 	}
+	if cleanAvailable {
+		rows = append(rows, EntryCapability{Entry: "cli", Name: "预览并终止异常进程", Command: "clean"})
+	}
 	return rows
 }
 

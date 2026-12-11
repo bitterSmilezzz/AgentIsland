@@ -114,7 +114,7 @@
         "sup01.plan"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。 界面「已安装/未安装」所依赖的缓存由 sup01.installedcache 覆盖：采样器每拍重扫的 Refresh 与 RefreshIfNeeded 此前零覆盖，现在替换而非合并、重扫后仍是 Warm、推进刷新时间三条都被钉住；同一格还钉住 ScanBundles 的负数证据——三种「读不出来」的形状各自独立，任一支漏计都会把「没读到」说成「没装」。 DSH 探针在时钟回拨后不再把未来时间戳钳成零而误报活跃（BUG-099，go-desktop/cmd/agentisland/dsh_darwin_test.go）。 反重力探针也不再在时钟回拨后把旧转录报成工作中（BUG-100，go-desktop/cmd/agentisland/antigravity_darwin_test.go）。 Qoder 探针也不再在时钟回拨后把旧转录报成已完成（BUG-101，go-desktop/cmd/agentisland/qoder_darwin_test.go）。 终止计划（sup01.plan）在拒绝根进程后停止遍历，逐条点名的孤儿须复核仍由 launchd 接管且会话已观测到静默。后代须保持与扫描时一致的父子关系。 待做：真实 GUI 拉起验收（需要在有图形会话的机器上打开一次应用）与 Windows 进程采样/窗口排列（非目标平台，延期）。",
+      "coverage_note": "partial — Go 主线现有门禁：sup01.identities（不把项目路径或提示词认成进程；同 PID exec、重启、嵌套去重与自定义接入）、sup01.clidispatch（argv 分派规则：名字与别名命中、NoExtraArgs 的 arity 规则、子命令参数透传、未知词与空 argv 落到窗口；变异 2/2 变红）。Rust 侧的 sup01.clidispatch 用记录型系统命令夹具跑**编译后二进制**，验的是真实 argv 选择加系统命令交付；Go 侧已把 argv 选择这一层在进程内断言，编译后二进制的真实 argv 分派已验收（见 go-desktop/cmd/agentisland/cli_binary_test.go，登记在 sup01.clidispatch，变异 2/2 被拒），内部 hook 的 arity 与空载荷拒绝也在二进制层固定。LaunchServices 交付的 argv 构造与错误映射已验收（sup01.launchservices：-b <bundle> [url]、无 URL 不追加空参数、无 bundle 不触达系统、两类失败分别映射；变异 3/3 被拒）。真实 GUI 拉起已由 sup01.launch 覆盖：打包后 open 接受、进程按 bundle id 注册为应用；真实截图复核仍由人做。 范围收窄（2026-12-08 用户指令：其他平台不管，只管 macOS）：Windows 进程采样与窗口排列已列为非目标平台缺口。 工作时长的计时把采样停顿算成劳动（BUG-058），现由 sup01.workgap 覆盖并把两处间隔判据补上。 界面「已安装/未安装」所依赖的缓存由 sup01.installedcache 覆盖：采样器每拍重扫的 Refresh 与 RefreshIfNeeded 此前零覆盖，现在替换而非合并、重扫后仍是 Warm、推进刷新时间三条都被钉住；同一格还钉住 ScanBundles 的负数证据——三种「读不出来」的形状各自独立，任一支漏计都会把「没读到」说成「没装」。 DSH 探针在时钟回拨后不再把未来时间戳钳成零而误报活跃（BUG-099，go-desktop/cmd/agentisland/dsh_darwin_test.go）。 反重力探针也不再在时钟回拨后把旧转录报成工作中（BUG-100，go-desktop/cmd/agentisland/antigravity_darwin_test.go）。 Qoder 探针也不再在时钟回拨后把旧转录报成已完成（BUG-101，go-desktop/cmd/agentisland/qoder_darwin_test.go）。 终止计划（sup01.plan）在拒绝根进程后停止遍历，逐条点名的孤儿须复核仍由 launchd 接管且会话已观测到静默。后代须保持与扫描时一致的父子关系。 终止计划在拒绝根进程后停止遍历；逐条点名的孤儿须复核仍由 launchd 接管且会话已观测到静默；执行与复核分开，回收内存只算确认退出的那些。待做：真实 GUI 拉起验收（需要在有图形会话的机器上打开一次应用）与 Windows 进程采样/窗口排列（非目标平台，延期）。",
       "status": "partial"
     },
     "SUP-02": {
@@ -395,9 +395,10 @@
         "gw09.renderallowlist",
         "gw09.renderclamp",
         "gw09.renderpreview",
+        "gw09.cliclean",
         "gw09.clicheck"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。 通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。 发送前预览的组合行为此前零断言（gw09.renderpreview）：敏感头被遮而不敏感头不改、请求行含方法与脱敏 URL、SMTP 密码用固定标记、JSON 正文只抹声明的 token 与 sign、非 JSON 正文不丢弃。八处可编译变异全部变红。 待做：跨设备记忆同步。缺契约：同步单位、冲突语义、凭据与加密边界都没有原文，见 TASK-10。 macOS 桌面 CLI 已接入只读 check（gw09.clicheck）：复用原生进程表与 Codex、Claude Code 会话目录，排除僵尸和标准应用，单拍明确说明未评估持续高负载。其余档案会话活动仍待接入。 待做：check 与 clean 两个 CLI 子命令。尚缺 check 的持续高负载观测与 clean 的预览、执行及结果复核。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。 通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。 发送前预览的组合行为此前零断言（gw09.renderpreview）：敏感头被遮而不敏感头不改、请求行含方法与脱敏 URL、SMTP 密码用固定标记、JSON 正文只抹声明的 token 与 sign、非 JSON 正文不丢弃。八处可编译变异全部变红。 待做：跨设备记忆同步。缺契约：同步单位、冲突语义、凭据与加密边界都没有原文，见 TASK-10。 macOS 桌面 CLI 已接入只读 check（gw09.clicheck）：复用原生进程表与 Codex、Claude Code 会话目录，排除僵尸和标准应用，单拍明确说明未评估持续高负载。其余档案会话活动仍待接入。 clean 子命令已接入（gw09.cliclean）：-n 只预览不发信号、无位置参数时批量且孤儿一律排除、点名后仍复核 ppid 与静默证据、未匹配目标报错退出 2 而不是回退批量；执行只对 Signals() 的步骤发信号，复核只把确认退出的计入回收内存。 待做：check 的持续高负载观测（单次调用不构成连续观测），以及 clean 对真实进程的终止取证（自动化只覆盖判据与编译后二进制的预览路径，不对真实进程发信号）。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -8626,7 +8627,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestPlan|TestOnlySignal",
+        "TestPlan|TestOnlySignal|TestExecute|TestVerify|TestSignalled|TestSelfAndAncestors",
         "./cleaner/"
       ],
       "host_os": [
@@ -8647,7 +8648,9 @@
         "按旧版文档的孤儿定义校正归档实现：批量拒绝，逐条点名要求复核仍由 launchd 接管且会话静默。发现活动、读取未知或父进程已变化均拒绝。多个档案匹配同一 PID 时保留拒绝。",
         "同一个 pid 只排一步且保序去重：两条异常共享子进程时不重复发信号，而顺序本身就是终止顺序，不能为了去重而重排。",
         "根进程复核通过后才遍历后代。后代身份或父进程关系复核不通过时中止该分支。进程实例出生标识和发信号前复核仍是接入执行入口的缺口。",
-        "原版登记的 11/11 误计了重跑和编译失败，前一阶段共 10 条不同的可编译变异。本轮新判据以隔离变异验证：允许拒绝根带出子进程、允许近期活跃的孤儿、允许被拒父进程带出孙进程，分别被对应断言拒绝。"
+        "原版登记的 11/11 误计了重跑和编译失败，前一阶段共 10 条不同的可编译变异。本轮新判据以隔离变异验证：允许拒绝根带出子进程、允许近期活跃的孤儿、允许被拒父进程带出孙进程，分别被对应断言拒绝。",
+        "执行与复核分开（2026-12-11 补）：Execute 只把 Signals() 的步骤交给终止函数，全拒绝的计划一个信号都不发；Verify 只把确认退出的进程计入回收内存，僵尸算退出。SelfAndAncestors 是「永不许杀」白名单，空集等于关掉保护，所以 darwin 走 getpid/getppid 最长 64 跳并在链不可用时仍保留自身。变异：执行放过拒绝步骤、复核把存活者内存算进回收、复核保留受保护 pid，三条都命中各自断言。等价变异一处（darwin 下空集兜底分支不可达）如实登记、不计入证据。",
+        "边界：本包的 MinTargetPID 是 100（比归档的 2 保守），所以归档用例里的 10/11/12/50 这类 pid 在本包里全都会被判为受保护、证明不了下面任何一条规则。用例因此全部改用 100 以上的 pid，并单列受保护 PID 用例。"
       ]
     },
     "gw09.clicheck": {
@@ -8672,6 +8675,34 @@
       "source": [
         "macOS 只读 check 复用原生进程表、档案与 Codex 和 Claude Code 会话目录。解释器 argv 用于识别入口，僵尸、标准应用、近期活跃与未知会话来源不会进入报告。",
         "本项使用合成进程表与隔离会话目录。编译后二进制由 sup01.clidispatch 守住，用隔离目录启动 check 并核对未评估持续高负载提示和参数拒绝。"
+      ]
+    },
+    "gw09.cliclean": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestCleanNeverSignals|^TestSelectAnomalies|^TestScanProcessesKeeps|^TestActivityOf",
+        "./cmd/agentisland/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/cmd/agentisland/clean_darwin_test.go"
+      ],
+      "source": [
+        "macOS 桌面 CLI 接入 clean（预览 -n、逐条点名、批量只取非孤儿）：选择判据与执行分开，预览永不发信号。",
+        "批量只选 BatchCleanable 的异常；孤儿必须按 pid、档案 id 或类型名点名，且点名后仍要复核 ppid 仍为 1、会话已观测到静默。",
+        "未匹配的目标报错退出 2，不回退成批量——「没有匹配」与「没有事可做」是两句话。扫描保留自己的进程表，clean 的复核与后代遍历据此同源。",
+        "执行与复核分开：Execute 只对 Signals() 的步骤发信号；Verify 只把确认退出的那些计入回收内存，僵尸算退出、低于 PID 下限不计。",
+        "8 处可编译变异各被对应断言拒绝：执行放过拒绝步骤、复核把存活者内存算进回收、复核保留受保护 pid、预览可发信号、批量保留孤儿、未匹配目标回退批量、扫描不保留进程表、无根目录算静默。另有 1 处等价变异（darwin 下白名单空集兜底不可达）如实登记、不计入证据。",
+        "边界：clean 的终止动作只在真实运行时发生，本项用判据与编译后二进制覆盖，未在自动化里对真实进程发信号。持续高负载观测与其余档案的会话证据仍未接入。"
       ]
     }
   },
@@ -8975,7 +9006,8 @@
       "sup01.anomaly",
       "sup01.killorder",
       "sup01.plan",
-      "gw09.clicheck"
+      "gw09.clicheck",
+      "gw09.cliclean"
     ],
     "browser": [
       "not01.latencyui",
@@ -9291,7 +9323,8 @@
       "sup01.anomaly",
       "sup01.killorder",
       "sup01.plan",
-      "gw09.clicheck"
+      "gw09.clicheck",
+      "gw09.cliclean"
     ],
     "client": [
       "task04.claudeplanclient"
