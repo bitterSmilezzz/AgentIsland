@@ -145,7 +145,12 @@ func ValidateShards(events []HistoryEvent) error {
 
 // SegmentRecord is one published segment as the index remembers it.
 type SegmentRecord struct {
-	SegmentID            string
+	SegmentID string
+	// IdempotencyID is the caller's stable write identity. ADR 0045 settles a
+	// replay "same id, same content, same range" against this field, so it has
+	// to live in the record; the archive keeps it in the journal only, which is
+	// why its replay check compares content digests instead.
+	IdempotencyID        string
 	FirstEventSeq        uint64
 	LastEventSeq         uint64
 	EventCount           uint32
@@ -160,7 +165,10 @@ type SegmentRecord struct {
 
 // RunIndex is the commit authority for one run's sealed history.
 type RunIndex struct {
-	FormatVersion        uint32
+	FormatVersion uint32
+	// Revision advances on every committed append. It is the value a caller
+	// compares against to tell "someone else appended" from "nothing changed".
+	Revision             uint64
 	ProjectID            string
 	RunID                string
 	NextEventSeq         uint64
@@ -172,6 +180,9 @@ type RunIndex struct {
 	TotalCipherBytes     uint64
 	DeletedCipherBytes   uint64
 	Segments             []SegmentRecord
+	// Deleted holds tombstones. ADR 0045 keeps them so "this range was deleted"
+	// stays provable after the segment file is gone.
+	Deleted []SegmentRecord
 }
 
 const (

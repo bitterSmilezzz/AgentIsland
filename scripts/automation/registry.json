@@ -505,9 +505,10 @@
         "task05.versionrestore",
         "task05.comparepair",
         "task05.historyindex",
-        "task05.historycrypto"
+        "task05.historycrypto",
+        "task05.writeback"
       ],
-      "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。受管理历史只有授权开关（go-core/projectauth 的 history_capture 默认关、策略版本与 Keychain 锚），没有写入口：ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现，因此受管理运行的历史产物尚无法留存。阻塞同上（执行体未定案）——没有运行就没有自有产物；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。版本比较的跨链拒绝此前无执行证据（2026-12-09 补）：桌面命令 task_artifact_compare 的成功路径已有用例，但 tasks.LocalArtifactVersionPair 的「两个版本不属于同一逻辑产出」分支用 -coverpkg 采集时计数为 0。现由 task05.comparepair 覆盖，连带把 revision 守卫的次序写成断言（过期文档必须在解析任何版本之前被拒）；三条变异变红。 验证清单与任意版本恢复此前在生产路径上零用例（2026-12-09 补）：ChecklistAdd/ChecklistMark 接在 go-desktop/internal/uiassets/ui.go 的两条 checklist 命令、RestoreArtifactVersion 接在 task_artifact_restore，三条入口都是生产可达，但全仓测试对它们零调用、包内覆盖率 0.0%。现由 task05.checklist 与 task05.versionrestore 覆盖：新增项初始 pending 且任务与运行各进一个 revision；三种合法状态可写、八种非法拼写被拒且文档逐字节不变；恢复旧版本是追加新 revision 并从 blob 读回原字节，不是回退也不是从文档抄标题。顺带修掉一处移植缺口：归档 Rust 的 mark_artifact_checklist_item 收 CheckStatus 枚举，非法状态在解码时就被拒，而 Go 侧收裸字符串原样落盘，界面会读回无法识别的行——新增 checklistStatusValid 只接受 pending/passed/failed。变异共七条（清单四处、恢复三处）逐条变红。 **「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 加密原语由 task05.historycrypto 单元测试覆盖，当前尚无产品调用入口：信封 AIHM||版本||nonce||密文||tag（AES-256-GCM），逻辑身份全部按长度前缀编进 AAD，换任一字段即认证失败；六种拒绝状态各自可辨。已知取舍：Go 不提供 Zeroizing，明文在 GC 回收前仍在堆上，注释里写明，不宣称「已零化」。 受管理历史已移植部分内存判据，由 task05.historyindex 单元测试覆盖（2026-12-09）：分片计划（固定片大小、空正文与超限分开报）、分片切分（片共享逻辑身份、各占一个序号位）、分片完整性（缺片/乱序/交错/异构一律失败关闭）、运行索引连续覆盖（存活段与墓碑合起来必须覆盖 1..next_seq，声明的计数与字节总量必须与记录自洽）。四组都是纯函数，不碰 IO 与密钥——归档模块头部同样禁止在产品执行体出现前把它当作可写路径。**写入口仍未做**：段文件的原子发布与回读校验、索引事务、加密与密钥、墓碑落盘、备份恢复与删除计划，那些要碰 IO 与密钥，属 TASK-03 执行体与 TASK-05 写入口的另一半。 待做：受管理历史写入口",
+      "coverage_note": "partial — 本地任务产出正文、版本比较与恢复已有 task05.localcontentui。BUG-035 恢复新写入单篇 64 KiB 上限，旧任务文件继续接受原有元数据边界（go.core）。**写入口已于 2026-12-11 落地（task05.writeback）**：ADR 0045 的段索引提交事务此前写作「Go 侧零实现」，现按归档 managed_run_history_segments.rs 移植——意图→段→索引→清意图、索引为唯一提交权威、段封套 AIHS 与内容封套 AIHM 分开、幂等按已提交账本结算、容量按项目累计且不驱逐、恢复以索引为权威且可重复、索引损坏即失败关闭、段文件发布后不可改写。这里要纠正原来的归因：ADR 0045 自己写明「存储层可以在没有生产执行器的情况下独立验收」，所以写入口并不等执行体形态，原先把两者并成一条阻塞是错的。仍未做的只剩碰钥匙串与产品入口的那几件：项目密钥的钥匙串存取、整包加密备份与导入校验、精确删除的执行、跨进程锁（本包今天没有第二个写者）。**受管理运行本身仍取决于执行体决策**，那一半不受本条影响；外部只读源仍按 ADR 0029 的瞬时规则，不伪造历史。版本比较的跨链拒绝此前无执行证据（2026-12-09 补）：桌面命令 task_artifact_compare 的成功路径已有用例，但 tasks.LocalArtifactVersionPair 的「两个版本不属于同一逻辑产出」分支用 -coverpkg 采集时计数为 0。现由 task05.comparepair 覆盖，连带把 revision 守卫的次序写成断言（过期文档必须在解析任何版本之前被拒）；三条变异变红。 验证清单与任意版本恢复此前在生产路径上零用例（2026-12-09 补）：ChecklistAdd/ChecklistMark 接在 go-desktop/internal/uiassets/ui.go 的两条 checklist 命令、RestoreArtifactVersion 接在 task_artifact_restore，三条入口都是生产可达，但全仓测试对它们零调用、包内覆盖率 0.0%。现由 task05.checklist 与 task05.versionrestore 覆盖：新增项初始 pending 且任务与运行各进一个 revision；三种合法状态可写、八种非法拼写被拒且文档逐字节不变；恢复旧版本是追加新 revision 并从 blob 读回原字节，不是回退也不是从文档抄标题。顺带修掉一处移植缺口：归档 Rust 的 mark_artifact_checklist_item 收 CheckStatus 枚举，非法状态在解码时就被拒，而 Go 侧收裸字符串原样落盘，界面会读回无法识别的行——新增 checklistStatusValid 只接受 pending/passed/failed。变异共七条（清单四处、恢复三处）逐条变红。 **「产出正文含凭据不落盘」此前零断言**（2026-12-06 补）：tasks 的两条写入路径（RecordProgress 与 RecordArtifactVersion）都在写盘前拒绝凭据形态，却没有任何用例；原有的那个凭据用例只覆盖标题与项目名。现由 task05.credentialbody 覆盖两条路径，断言读回文件查值本身，两处变异各自被对应子用例拒绝。已知边界：KnownPrivate 只认六种前缀，不含 Google AIza 形态。 加密原语由 task05.historycrypto 单元测试覆盖，当前尚无产品调用入口：信封 AIHM||版本||nonce||密文||tag（AES-256-GCM），逻辑身份全部按长度前缀编进 AAD，换任一字段即认证失败；六种拒绝状态各自可辨。已知取舍：Go 不提供 Zeroizing，明文在 GC 回收前仍在堆上，注释里写明，不宣称「已零化」。 受管理历史已移植部分内存判据，由 task05.historyindex 单元测试覆盖（2026-12-09）：分片计划（固定片大小、空正文与超限分开报）、分片切分（片共享逻辑身份、各占一个序号位）、分片完整性（缺片/乱序/交错/异构一律失败关闭）、运行索引连续覆盖（存活段与墓碑合起来必须覆盖 1..next_seq，声明的计数与字节总量必须与记录自洽）。四组都是纯函数，不碰 IO 与密钥——归档模块头部同样禁止在产品执行体出现前把它当作可写路径。**写入口仍未做**：段文件的原子发布与回读校验、索引事务、加密与密钥、墓碑落盘、备份恢复与删除计划，那些要碰 IO 与密钥，属 TASK-03 执行体与 TASK-05 写入口的另一半。 待做：受管理历史写入口",
       "status": "partial"
     },
     "TASK-06": {
@@ -8469,6 +8470,39 @@
         "scripts/test-functional-ui.mjs"
       ],
       "source": "macOS 侧边栏启动夹具注入首次工作区不可用。断言仍订阅采样，隐藏不重试，可见时在下次采样重试并在首次成功后停止。隔离移除重试后命中 the next visible tick retries the failed startup placement。灵动岛由 shell.functionalui 检查同一判据。"
+    },
+    "task05.writeback": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "TestSegment",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/historystore_test.go"
+      ],
+      "source": [
+        "2026-12-11 TASK-05 的写入口此前一直缺席，覆盖说明写的是「ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现」。那句话把两件事混在一起：ADR 0045 明确写着「存储层可以在没有生产执行器的情况下独立验收」，所以可写历史的提交事务并不等执行体形态。本次按归档 managed_run_history_segments.rs 移植（SegmentStore 的 append_locked / load_index / publish_index / write_intent / project_used_bytes / recover），口径全部来自 ADR 0045，不是新设计。",
+        "事务顺序照抄 ADR 0045 第 2 条：意图 → 段 → 索引 → 清意图。索引是唯一提交权威（第 1 条），所以读取路径只看索引引用；段文件一旦发布不可改写（第 9 条），发布用 create-only 链接而不是 rename，已存在则逐字节比对，不符即冲突。",
+        "段封套与内容封套刻意分开：段是 AIHS、内容是 AIHM，两个解封函数互相打不开（magic 检查先于任何 AEAD 运算）。段 AAD 按长度前缀绑定格式版本、项目、运行、段 ID、幂等 ID 与首末序号、授权版本、策略版本，任一字段互换都是认证失败；事件 ID、产物 ID、内容版本与分片序号留在已认证密文内。",
+        "幂等按已提交账本结算（第 4 条）：同 ID 同摘要同序号区间 = 重放成功，不新增段、不重复计数、不推进 revision；同 ID 不同内容 = 冲突并失败关闭。序号必须从索引的 next_event_seq 连续递增，缺口与回退都拒绝；AllocateAppend 在锁内分配序号，调用方不自带（ADR 0042 列出的并发追加前置项）。",
+        "容量按项目累计已提交密文、耗尽拒绝新写、绝不驱逐（第 8 条）；只读索引使未提交段不计入，因此崩溃循环本身填不满盘。授权与策略版本在首次写入时固定，之后不符即 AuthorizationRevoked / PolicyChanged（第 5 条）。",
+        "恢复以索引为权威且可重复（第 6 条）：意图已被索引引用则只清意图；段存在且摘要、认证、序号衔接都成立则前滚补入索引；认证失败或序号不衔接则移入 quarantine 并报告，绝不静默删除；非法段文件同样隔离。索引损坏即失败关闭（第 7 条）：保留原字节、不重建、不猜测、不返回任何正文。",
+        "三个崩溃注入点（意图后、段后、索引后）各有用例：任一位置中断都不得让未提交段变成可读正文，也不得让已确认写丢失或重复计数；恢复跑第二遍零变化。另有用例钉住「段封套不能被当成内容打开」与四种身份字段互换。",
+        "变异验证（18 条，16 条被具体断言拒绝；2 条经核实为等价变异并写进用例注释）：去掉幂等比对、重放走真实 commit、接受序号缺口、忽略授权版本、忽略策略版本、容量不拒、revision 不推进、读路径信任孤儿段、恢复删除而非隔离、索引损坏后重建、序号分配不连续、意图永不清除、段 magic 改成 AIHM、序号不进 AAD、版本不进 AAD、接受零版本、帧内缺口被接受。等价的两条是「重放只改内存 revision 不写盘」与「跳过 cipher digest 后 AEAD 仍会拦住」——它们没有可观测差异，不当作证据。",
+        "边界（不宣称已做）：段文件的跨进程锁未做（本包没有产品写入口，今天没有第二个写者；有写者时文件锁要加在 historylock.go 的闸门旁边）；项目密钥的钥匙串存取、整包加密备份与导入校验、精确删除的执行仍属后续切片（ADR 0045 第 9 条只到删除预览）。这些缺口与「谁运行受管理任务」是两件事，本条只关闭其中存储层那一半。"
+      ]
     }
   },
   "agents": {
@@ -8705,6 +8739,7 @@
       "task05.checklist",
       "task05.historyindex",
       "task05.historycrypto",
+      "task05.writeback",
       "task05.comparepair",
       "task05.versionrestore",
       "gw09.providerexport",
@@ -9015,6 +9050,7 @@
       "task05.checklist",
       "task05.historyindex",
       "task05.historycrypto",
+      "task05.writeback",
       "task05.comparepair",
       "task05.versionrestore",
       "gw09.providerexport",
