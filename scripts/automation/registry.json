@@ -8626,8 +8626,14 @@
         "go-core",
         "test",
         "-count=1",
-        "TestPlan|TestOnlySignal|TestExecute|TestVerify|TestSignalled|TestSelfAndAncestors|TestObservationPlan|TestHungObserver|TestHungReason",
-        "TestPlan|TestOnlySignal|TestExecute|TestVerify|TestSignalled|TestSelfAndAncestors",
+        "-run",
+        "TestPlan|TestOnlySignal",
+        "-run",
+        "TestExecute|TestVerify|TestSignalled",
+        "-run",
+        "TestSelfAndAncestors",
+        "-run",
+        "TestObservationPlan|TestHungObserver|TestHungReason",
         "./cleaner/"
       ],
       "host_os": [
@@ -8662,8 +8668,10 @@
         "go-desktop",
         "test",
         "-count=1",
-        "^TestCheckOrphans|^TestObserveFrames|^TestCleanerObservationAgreesWithTheEngine",
+        "-run",
         "^TestCheckOrphans",
+        "-run",
+        "^TestObserveFrames|^TestCleanerObservationAgreesWithTheEngine",
         "./cmd/agentisland/"
       ],
       "host_os": [
