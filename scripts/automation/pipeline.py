@@ -636,6 +636,7 @@ def write_json(path: Path, payload: Any) -> None:
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import evidence  # noqa: E402  (same directory; used for run provenance)
+import lesson_kind  # noqa: E402  (same directory; lesson evidence classes)
 import pause  # noqa: E402  (same directory; failure records and duplicate input)
 
 from lesson_ledger import (  # noqa: E402
@@ -652,8 +653,16 @@ LESSON_LEDGER = REPO / ".scratch/automation-lessons.jsonl"
 WORKSPACE_ROOT = Path(os.environ.get("AUTOMATION_WORKSPACE") or (REPO / ".scratch/automation-workspace"))
 
 
-def add_lesson(rule: str, why: str, evidence: str, date: str | None = None) -> str:
-    """登记一条复盘；键非法/日期非法直接抛错，不静默丢弃。"""
+def add_lesson(rule: str, why: str, evidence: str, date: str | None = None, kind: str | None = None) -> str:
+    """登记一条复盘；键非法/日期非法直接抛错，不静默丢弃。
+
+    kind 是这张表唯一的新增维度：需求要求把「返工 / 回归 / 假验证」分开记，
+    而账本 schema（v=1）拒绝未知字段，所以类别并进既有的 evidence 字段，
+    形如 "rework:run-42"。不传 kind 时行为与之前完全一致（裸 run id），
+    读作未分类——历史条目不会被追溯成某一类。
+    """
+    if kind:
+        evidence = lesson_kind.label(kind, evidence)
     entry = make_entry(
         rule=rule,
         why=why,
@@ -1355,7 +1364,8 @@ def _run_development(args: argparse.Namespace, registry: dict[str, Any]) -> int:
                 development_rounds(args, registry, check_ids, run_dir, record, wt, meta, origin_digest, origin_head)
                 if args.lesson:
                     try:
-                        add_lesson(rule=args.lesson, why=args.lesson_why or "", evidence=record["run_id"])
+                        add_lesson(rule=args.lesson, why=args.lesson_why or "", evidence=record["run_id"],
+                                   kind=args.lesson_kind)
                         record["steps"].append(asdict(StepResult("lesson.record", "passed")))
                         promo = promotion_candidates(load_lessons())
                         if promo:
@@ -1419,6 +1429,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "the pause record is always written regardless")
     parser.add_argument("--lesson", default=None, help="record a lesson rule text")
     parser.add_argument("--lesson-why", default="")
+    parser.add_argument("--lesson-kind", default=None,
+                        choices=list(lesson_kind.EVIDENCE_KINDS),
+                        help="evidence class for --lesson (rework / regression / fake_verification)")
     return parser
 
 

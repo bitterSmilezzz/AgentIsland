@@ -81,10 +81,11 @@
         "automation.undonecoverage",
         "automation.docsindex",
         "automation.checkselection",
-        "automation.checkscope"
+        "automation.checkscope",
+        "auto02.lessonkind"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "done — 复盘账本校验、跨日期晋升、恶意规则拒绝、人工撤销已有（automation.lessons 全套用例：键归一与碰撞消歧/真实日历日/幂等/并发 flock 不丢更新/坏账本保字节/晋升阈值按不同日期且每个日期必须带证据/撤销只动自己的键不改权限）；「Done right」（保存做对的实例）由账本条目模型覆盖——规则+证据条目按日期聚合，正向实例与错题同一入口、同受证据绑定与幂等约束（test_promotion_needs_distinct_dates_that_each_carry_evidence 等）；**触发契约**（auto02.retro，2026-10-24）：`docs/spec/复盘触发契约.md` 定稿并带形状门禁——复盘附着在 run 收尾（现状：--lesson 显式给规则、证据自动绑 run_id、晋升候选落盘本轮证据目录），契约指名入口（add_lesson→append_entry 幂等单点、promotion_candidates 只读聚合、revoke_key 仅人工、validate 显式晋升）逐一存在，禁止事项（定时器/cron、绕过幂等单点直接拼账本字节、自动晋升）逐条核对；三个方向变异（契约引用被改名、塞入 cron 挂点、直接拼账本字节）均被拒。**边界（需求划的界）**：本轮不建定时任务类触发器（需求明确排除）；「从 run 事实自动生成候选条目」是契约允许的唯一自动化方向，按授权边界只设计未实现。",
+      "coverage_note": "done — 复盘账本校验、跨日期晋升、恶意规则拒绝、人工撤销已有（automation.lessons 全套用例：键归一与碰撞消歧/真实日历日/幂等/并发 flock 不丢更新/坏账本保字节/晋升阈值按不同日期且每个日期必须带证据/撤销只动自己的键不改权限）；「Done right」（保存做对的实例）由账本条目模型覆盖——规则+证据条目按日期聚合，正向实例与错题同一入口、同受证据绑定与幂等约束（test_promotion_needs_distinct_dates_that_each_carry_evidence 等）；**触发契约**（auto02.retro，2026-10-24）：`docs/spec/复盘触发契约.md` 定稿并带形状门禁——复盘附着在 run 收尾（现状：--lesson 显式给规则、证据自动绑 run_id、晋升候选落盘本轮证据目录），契约指名入口（add_lesson→append_entry 幂等单点、promotion_candidates 只读聚合、revoke_key 仅人工、validate 显式晋升）逐一存在，禁止事项（定时器/cron、绕过幂等单点直接拼账本字节、自动晋升）逐条核对；三个方向变异（契约引用被改名、塞入 cron 挂点、直接拼账本字节）均被拒。2026-12-11 重新核实「done」时发现一处未覆盖：需求要的三类证据（返工/回归/假验证）此前没有任何可判别的字段，evidence 一直是自由文本。现由 auto02.lessonkind 补齐——类别并入 evidence 身份（\"rework:run-42\"），不改 schema，固定枚举、空引用拒绝、未知文本保持未分类；端到端用例走 add_lesson 的真实路径并证明同一 run 的两类不互相吞掉、同类仍幂等。六处变异各被拒。 **边界（需求划的界）**：本轮不建定时任务类触发器（需求明确排除）；「从 run 事实自动生成候选条目」是契约允许的唯一自动化方向，按授权边界只设计未实现。",
       "status": "done"
     },
     "SEC-01": {
@@ -8781,6 +8782,31 @@
         "变异 5/5 被拒：时间窗改成闭区间、中断尝试按零耗时参与区间、错误类要求全部命中、Requested 过滤被忽略、零值查询漏掉中断记录。每条都命中各自断言。",
         "边界：本项只交付筛选本体。保留期、访问控制与是否经 HTTP 暴露是策略，不在本项内发明——账本已有的轮转与容量上限由 gw08.ledger 覆盖。"
       ]
+    },
+    "auto02.lessonkind": {
+      "command": [
+        "python3",
+        "scripts/test-automation-lesson-kinds.py"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-automation-lesson-kinds.py",
+        "scripts/test-automation-lesson-kind.py"
+      ],
+      "source": [
+        "AUTO-02 退回核实（2026-12-11）：需求要求「返工/回归/假验证记录证据」，矩阵该行也写着「lesson来源」，但实现里 evidence 是自由文本、add_lesson 唯一调用点传的就是裸 run_id，全仓 rework/regression/fake_verification 零命中——三条证据类别没有任何一处能判。这不是缺断言，是缺口：读的人无法从账本里分出「这条是返工」还是「这条是回归」。",
+        "补法不改账本 schema：v=1 的 SCHEMA_FIELDS 是白名单且 validate 明确拒绝未知字段，加一个 kind 字段会同时打破既有账本与它的严格读取。改成把类别并入既有的 evidence 身份，形状固定为 \"rework:run-42\"——于是同一 run 下的两类证据是两条不同条目（(key, seen_date, evidence) 幂等键因此仍成立），而类别可以被机械判定。",
+        "三条不变量：类别只能是固定枚举 rework/regression/fake_verification，不接受自由文本（否则「分类」退化成第二个自由字段，半年后没人知道有哪些值）；证据必须指向一个 run，空引用不算证据；解析失败不猜类别，读不出类别的条目保持未分类，不折叠成某个默认值。",
+        "端到端用例走 pipeline 真正用的那条路径（add_lesson → make_entry → append_entry），账本路径重定向到临时文件、绝不碰仓库里那份真实账本：带类别写入后读回可判类别；同一 run 的两类产生两条条目；同类同 run 仍幂等；不传类别时与旧行为完全一致且读作未分类；未知类别进不了账本。",
+        "变异 6/6 被拒：接受自由类别、允许引用里带分隔符、空引用算证据、未知文本折叠成 rework、多出第四种类别、add_lesson 丢弃类别。每条都命中各自断言，其中端到端那条命中 test_a_classified_lesson_is_written_and_reads_back。",
+        "边界：本项补的是「记下来时能分」，不补「自动从 run 事实生成候选条目」——后者按契约属授权边界，只设计不实现。历史条目保持未分类，不做追溯重写。"
+      ]
     }
   },
   "agents": {
@@ -9086,7 +9112,8 @@
       "gw09.clicheck",
       "gw09.cliclean",
       "gw02.catalogscope",
-      "gw14.query"
+      "gw14.query",
+      "auto02.lessonkind"
     ],
     "browser": [
       "not01.latencyui",
@@ -9405,7 +9432,8 @@
       "gw09.clicheck",
       "gw09.cliclean",
       "gw02.catalogscope",
-      "gw14.query"
+      "gw14.query",
+      "auto02.lessonkind"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -9431,7 +9459,8 @@
       "not06.update-panel",
       "automation.status",
       "not02.smtp",
-      "not02.smtptls"
+      "not02.smtptls",
+      "auto02.lessonkind"
     ],
     "note": "Selected blocked checks never yield success. The Go main line packages a macOS .app (pkg01.bundle, ad-hoc signed) under the opt-in package profile; Developer ID signing and notarization are still not built; there is no automated release profile either — v0.1.0 was published manually via gh on 2026-11-29 (ADR 0046 P4 second half). client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
     "protocol": [
