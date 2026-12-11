@@ -736,16 +736,16 @@ func (s *segmentStore) Recover(key []byte, projectID, runID string) (SegmentReco
 				continue
 			}
 			if SegmentDigest(envelope) != intent.CipherDigest {
-				report.Quarantined = append(report.Quarantined,
-					s.quarantine(dir, intent.SegmentID, uint64(len(envelope)), "cipher digest mismatch"))
-				_ = os.Remove(path)
+				if s.quarantineOrReport(dir, intent.SegmentID, uint64(len(envelope)), "cipher digest mismatch", &report) {
+					_ = os.Remove(path)
+				}
 				continue
 			}
 			frame, err := OpenSegment(key, intent.identity(), envelope)
 			if err != nil || SegmentDigest(frame) != intent.ContentDigest {
-				report.Quarantined = append(report.Quarantined,
-					s.quarantine(dir, intent.SegmentID, uint64(len(envelope)), "segment unsealable or content digest mismatch"))
-				_ = os.Remove(path)
+				if s.quarantineOrReport(dir, intent.SegmentID, uint64(len(envelope)), "segment unsealable or content digest mismatch", &report) {
+					_ = os.Remove(path)
+				}
 				continue
 			}
 			if index.AuthorizationVersion == 0 {
@@ -756,17 +756,17 @@ func (s *segmentStore) Recover(key []byte, projectID, runID string) (SegmentReco
 			}
 			if intent.AuthorizationVersion != index.AuthorizationVersion ||
 				intent.HistoryPolicyVersion != index.HistoryPolicyVersion {
-				report.Quarantined = append(report.Quarantined,
-					s.quarantine(dir, intent.SegmentID, uint64(len(envelope)), "authorization or policy version differs from the index"))
-				_ = os.Remove(path)
+				if s.quarantineOrReport(dir, intent.SegmentID, uint64(len(envelope)), "authorization or policy version differs from the index", &report) {
+					_ = os.Remove(path)
+				}
 				continue
 			}
 			if intent.FirstEventSeq != index.NextEventSeq {
 				// Not contiguous: this is not the next write, so it cannot be
 				// rolled forward without inventing a gap or a reordering.
-				report.Quarantined = append(report.Quarantined,
-					s.quarantine(dir, intent.SegmentID, uint64(len(envelope)), "sequence does not continue the index"))
-				_ = os.Remove(path)
+				if s.quarantineOrReport(dir, intent.SegmentID, uint64(len(envelope)), "sequence does not continue the index", &report) {
+					_ = os.Remove(path)
+				}
 				continue
 			}
 			if _, err := s.commit(dir, index, intent); err != nil {
@@ -803,18 +803,38 @@ func (s *segmentStore) Recover(key []byte, projectID, runID string) (SegmentReco
 			if err != nil {
 				continue
 			}
-			report.Quarantined = append(report.Quarantined,
-				s.quarantine(dir, segmentID, uint64(info.Size()), "segment not referenced by the index"))
+			s.quarantineOrReport(dir, segmentID, uint64(info.Size()), "segment not referenced by the index", &report)
 		}
 	}
 	return report, nil
 }
 
-func (s *segmentStore) quarantine(dir, segmentID string, bytes uint64, reason string) QuarantineEntry {
+// quarantine moves the bytes aside and says whether the move happened. It returns
+// an error rather than swallowing one: a caller that appends "quarantined" after a
+// failed rename tells the operator the content is safe while it still sits in
+// place, which is the opposite of what ADR 0045 asks for.
+func (s *segmentStore) quarantine(dir, segmentID string, bytes uint64, reason string) (QuarantineEntry, error) {
 	source := segmentFilePath(dir, segmentID)
 	target := filepath.Join(dir, quarantineDir, segmentID+".seg")
-	_ = os.Rename(source, target)
-	return QuarantineEntry{SegmentID: segmentID, Bytes: bytes, Reason: reason}
+	if err := os.Rename(source, target); err != nil {
+		return QuarantineEntry{}, err
+	}
+	return QuarantineEntry{SegmentID: segmentID, Bytes: bytes, Reason: reason}, nil
+}
+
+// quarantineOrReport is the only place a recovery step declares a quarantine.
+// It keeps the two outcomes apart on purpose: a real move becomes a Quarantine
+// entry, a failed move becomes a Problem naming the segment. Collapsing them
+// would make a stuck segment look handled. It reports whether the move happened,
+// and the caller only drops the journal intent when it did: keeping the intent
+// is what lets a later recovery try again.
+func (s *segmentStore) quarantineOrReport(dir, segmentID string, bytes uint64, reason string, report *SegmentRecoveryReport) bool {
+	if entry, err := s.quarantine(dir, segmentID, bytes, reason); err == nil {
+		report.Quarantined = append(report.Quarantined, entry)
+		return true
+	}
+	report.Problems = append(report.Problems, "quarantine:"+segmentID+":move failed")
+	return false
 }
 
 func findById(records []SegmentRecord, segmentID string) (SegmentRecord, bool) {

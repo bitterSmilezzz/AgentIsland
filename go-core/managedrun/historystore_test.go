@@ -598,3 +598,60 @@ func TestSegmentReadRunReportsAdvancingRevision(t *testing.T) {
 		t.Fatalf("read: %d events at revision %d, %v", len(events), revision, err)
 	}
 }
+
+// Recover reports what it actually did. If the quarantine move fails (a read-only
+// directory, a missing quarantine dir, a permission change), the entry must not
+// be reported as quarantined: ADR 0045 requires "a readable failure rather than
+// losing content", and "we moved it" when we did not is the opposite of that.
+// This test removes the quarantine directory after the write, which is the
+// simplest reproducible way to make the move fail without touching permissions.
+func TestRecoverDoesNotClaimAQuarantineItCouldNotPerform(t *testing.T) {
+	store, root := newSegmentTestStore(t)
+	key := segmentTestKey(t)
+	if _, err := store.Append(key, AppendRequest{
+		ProjectID: "proj", RunID: "run", AuthorizationVersion: 1, HistoryPolicyVersion: 1,
+		IdempotencyID: "idem-1", Events: []HistoryEvent{segmentTestEvent(1, "first")},
+	}, FailAfterSegment); err != ErrInterrupted {
+		t.Fatalf("the injected crash: %v", err)
+	}
+	dir := filepath.Join(root, runsDirName, "proj", "run")
+	entries, err := os.ReadDir(filepath.Join(dir, segmentsDirName))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("one uncommitted segment: %v %v", entries, err)
+	}
+	// First make the segment genuinely unreadable: flip one ciphertext byte so the
+	// digest and AEAD both refuse it. Without this the segment authenticates and
+	// recovery would roll it forward, which is a different outcome.
+	path := filepath.Join(dir, segmentsDirName, entries[0].Name())
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read segment: %v", err)
+	}
+	body[len(body)-1] ^= 0xFF
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatalf("tamper: %v", err)
+	}
+	// Then make the move impossible: replace the quarantine directory with a
+	// regular file, so a rename into it fails while the segment still exists.
+	if err := os.RemoveAll(filepath.Join(dir, quarantineDir)); err != nil {
+		t.Fatalf("remove quarantine dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, quarantineDir), []byte("not a dir"), 0o600); err != nil {
+		t.Fatalf("block the quarantine path: %v", err)
+	}
+	report, err := store.Recover(key, "proj", "run")
+	if err != nil {
+		t.Fatalf("recovery: %v", err)
+	}
+	// The bytes are still where they were, so the report must say "problem",
+	// not "quarantined".
+	if len(report.Quarantined) != 0 {
+		t.Fatalf("recovery claimed a quarantine it did not perform: %+v", report.Quarantined)
+	}
+	if len(report.Problems) == 0 {
+		t.Fatalf("a failed quarantine must be reported as a problem, got %+v", report)
+	}
+	if _, err := os.Stat(filepath.Join(dir, segmentsDirName, entries[0].Name())); err != nil {
+		t.Fatalf("the bytes must still be in place: %v", err)
+	}
+}
