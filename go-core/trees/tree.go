@@ -9,6 +9,12 @@ type Hit struct {
 	Path   string
 	CPU    *float64
 	Memory uint64
+	// Zombie marks a process that has exited but has not been collected by its
+	// parent. It holds no work and no session, so a cleanup tool must treat it as
+	// already gone: signalling it only produces an error that looks like a
+	// failed kill. Absent from the platform's snapshot means false -- "not a
+	// zombie" is a fact the sampler can prove only when it can read the status.
+	Zombie bool
 }
 
 type Node struct {

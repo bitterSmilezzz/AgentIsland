@@ -13,6 +13,11 @@ type processSample struct {
 	path   string
 	cpuNs  uint64
 	memory uint64
+	// zombie is the kernel's SZOMB state: the process has exited and its parent
+	// has not collected it yet. It is not a judgement this build makes -- it is
+	// read from pbi_status, because a zombie holds no work and must never look
+	// alive to a cleanup tool.
+	zombie bool
 }
 
 func sampleCPU(previous sampleMark, sample processSample, delta float64, cpuCount float64) (float64, bool) {

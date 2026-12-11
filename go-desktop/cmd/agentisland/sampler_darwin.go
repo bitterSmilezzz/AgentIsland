@@ -38,7 +38,7 @@ static int processArgs(int pid, char *out, int outLen) {
 	return count;
 }
 
-static int sampleProcesses(int *pids, unsigned long long *cpuNs, unsigned long long *memory, unsigned int *parents, unsigned long long *starts, char *names, char *paths, int cap, int nameLen, int pathLen) {
+static int sampleProcesses(int *pids, unsigned long long *cpuNs, unsigned long long *memory, unsigned int *parents, unsigned long long *starts, int *zombies, char *names, char *paths, int cap, int nameLen, int pathLen) {
 	int count = proc_listallpids(NULL, 0);
 	if (count <= 0) { return -1; }
 	int *buffer = (int *)malloc(sizeof(int) * (size_t)count);
@@ -52,7 +52,7 @@ static int sampleProcesses(int *pids, unsigned long long *cpuNs, unsigned long l
 		struct proc_taskinfo info;
 		if (proc_pidinfo(buffer[i], PROC_PIDTASKINFO, 0, &info, sizeof(info)) != sizeof(info)) { continue; }
 		struct proc_bsdinfo bsd;
-		if (proc_pidinfo(buffer[i], PROC_PIDTBSDINFO, 0, &bsd, sizeof(bsd)) == sizeof(bsd)) { parents[written] = bsd.pbi_ppid; starts[written] = bsd.pbi_start_tvsec; } else { parents[written] = 0; starts[written] = 0; }
+		if (proc_pidinfo(buffer[i], PROC_PIDTBSDINFO, 0, &bsd, sizeof(bsd)) == sizeof(bsd)) { parents[written] = bsd.pbi_ppid; starts[written] = bsd.pbi_start_tvsec; zombies[written] = (bsd.pbi_status == SZOMB) ? 1 : 0; } else { parents[written] = 0; starts[written] = 0; zombies[written] = 0; }
 		char path[1024];
 		if (proc_pidpath(buffer[i], path, sizeof(path)) > 0) { strncpy(paths + (size_t)written * (size_t)pathLen, path, (size_t)pathLen - 1); } else { paths[(size_t)written * (size_t)pathLen] = 0; }
 		paths[(size_t)written * (size_t)pathLen + (size_t)pathLen - 1] = 0;
@@ -374,9 +374,10 @@ func (s *processSampler) read() ([]processSample, time.Time) {
 	memory := make([]C.ulonglong, capacity)
 	parents := make([]C.uint, capacity)
 	starts := make([]C.ulonglong, capacity)
+	zombies := make([]C.int, capacity)
 	names := make([]C.char, capacity*nameLen)
 	paths := make([]C.char, capacity*pathLen)
-	written := int(C.sampleProcesses(&pids[0], &cpu[0], &memory[0], &parents[0], &starts[0], &names[0], &paths[0], capacity, nameLen, pathLen))
+	written := int(C.sampleProcesses(&pids[0], &cpu[0], &memory[0], &parents[0], &starts[0], &zombies[0], &names[0], &paths[0], capacity, nameLen, pathLen))
 	if written < 0 {
 		return nil, time.Now()
 	}
@@ -386,7 +387,7 @@ func (s *processSampler) read() ([]processSample, time.Time) {
 			pid:  int(pids[index]),
 			ppid: uint32(parents[index]), start: uint64(starts[index]), name: C.GoString((*C.char)(unsafe.Pointer(&names[index*nameLen]))),
 			path:  C.GoString((*C.char)(unsafe.Pointer(&paths[index*pathLen]))),
-			cpuNs: uint64(cpu[index]), memory: uint64(memory[index]),
+			cpuNs: uint64(cpu[index]), memory: uint64(memory[index]), zombie: zombies[index] != 0,
 		})
 	}
 	return samples, time.Now()
@@ -418,7 +419,7 @@ func (s *processSampler) snapshotSamples(samples []processSample, now time.Time,
 				percent = &value
 			}
 		}
-		hits = append(hits, trees.Hit{PID: uint32(sample.pid), PPID: sample.ppid, Name: sample.name, Path: sample.path, CPU: percent, Memory: sample.memory})
+		hits = append(hits, trees.Hit{PID: uint32(sample.pid), PPID: sample.ppid, Name: sample.name, Path: sample.path, CPU: percent, Memory: sample.memory, Zombie: sample.zombie})
 	}
 	s.table = hits
 	s.apps.RefreshIfNeeded(s.cliNames, time.Minute)

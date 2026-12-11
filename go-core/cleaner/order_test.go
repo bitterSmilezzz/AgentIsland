@@ -80,3 +80,30 @@ func TestKillOrderOnALoneProcessIsJustThatProcess(t *testing.T) {
 		t.Fatalf("a lone process: %v", order)
 	}
 }
+
+func TestIsAliveTreatsAZombieAsGone(t *testing.T) {
+	// A zombie has already exited. Reporting it as alive would turn "already dead"
+	// into "the kill did not work", which is the wrong story for an operator.
+	table := []trees.Hit{
+		{PID: 800, PPID: 1, Name: "P", Path: "/usr/local/bin/P"},
+		{PID: 801, PPID: 1, Name: "P", Path: "/usr/local/bin/P", Zombie: true},
+	}
+	if !IsAlive(table, 800) {
+		t.Fatal("a running process must be reported alive")
+	}
+	if IsAlive(table, 801) {
+		t.Fatal("a zombie must be reported gone")
+	}
+}
+
+func TestIsAliveDisappearsWithTheProcess(t *testing.T) {
+	// Absent from the table means gone, not unknown: the table is this build's
+	// own snapshot, and a pid it no longer lists cannot be signalled by it.
+	table := []trees.Hit{{PID: 900, PPID: 1, Name: "P", Path: "/usr/local/bin/P"}}
+	if IsAlive(table, 901) {
+		t.Fatal("a pid outside the table must not be reported alive")
+	}
+	if IsAlive(nil, 900) {
+		t.Fatal("an empty table must report nothing alive")
+	}
+}

@@ -69,3 +69,18 @@ func KillOrder(root int, table []trees.Hit) []int {
 	}
 	return append(order, root)
 }
+
+// IsAlive reports whether the pid is still present as a live process.
+//
+// A zombie counts as gone. That is not pedantry: a zombie has already exited and
+// holds no work and no session, so signalling it can only fail -- and reporting
+// that failure would look like "the cleanup did not work" when in fact the
+// process is already dead. The archive's rule 2 says the same.
+func IsAlive(table []trees.Hit, pid int) bool {
+	for _, hit := range table {
+		if int(hit.PID) == pid {
+			return !hit.Zombie
+		}
+	}
+	return false
+}
