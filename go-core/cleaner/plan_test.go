@@ -1,6 +1,7 @@
 package cleaner
 
 import (
+	"slices"
 	"testing"
 
 	"agentisland.local/core/trees"
@@ -24,18 +25,8 @@ func planAnomaly(pid, ppid int, commandPath string, kind AnomalyType) Anomaly {
 	return Anomaly{PID: pid, PPID: ppid, ProfileID: "p", AgentName: "P", CommandPath: commandPath, Type: kind}
 }
 
-func planNoOwn() map[int]bool         { return map[int]bool{} }
-func planNoActivity() map[string]bool { return map[string]bool{} }
-
 func planInput(anomalies []Anomaly, scanned, fresh []trees.Hit, batch bool) PlanInput {
-	return PlanInput{
-		Anomalies:      anomalies,
-		Scanned:        scanned,
-		Fresh:          fresh,
-		Own:            planNoOwn(),
-		RecentlyActive: planNoActivity(),
-		Batch:          batch,
-	}
+	return PlanInput{Anomalies: anomalies, Scanned: scanned, Fresh: fresh, Batch: batch}
 }
 
 func TestPlanSignalsTheTreeChildrenFirst(t *testing.T) {
@@ -114,11 +105,7 @@ func TestPlanRefusesProtectedPids(t *testing.T) {
 	// pid 1 is launchd and pid 0 means "any process group" to kill(2). The floor is
 	// checked before the identity question, so even a well-identified anomaly cannot
 	// reach a signal here.
-	//
-	// Each case feeds a table holding only that pid. A protected root with children
-	// would still plan its children -- that is the archive's behaviour and it is
-	// pinned separately below -- so mixing the two here would hide which rule fired.
-	for _, pid := range []int{1, 99, 100} {
+	for _, pid := range []int{0, 1, 99, 100} {
 		table := []trees.Hit{planHit(pid, 0, "agent")}
 		table[0].Path = "/usr/local/bin/agent"
 		a := planAnomaly(pid, 0, "/usr/local/bin/agent", AnomalyHung)
@@ -132,22 +119,30 @@ func TestPlanRefusesProtectedPids(t *testing.T) {
 	}
 }
 
-func TestPlanRefusesAProtectedRootButStillPlansItsChildren(t *testing.T) {
-	// The floor protects the PID, not the subtree: a descendant above the floor is
-	// its own answer. Pinning this keeps the refusal honest -- it is a per-pid rule,
-	// not a "skip this anomaly" rule, and the difference shows up in the receipt.
-	table := []trees.Hit{planHit(100, 0, "agent"), planHit(101, 100, "helper")}
-	table[0].Path = "/usr/local/bin/agent"
-	table[1].Path = "/usr/local/bin/helper"
-	a := planAnomaly(100, 0, "/usr/local/bin/agent", AnomalyHung)
-	p := Plan(planInput([]Anomaly{a}, table, table, true))
-	if got := p.SignalTargets(); len(got) != 1 || got[0] != 101 {
-		t.Fatalf("signal targets = %v, want [101]", got)
-	}
-	for _, step := range p.Steps {
-		if step.PID == 100 && step.Action != PlanProtectedPid {
-			t.Fatalf("root action = %q, want %q", step.Action, PlanProtectedPid)
-		}
+func TestPlanDoesNotExpandARefusedRoot(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		pid       int
+		freshName string
+		own       map[int]bool
+		want      PlanAction
+	}{
+		{"protected", 100, "agent", nil, PlanProtectedPid},
+		{"own ancestor", 150, "agent", map[int]bool{150: true}, PlanOwnProcess},
+		{"reused", 150, "other", nil, PlanPidReused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			child := planHit(200, tc.pid, "helper")
+			scanned := []trees.Hit{planHit(tc.pid, 42, "agent"), child}
+			fresh := []trees.Hit{planHit(tc.pid, 42, tc.freshName), child}
+			a := planAnomaly(tc.pid, 42, "/usr/local/bin/agent", AnomalyHung)
+			in := planInput([]Anomaly{a}, scanned, fresh, false)
+			in.Own = tc.own
+			p := Plan(in)
+			if len(p.Steps) != 1 || p.Steps[0].PID != tc.pid || p.Steps[0].Action != tc.want {
+				t.Fatalf("plan = %+v, want only the refused root (%s)", p.Steps, tc.want)
+			}
+		})
 	}
 }
 
@@ -165,31 +160,66 @@ func TestPlanNeverSignalsItselfOrItsTerminal(t *testing.T) {
 	}
 }
 
-func TestPlanRefusesOrphansInBatchAndStillNeedsEvidenceWhenNamed(t *testing.T) {
-	scanned := []trees.Hit{planHit(150, 1, "node")}
+func TestPlanRefusesOrphansInBatchAndRequiresInactiveEvidenceWhenNamed(t *testing.T) {
+	scanned := []trees.Hit{planHit(150, 1, "node"), planHit(151, 150, "worker")}
 	a := planAnomaly(150, 1, "/opt/homebrew/bin/node", AnomalyOrphan)
-	// A batch run has no named targets, so an orphan never enters it.
-	batch := Plan(planInput([]Anomaly{a}, scanned, scanned, true))
-	if got := batch.SignalTargets(); len(got) != 0 {
-		t.Fatalf("a batch run must not signal an orphan, got %v", got)
+	for _, tc := range []struct {
+		name     string
+		activity SessionActivity
+		batch    bool
+		want     PlanAction
+	}{
+		{"batch", ActivityInactive, true, PlanOrphanNeedsNaming},
+		{"unknown", ActivityUnknown, false, PlanOrphanNoEvidence},
+		{"recent", ActivityRecent, false, PlanOrphanNoEvidence},
+		{"inactive", ActivityInactive, false, PlanSignal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := planInput([]Anomaly{a}, scanned, scanned, tc.batch)
+			in.Activity = map[string]SessionActivity{"p": tc.activity}
+			plan := Plan(in)
+			if tc.want == PlanSignal {
+				if got := plan.SignalTargets(); !slices.Equal(got, []int{151, 150}) {
+					t.Fatalf("targets = %v, want [151 150]", got)
+				}
+				return
+			}
+			if len(plan.Steps) != 1 || plan.Steps[0].Action != tc.want {
+				t.Fatalf("plan = %+v, want only %s", plan.Steps, tc.want)
+			}
+		})
 	}
-	if batch.Steps[0].Action != PlanOrphanNeedsNaming {
-		t.Fatalf("action = %q, want %q", batch.Steps[0].Action, PlanOrphanNeedsNaming)
+}
+
+func TestPlanKeepsBatchOrphanRefusalAcrossProfiles(t *testing.T) {
+	table := []trees.Hit{planHit(150, 1, "node"), planHit(151, 150, "worker")}
+	orphan := planAnomaly(150, 1, "/usr/local/bin/node", AnomalyOrphan)
+	hung := planAnomaly(150, 1, "/usr/local/bin/node", AnomalyHung)
+	hung.ProfileID = "q"
+	for _, anomalies := range [][]Anomaly{{orphan, hung}, {hung, orphan}} {
+		plan := Plan(planInput(anomalies, table, table, true))
+		if len(plan.Steps) != 1 || plan.Steps[0].Action != PlanOrphanNeedsNaming {
+			t.Fatalf("plan = %+v, want batch refusal only", plan.Steps)
+		}
 	}
-	// Naming it one by one still requires the activity evidence.
-	named := Plan(planInput([]Anomaly{a}, scanned, scanned, false))
-	if named.Steps[0].Action != PlanOrphanNoEvidence {
-		t.Fatalf("action = %q, want %q", named.Steps[0].Action, PlanOrphanNoEvidence)
+}
+
+func TestPlanRefusesBranchThatLeftTheScannedTree(t *testing.T) {
+	scanned := []trees.Hit{planHit(150, 42, "agent"), planHit(151, 150, "worker"), planHit(152, 151, "child")}
+	fresh := slices.Clone(scanned)
+	fresh[1].PPID = 1
+	a := planAnomaly(150, 42, "/usr/local/bin/agent", AnomalyHung)
+	plan := Plan(planInput([]Anomaly{a}, scanned, fresh, false))
+	if got := plan.SignalTargets(); !slices.Equal(got, []int{150}) {
+		t.Fatalf("targets = %v, want only the original root", got)
 	}
-	if got := named.SignalTargets(); len(got) != 0 {
-		t.Fatalf("an orphan without evidence must not be signalled, got %v", got)
+	if len(plan.Steps) != 2 || plan.Steps[0].PID != 151 || plan.Steps[0].Action != PlanParentChanged {
+		t.Fatalf("plan = %+v, want a refusal for the reparented worker", plan.Steps)
 	}
-	// Evidence says the profile is working somewhere: it is a service launchd
-	// keeps alive, not a leftover, so naming it is enough to act.
-	in := planInput([]Anomaly{a}, scanned, scanned, false)
-	in.RecentlyActive = map[string]bool{"p": true}
-	if got := Plan(in).SignalTargets(); len(got) != 1 || got[0] != 150 {
-		t.Fatalf("a named orphan with evidence: got %v want [150]", got)
+	fresh[0].PPID = 1
+	plan = Plan(planInput([]Anomaly{a}, scanned, fresh, false))
+	if len(plan.Steps) != 1 || plan.Steps[0].Action != PlanParentChanged {
+		t.Fatalf("plan = %+v, want refusal at the reparented root", plan.Steps)
 	}
 }
 
@@ -279,25 +309,11 @@ func TestPlanSignalsOneStepPerPid(t *testing.T) {
 	}
 }
 
-func TestLooksOrphanNeedsBothAHalf(t *testing.T) {
-	a := planAnomaly(150, 1, "/usr/local/bin/node", AnomalyOrphan)
-	if !LooksOrphan(a, planNoActivity()) {
-		t.Fatal("ppid=1 without evidence is an orphan")
-	}
-	if LooksOrphan(a, map[string]bool{"p": true}) {
-		t.Fatal("launchd keeps services alive, and those always have activity evidence")
-	}
-	other := planAnomaly(150, 42, "/usr/local/bin/node", AnomalyOrphan)
-	if LooksOrphan(other, planNoActivity()) {
-		t.Fatal("a process whose parent is still there is not an orphan")
-	}
-}
-
 func TestOnlySignalPermitsASignalAndEveryActionIsLabelled(t *testing.T) {
 	// The label is what an operator reads, so an action without one would render as
 	// a raw enum value in the list. Signals() has exactly one true answer, which is
 	// what execute() filters on.
-	actions := []PlanAction{PlanSignal, PlanPidReused, PlanNoIdentity, PlanGone, PlanProtectedPid, PlanOwnProcess, PlanOrphanNoEvidence, PlanOrphanNeedsNaming}
+	actions := []PlanAction{PlanSignal, PlanPidReused, PlanParentChanged, PlanNoIdentity, PlanGone, PlanProtectedPid, PlanOwnProcess, PlanOrphanNoEvidence, PlanOrphanNeedsNaming}
 	for _, action := range actions {
 		if action.Label() == "" || action.Label() == string(action) {
 			t.Fatalf("%q has no operator label", action)

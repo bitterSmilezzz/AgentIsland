@@ -28,12 +28,16 @@ type desktopCommand struct {
 
 // desktopCommands lists every subcommand this binary dispatches.
 func desktopCommands() []desktopCommand {
-	return []desktopCommand{
+	commands := []desktopCommand{
 		{Name: "top", Run: runTop},
 		{Name: "selftest", Aliases: []string{"--selftest"}, Run: runSelftestCommand},
 		{Name: "version", Aliases: []string{"--version"}, NoExtraArgs: true, Run: runVersionCommand},
 		{Name: "claude-plan-hook", Aliases: []string{"--claude-plan-hook"}, NoExtraArgs: true, Internal: true, Run: runClaudePlanHookCommand},
 	}
+	if checkAvailable {
+		commands = append(commands, desktopCommand{Name: "check", Run: runCheck})
+	}
+	return commands
 }
 
 // lookupDesktopCommand resolves a name or alias to its command.

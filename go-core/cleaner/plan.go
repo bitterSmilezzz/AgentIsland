@@ -2,6 +2,7 @@ package cleaner
 
 import (
 	"fmt"
+	"slices"
 
 	"agentisland.local/core/trees"
 )
@@ -27,6 +28,8 @@ const (
 	PlanSignal PlanAction = "signal"
 	// PlanPidReused: the fresh table has a different executable at this pid.
 	PlanPidReused PlanAction = "pid_reused"
+	// PlanParentChanged: the fresh process has left the scanned tree.
+	PlanParentChanged PlanAction = "parent_changed"
 	// PlanNoIdentity: no executable identity was recorded, so nothing can be checked.
 	PlanNoIdentity PlanAction = "no_identity"
 	// PlanGone: the process is already absent, or is a zombie.
@@ -35,7 +38,7 @@ const (
 	PlanProtectedPid PlanAction = "protected_pid"
 	// PlanOwnProcess: this build or one of its ancestors.
 	PlanOwnProcess PlanAction = "own_process"
-	// PlanOrphanNoEvidence: an orphan whose profile still shows session activity after all.
+	// PlanOrphanNoEvidence: the fresh evidence does not confirm an inactive orphan.
 	PlanOrphanNoEvidence PlanAction = "orphan_no_evidence"
 	// PlanOrphanNeedsNaming: an orphan inside a batch run, which must be named one by one.
 	PlanOrphanNeedsNaming PlanAction = "orphan_needs_naming"
@@ -51,6 +54,8 @@ func (a PlanAction) Label() string {
 		return "终止"
 	case PlanPidReused:
 		return "跳过：PID 已被复用"
+	case PlanParentChanged:
+		return "跳过：进程已离开原进程树"
 	case PlanNoIdentity:
 		return "跳过：没记到可执行身份，无法复核"
 	case PlanGone:
@@ -60,7 +65,7 @@ func (a PlanAction) Label() string {
 	case PlanOwnProcess:
 		return "跳过：这是本进程或它的上级"
 	case PlanOrphanNoEvidence:
-		return "跳过：孤儿身份缺少活动佐证"
+		return "跳过：无法确认进程已脱离会话且会话静默"
 	case PlanOrphanNeedsNaming:
 		return "跳过：孤儿必须逐条点名"
 	}
@@ -115,35 +120,108 @@ func (p KillPlan) SignalTargets() []int {
 	return out
 }
 
-// PlanInput is the whole of what the rule is allowed to see.
+// PlanInput holds the original scan and the observations made before planning.
 type PlanInput struct {
 	Anomalies []Anomaly
-	// Scanned is the table the anomalies were derived from.
-	Scanned []trees.Hit
-	// Fresh is a re-read taken immediately before planning. The two tables are the
-	// window in which a pid can be reused, which is exactly what the identity
-	// comparison is watching.
-	Fresh []trees.Hit
-	// Own is this build own pid and its ancestors: never targets.
+	Scanned   []trees.Hit
+	Fresh     []trees.Hit
+	// Own includes the caller and its ancestor PIDs.
 	Own map[int]bool
-	// RecentlyActive is the set of profile ids whose session files were written
-	// inside the orphan evidence window. The caller computes it; this package
-	// performs no IO, so the set is an input like any other.
-	RecentlyActive map[string]bool
-	// Batch is a run with no named targets. An orphan never enters one.
+	// Activity is keyed by profile ID. Missing entries are unknown.
+	Activity map[string]SessionActivity
+	// Batch is a run with no named targets.
 	Batch bool
 }
 
-// LooksOrphan is the archive two-part rule: a launchd parent AND no activity
-// evidence. The first half alone cannot tell a terminal leftover from a service
-// launchd is deliberately keeping alive -- the second half separates them,
-// because the service always has session writes to show.
-//
-// It is evaluated here at plan time rather than trusted from the scan: the
-// evidence set is read again, so a profile that started working between the scan
-// and the signal is refused instead of killed on a stale verdict.
-func LooksOrphan(anomaly Anomaly, recentlyActive map[string]bool) bool {
-	return anomaly.PPID == 1 && !recentlyActive[anomaly.ProfileID]
+// Plan builds a preview in child-before-parent order. A refused root cannot
+// authorize any of its descendants. Refusals also apply when a PID appears in
+// another anomaly's tree or is named by more than one profile.
+func Plan(in PlanInput) KillPlan {
+	var out KillPlan
+	roots := make(map[int]KillStep, len(in.Anomalies))
+	for _, anomaly := range in.Anomalies {
+		pid := anomaly.PID
+		step := KillStep{PID: pid, Identity: anomaly.CommandPath, Anomaly: anomaly.Identity()}
+		fresh, found := findHit(in.Fresh, pid)
+		step.Action = targetAction(pid, step.Identity, fresh, found, in.Own)
+		if step.Action == PlanSignal && int(fresh.PPID) != anomaly.PPID {
+			step.Action = PlanParentChanged
+		}
+		if step.Action == PlanSignal && anomaly.Type == AnomalyOrphan {
+			switch {
+			case in.Batch:
+				step.Action = PlanOrphanNeedsNaming
+			case fresh.PPID != 1 || in.Activity[anomaly.ProfileID] != ActivityInactive:
+				step.Action = PlanOrphanNoEvidence
+			}
+		}
+		if previous, exists := roots[pid]; !exists || (previous.Action.Signals() && !step.Action.Signals()) {
+			roots[pid] = step
+		}
+	}
+	planned := make(map[int]bool, len(roots))
+	for _, anomaly := range in.Anomalies {
+		root := roots[anomaly.PID]
+		if planned[root.PID] {
+			continue
+		}
+		if root.Action.Signals() {
+			for _, step := range descendantSteps(root, in, roots) {
+				if !planned[step.PID] {
+					out.Steps = append(out.Steps, step)
+					planned[step.PID] = true
+				}
+			}
+		}
+		out.Steps = append(out.Steps, root)
+		planned[root.PID] = true
+	}
+	return out
+}
+
+// Walk parent-first to confirm every link to the root, then emit in kill order.
+func descendantSteps(root KillStep, in PlanInput, roots map[int]KillStep) []KillStep {
+	order := KillOrder(root.PID, in.Scanned)
+	approved := map[int]bool{root.PID: true}
+	var steps []KillStep
+	for i := len(order) - 2; i >= 0; i-- {
+		pid := order[i]
+		scan, _ := findHit(in.Scanned, pid)
+		if !approved[int(scan.PPID)] {
+			continue
+		}
+		if named, exists := roots[pid]; exists && !named.Action.Signals() {
+			steps = append(steps, named)
+			continue
+		}
+		fresh, found := findHit(in.Fresh, pid)
+		expected := hitIdentity(scan)
+		action := targetAction(pid, expected, fresh, found, in.Own)
+		if action == PlanSignal && fresh.PPID != scan.PPID {
+			action = PlanParentChanged
+		}
+		approved[pid] = action.Signals()
+		steps = append(steps, KillStep{PID: pid, Identity: expected, Action: action, Anomaly: root.Anomaly})
+	}
+	slices.Reverse(steps)
+	return steps
+}
+
+func targetAction(pid int, expected string, fresh trees.Hit, found bool, own map[int]bool) PlanAction {
+	switch {
+	case pid <= MinTargetPID:
+		return PlanProtectedPid
+	case own[pid]:
+		return PlanOwnProcess
+	case expected == "":
+		return PlanNoIdentity
+	case !found || fresh.Zombie:
+		return PlanGone
+	case !SameIdentity(expected, hitIdentity(fresh)):
+		return PlanPidReused
+	default:
+		return PlanSignal
+	}
 }
 
 func findHit(table []trees.Hit, pid int) (trees.Hit, bool) {
@@ -155,107 +233,9 @@ func findHit(table []trees.Hit, pid int) (trees.Hit, bool) {
 	return trees.Hit{}, false
 }
 
-// hitIdentity is a table row executable identity: the path when one was recorded,
-// the process name otherwise.
-//
-// Only the basename is compared (SameIdentity), so preferring the path is not
-// about matching precision -- it is so a refused comparison can still print both
-// candidates for a human to read.
 func hitIdentity(hit trees.Hit) string {
 	if hit.Path != "" {
 		return hit.Path
 	}
 	return hit.Name
-}
-
-// Plan orders the refusals and returns what may be signalled.
-//
-// Two tables, not one, is the point: Scanned is what the anomaly identity was
-// recorded against, Fresh is what the process is now. A pid that changed owner
-// in between is refused -- taking down another program whole process tree is far
-// worse than missing one real anomaly, which is this block stated bias.
-func Plan(in PlanInput) KillPlan {
-	var out KillPlan
-	// One step per pid: two anomalies can share a descendant (a hung parent and a
-	// separately listed child), and signalling it twice is not what a receipt should
-	// claim. De-duplication preserves order, because the order IS the kill order and
-	// cannot be reshuffled to make de-duplication convenient.
-	planned := make(map[int]bool, len(in.Anomalies))
-	for _, anomaly := range in.Anomalies {
-		label := anomaly.Identity()
-		orphan := LooksOrphan(anomaly, in.RecentlyActive)
-		if in.Batch && anomaly.Type == AnomalyOrphan {
-			// The archive pushes this step without recording it as planned, so the same
-			// orphan pid can appear twice when two profiles match it. We record it: the
-			// operator names a pid once, and a repeated refusal reads like a duplicate
-			// bug in a receipt. Nothing else changes -- neither branch signals, so
-			// Signals() is the same either way.
-			if planned[anomaly.PID] {
-				continue
-			}
-			planned[anomaly.PID] = true
-			out.Steps = append(out.Steps, KillStep{
-				PID:      anomaly.PID,
-				Identity: anomaly.CommandPath,
-				Action:   PlanOrphanNeedsNaming,
-				Anomaly:  label,
-			})
-			continue
-		}
-		for _, pid := range KillOrder(anomaly.PID, in.Scanned) {
-			if planned[pid] {
-				continue
-			}
-			planned[pid] = true
-			// The root is verified against the identity the ANOMALY recorded: that is
-			// the proof of who we thought we were touching, and it is what the row on
-			// screen was built from. A descendant has no anomaly of its own, so it falls
-			// back to the scan table -- weaker evidence, same re-check against Fresh.
-			expected := anomaly.CommandPath
-			if pid != anomaly.PID {
-				expected = ""
-				if hit, ok := findHit(in.Scanned, pid); ok {
-					expected = hitIdentity(hit)
-				}
-			}
-			var action PlanAction
-			switch {
-			case pid <= MinTargetPID:
-				// pid 0 means "any process group" and pid 1 is launchd: neither is ever a
-				// target, and this refusal lands before the identity question is even asked.
-				action = PlanProtectedPid
-			case in.Own[pid]:
-				action = PlanOwnProcess
-			case expected == "":
-				// An unrecorded identity is not "nothing to compare, so let it go": it is
-				// "we do not know who this is", and an unverified kill is exactly what this
-				// plan exists to prevent.
-				action = PlanNoIdentity
-			default:
-				hit, live := findHit(in.Fresh, pid)
-				switch {
-				case !live:
-					action = PlanGone
-				case hit.Zombie:
-					// A zombie already exited and holds no work and no session. It keeps the
-					// pid, so a bare probe reports it alive and the receipt would read "still
-					// running" for a process that is gone.
-					action = PlanGone
-				case !SameIdentity(expected, hitIdentity(hit)):
-					action = PlanPidReused
-				case orphan && pid == anomaly.PID:
-					action = PlanOrphanNoEvidence
-				default:
-					action = PlanSignal
-				}
-			}
-			out.Steps = append(out.Steps, KillStep{
-				PID:      pid,
-				Identity: expected,
-				Action:   action,
-				Anomaly:  label,
-			})
-		}
-	}
-	return out
 }

@@ -24,6 +24,7 @@ func TestClassifyNeverConsidersSystemOrAppProcesses(t *testing.T) {
 		in   ClassifyInput
 	}{
 		{"launchd", ClassifyInput{PID: 1, Name: "P", Path: "/sbin/launchd"}},
+		{"a zombie", ClassifyInput{PID: 500, PPID: 1, Name: "P", Path: "/usr/local/bin/P", Hung: truth(true), CPUPercent: float(99), Activity: ActivityInactive, Zombie: true}},
 		{"below the target floor", ClassifyInput{PID: 99, Name: "P", Path: "/usr/local/bin/P", Hung: truth(true), CPUPercent: float(99)}},
 		{"a standard app bundle", ClassifyInput{PID: 500, Name: "P", Path: "/Applications/P.app/Contents/MacOS/P", Hung: truth(true), CPUPercent: float(99)}},
 		{"a name that does not match", ClassifyInput{PID: 500, Name: "Other", Path: "/usr/local/bin/Other", Hung: truth(true), CPUPercent: float(99)}},
@@ -87,11 +88,15 @@ func TestClassifyOrphanNeedsNoRecentActivity(t *testing.T) {
 	in := ClassifyInput{PID: 500, PPID: 1, Name: "P", Path: "/usr/local/bin/P"}
 	// Detached from launchd but still writing session files: it is working,
 	// just not from a terminal. Reporting it would be a false accusation.
-	in.RecentlyActive = true
+	in.Activity = ActivityRecent
 	if _, ok := Classify(profile, in); ok {
 		t.Fatalf("a recently active profile must not be called an orphan")
 	}
-	in.RecentlyActive = false
+	in.Activity = ActivityUnknown
+	if _, ok := Classify(profile, in); ok {
+		t.Fatal("unknown activity cannot establish an orphan")
+	}
+	in.Activity = ActivityInactive
 	a, ok := Classify(profile, in)
 	if !ok || a.Type != AnomalyOrphan {
 		t.Fatalf("a parentless idle process: %+v ok=%v", a, ok)

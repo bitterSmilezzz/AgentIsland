@@ -122,6 +122,17 @@ func TestBuiltBinaryDispatchFromAColdBuild(t *testing.T) {
 	if selftestOutput, selftestCode := run("", "selftest"); selftestCode != 0 || !strings.Contains(selftestOutput, "全部通过") {
 		t.Fatalf("selftest: code=%d output=%q", selftestCode, selftestOutput)
 	}
+	if checkAvailable {
+		// Use empty, isolated roots. The native process read must succeed, and
+		// missing session evidence must stay unknown even if an agent is running.
+		output, code := run("", "check", "--codex-home", filepath.Join(dir, "codex"), "--agent-home", dir)
+		if code != 0 || !strings.Contains(output, "本次扫描未发现疑似孤儿进程") || !strings.Contains(output, "未评估持续高负载") {
+			t.Fatalf("check with isolated roots: code=%d output=%q", code, output)
+		}
+		if output, code := run("", "check", "extra"); code != 2 || !strings.Contains(output, "用法：agentisland check") {
+			t.Fatalf("check with argument: code=%d output=%q", code, output)
+		}
+	}
 	// The internal hook is plumbing, not an entry: it refuses extra arguments and
 	// refuses an empty payload, so it can never look like success on no input.
 	if hookOutput, hookCode := run("", "claude-plan-hook", "extra"); hookCode == 0 || !strings.Contains(hookOutput, "unexpected positional arguments") {

@@ -154,6 +154,24 @@ type processSampler struct {
 	planCaptures func() *plan.Store
 }
 
+func defaultClaudeHome(agentHome string) string {
+	if agentHome == "" {
+		return ""
+	}
+	return filepath.Join(agentHome, ".claude")
+}
+
+func codexClaudeSessionRoots(codexHome, claudeHome string) map[string][]string {
+	roots := make(map[string][]string, 2)
+	if codexHome != "" {
+		roots["codex"] = []string{filepath.Join(codexHome, "sessions")}
+	}
+	if claudeHome != "" {
+		roots["claude"] = []string{filepath.Join(claudeHome, "projects"), filepath.Join(claudeHome, "sessions")}
+	}
+	return roots
+}
+
 func newProcessSampler(codexHome, agentHome string) *processSampler {
 	profiles := agents.BuiltinProfiles()
 	processNames := make([][]string, 0, len(profiles))
@@ -161,14 +179,9 @@ func newProcessSampler(codexHome, agentHome string) *processSampler {
 		processNames = append(processNames, profile.ProcessNames)
 	}
 	cliNames := installed.CLINames(processNames)
-	roots := map[string][]string{}
-	if codexHome != "" {
-		roots["codex"] = []string{filepath.Join(codexHome, "sessions")}
-	}
-	claudeHome := ""
+	claudeHome := defaultClaudeHome(agentHome)
+	roots := codexClaudeSessionRoots(codexHome, claudeHome)
 	if agentHome != "" {
-		claudeHome = filepath.Join(agentHome, ".claude")
-		roots["claude"] = []string{filepath.Join(claudeHome, "projects"), filepath.Join(claudeHome, "sessions")}
 		roots["dim"] = []string{filepath.Join(agentHome, ".dimcode", "v2", "data", "sessions")}
 		roots["zcode"] = []string{filepath.Join(agentHome, ".zcode", "cli", "rollout")}
 		roots["workbuddy"] = []string{filepath.Join(agentHome, ".workbuddy", "projects")}
@@ -365,7 +378,7 @@ func interpreterName(path string) string {
 	return ""
 }
 
-func (s *processSampler) read() ([]processSample, time.Time) {
+func readProcessSamples() ([]processSample, time.Time) {
 	const capacity = 4096
 	const nameLen = 64
 	const pathLen = 1024
@@ -394,7 +407,7 @@ func (s *processSampler) read() ([]processSample, time.Time) {
 }
 
 func (s *processSampler) snapshotState(current settings.Settings) engine.State {
-	samples, now := s.read()
+	samples, now := readProcessSamples()
 	return s.snapshotSamples(samples, now, current)
 }
 

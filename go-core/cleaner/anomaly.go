@@ -78,26 +78,26 @@ type ClassifyInput struct {
 	// Name and Path are the process identity as observed.
 	Name string
 	Path string
+	Argv []string
 	// CPUPercent is nil when this build could not measure it. nil is "unknown",
 	// never zero: a process that was not measured must not look idle.
 	CPUPercent  *float64
 	MemoryBytes uint64
 	// Hung is the three-state verdict from the health engine: nil means the
 	// observation window is not old enough yet, which is "not measured".
-	Hung *bool
-	// RecentlyActive is whether this profile showed session activity inside the
-	// orphan evidence window.
-	RecentlyActive bool
+	Hung     *bool
+	Activity SessionActivity
+	Zombie   bool
 }
 
 // Classify decides whether one process is an anomaly. It returns false for
 // processes it must never consider: pid <= MinTargetPID (launchd and the
 // kernel), zombies, and anything under a standard application bundle.
 func Classify(profile agents.AgentProfile, in ClassifyInput) (Anomaly, bool) {
-	if in.PID <= MinTargetPID {
+	if in.PID <= MinTargetPID || in.Zombie {
 		return Anomaly{}, false
 	}
-	if !ProfileMatchesArgv(profile, in.Name, in.Path, nil) {
+	if !ProfileMatchesArgv(profile, in.Name, in.Path, in.Argv) {
 		return Anomaly{}, false
 	}
 	if isStandardAppBundle(in.Path) {
@@ -124,7 +124,7 @@ func Classify(profile agents.AgentProfile, in ClassifyInput) (Anomaly, bool) {
 	// An orphan is a process that lost its parent to launchd AND has no
 	// recent session activity. The second half is what keeps a legitimately
 	// detached-but-working agent out of the list.
-	if in.PPID == 1 && !in.RecentlyActive && len(profile.ProcessNames) > 0 {
+	if in.PPID == 1 && in.Activity == ActivityInactive && len(profile.ProcessNames) > 0 {
 		return make(AnomalyOrphan, "主控终端已关闭，已脱离原会话成为孤儿进程（PPID=1）"), true
 	}
 	return Anomaly{}, false

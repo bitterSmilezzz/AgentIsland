@@ -23,11 +23,15 @@ type EntryCapability struct {
 // A capability with no subcommand is not listed: listing it would claim an
 // entry that does not exist.
 func DesktopEntryCapabilities() []EntryCapability {
-	return []EntryCapability{
+	rows := []EntryCapability{
 		{Entry: "tui", Name: "持续观测看板", Command: "top"},
 		{Entry: "cli", Name: "构建自检", Command: "selftest"},
 		{Entry: "cli", Name: "打印版本", Command: "version"},
 	}
+	if checkAvailable {
+		rows = append(rows, EntryCapability{Entry: "cli", Name: "只读排查孤儿进程", Command: "check"})
+	}
+	return rows
 }
 
 // EntryCapabilityRefusal names one matrix row that could not be checked.

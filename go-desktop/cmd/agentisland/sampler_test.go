@@ -19,7 +19,7 @@ import (
 
 func TestProcessSamplerReadsProcesses(t *testing.T) {
 	sampler := newProcessSampler("", "")
-	samples, _ := sampler.read()
+	samples, _ := readProcessSamples()
 	if len(samples) == 0 {
 		t.Skip("no processes readable")
 	}
