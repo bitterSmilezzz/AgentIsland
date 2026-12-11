@@ -53,6 +53,11 @@ const (
 	ErrPolicyChanged    SegmentStoreError = "policy_changed"
 	ErrSegmentCollision SegmentStoreError = "segment_collision"
 	ErrIOFailed         SegmentStoreError = "managed_history_io_failed"
+	// ErrNotFound means "no committed history yet". It is separate from a corrupt
+	// index: no history is a normal early state, corruption is a finding.
+	ErrNotFound SegmentStoreError = "managed_history_not_found"
+	// ErrManifestDrift means the backup description no longer describes these bytes.
+	ErrManifestDrift SegmentStoreError = "managed_history_manifest_drift"
 )
 
 func (e SegmentStoreError) Error() string {
@@ -69,6 +74,10 @@ func (e SegmentStoreError) Error() string {
 		return "自有执行历史策略版本已变化，拒绝写入"
 	case ErrSegmentCollision:
 		return "自有执行历史段标识冲突，已有字节与预期不一致"
+	case ErrNotFound:
+		return "自有执行历史尚未提交任何内容"
+	case ErrManifestDrift:
+		return "自有执行历史备份清单与当前字节不一致"
 	}
 	return "自有执行历史写入失败"
 }
