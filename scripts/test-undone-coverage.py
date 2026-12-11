@@ -114,6 +114,43 @@ def requirement_rows(document: str) -> dict[str, list[str]]:
     return rows
 
 
+
+
+def names_no_open_items(note: str) -> bool:
+    """True when the note declares an empty 待做/待验 list.
+
+    The list must literally start with 无 — that is the form this registry uses
+    to say "every remaining scenario is a decided non-goal". A note with no
+    marker at all is not this case; the plain item check covers it.
+    """
+    match = LEAD.search(note)
+    if not match:
+        return False
+    return match.group(1).strip().startswith("无")
+
+
+def in_undone_section(rid: str) -> bool:
+    """True when this requirement has a row under the 不做 (decided) section.
+
+    Section boundaries are the markdown headings: the table after the 不做
+    heading runs until the next heading. A row anywhere else is not a decision,
+    so it cannot license an empty 待做 list.
+    """
+    lines = DOC.read_text(encoding="utf-8").splitlines()
+    inside = False
+    for line in lines:
+        if line.startswith("## "):
+            inside = line.strip().startswith("## 不做")
+            continue
+        if not inside or not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not cells:
+            continue
+        ids = [token for token in re.split(r"[\s/]+", cells[0]) if re.fullmatch(r"[A-Z]+-\d+", token)]
+        if rid in ids:
+            return True
+    return False
 def main() -> int:
     # Same rule as the index check: a missing input is a finding, not a crash.
     for needed in (REGISTRY, DOC):
@@ -137,6 +174,13 @@ def main() -> int:
         for item in open_items(note):
             if not covered(item, scope):
                 missing.append(f"{rid}: {item}")
+        # A note that says 待做：无 is a claim, not an absence: it asserts every
+        # remaining scenario is a decided non-goal. That claim has to land in the
+        # 不做 table, or it is the same silent drop this gate exists to stop --
+        # "no contract yet" is a gap, and calling it "decided not to do" hides it.
+        if names_no_open_items(note):
+            if not in_undone_section(rid):
+                missing.append(f"{rid}: 待做标为「无」，但未落到「不做：已定案」表")
     if missing:
         print("未做项论证 未覆盖以下待做项：")
         for entry in missing:
