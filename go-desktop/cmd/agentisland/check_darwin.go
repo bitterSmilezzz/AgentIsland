@@ -7,7 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"sort"
+	"strings"
 	"time"
 
 	"agentisland.local/core/agents"
@@ -73,8 +76,25 @@ func sessionRoots(codexHome, agentHome string) map[string][]string {
 	home, _ := os.UserHomeDir()
 	codex, agent := resolveHomes(codexHome, agentHome, home)
 	// Only the agents whose local transcript layout this build has verified. A
-	// profile without roots yields unknown activity, which never authorizes a kill.
-	return codexClaudeSessionRoots(codex, defaultClaudeHome(agent))
+	// profile without roots yields unknown activity, which never authorizes a kill,
+	// so adding a root here is the only way to extend the evidence set -- and every
+	// root must already exist in the sampler's own tokenRoots so the CLI and the
+	// window cannot disagree about where an agent keeps its sessions.
+	roots := codexClaudeSessionRoots(codex, defaultClaudeHome(agent))
+	if agent == "" {
+		return roots
+	}
+	roots["dim"] = []string{filepath.Join(agent, ".dimcode", "v2", "data", "sessions")}
+	roots["zcode"] = []string{filepath.Join(agent, ".zcode", "cli", "rollout")}
+	roots["workbuddy"] = []string{filepath.Join(agent, ".workbuddy", "projects")}
+	roots["workbuddy-ai"] = []string{filepath.Join(agent, ".workbuddy-ai", "projects")}
+	roots["qoder"] = []string{filepath.Join(agent, ".qoder", "projects")}
+	roots["dsh"] = []string{
+		filepath.Join(agent, ".dsh", "sessions"),
+		filepath.Join(agent, ".dsh", "storages", "session_projcache", "sessions"),
+	}
+	roots["antigravity"] = []string{filepath.Join(agent, ".gemini", "antigravity", "brain")}
+	return roots
 }
 
 func runCheck(args []string) int {
@@ -111,8 +131,19 @@ func runCheck(args []string) int {
 	for _, anomaly := range scan.anomalies {
 		fmt.Printf("%s · PID %d · %s\n", anomaly.AgentName, anomaly.PID, "疑似"+anomaly.Type.Label())
 	}
-	fmt.Println("会话静默检查覆盖 Codex 和 Claude Code 的本地会话目录。无法读取会话活动的进程状态未知。单次采样未评估持续高负载，需要它请加 --observe。")
+	fmt.Printf("会话静默检查覆盖 %d 个档案的本地会话目录%s。未列出会话目录的档案状态未知，不据此判定孤儿。单次采样未评估持续高负载，需要它请加 --observe。\n", len(roots), coveredAgentList(roots))
 	return 0
+}
+
+// coveredAgentList names the agents whose sessions were actually observed, sorted
+// so two runs over the same machine print the same sentence.
+func coveredAgentList(roots map[string][]string) string {
+	ids := make([]string, 0, len(roots))
+	for id := range roots {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return "（" + strings.Join(ids, "、") + "）"
 }
 
 // reportWithObservation runs the sustained-load half.
