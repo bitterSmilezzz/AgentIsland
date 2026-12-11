@@ -8638,7 +8638,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/cleaner/plan_test.go"
+        "go-core/cleaner/plan_test.go",
+        "go-core/cleaner/execute_test.go"
       ],
       "source": [
         "2026-12-11 移植终止计划（clean 子命令的最后一层判据）：归档 cleaner.rs 的 plan 与 Anomaly::identity。plan 是纯函数——输入两份进程表（扫描时刻与动手前复核）与异常列表，输出每个 pid 该做什么，它不发任何信号，所以三条安全规则都能用构造出来的表离线断言。",
