@@ -15,9 +15,9 @@
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 当前交付与验收范围 | 仅 macOS。Windows、Linux、移动端和独立 Web 工作台延期。 |
-| 最近的改动 | 正常退出接上有界账本保存（BUG-088，`not01.shutdownflush`）。`f61084d5` 提前捕获 nil，仍未关闭生产队列。工作树已改为在退出时取队列。按生产顺序的回归复现了旧失败。隔离 AppKit 进程验证了直接终止、最后一个窗口关闭、进程内 Cmd-Q 菜单事件、账本发布失败，以及写入停滞时限时退出（2011 毫秒）。这些是一次性本机观测，尚无修正提交的远端回执；退出账本探针已随仓库交付为 `scripts/probe-notify-ledger-exit.py`（不入门禁），最后窗口与 Cmd-Q 的读数来自未交付的一次性脚本。另有通知账本拒绝尾随 JSON 数据（BUG-086）与合并后超限的身份窗口（BUG-087）。合计未知时 OTLP 省略用量指标（BUG-085）。连接探测门禁已改为直接运行桌面桥接回归（BUG-089），核心库的失败分类仍由认证探测门禁执行。窗口工作区不可用时拒绝无效落位并允许启动重试（BUG-090）。回环 TLS 验证了收件人拒绝正确记为同步退信，以及回执丢失不重发已提交正文（BUG-091/092）。告警现单独记录未确认受理，同窗不再重发，通知门禁覆盖全部 TestNotifier 测试（BUG-095/096）。来源历史淘汰后重现的旧事件不再绕过通知账本的判重而远程转发（BUG-097）。 |
+| 最近的改动 | **本地领先 `origin/main` 12 个提交，均未推送**（远端 HEAD 仍是 `f61084d5`）。最新 `d196bbbe`（文档：预热从「待验」改回登记已定的「不做」）、`f0de846d`（文档：更正本文 §4.5 的限制条数）、`3b87cdd8`（文档：合并 README 两条重复限制）。其前是四个时钟回拨修复（BUG-098..101：告警锁永不回收、DSH／反重力／Qoder 探针把未来时间戳的旧转录报成执行中或已完成）与通知退信／投递状态三处修正（`eee3d6c8`、`e0d754a5`），各有可编译变异被具体断言拒绝。更早一轮：正常退出接上有界账本保存（BUG-088，`not01.shutdownflush`）、通知账本拒绝尾随 JSON 数据（BUG-086）、合并后超限的身份窗口（BUG-087）、合计未知时 OTLP 省略用量指标（BUG-085）、连接探测改跑桌面桥接回归（BUG-089）、窗口工作区不可用时拒绝无效落位并重试（BUG-090）、回环 TLS 验证收件人拒绝记为同步退信且回执丢失不重发已提交正文（BUG-091/092）、告警单独记录未确认受理且同窗不重发（BUG-095/096）、来源历史淘汰后重现的旧事件不再绕过判重（BUG-097）。本机回执：`f0de846d` 的 `ci` 294/294 与 `package` 3/3，两份 `failed_or_blocked` 为空、源码指纹前后一致。**未推送，因此没有任何 GitHub 回执对应这些提交**；退出账本探针 `scripts/probe-notify-ledger-exit.py` 已随仓库交付（不入门禁）。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| macOS 原生回执 | `b42b94da` 的 `ci` 292/292、`package` 3/3，`failed_or_blocked` 均为空。[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531845969) |
+| macOS 原生回执 | 远端最新只到 `b42b94da` 的 `ci` 292/292、`package` 3/3（`failed_or_blocked` 为空）[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531845969)；此后 12 个本地提交**只有本机回执**（`d196bbbe` 之前的可用回执在 `f0de846d`：`ci` 294/294、`package` 3/3，指纹一致），推送需用户明确授权 |
 | 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
 | 检查项 | 300 条。`fast` 274、`ci` 294。 |
 | 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
