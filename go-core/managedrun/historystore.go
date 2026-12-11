@@ -58,6 +58,10 @@ const (
 	ErrNotFound SegmentStoreError = "managed_history_not_found"
 	// ErrManifestDrift means the backup description no longer describes these bytes.
 	ErrManifestDrift SegmentStoreError = "managed_history_manifest_drift"
+	// ErrLockTimeout means another process held the run lock past the wait bound.
+	// It is separate from an IO failure: the caller should retry later, not
+	// conclude that the store is broken.
+	ErrLockTimeout SegmentStoreError = "managed_history_lock_timeout"
 )
 
 func (e SegmentStoreError) Error() string {
@@ -78,6 +82,8 @@ func (e SegmentStoreError) Error() string {
 		return "自有执行历史尚未提交任何内容"
 	case ErrManifestDrift:
 		return "自有执行历史备份清单与当前字节不一致"
+	case ErrLockTimeout:
+		return "自有执行历史被另一个进程占用，等待超时"
 	}
 	return "自有执行历史写入失败"
 }
