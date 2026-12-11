@@ -378,3 +378,40 @@ func TestEndpointFreezesProjectIntoLedger(t *testing.T) {
 		t.Fatalf("a config edit rewrote the frozen project: %q", entry.Project)
 	}
 }
+
+// GW-15 asks for rerank and tasks to be registered. Registering them in the
+// table is only half of it: the router has to reach them, or the entry changes
+// nothing. Measured end to end here: a declared-but-unserved family answers 501
+// with its reason, an undeclared path stays a 404, and the two must not blur
+// into one another -- 'no contract yet' and 'this gateway never heard of it'
+// are different answers.
+func TestUndeclaredServiceRefusesRerankAndTasksByName(t *testing.T) {
+	var hits int
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer up.Close()
+	s := newTestServer(t, testConfig(up.URL))
+	for _, path := range []string{"/v1/rerank", "/v1/tasks"} {
+		w := endpointServe(t, s, endpointReq(path, `{"model":"m","query":"q"}`))
+		if w.Code != http.StatusNotImplemented {
+			t.Fatalf("%s: status %d, want 501; body %q", path, w.Code, w.Body.String())
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "契约") {
+			t.Fatalf("%s: the refusal must name what is missing, got %q", path, body)
+		}
+	}
+	// Not one byte may go upstream: a refusal that still billed the caller would
+	// be worse than the 404 it replaces.
+	if hits != 0 {
+		t.Fatalf("an unserved endpoint reached the upstream %d times", hits)
+	}
+	// And a path this gateway never heard of must still be a 404, not a 501 with
+	// an empty reason.
+	unknown := endpointServe(t, s, endpointReq("/v1/imaginary", `{}`))
+	if unknown.Code != http.StatusNotFound {
+		t.Fatalf("an undeclared path must stay 404, got %d", unknown.Code)
+	}
+}
