@@ -265,7 +265,7 @@ Agent 转为 working 时面板自动短暂展开示警，随后收回；有冷�
 
 需求更新以 [ADR 0040](docs/adr/0040-supervisor-full-integration-requirements.md)为准；07/21/25/26/28与ADR0039中的历史范围排除不再约束本次完整能力目标，但其尚适用安全约束与事故证据保留。
 
-**自有执行历史**是 AgentIsland 获得项目授权后创建的受管理运行所生成的方案、diff、对话与产出版本；它与外部工具的**来源观测**分离，来源正文仍遵循 ADR 0029 的瞬时只读规则。代码中的 `tasks::Run` 继续表示来源观测，不承载受管理运行内容；受管理运行按逻辑事件序列批量封装为独立密文段，详见 [ADR 0042](docs/adr/0042-managed-run-event-segments.md)。项目默认不采集；留存、静态加密、密钥、删除与加密备份恢复口径由 [ADR 0041](docs/adr/0041-managed-history-data-policy.md) 定义。项目 grant 与 runner 身份/代次判据见 [ADR 0043](docs/adr/0043-managed-run-project-authorization.md)；项目管理页已接入本机目录选择、显式角色确认、历史 opt-in 和撤销。macOS 用 Keychain 锚检测策略文件单独回放（[ADR 0044](docs/adr/0044-managed-run-policy-anchor.md)）；Windows/Linux 项目授权保持关闭，直到各自原生凭据库验收。没有策略导入/恢复或孤立锚的一键重置入口；系统凭据快照整体回滚不在锚保证范围内。真实 runner、执行路径或 TASK-05 密文历史写入口仍未开放。
+**自有执行历史**是 AgentIsland 获得项目授权后创建的受管理运行所生成的方案、diff、对话与产出版本；它与外部工具的**来源观测**分离，来源正文仍遵循 ADR 0029 的瞬时只读规则。代码中的 `tasks::Run` 继续表示来源观测，不承载受管理运行内容；受管理运行按逻辑事件序列批量封装为独立密文段，详见 [ADR 0042](docs/adr/0042-managed-run-event-segments.md)。项目默认不采集；留存、静态加密、密钥、删除与加密备份恢复口径由 [ADR 0041](docs/adr/0041-managed-history-data-policy.md) 定义。项目 grant 与 runner 身份/代次判据见 [ADR 0043](docs/adr/0043-managed-run-project-authorization.md)；项目管理页已接入本机目录选择、显式角色确认、历史 opt-in 和撤销。macOS 用 Keychain 锚检测策略文件单独回放（[ADR 0044](docs/adr/0044-managed-run-policy-anchor.md)）；Windows/Linux 项目授权保持关闭，直到各自原生凭据库验收。没有策略导入/恢复或孤立锚的一键重置入口；系统凭据快照整体回滚不在锚保证范围内。真实 runner 与执行路径仍未开放。**TASK-05 的密文历史写入口已于 2026-12-11 落地**（段封套 AIHS、意图→段→索引→清意图的提交事务、恢复前滚与隔离、删除预览、备份清单、跨进程锁、项目数据密钥接口，检查项 `task05.writeback`）；ADR 0045 自己写明存储层可以在没有生产执行器的情况下独立验收，因此这一层不等执行体。仍未接的是「把存储链接进真实运行」这一步，它要真实运行，取决于执行体形态。
 
 ### 产品命名
 
