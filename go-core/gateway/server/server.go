@@ -79,7 +79,6 @@ type Server struct {
 	retryWait  func(time.Duration)
 	mu         sync.Mutex
 	closed     bool
-	ln         net.Listener
 	srv        *http.Server
 	redactMu   sync.Mutex
 	redact     *redact.Redactor
@@ -991,9 +990,18 @@ func (s *Server) Serve() error {
 	if err != nil {
 		return err
 	}
-	s.ln = ln
+	// The listener and the http.Server are read by Shutdown from another
+	// goroutine (a signal handler or a test cleanup), so they are published under
+	// the same mutex Shutdown takes. Writing them unguarded is a real race: Serve
+	// can be at this line while Shutdown is already reading s.srv.
+	s.mu.Lock()
 	s.srv = &http.Server{Handler: s.Handler(), ReadHeaderTimeout: ConnTimeout, IdleTimeout: IdleTimeout}
-	return s.srv.Serve(ln)
+	server := s.srv
+	s.mu.Unlock()
+	// The listener is used only through this local variable. The struct used to
+	// keep a copy in s.ln that nothing ever read: a dead field that only served as
+	// another unsynchronised write for Shutdown to race against.
+	return server.Serve(ln)
 }
 
 // Shutdown stops accepting, drains in-flight requests for up to 30s.
@@ -1004,13 +1012,17 @@ func (s *Server) Shutdown() error {
 		return nil
 	}
 	s.closed = true
+	// Read the server under the same lock Serve publishes it under, then use the
+	// local copy: the race was on the field itself, so taking a copy once inside
+	// the critical section is what removes it.
+	server := s.srv
 	s.mu.Unlock()
-	if s.srv == nil {
+	if server == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return s.srv.Shutdown(ctx)
+	return server.Shutdown(ctx)
 }
 
 // waitBeforeRetry performs the peer-stated wait, interruptibly. A cancelled

@@ -9889,6 +9889,13 @@
       "status": "closed",
       "requirement": "TASK-05",
       "evidence": "受管理历史的 quarantine 把 os.Rename 的错误丢弃，五处调用照着「已隔离」往报告里追加条目；隔离目录不可写、被替换成普通文件或权限变化时，段字节仍留在原处，而报告说它已被安全移走——ADR 0045 要的是「可读的失败」，谎报已处理比失败更糟。反例先复现了比预期更坏的结果：同一段被报告两次（先按 intent 隔离、再被孤儿扫描重复隔离），两次都声称成功、两次都没发生。修法：quarantine 返回 (entry, error)，新增 quarantineOrReport 只在真的移动成功时追加 Quarantined，失败记 Problems 并保留 journal 意图（留意图才能让下次恢复重试），意图只在成功隔离后删除。回归 TestRecoverDoesNotClaimAQuarantineItCouldNotPerform 把 quarantine 目录换成普通文件、并先篡改一个字节使段确实无法认证；变异 2/2 被拒（吞掉 rename 错误、把失败的移动算成已隔离）。"
+    },
+    {
+      "id": "BUG-103",
+      "title": "网关 Serve 与 Shutdown 之间存在数据竞争（Serve 无锁写 s.srv/s.ln，Shutdown 无锁读）",
+      "status": "closed",
+      "requirement": "GW-01",
+      "evidence": "go -C go-core test -race ./... 实测 gateway/server 报三次 WARNING: DATA RACE，TestHeaderTimeoutClosesASilentConnection 失败：Serve() 在 server.go:999-1000 写 s.ln 与 s.srv 时未持 s.mu，Shutdown() 在 :1017 读 s.srv。信号处理或测试 cleanup 与 Serve 并发时就是真竞争。修法：把这两个字段的发布与读取都放到 s.mu 内，并用局部副本使用；同时删除 s.ln——全仓只写不读，是死字段，只是又一个无同步写入点。验证：修复前该用例 race 失败，修复后 gateway/server 整包 -race 通过、go-core 全量 -race 无 FAIL 无 DATA RACE；隔离变异把加锁发布改回无锁写入，race 立即复现（DATA RACE present: True），故修复是必要的而不是把断言放宽。测试文件未改动。"
     }
   ],
   "profile_counts": null
