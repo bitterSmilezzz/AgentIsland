@@ -8494,7 +8494,9 @@
         "go-core/managedrun/historydelete_test.go",
         "go-core/managedrun/historylock_test.go",
         "go-core/managedrun/historykey_test.go",
-        "go-core/managedrun/historykey_refuse_test.go"
+        "go-core/managedrun/historykey_refuse_test.go",
+        "go-core/managedrun/historykey_cgo_darwin_test.go",
+        "go-core/managedrun/historykey_cgo_other_test.go"
       ],
       "source": [
         "2026-12-11 TASK-05 的写入口此前一直缺席，覆盖说明写的是「ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现」。那句话把两件事混在一起：ADR 0045 明确写着「存储层可以在没有生产执行器的情况下独立验收」，所以可写历史的提交事务并不等执行体形态。本次按归档 managed_run_history_segments.rs 移植（SegmentStore 的 append_locked / load_index / publish_index / write_intent / project_used_bytes / recover），口径全部来自 ADR 0045，不是新设计。",
