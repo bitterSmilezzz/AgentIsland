@@ -221,3 +221,39 @@ func TestEnforceRemovesSegmentsUntilUnderTheByteBudget(t *testing.T) {
 		t.Fatalf("a segment inside the budget must survive: %v", err)
 	}
 }
+
+// A clock that moved backwards makes now.Sub(mtime) negative. Two failures are
+// possible and they pull in opposite directions: an age test written as a raw
+// comparison would delete nothing (negative is not greater than MaxAge), while a
+// test written against a wall-clock deadline could delete a segment that is not
+// old at all. Whichever the code does, it has to be a deliberate answer -- so
+// this pins the actual behaviour of a segment dated ahead of the clock.
+func TestEnforceKeepsASegmentDatedAheadOfTheClock(t *testing.T) {
+	l, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.WriteIntent(Intent{Version: SchemaVersion, ID: "a", AtMS: 1, Token: "t", Model: "m", Upstream: "u"}); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(l.dir, "ledger-*.jsonl"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no ledger file: %v %v", files, err)
+	}
+	// Dated one hour into the future: the clock moved backwards, or the file
+	// came from a machine whose clock was ahead.
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(files[0], future, future); err != nil {
+		t.Fatalf("chtimes: %v", err)
+	}
+	if err := l.Enforce(time.Now()); err != nil {
+		t.Fatalf("enforce: %v", err)
+	}
+	// The budget half is what protects the disk, so the age half must not delete
+	// content on the strength of a negative age. Keeping it is the honest answer:
+	// "not old" is not the same as "old enough to drop" only when the clock is
+	// trustworthy, and here it is not.
+	if _, err := os.Stat(files[0]); err != nil {
+		t.Fatalf("a segment dated ahead of the clock must not be deleted: %v", err)
+	}
+}

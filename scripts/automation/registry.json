@@ -2862,7 +2862,8 @@
         "轮转 ledger-<seq>.jsonl（intent/result 可跨段配对）；单条 ≤2 KiB、总量 ≤64 MiB 或 7 天；导出 JSONL。",
         "8 条测试含负例。磁盘满行为与不完全用量口径随 B1 收尾接线。",
         "账本容量淘汰补断言（2026-12-07，变异扫描发现）：Enforce 有两条淘汰规则（按年龄、按总字节），但只有 TestEnforceRemovesOldSegments 覆盖了按年龄那条。把 total += info.Size() 改成 total += 0 后整个 ledger 包仍全绿 —— 也就是说账本可以无限长到 MaxBytes(64MiB) 之上，只要每段都还年轻。新增 TestEnforceRemovesSegmentsUntilUnderTheByteBudget：两段各 MaxBytes/2+1 且 mtime 为当前，断言最旧段被移除、最新段存活；另加一例断言预算内的段不会被误删。两处变异（累计清零、去掉提前 break）各自命中不同断言。",
-        "原生回执 47700814595（869c7cee）：三平台 job 均 success，macos-ci-evidence 的 ci 203/203、package 3/3，failed_or_blocked 为空，本项逐项 passed。"
+        "原生回执 47700814595（869c7cee）：三平台 job 均 success，macos-ci-evidence 的 ci 203/203、package 3/3，failed_or_blocked 为空，本项逐项 passed。",
+        "2026-12-11 补时钟回拨一侧（本条同时是账本保留判据的归属项）：年龄判据是 now.Sub(info.ModTime()) > MaxAge，回拨时差值为负、不成立，所以未来的段不会被删。方向安全，但此前无用例守着——一次「把负年龄也算过期」的改动会把未来的段删掉而全绿。新用例把 mtime 设到未来一小时并断言不被删除，与既有的「正常时钟下旧段必须删」构成一对。变异 2/2 被拒：负年龄也算过期 → 新用例报 dated-ahead 的段被删；让年龄判据永不触发 → 既有用例报 old segment must be removed。边界：真正兜住磁盘的是同一个 Enforce 的第二段字节预算 MaxBytes；年龄段在回拨下失效是保守取舍，不是保证。"
       ]
     },
     "gw11.cli": {
