@@ -1779,7 +1779,9 @@ export async function hydrateRemoteHistory() {
     ]);
     if (!box.isConnected) return;
     // 交付状态要显示出来，且**不把「已受理」说成「已送达」**（NOT-05）。
-    // 交付状态文案**由 Rust 侧给**（`deliveryLabel`，来自 `DeliveryState::label`）。
+    // 交付状态文案**由 Go 侧给**（`deliveryLabel`，来自 `remote.DeliveryState.Label()`；
+    // 本构建四种：unknown/accepted/bounced/unconfirmed，其中 unconfirmed 是
+    // 「正文已提交但最终回执未到」，所以不能与失败合并）。
     // 这里不再维护一份 JS 映射：两份口径必然漂移，漂移的后果是
     // 「受理成功的消息被显示成未确认」这种静默降级（复审 A4 抓到过）。
     const rows = recent.map(entry =>
