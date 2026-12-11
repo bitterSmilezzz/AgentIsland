@@ -8380,7 +8380,8 @@
       ],
       "source": [
         "采样器每拍调 installed.Apps.RefreshIfNeeded（go-desktop/cmd/agentisland/sampler_darwin.go:424），但重扫那一段语句覆盖此前是 0.0%。跨包测量先排除了测量口径问题：同包内 New/IsInstalled/CLINames 经 desktop 侧已到 100%，只有 Refresh 与 RefreshIfNeeded 从未被执行。判据：重扫必须替换而不是合并（否则卸载后旧的正值一直留着，界面上「已安装」永不消失）、必须重新置 Warmed（否则 IsInstalled 对一切工具返回 nil，那一列整体退化成「不知道」而其余用例全绿）、必须推进 LastRefresh（否则每拍重扫 /Applications）；冷缓存也要被暖起来，否则上面几条会被一个本来就暖的夹具假满足。六处可编译变异各自命中具体断言。",
-        "ScanBundles 的负数证据也挂在这里：三个「读不出来」的形状（缺 Info.plist、二进制 plist、没有 CFBundleIdentifier）各自单独成一个目录，任一支漏计都会让界面把「没读到」说成「没装」。四支可编译变异各自点名对应子用例；另补大小写折叠断言（IsInstalled 按小写查，存原样就永远匹配不到）。"
+        "ScanBundles 的负数证据也挂在这里：三个「读不出来」的形状（缺 Info.plist、二进制 plist、没有 CFBundleIdentifier）各自单独成一个目录，任一支漏计都会让界面把「没读到」说成「没装」。四支可编译变异各自点名对应子用例；另补大小写折叠断言（IsInstalled 按小写查，存原样就永远匹配不到）。",
+        "2026-12-11 修时钟回拨下的缓存新鲜度（BUG-104）：RefreshIfNeeded 原判据是 time.Since(LastRefresh) < maxAge。回拨后 LastRefresh 处于未来、Since 为负，负小于 maxAge 成立，于是缓存被当成「年轻」而不重扫——这正是本仓反复强调要避免的「未知当成新鲜」。后果是用户可见的：采样器每 60 秒调一次，回拨 1 小时则安装态陈旧 1 小时，刚装好的应用仍显示未安装。修法：年龄为负时同样重扫，并用当前时钟重新盖章，使下一次采样落在可信基础上。回归 TestRefreshIfNeededRescansWhenTheStampIsInTheFuture 把 LastRefresh 设到未来一小时并断言必须重扫、必须重新盖章；变异把 age >= 0 去掉即命中该断言。既有的「年轻缓存不重扫」与「过期缓存必须重扫」两侧仍然全绿。"
       ]
     },
     "task03.rolechange": {
@@ -9930,6 +9931,13 @@
       "status": "closed",
       "requirement": "GW-01",
       "evidence": "go -C go-core test -race ./... 实测 gateway/server 报三次 WARNING: DATA RACE，TestHeaderTimeoutClosesASilentConnection 失败：Serve() 在 server.go:999-1000 写 s.ln 与 s.srv 时未持 s.mu，Shutdown() 在 :1017 读 s.srv。信号处理或测试 cleanup 与 Serve 并发时就是真竞争。修法：把这两个字段的发布与读取都放到 s.mu 内，并用局部副本使用；同时删除 s.ln——全仓只写不读，是死字段，只是又一个无同步写入点。验证：修复前该用例 race 失败，修复后 gateway/server 整包 -race 通过、go-core 全量 -race 无 FAIL 无 DATA RACE；隔离变异把加锁发布改回无锁写入，race 立即复现（DATA RACE present: True），故修复是必要的而不是把断言放宽。测试文件未改动。"
+    },
+    {
+      "id": "BUG-104",
+      "title": "时钟回拨后安装态缓存被当成年轻，长期不重扫",
+      "status": "closed",
+      "requirement": "SUP-01",
+      "evidence": "go-core/installed/installed.go 的 RefreshIfNeeded 用 time.Since(LastRefresh) < maxAge 判缓存新鲜。时钟回拨后差值为负、判据成立，缓存不重扫；采样器每 60 秒调一次，回拨多久就陈旧多久，桌面壳的已安装/未安装徽标因此错误。回归把 LastRefresh 设到未来一小时，修复前失败（refresh_test.go:110），修复后通过（年龄为负即重扫并重新盖章）。变异把 age >= 0 去掉后同一断言复红。"
     }
   ],
   "profile_counts": null

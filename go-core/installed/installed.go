@@ -98,8 +98,15 @@ func (a *Apps) Refresh(cliNames []string) {
 }
 
 func (a *Apps) RefreshIfNeeded(cliNames []string, maxAge time.Duration) bool {
-	if a != nil && a.Warmed && time.Since(a.LastRefresh) < maxAge {
-		return false
+	// A negative age means the stamp is ahead of the clock: the machine's clock
+	// moved backwards, or the stamp came from one that was ahead. Treating that as
+	// "young" is the failure this repo keeps repeating -- an unknown age presented
+	// as a fresh one. Rescanning is the honest answer, and it restamps with the
+	// current clock so the next sample is on solid ground.
+	if a != nil && a.Warmed {
+		if age := time.Since(a.LastRefresh); age >= 0 && age < maxAge {
+			return false
+		}
 	}
 	if a == nil {
 		return true

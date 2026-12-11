@@ -96,3 +96,23 @@ func TestRefreshIfNeededAnswersWithoutRescanningAYoungCache(t *testing.T) {
 		t.Fatal("a missing cache must answer 'refresh', not 'cache is fine'")
 	}
 }
+
+// A LastRefresh stamped by a clock that was later moved backwards is in the
+// future, so time.Since is negative. "Negative is less than maxAge" would keep
+// the cache and call it young -- exactly the shape this repo keeps failing on:
+// an unknown age reported as a fresh one. The honest answer is to rescan: the
+// age cannot be trusted, and a stale install list is what the user sees as
+// "this app is not installed" right after installing it.
+func TestRefreshIfNeededRescansWhenTheStampIsInTheFuture(t *testing.T) {
+	cache := New(nil)
+	cache.LastRefresh = time.Now().Add(time.Hour)
+	if refreshed := cache.RefreshIfNeeded(nil, time.Minute); !refreshed {
+		t.Fatal("a stamp dated ahead of the clock must not be treated as a young cache")
+	}
+	if !cache.Warmed {
+		t.Fatal("the rescan did not warm the cache")
+	}
+	if cache.LastRefresh.After(time.Now().Add(time.Second)) {
+		t.Fatal("the rescan must restamp LastRefresh with the current clock")
+	}
+}
