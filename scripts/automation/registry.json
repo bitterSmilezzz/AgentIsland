@@ -9881,6 +9881,13 @@
       "status": "closed",
       "requirement": "SUP-01",
       "evidence": "qoder_darwin.go 用 now.Sub(info.ModTime()) > 完成窗口 判过期，时钟回拨时差值为负、永不超窗，已完成的旧转录被一直报成「已完成」。现在年龄为负时不声称任何状态；回归把转录 mtime 设到未来，修复前快照 level=completed，修复后不再完成。"
+    },
+    {
+      "id": "BUG-102",
+      "title": "受管理历史恢复路径谎报隔离：报告说已隔离，段字节其实没动",
+      "status": "closed",
+      "requirement": "TASK-05",
+      "evidence": "受管理历史的 quarantine 把 os.Rename 的错误丢弃，五处调用照着「已隔离」往报告里追加条目；隔离目录不可写、被替换成普通文件或权限变化时，段字节仍留在原处，而报告说它已被安全移走——ADR 0045 要的是「可读的失败」，谎报已处理比失败更糟。反例先复现了比预期更坏的结果：同一段被报告两次（先按 intent 隔离、再被孤儿扫描重复隔离），两次都声称成功、两次都没发生。修法：quarantine 返回 (entry, error)，新增 quarantineOrReport 只在真的移动成功时追加 Quarantined，失败记 Problems 并保留 journal 意图（留意图才能让下次恢复重试），意图只在成功隔离后删除。回归 TestRecoverDoesNotClaimAQuarantineItCouldNotPerform 把 quarantine 目录换成普通文件、并先篡改一个字节使段确实无法认证；变异 2/2 被拒（吞掉 rename 错误、把失败的移动算成已隔离）。"
     }
   ],
   "profile_counts": null
