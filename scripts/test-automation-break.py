@@ -30,7 +30,11 @@ GOOD = {"schema_version": 1, "experiments": [
 # disposable copy, which is a fixture defect, not a product defect.
 SNAPSHOT_FIXTURE_FILES = ("test-automation-snapshot.py", "automation/snapshot_safety.py",
                            "automation/pipeline.py", "automation/evidence.py",
-                           "automation/pause.py", "automation/lesson_ledger.py")
+                           "automation/pause.py", "automation/lesson_ledger.py",
+                           # pipeline imports it for --lesson-kind; leaving it out
+                           # makes the isolated copy fail on import, which reads as
+                           # "the snapshot check is broken" rather than "the copy is".
+                           "automation/lesson_kind.py")
 
 # A flaky failure inside `pipeline.py --profile ci` is invisible: the pipeline keeps no
 # child transcript (an existing rule, and a good one), so a red row says only

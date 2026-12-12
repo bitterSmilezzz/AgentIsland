@@ -19,7 +19,8 @@ SCRIPTS = Path(__file__).resolve().parent
 META = (
     "test-automation-runner", "test-test-registry",
     "test-automation-adapters", "test-automation-driver", "test-automation-trigger",
-    "test-automation-lessons", "test-automation-evidence", "test-automation-development",
+    "test-automation-lessons", "test-automation-lesson-kind", "test-automation-lesson-kinds",
+    "test-automation-evidence", "test-automation-development",
     "test-framework-verifier", "test-automation-snapshot", "test-automation-candidate", "test-automation-publish",
     "test-automation-pause",
     "test-automation-break",

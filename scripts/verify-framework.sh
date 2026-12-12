@@ -92,7 +92,8 @@ run_suite "Go desktop tests" go -C go-desktop test -count=1 ./...
 note "framework meta suites"
 for t in test-automation-runner test-test-registry \
          test-automation-adapters test-automation-driver test-automation-trigger \
-         test-automation-lessons test-automation-evidence test-automation-development \
+         test-automation-lessons test-automation-lesson-kind test-automation-lesson-kinds \
+         test-automation-evidence test-automation-development \
          test-framework-verifier test-automation-snapshot test-automation-candidate \
          test-automation-publish test-automation-pause test-automation-break; do
   run_suite "$t" "$PY" "scripts/$t.py"
