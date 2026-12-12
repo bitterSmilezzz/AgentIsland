@@ -45,6 +45,35 @@ func (s *processSampler) tokenForecast(state engine.State, current settings.Sett
 	return &result
 }
 
+// terminateRefusal names why this pid must not be signalled, or "" when it may be.
+//
+// It is a function rather than inline code so the decision can be exercised
+// without a window: every branch below is a way the wrong process could be killed,
+// and the interface tells the user to press this button.
+func terminateRefusal(profile agents.AgentProfile, pid int, read func() ([]processSample, time.Time), argv func(int) []string) string {
+	if pid < cleaner.MinTargetPID {
+		return "进程号无效"
+	}
+	samples, _ := read()
+	for _, sample := range samples {
+		if sample.pid != pid {
+			continue
+		}
+		// A zombie has already exited: the receipt must not claim a kill that had
+		// nothing to kill.
+		if sample.zombie {
+			return "进程已退出"
+		}
+		// The argv match is what keeps this from killing an unrelated process that
+		// reused the pid.
+		if !cleaner.ProfileMatchesArgv(profile, sample.name, sample.path, argv(pid)) {
+			return "进程与档案不匹配"
+		}
+		return ""
+	}
+	return "未找到该进程"
+}
+
 func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 	var sampler *processSampler
 	var liveState func() engine.State
@@ -163,14 +192,14 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 		if profile == nil {
 			return uiassets.TerminateReceipt{Reason: "未知档案"}
 		}
-		hit, ok := sampler.locate(*pid)
-		if !ok {
-			return uiassets.TerminateReceipt{Reason: "未找到该进程"}
-		}
-		// The argv match is what keeps this from killing an unrelated process
-		// that happened to reuse the pid.
-		if !cleaner.ProfileMatchesArgv(*profile, hit.Name, hit.Path, readProcessArgs(*pid)) {
-			return uiassets.TerminateReceipt{Reason: "进程与档案不匹配"}
+		// A fresh table, not the sampler's snapshot. The snapshot is up to two
+		// seconds old, and that window is exactly where a pid gets reused -- the
+		// same hazard clean's Plan handles by comparing two tables. Without this,
+		// this button would be a second, weaker knife: it would match a profile
+		// against a process that has already been replaced.
+		refusal := terminateRefusal(*profile, *pid, readProcessSamples, readProcessArgs)
+		if refusal != "" {
+			return uiassets.TerminateReceipt{Reason: refusal}
 		}
 		cleaner.Terminate(*pid, func(target, signal int) error { return syscall.Kill(target, syscall.Signal(signal)) }, processIsAlive, 300*time.Millisecond)
 		// processIsAlive, not kill(pid, 0): a process that exited and has not been

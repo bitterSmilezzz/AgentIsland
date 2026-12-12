@@ -399,7 +399,8 @@
         "gw09.renderpreview",
         "gw09.cliclean",
         "gw09.clicheck",
-        "gw09.alive"
+        "gw09.alive",
+        "gw09.terminaterefusal"
       ],
       "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。 通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。 发送前预览的组合行为此前零断言（gw09.renderpreview）：敏感头被遮而不敏感头不改、请求行含方法与脱敏 URL、SMTP 密码用固定标记、JSON 正文只抹声明的 token 与 sign、非 JSON 正文不丢弃。八处可编译变异全部变红。 待做：跨设备记忆同步。缺契约：同步单位、冲突语义、凭据与加密边界都没有原文，见 TASK-10。 macOS 桌面 CLI 已接入只读 check（gw09.clicheck）：复用原生进程表与 Codex、Claude Code 会话目录，排除僵尸和标准应用，单拍明确说明未评估持续高负载。会话证据已覆盖 9 个档案（check 真机输出列出清单，未列出的档案状态未知、不据此判定孤儿）；每根都与采样器的 tokenRoots 或该档案探针对齐，四处变异各被拒。 clean 子命令已接入（gw09.cliclean）：-n 只预览不发信号、无位置参数时批量且孤儿一律排除、点名后仍复核 ppid 与静默证据、未匹配目标报错退出 2 而不是回退批量；执行只对 Signals() 的步骤发信号，复核只把确认退出的计入回收内存。 待做：check 的持续高负载观测（单次调用不构成连续观测），以及 clean 对真实进程的终止取证（自动化只覆盖判据与编译后二进制的预览路径，不对真实进程发信号）。",
       "audit_ref": "docs/测试映射盘点.md",
@@ -8840,6 +8841,32 @@
         "变异 3/3 被拒：把 -1 算作活着、把僵尸算作活着、把活着的状态报成已退出。每条都命中 alive_darwin_test.go 的具体断言。",
         "边界：本项证明的是规则与两处生产入口接线，不是「在真机上杀掉了一个真孤儿」。非 darwin 构建退回裸探针并如实注释（clean 是 macOS 入口）。"
       ]
+    },
+    "gw09.terminaterefusal": {
+      "command": [
+        "go",
+        "-C",
+        "go-desktop",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestTerminateRefusal",
+        "./cmd/agentisland/"
+      ],
+      "host_os": [
+        "darwin"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-desktop/cmd/agentisland/terminate_refusal_test.go"
+      ],
+      "source": [
+        "界面「终止这个 Agent」的前置复核（2026-12-12）：此前它用 sampler.locate(pid) 读采样器快照，而快照最长 2 秒才刷新一次——那个窗口正是 pid 被复用的窗口。CLI 的 clean 为此比对两份进程表（Plan 的 Scanned 与 Fresh），这一个按钮却只比对一份、而且是旧的。归档实现是现场新建进程表并显式跳过僵尸，Go 侧没有照做。",
+        "现抽成 terminateRefusal 并改为现场调 readProcessSamples 重采：低于 PID 下限、新表里查不到、已是僵尸、身份不匹配四种情形各自返回具名理由，界面据此给出回执而不是静默不动。僵尸先于身份匹配判定：一个名字仍匹配的僵尸要被报成「进程已退出」，而不是去尝试一次没有对象的终止。",
+        "变异 4/4 被拒：放行僵尸、跳过身份匹配、不读新表、不查 PID 下限。每条都命中 terminate_refusal_test.go:47 的具体理由。",
+        "边界：本项证明的是复核判据与「读新表」这条接线，不是在真机上按一次按钮的界面取证。"
+      ]
     }
   },
   "agents": {
@@ -9147,7 +9174,8 @@
       "gw02.catalogscope",
       "gw14.query",
       "auto02.lessonkind",
-      "gw09.alive"
+      "gw09.alive",
+      "gw09.terminaterefusal"
     ],
     "browser": [
       "not01.latencyui",
@@ -9468,7 +9496,8 @@
       "gw02.catalogscope",
       "gw14.query",
       "auto02.lessonkind",
-      "gw09.alive"
+      "gw09.alive",
+      "gw09.terminaterefusal"
     ],
     "client": [
       "task04.claudeplanclient"
