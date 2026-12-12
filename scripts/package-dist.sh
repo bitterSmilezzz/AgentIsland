@@ -69,7 +69,14 @@ trap "exit 130" INT
 trap "exit 143" TERM
 
 echo "==> [1/4] 生成已签名的应用包"
-"$app_script" --out "$staging"
+# The app build runs as a child with `set -e` in force, so a failure here would
+# otherwise exit with no output at all -- the reason lives in the child's stderr
+# and a bare nonzero exit is indistinguishable from the five later checks. Name
+# the step and pass the child's output through before giving up.
+if ! "$app_script" --out "$staging"; then
+    echo "应用包构建失败：scripts/package-app.sh 返回非零（上方是其输出）。" >&2
+    exit 1
+fi
 app="$staging/AgentIsland.app"
 if [ ! -d "$app" ]; then
     echo "产物缺失：应用包未生成。" >&2

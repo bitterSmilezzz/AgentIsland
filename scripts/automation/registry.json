@@ -10344,6 +10344,13 @@
       "status": "closed",
       "requirement": "GW-09",
       "evidence": "归档 plan 及 5e9e225e 的移植在逐条点名取得新活动证据后落入 Signal；受保护根的后代可排入计划。已校正为仅允许复核为静默的具名孤儿，并且先复核根和树的各父子链。TestPlanDoesNotExpandARefusedRoot、TestPlanRefusesOrphansInBatchAndRequiresInactiveEvidenceWhenNamed、TestPlanRefusesBranchThatLeftTheScannedTree 均有可编译反例。此计划尚未连接系统信号。"
+    },
+    {
+      "id": "BUG-106",
+      "title": "pkg01.dist 在远端 macOS runner 上不稳定：同一代码基一次 passed 一次 failed，且失败输出被 set -e 截空",
+      "status": "open",
+      "requirement": "OPS-01",
+      "evidence": "远端实测（2026-12-12）：run 48993790415（提交 30985df7）的 macOS job success，其中 pkg01.dist passed；紧接着 run 48997104658（提交 8ab33324，只改交接文档）的 macOS job failure，唯一失败项是 pkg01.dist，returncode=1。两次之间代码无差异，故这是一处不稳定步骤，不是代码回归。本机对同一命令 bash scripts/package-dist.sh --check 连跑均为 rc=0，包含 hdiutil create/verify/imageinfo 与 codesign --verify --strict 全部通过。失败不可定位的直接原因：脚本是 set -euo pipefail，而第一步的子命令失败时没有自己的诊断，pipeline 又把该检查的 stdout/stderr 截成空——远端证据包里 pkg01.dist 的 stdout_tail 与 stderr_tail 都是空字符串，只有 returncode=1。2026-12-12 已加诊断：第一步包成 if ! ... then echo 失败并说明是 package-app.sh 返回非零；随后本机仍 rc=0。仍未定位：远端那次的具体失败步骤（zip 完整性 / codesign / hdiutil create / verify / imageinfo 五种之一）目前无法确定，须待下一次远端失败时由新诊断给出。口径：不把这次失败当偶发放过，也不宣称已修复——同一代码基上一次过、一次不过，属实打实的不稳定证据。"
     }
   ],
   "profile_counts": null
