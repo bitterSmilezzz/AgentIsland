@@ -330,6 +330,13 @@ _SIGNATURES = [
     ("missing_command", ("command not found",)),
     ("permission_denied", ("Permission denied", "EACCES")),
     ("connection_refused", ("Connection refused", "ECONNREFUSED")),
+    # The packaging scripts in this repo report their refusals in Chinese with a
+    # leading label ("分发产物损坏：…", "签名损坏：…"). Without these needles a
+    # package failure reaches the evidence bundle as a bare "returncode=1" even
+    # though the script already named the reason -- which is exactly how the
+    # 2026-12-12 pkg01.dist failure became unattributable.
+    ("packaging_refused", ("产物已存在：", "产物缺失：", "分发产物损坏：", "签名损坏：", "格式错误：",
+                          "应用包构建失败：", "更新清单"))
 ]
 
 

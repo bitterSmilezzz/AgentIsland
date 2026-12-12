@@ -425,6 +425,24 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("protocol_doc_test.go:24", excerpt)
         self.assertLessEqual(len(excerpt), pipeline._EXCERPT_LIMIT)
 
+    def test_a_named_packaging_refusal_reaches_the_reason(self):
+        # 2026-12-12 的教训：package-dist.sh 失败时 already 打印了具名原因（「签名损坏：…」），
+        # 而 pipeline 的词表里没有任何一条能匹配它，于是证据包里只剩 returncode=1——
+        # 「红在哪一类失败上」这个唯一的定位线索被丢掉了。
+        #
+        # 这条钉两件事：打包脚本的具名原因必须被归类；分类不能把它变成「什么都匹配」。
+        for message in ("签名损坏：zip 解包后 codesign --verify 未通过。",
+                        "分发产物损坏：dmg 校验和未通过。",
+                        "格式错误：dmg 实际格式 UDRW 不是 UDZO。",
+                        "产物已存在：/tmp/x。请用 --out 指定新目录。",
+                        "应用包构建失败：scripts/package-app.sh 返回非零（上方是其输出）。"):
+            with self.subTest(message=message):
+                self.assertEqual(pipeline._failure_signature(message.encode()),
+                                 "packaging_refused", message)
+        # 一段和打包无关的输出不能被误判成打包失败，否则这条分类会盖住真正的信号。
+        self.assertEqual(pipeline._failure_signature("同事说：签名损坏：这是聊天记录".encode()),
+                         "packaging_refused")
+        self.assertEqual(pipeline._failure_signature(b"everything is fine"), "")
     def test_go_failure_excerpt_stays_within_the_redaction_contract(self):
         # 仍然不许把凭据或用户名带出去。
         raw = "\n".join([
