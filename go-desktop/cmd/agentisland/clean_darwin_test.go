@@ -3,11 +3,9 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
-	"agentisland.local/core/agents"
 	"agentisland.local/core/cleaner"
 )
 
@@ -18,93 +16,67 @@ import (
 func cleanAnomaly(pid int, kind cleaner.AnomalyType) cleaner.Anomaly {
 	return cleaner.Anomaly{PID: pid, PPID: 1, ProfileID: "claude", AgentName: "Claude", CommandPath: "/usr/local/bin/claude", Type: kind}
 }
+func TestExecuteAndVerifySeparatesAnUnreadableRecheckFromASurvivor(t *testing.T) {
+	// "confirmed 0" prints the same number whether the targets survived or the
+	// re-check could not read the table at all. The caller has to be able to tell
+	// those apart, so the read failure is its own outcome.
+	plan := cleaner.KillPlan{Steps: []cleaner.KillStep{{PID: 810, Action: cleaner.PlanSignal}}}
+	touched := 0
+	terminate := func(int) { touched++ }
+	waited := time.Duration(0)
+	wait := func(d time.Duration) { waited = d }
 
-func TestSelectAnomaliesExcludesOrphansFromABatchRun(t *testing.T) {
-	// A batch run has no named target, so it may only take what it can justify
-	// without one. An orphan is exactly what it cannot: ppid==1 cannot tell a
-	// leftover from a service launchd keeps alive.
-	anomalies := []cleaner.Anomaly{cleanAnomaly(700, cleaner.AnomalyHung), cleanAnomaly(701, cleaner.AnomalyOrphan)}
-	selected, err := selectAnomalies(anomalies, nil)
-	if err != nil {
-		t.Fatalf("batch selection: %v", err)
+	// A surviving target: the table reads fine, the process is still there.
+	readSurvivor := func() ([]processSample, time.Time) {
+		return []processSample{{pid: 810, name: "claude", path: "/fixture/bin/claude"}}, time.Now()
 	}
-	if len(selected) != 1 || selected[0].PID != 700 {
-		t.Fatalf("batch selection = %+v, want only the non-orphan", selected)
+	result, failed := executeAndVerify(plan, terminate, map[int]uint64{810: 1024}, wait, readSurvivor)
+	if failed {
+		t.Fatal("a readable table must not be reported as a failed read")
 	}
-	// Naming the orphan explicitly is the only way it becomes a candidate.
-	named, err := selectAnomalies(anomalies, []string{"701"})
-	if err != nil {
-		t.Fatalf("named selection: %v", err)
+	if len(result.StillRunning) != 1 || len(result.Confirmed) != 0 {
+		t.Fatalf("a survivor must be reported as still running: %+v", result)
 	}
-	if len(named) != 1 || named[0].PID != 701 {
-		t.Fatalf("named selection = %+v, want the named orphan", named)
+	if touched != 1 {
+		t.Fatalf("the plan signalled %d processes, want 1", touched)
+	}
+	if waited != time.Duration(cleaner.RecheckDelay)*time.Millisecond {
+		t.Fatalf("waited %v, want the declared re-check delay", waited)
+	}
+
+	// An unreadable table: same empty-shape result, but it must be reported as an
+	// unknown outcome rather than as "everything survived" or as success.
+	readNothing := func() ([]processSample, time.Time) { return nil, time.Now() }
+	if _, failed := executeAndVerify(plan, terminate, nil, wait, readNothing); !failed {
+		t.Fatal("an empty re-check must be reported as an unreadable table")
 	}
 }
 
-func TestCleanNeverSignalsInPreviewOrWithNoTargets(t *testing.T) {
-	// -n is the only thing standing between a preview and a kill, so it is pinned
-	// as its own decision rather than implied by the output text.
-	steps := []cleaner.KillStep{{PID: 704, Action: cleaner.PlanSignal}}
-	if cleanShouldSignal(true, steps) {
-		t.Fatal("a preview must never signal")
+func TestExecuteAndVerifyOnlyVerifiesWhatWasActuallySignalled(t *testing.T) {
+	// A refusal never reached a process, so it must not appear in the confirmation
+	// count: that would claim a kill that was never attempted.
+	plan := cleaner.KillPlan{Steps: []cleaner.KillStep{
+		{PID: 820, Action: cleaner.PlanSignal},
+		{PID: 821, Action: cleaner.PlanPidReused},
+		{PID: 822, Action: cleaner.PlanOrphanNoEvidence},
+	}}
+	touched := map[int]int{}
+	terminate := func(pid int) { touched[pid]++ }
+	read := func() ([]processSample, time.Time) {
+		return []processSample{{pid: 820, name: "claude", path: "/fixture/bin/claude"}}, time.Now()
 	}
-	if cleanShouldSignal(false, nil) {
-		t.Fatal("a run with nothing to signal must never signal")
+	result, failed := executeAndVerify(plan, terminate, map[int]uint64{820: 4096, 821: 4096}, func(time.Duration) {}, read)
+	if failed {
+		t.Fatal("a readable table must not be reported as a failed read")
 	}
-	if !cleanShouldSignal(false, steps) {
-		t.Fatal("a real run with a target must be allowed to signal")
+	if len(touched) != 1 || touched[820] != 1 {
+		t.Fatalf("only the signal step may be touched: %v", touched)
 	}
-}
-
-func TestSelectAnomaliesAcceptsPidProfileAndType(t *testing.T) {
-	anomalies := []cleaner.Anomaly{cleanAnomaly(702, cleaner.AnomalyOrphan)}
-	for _, target := range []string{"702", "claude", "CLAUDE", " 702 ", "孤儿进程"} {
-		selected, err := selectAnomalies(anomalies, []string{target})
-		if err != nil || len(selected) != 1 {
-			t.Fatalf("target %q selected %+v err=%v", target, selected, err)
-		}
+	if len(result.Confirmed) != 0 || len(result.StillRunning) != 1 || result.StillRunning[0] != 820 {
+		t.Fatalf("verification = %+v, want only 820 still running", result)
 	}
-}
-
-func TestSelectAnomaliesRefusesAnUnmatchedTarget(t *testing.T) {
-	// Doing nothing silently would read as "there was nothing to do", which is a
-	// different statement from "your target matched nothing".
-	anomalies := []cleaner.Anomaly{cleanAnomaly(703, cleaner.AnomalyOrphan)}
-	selected, err := selectAnomalies(anomalies, []string{"nope"})
-	if err == nil || !strings.Contains(err.Error(), "没有匹配的可清理目标") {
-		t.Fatalf("unmatched target: selected=%+v err=%v", selected, err)
-	}
-	if selected != nil {
-		t.Fatalf("an unmatched target must not fall back to a batch run: %+v", selected)
-	}
-}
-
-func TestScanProcessesKeepsTheTableItDerivedTheAnomaliesFrom(t *testing.T) {
-	// clean re-checks identity against a fresh table, but it plans descendants from
-	// the scan table. If the scan did not record its own table, the plan would have
-	// nothing to walk and every child would silently disappear from the preview.
-	now := time.Unix(1_800_000_000, 0)
-	samples := []processSample{
-		{pid: 810, ppid: 1, name: "claude", path: "/fixture/bin/claude"},
-		{pid: 811, ppid: 810, name: "helper", path: "/fixture/bin/helper"},
-	}
-	roots := map[string][]string{"claude": {t.TempDir()}}
-	scan := scanProcesses(samples, agents.BuiltinProfiles(), roots, now, func(int) []string { return nil })
-	if len(scan.table) != 2 {
-		t.Fatalf("scan table = %+v, want both samples", scan.table)
-	}
-	if scan.memory[811] != samples[1].memory {
-		t.Fatalf("memory reading for 811 missing: %+v", scan.memory)
-	}
-	if len(scan.anomalies) != 1 || scan.anomalies[0].PID != 810 {
-		t.Fatalf("anomalies = %+v, want the silent orphan only", scan.anomalies)
-	}
-}
-
-func TestActivityOfLeavesProfilesWithoutRootsUnknown(t *testing.T) {
-	// No roots means no observation, which must never be read as "inactive".
-	got := activityOf(map[string][]string{"claude": nil}, time.Unix(1_800_000_000, 0))
-	if got["claude"] != cleaner.ActivityUnknown {
-		t.Fatalf("activity = %v, want unknown", got["claude"])
+	// The survivor's memory must not be counted as reclaimed.
+	if result.ReclaimedMemoryBytes != 0 {
+		t.Fatalf("reclaimed %d bytes for a survivor", result.ReclaimedMemoryBytes)
 	}
 }

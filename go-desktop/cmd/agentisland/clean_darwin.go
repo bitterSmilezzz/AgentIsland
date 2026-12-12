@@ -102,10 +102,7 @@ func runClean(args []string) int {
 			return syscall.Kill(target, syscall.Signal(signal))
 		}, alive, terminateGrace)
 	}
-	cleaner.Execute(plan, terminate)
-	time.Sleep(time.Duration(cleaner.RecheckDelay) * time.Millisecond)
-	after, _ := readProcessSamples()
-	result := cleaner.Verify(hitsOf(after), signalled, scan.memory)
+	result, readFailed := executeAndVerify(plan, terminate, scan.memory, time.Sleep, readProcessSamples)
 
 	fmt.Println()
 	fmt.Printf("发出终止信号 %d 个；复核后确认退出 %d 个。\n", len(signalled), len(result.Confirmed))
@@ -116,6 +113,13 @@ func runClean(args []string) int {
 		}
 		fmt.Printf("⚠️ 仍在运行：%s\n", strings.Join(parts, " "))
 	}
+	if readFailed {
+		// The re-check could not read the table, so nothing can be confirmed. That
+		// is not "the kill failed" and not "it succeeded": it is an unknown result,
+		// and it has to say so instead of printing the zero it happened to compute.
+		fmt.Println("复核无法读取进程表，本次终止结果未知（已发出的信号不撤回）。")
+		return 1
+	}
 	if len(result.Confirmed) == 0 {
 		// Nothing was confirmed gone, so the run did not clean anything up. Saying
 		// it succeeded would make a failed kill look like a completed one.
@@ -123,6 +127,24 @@ func runClean(args []string) int {
 	}
 	fmt.Printf("回收内存约 %d MB（只统计确认退出的那些）\n", result.ReclaimedMemoryBytes/(1024*1024))
 	return 0
+}
+
+// executeAndVerify signals the plan, waits out the grace plus the re-check delay,
+// then reads the table again and compares.
+//
+// The read is reported as a separate outcome instead of being discarded: an
+// unreadable table leaves every target unconfirmed, and "confirmed 0" prints the
+// same number whether the processes survived or nothing could be observed. The
+// caller must be able to tell those apart, so this returns the failure rather than
+// folding it into an empty result.
+func executeAndVerify(plan cleaner.KillPlan, terminate func(int), memory map[int]uint64, wait func(time.Duration), read func() ([]processSample, time.Time)) (cleaner.CleanVerification, bool) {
+	cleaner.Execute(plan, terminate)
+	wait(time.Duration(cleaner.RecheckDelay) * time.Millisecond)
+	after, _ := read()
+	if len(after) == 0 {
+		return cleaner.CleanVerification{}, true
+	}
+	return cleaner.Verify(hitsOf(after), plan.SignalledSteps(), memory), false
 }
 
 // cleanShouldSignal is the one place that decides whether this run may send a
