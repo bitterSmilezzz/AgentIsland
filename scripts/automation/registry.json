@@ -5959,10 +5959,11 @@
       ],
       "source": [
         "这轮反复踩到同一类错误：用例通过不等于断言被执行。同仓可以有两条链（Resolver.Resolve 走 resolve.go、RouteWithMode 走 conditions.go），把用例写在没被实现调用的那条上，改被测代码时用例照样绿。",
-        "scripts/mutation-scan.py 用 go test -overlay 在临时副本里改被测代码，再跑该包测试：红 = 这段被守住，绿 = 没有任何断言守着它。锚点匹配不到时返回 null 而不是 false，死锚点与未守护分开。",
+        "scripts/mutation-scan.py 用 go test -overlay 在临时副本里改被测代码，再跑该包：红 = 这段被守住，绿 = 没有任何断言守着它。2026-12-13 把 verdict 从两态改成四态（guarded / unguarded / anchor / unbuildable）：锚点失效与编译失败都会让用例失败，但原因与被测断言无关；混进 unguarded 会让「变异没打上」被读成「用例没守住」，而这两件事的下一步动作完全不同。同一轮还把 ROOT 改成 Path.cwd().resolve()——overlay 的键对不上编译路径时 Go 不报错也不生效，从符号链接目录运行扫描器会整片假 unguarded。",
         "scripts/test-mutation-scan.py 是本轮的自检：两处已知被守住的变异（令牌 \"*\" 分支、首规则 break）都必须检出 guarded。实际扫描正是靠它发现通配那处是绿的——删掉 allowed == \"*\" 后整个 gateway 包仍全绿，随后补了 TestWildcardModelListAdmitsAnyModel 才转红。",
         "范围限定：本项只自检扫描器本身可用。全仓逐个检查项的消融仍只有 gw13.* 与 automation.snapshot 那几项，不要把本项读成「全部断言已验证」。",
-        "原生回执 47698878628（4e2e89b3）：三平台 job 均 success，macos-ci-evidence 的 ci 203/203、package 3/3，failed_or_blocked 为空，本项逐项 passed。"
+        "原生回执 47698878628（4e2e89b3）：三平台 job 均 success，macos-ci-evidence 的 ci 203/203、package 3/3，failed_or_blocked 为空，本项逐项 passed。",
+        "自检新增第三支：一个故意编译不过的变异必须报 unbuildable（2026-12-13）。这一支原本无法被前两条自检观测——它们都编译得过——所以单独加了一条；写它时连踩两次（先用一个不在 go-core 模块里的文件当目标，overlay 对它无效；再是把「编译失败」与「锚点失效」打印成同一句），两处都已修。"
       ]
     },
     "task05.artifactexport": {
