@@ -18,6 +18,15 @@ import (
 
 const maxModelBodyBytes = 512 * 1024
 
+// The list has two separate budgets and they mean different things: maxListEntries
+// is what will be parsed at all, maxDisplayedModels is what the page shows. They
+// used to be inline literals (4096 and 200) with no test behind either, so both
+// could be deleted without turning any gate red.
+const (
+	maxListEntries     = 4096
+	maxDisplayedModels = 200
+)
+
 // ReadError keeps the machine-readable code next to the message: the UI shows
 // the message, the gates assert on the code.
 type ReadError struct {
@@ -134,7 +143,7 @@ func ParseModelList(payload []byte, nowMS int64, secret string) (ModelList, erro
 	if document.Data == nil {
 		return invalid()
 	}
-	if len(document.Data) > 4096 {
+	if len(document.Data) > maxListEntries {
 		return ModelList{}, errors.New("服务模型数量超过读取上限")
 	}
 	unique := map[string]bool{}
@@ -160,11 +169,11 @@ func ParseModelList(payload []byte, nowMS int64, secret string) (ModelList, erro
 	}
 	sort.Strings(ids)
 	total := len(ids)
-	if total > 200 {
-		ids = ids[:200]
+	if total > maxDisplayedModels {
+		ids = ids[:maxDisplayedModels]
 	}
 	return ModelList{
-		CheckedAtMS: uint64(nowMS), Models: ids, Total: total, Truncated: total > 200,
+		CheckedAtMS: uint64(nowMS), Models: ids, Total: total, Truncated: total > maxDisplayedModels,
 	}, nil
 }
 
