@@ -10351,6 +10351,17 @@
       "status": "open",
       "requirement": "OPS-01",
       "evidence": "远端实测（2026-12-12）：run 48993790415（提交 30985df7）的 macOS job success，其中 pkg01.dist passed；紧接着 run 48997104658（提交 8ab33324，只改交接文档）的 macOS job failure，唯一失败项是 pkg01.dist，returncode=1。两次之间代码无差异，故这是一处不稳定步骤，不是代码回归。本机对同一命令 bash scripts/package-dist.sh --check 连跑均为 rc=0，包含 hdiutil create/verify/imageinfo 与 codesign --verify --strict 全部通过。失败不可定位的直接原因：脚本是 set -euo pipefail，而第一步的子命令失败时没有自己的诊断，pipeline 又把该检查的 stdout/stderr 截成空——远端证据包里 pkg01.dist 的 stdout_tail 与 stderr_tail 都是空字符串，只有 returncode=1。2026-12-12 已加诊断：第一步包成 if ! ... then echo 失败并说明是 package-app.sh 返回非零；随后本机仍 rc=0。仍未定位：远端那次的具体失败步骤（zip 完整性 / codesign / hdiutil create / verify / imageinfo 五种之一）目前无法确定，须待下一次远端失败时由新诊断给出。口径：不把这次失败当偶发放过，也不宣称已修复——同一代码基上一次过、一次不过，属实打实的不稳定证据。"
+    },
+    {
+      "id": "BUG-107",
+      "title": "RunGate 用例在慢 runner 上把正确实现判成失败：150ms 窗口无法区分「被锁挡住」与「goroutine 尚未调度」",
+      "status": "closed",
+      "requirement": "TASK-05",
+      "evidence": [
+        "远端实测（2026-12-12）：run 48999746102 的 Linux 核心库 job failure，唯一失败用例是 TestRunGateSerialisesInProcessCallers，导致 agentisland.local/core/managedrun 整包 FAIL。本机同一用例 -count=20 连续通过，故这是负载敏感而非平台缺陷。根因：原用例先启动 goroutine 再等 150ms，然后断言「第二个调用者不该返回」。它无法区分「锁把它挡住了」与「goroutine 根本还没被调度」——在 CPU 紧张的 runner 上，150ms 内没拿到锁是必然的，用例因此把正确实现判成失败。修法：第二调用者先 close(started) 宣告「我开始试了」，再申请锁；断言改为「释放前不得获取、释放后必须获取」。",
+        "前一半仍是有界窗口（仅作负例），真正确定的是后一半——一个让两个调用者同时进入的实现必然在这一步失败。",
+        "同一轮还查清了一件事并写进用例注释：这条用例并不能证明进程内表在起作用。flock 对同一文件再次 LOCK_EX 也会拒绝，把 runDirGates 的 gate.Lock() 整个删掉，用例仍然通过（2026-12-12 变异实测）。该表的作用是让次序显式且不依赖平台行为，在行为上没有可观测差异——所以不能把它当成「进程内锁已被验证」。"
+      ]
     }
   ],
   "profile_counts": null

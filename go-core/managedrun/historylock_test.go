@@ -28,20 +28,39 @@ func TestRunGateSerialisesInProcessCallers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first lock: %v", err)
 	}
-	defer first()
-	done := make(chan struct{}, 1)
+	// Released explicitly, and only after the window below: a deferred release would
+	// fire before the second caller is checked.
+	//
+	// The second caller announces that it started trying before it asks for the
+	// lock. Without that signal the case cannot tell "the gate blocked it" from
+	// "the goroutine had not been scheduled yet" -- which is why it failed on a
+	// loaded Linux runner while passing on a fast machine.
+	started := make(chan struct{})
+	acquired := make(chan struct{})
 	go func() {
+		close(started)
 		if release, err := lockRunDir(dir); err == nil {
 			release()
 		}
-		done <- struct{}{}
+		close(acquired)
 	}()
+	<-started
+	// The negative check stays bounded: reaching the deadline proves nothing about
+	// scheduling. The real assertion is that acquisition happens only after the
+	// release, so a gate that let both callers in immediately still fails here.
+	//
+	// What this case does NOT prove: that the in-process table is the layer doing
+	// the blocking. flock also refuses a second LOCK_EX, so removing the gate
+	// entirely still passes this test -- verified by mutation on 2026-12-12. The
+	// table exists so the ordering is explicit and platform-independent (see the
+	// comment on runDirGates), and no observable behaviour distinguishes it here.
 	select {
-	case <-done:
-		t.Fatalf("a second caller must wait for the first; it returned immediately")
+	case <-acquired:
+		t.Fatalf("a second caller must wait for the first; it returned before the release")
 	case <-time.After(150 * time.Millisecond):
-		// Still waiting: the in-process gate is doing its job.
 	}
+	first()
+	<-acquired
 }
 
 func TestRunGateIsReleasedSoASecondWriteCanProceed(t *testing.T) {
