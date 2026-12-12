@@ -135,8 +135,12 @@ func TestBuiltBinaryDispatchFromAColdBuild(t *testing.T) {
 	}
 	if cleanAvailable {
 		// -n must never signal. With isolated roots there is nothing to select, so
-		// this also pins that an empty scan reports emptiness rather than success.
-		if output, code := run("", "clean", "-n", "--codex-home", filepath.Join(dir, "codex"), "--agent-home", dir); code != 0 || !strings.Contains(output, "没有需要清理的异常") {
+		// this also pins that an empty scan reports emptiness rather than success --
+		// and that the sentence does not claim the sustained-load half was checked.
+		if output, code := run("", "clean", "-n", "--codex-home", filepath.Join(dir, "codex"), "--agent-home", dir); code != 0 ||
+			!strings.Contains(output, "未发现疑似孤儿进程") ||
+			!strings.Contains(output, "持续高负载不在本次判据范围内") ||
+			strings.Contains(output, "没有需要清理的异常") {
 			t.Fatalf("clean -n with isolated roots: code=%d output=%q", code, output)
 		}
 	}

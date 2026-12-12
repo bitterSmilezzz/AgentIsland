@@ -51,7 +51,7 @@ func runClean(args []string) int {
 	roots := sessionRoots(*codexHome, *agentHome)
 	scan := scanProcesses(samples, agents.BuiltinProfiles(), roots, now, readProcessArgs)
 	if len(scan.anomalies) == 0 {
-		fmt.Println("没有需要清理的异常。")
+		fmt.Fprintln(os.Stdout, emptyCleanReport(noFloorProfiles(agents.BuiltinProfiles())))
 		return 0
 	}
 	selected, err := selectAnomalies(scan.anomalies, targets)
@@ -153,6 +153,34 @@ func cleanShouldSignal(preview bool, signalled []cleaner.KillStep) bool {
 	return !preview && len(signalled) > 0
 }
 
+// emptyCleanReport is what a run with nothing to clean says.
+//
+// "No anomalies" would overstate what this run looked for. The scan answers one
+// question -- orphaned processes -- and sustained load is not part of it: that needs
+// a continuous window (check --observe), and a profile with no declared CPU floor can
+// never produce the verdict at all. Naming the uncovered profiles is the honest form:
+// it tells the operator which agents were never candidates instead of letting a
+// blanket "nothing to clean" stand for a wider claim.
+func emptyCleanReport(noFloor []string) string {
+	report := "本次扫描未发现疑似孤儿进程。持续高负载不在本次判据范围内：它需要连续观测，用 agentisland check --observe 判。"
+	if len(noFloor) > 0 {
+		report += fmt.Sprintf("下列档案未声明 CPU 下限，本就不产出该项：%s。", strings.Join(noFloor, "、"))
+	}
+	return report
+}
+
+// noFloorProfiles names the profiles that cannot produce a sustained-load verdict,
+// sorted so two runs print the same sentence.
+func noFloorProfiles(profiles []agents.AgentProfile) []string {
+	var ids []string
+	for _, profile := range profiles {
+		if profile.CPUFloor == nil && len(profile.ProcessNames) > 0 {
+			ids = append(ids, profile.ID)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
 func previewLabel(preview bool) string {
 	if preview {
 		return "【预览】"
