@@ -14,12 +14,12 @@
 | 项 | 现状 |
 | :--- | :--- |
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
-| 最近的改动 | **本地有未推送提交（截至 2026-12-11 共 15 个；现算请用 `git rev-list --count origin/main..HEAD`，不要引用某个固定数字）**，远端 HEAD 仍是 `f61084d5`。前 9 个是代码与登记修正：四个时钟回拨修复（BUG-098..101：告警锁永不回收，DSH／反重力／Qoder 探针把时间戳在未来的旧转录报成执行中或已完成）与通知退信／投递状态三处（`eee3d6c8`、`e0d754a5`），各有可编译变异被具体断言拒绝；更早一轮还有正常退出接上有界账本保存（BUG-088）、账本拒绝尾随 JSON（BUG-086）、身份窗口超限（BUG-087）、OTLP 省略未知用量（BUG-085）、连接探测改跑桌面桥接回归（BUG-089）、工作区不可用拒绝落位并重试（BUG-090）、回环 TLS 退信与不重发（BUG-091/092）、告警未确认受理（BUG-095/096）、旧事件不绕过判重（BUG-097）。后 6 个（至 `1b82404b`）只改文档与覆盖说明——README 合并两条重复限制、本文 §4.5 限制条数、未做项论证把预热改回「不做」、本文 §0、待决项对照标题计数、登记把预热移出待验——**不改变任何需求状态**（done/partial/planned 三项计数不变）。**未推送，因此没有任何 GitHub 回执对应这些提交**；退出账本探针 `scripts/probe-notify-ledger-exit.py` 已随仓库交付（不入门禁）。 |
+| 最近的改动 | **已全部推送**：远端 HEAD 是 `30985df7`，`origin/main..HEAD` 为 0。2026-12-12 那一轮把 check/clean 从「只读入口」补成了可验证的判据链（异常分类、僵尸感知、终止计划、执行与复核、持续观测、会话证据覆盖 9 个档案），并修掉四处会在真机上误导用户的缺陷：清理回执把僵尸报成「仍在运行」、终止按钮比对 2 秒前的旧快照、clean 空结果把「只查了一类」说成「没有异常」、check 的两条路径各自只报一半。每一处都带可编译变异，各自命中具体断言。**远端回执见下一行**，不再是「只有本机回执」。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| macOS 原生回执 | 远端最新只到 `b42b94da` 的 `ci` 292/292、`package` 3/3（`failed_or_blocked` 为空）[GitHub Actions](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531845969)；此后未推送的本地提交**只有本机回执**，最近一份干净的绑定在 `1b82404b`：`ci` 294/294、`package` 3/3，两份 `failed_or_blocked` 为空、源码指纹前后一致（`10e3cdaf896ea520f3`）。本机回执不等于 GitHub 回执；推送需用户明确授权 |
-| 需求 | 45 条，已完成 3、部分完成 39、未开始 3。 |
-| 检查项 | 300 条。`fast` 274、`ci` 294。 |
-| 未修 bug | BUG-020、BUG-038、BUG-040。其中 BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
+| 远端与本机回执 | 远端：`30985df7` 的 [GitHub Actions run 48993790415](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48993790415) **三个 job 全部 success**（Linux 核心库 / macOS / Windows）。本机：同一提交 `ci` 308/308、`failed_or_blocked` 为空、源码指纹前后一致。此前 67 个提交在此次推送前**只有本机回执**，这一轮起两者都有。 |
+| 需求 | 45 条，已完成 6、部分完成 36、未开始 3。 |
+| 检查项 | 314 条。`fast` 288、`ci` 308。 |
+| 未修 bug | BUG-020、BUG-033、BUG-038、BUG-040。BUG-033 是按明文约定保留编号的 resolved 项；BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
 
 `d30c2e9b` 只更新了交接文档。GitHub 将它的 macOS 作业标为取消，日志及证据包不可用，无法确认取消原因。后续 `b42b94da` 的 macOS 作业通过并保留了证据包。[已取消作业](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48531102464/job/149098421163)
 
