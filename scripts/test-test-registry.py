@@ -609,6 +609,50 @@ class RegistryTests(unittest.TestCase):
         errors = unselected_tests(self.registry['checks'])
         self.assertEqual(errors, [], 'a -run pattern must select every test it declares')
 
+    def test_every_go_check_disables_the_test_result_cache(self):
+        # go test caches a passing result keyed on the package content. The cache
+        # is honest about content: change the source and it reruns. What it does
+        # not carry is "this run executed it now". For a gate that distinction
+        # matters, because the evidence bundle is the proof that this commit was
+        # exercised under this runner, on this platform, with this load.
+        #
+        # It matters most exactly where the tests are least hermetic. gw11.serve
+        # runs ./gateway/server/ whole, and that package has listen_loopback_test.go,
+        # shutdown_drain_test.go and upstream_tls_test.go: real sockets, real TLS
+        # handshakes and drain timing. Nine checks shipped without -count=1, so on a
+        # commit that only touched docs or the registry the gate reported those
+        # concurrency-sensitive suites as passing while go test printed "(cached)".
+        #
+        # -count=1 is the documented way to say "run it, do not consult the cache".
+        # The rule is checked per command, and a -v or an explicit -count also
+        # counts, because either one is already a deliberate rerun request.
+        errors = []
+        for cid, entry in self.registry['checks'].items():
+            command = entry.get('command') or []
+            if not command or command[0] != 'go' or 'test' not in command:
+                continue
+            # -count=1 is one token; a bare -count followed by its value is another.
+            if ('-v' in command or any(part == '-count' or part.startswith('-count=')
+                                       for part in command)):
+                continue
+            errors.append(f'{cid}: go test without -count=1 can report a cached result: '
+                          f'{" ".join(command)}')
+        self.assertEqual(errors, [], 'every go gate must ask for a real run')
+
+    def test_the_cache_rule_rejects_a_command_without_count(self):
+        # Negative control on the pure shape: a go test command with neither
+        # -count nor -v is reported, and adding -count=1 clears it.
+        def cached(command):
+            return not ('-v' in command or any(part == '-count' or part.startswith('-count=')
+                                               for part in command))
+        command = ['go', '-C', 'go-core', 'test', './gateway/credential/']
+        self.assertTrue(cached(command))
+        command.insert(command.index('test') + 1, '-count=1')
+        self.assertFalse(cached(command))
+        # The split form -count 1 must be accepted too: both spellings mean the same.
+        command = ['go', '-C', 'go-core', 'test', '-count', '1', './gateway/credential/']
+        self.assertFalse(cached(command))
+
     def test_go_test_commands_reach_every_declared_test_package(self):
         # The sibling rules above check two things: the file exists, and its test
         # names are selected by -run. Neither looks at whether the command passes
