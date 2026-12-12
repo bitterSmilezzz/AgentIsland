@@ -97,10 +97,9 @@ func runClean(args []string) int {
 	}
 
 	terminate := func(pid int) {
-		alive := func(target int) bool { return syscall.Kill(target, 0) == nil }
 		cleaner.Terminate(pid, func(target, signal int) error {
 			return syscall.Kill(target, syscall.Signal(signal))
-		}, alive, terminateGrace)
+		}, processIsAlive, terminateGrace)
 	}
 	result, readFailed := executeAndVerify(plan, terminate, scan.memory, time.Sleep, readProcessSamples)
 

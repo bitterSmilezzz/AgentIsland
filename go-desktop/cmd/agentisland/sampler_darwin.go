@@ -38,6 +38,15 @@ static int processArgs(int pid, char *out, int outLen) {
 	return count;
 }
 
+// processState returns the kernel's status code for one pid, or -1 when the
+// process is gone. 0 means it exists and is running; SZOMB (5) means it exited and
+// is waiting to be collected.
+static int processState(int pid) {
+	struct proc_bsdinfo bsd;
+	if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, sizeof(bsd)) != sizeof(bsd)) { return -1; }
+	return bsd.pbi_status;
+}
+
 static int sampleProcesses(int *pids, unsigned long long *cpuNs, unsigned long long *memory, unsigned int *parents, unsigned long long *starts, int *zombies, char *names, char *paths, int cap, int nameLen, int pathLen) {
 	int count = proc_listallpids(NULL, 0);
 	if (count <= 0) { return -1; }
@@ -95,6 +104,49 @@ import (
 	"agentisland.local/core/trees"
 	"agentisland.local/desktop/internal/engine"
 )
+
+// zombiedStatus is the kernel's SZOMB (pbi_status 5): the process exited and its
+// parent has not collected it yet.
+const zombiedStatus = 5
+
+// processIsAlive answers the only question the cleanup code should ask of a pid:
+// is this process still running?
+//
+// It is deliberately not kill(pid, 0). A process that exited stays a zombie until
+// its parent collects it, and a zombie answers that probe with success -- so a
+// cleanup tool built on the raw call spends its grace window and a SIGKILL on a
+// process that is already dead, then reports "仍在运行" for a kill that in fact
+// worked. The sampler reads the same kernel field, so the CLI and the window cannot
+// disagree about whether a process is alive.
+func processIsAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	return aliveFromState(int(C.processState(C.int(pid))))
+}
+
+// aliveFromState is the rule itself, apart from the syscall that feeds it.
+//
+// Splitting it out is not cosmetic: a Go test file cannot use cgo ("use of cgo in
+// test ... not supported"), so a rule written inside the C call could only be
+// re-tested by calling the same C function, which proves nothing. As a pure
+// function it can be pinned directly, including the two answers macOS actually
+// gives for a process that already exited.
+func aliveFromState(state int) bool {
+	switch state {
+	case -1:
+		// On macOS proc_pidinfo answers -1 for a zombie: it can no longer describe
+		// the process. "Cannot classify" is not "alive" -- signalling it would be a
+		// guess, and treating it as running is exactly the raw kill(0) behaviour
+		// this function replaces.
+		return false
+	case zombiedStatus:
+		// SZOMB: exited, waiting to be collected. It holds no work and no session.
+		return false
+	default:
+		return true
+	}
+}
 
 type processObservation struct {
 	pid   int

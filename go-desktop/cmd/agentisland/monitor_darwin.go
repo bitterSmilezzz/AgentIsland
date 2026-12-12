@@ -172,9 +172,11 @@ func bindLiveMonitor(api *uiassets.API, agentHomePath string) {
 		if !cleaner.ProfileMatchesArgv(*profile, hit.Name, hit.Path, readProcessArgs(*pid)) {
 			return uiassets.TerminateReceipt{Reason: "进程与档案不匹配"}
 		}
-		alive := func(target int) bool { return syscall.Kill(target, 0) == nil }
-		cleaner.Terminate(*pid, func(target, signal int) error { return syscall.Kill(target, syscall.Signal(signal)) }, alive, 300*time.Millisecond)
-		if alive(*pid) {
+		cleaner.Terminate(*pid, func(target, signal int) error { return syscall.Kill(target, syscall.Signal(signal)) }, processIsAlive, 300*time.Millisecond)
+		// processIsAlive, not kill(pid, 0): a process that exited and has not been
+		// collected yet is a zombie, and the raw probe reports it as running -- so
+		// this receipt would claim a kill failed when it actually worked.
+		if processIsAlive(*pid) {
 			return uiassets.TerminateReceipt{Reason: "已发送终止信号，进程仍在运行"}
 		}
 		return uiassets.TerminateReceipt{Terminated: true, Reason: "已终止"}
