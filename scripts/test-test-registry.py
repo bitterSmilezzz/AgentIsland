@@ -25,6 +25,54 @@ REAL_SERVER_NAMES = ['TestUnauthorizedRejected', 'TestNonStreamingSuccess', 'Tes
 
 
 
+
+def unreached_packages(checks, root=None):
+    """Report test files whose package the command never names.
+
+    A -run pattern can name a test that lives in a package the command does not
+    pass to go test. The test then never runs at all, and the check reports
+    success while its declared file sits untouched. This is the sibling of
+    unselected_tests and needs its own rule: the pattern check passes because
+    the name matches, and the older rules pass because the file exists.
+
+    Only *_test.go files are judged. A declared testdata fixture or a spec
+    document is not runnable and carries no claim about package scope.
+
+    """
+    root = root or ROOT
+    errors = []
+    for cid, entry in checks.items():
+        command = entry.get('command') or []
+        if not command or command[0] != 'go' or 'test' not in command:
+            continue
+        module_root = '.'
+        if '-C' in command and command.index('-C') + 1 < len(command):
+            module_root = command[command.index('-C') + 1].rstrip('/')
+        packages = []
+        for part in command[command.index('test') + 1:]:
+            if not part.startswith('./'):
+                continue
+            packages.append(part.rstrip('/')[2:])
+        if any(package == '...' for package in packages):
+            continue
+        for path in entry.get('test_files') or []:
+            if not path.endswith('_test.go'):
+                continue
+            target = root / path
+            if not target.is_file():
+                continue
+            prefix = module_root + '/'
+            if not path.startswith(prefix):
+                errors.append(f'{cid}: {path} is outside the module {module_root} the command runs in')
+                continue
+            directory = path[len(prefix):].rsplit('/', 1)[0]
+            if directory not in packages:
+                names = ', '.join('./' + package + '/' for package in packages) or '(none)'
+                errors.append(f'{cid}: {path} lives in ./{directory}/, which the command never passes '
+                               f'(it runs {names})')
+    return errors
+
+
 def unselected_tests(checks, root=None):
     """Report declared tests that the check's own -run pattern never selects.
 
@@ -560,6 +608,58 @@ class RegistryTests(unittest.TestCase):
         #   - several -run flags are joined as alternatives, because go ORs them.
         errors = unselected_tests(self.registry['checks'])
         self.assertEqual(errors, [], 'a -run pattern must select every test it declares')
+
+    def test_go_test_commands_reach_every_declared_test_package(self):
+        # The sibling rules above check two things: the file exists, and its test
+        # names are selected by -run. Neither looks at whether the command passes
+        # that file's package to go test. A -run pattern can name a test perfectly
+        # and still never run it, because go test was pointed at a different
+        # directory.
+        #
+        # Found by scanning the registry right after the -run rule landed:
+        # gw13.bill declared go-core/gateway/projectbill_test.go and ran only
+        # ./cmd/agentisland-core/, so both of its project-billing tests were
+        # unreachable while the check reported success. gw15.cache had the same
+        # shape for the two config-package tests it had just been taught to name.
+        #
+        # Only *_test.go counts. A declared testdata fixture or a spec document is
+        # not runnable; it is a claim about inputs, not about package scope.
+        errors = unreached_packages(self.registry['checks'])
+        self.assertEqual(errors, [], 'a command must reach every package it declares tests in')
+
+    def test_the_package_rule_rejects_an_unreached_directory(self):
+        # Negative controls: the rule must report the shape that shipped, and it
+        # must stay quiet for the shapes that are legitimate.
+        #
+        # gw13.bill as it shipped: projectbill_test.go declared, command pointed
+        # at ./cmd/agentisland-core/ only.
+        # Built here rather than read back from the registry: the real entry is
+        # now fixed, so it would prove nothing.
+        entry = {'command': ['go', '-C', 'go-core', 'test', '-count=1', '-run', '^TestGatewayBill',
+                             './cmd/agentisland-core/'],
+                 'test_files': ['go-core/gateway/projectbill_test.go']}
+        reported = unreached_packages({'fixture.bill': entry})
+        self.assertEqual(len(reported), 1)
+        self.assertIn('go-core/gateway/projectbill_test.go', reported[0])
+        self.assertIn('never passes', reported[0])
+        # Fixing the package list must clear it.
+        entry['command'].insert(entry['command'].index('./cmd/agentisland-core/'), './gateway/')
+        self.assertEqual(unreached_packages({'fixture.bill': entry}), [])
+        # A testdata fixture carries no package claim: it may stay unreached.
+        entry = {'command': ['go', '-C', 'go-core', 'test', '-count=1', './gateway/'],
+                 'test_files': ['go-core/gateway/testdata/routing.json']}
+        self.assertEqual(unreached_packages({'fixture.data': entry}), [])
+        # ./... reaches everything, so nothing is reported.
+        entry = {'command': ['go', '-C', 'go-core', 'test', '-count=1', './...'],
+                 'test_files': ['go-core/gateway/projectbill_test.go']}
+        self.assertEqual(unreached_packages({'fixture.all': entry}), [])
+        # A file outside the module the command runs in is its own error, not a
+        # silent skip: the two module roots are not interchangeable.
+        entry = {'command': ['go', '-C', 'go-core', 'test', '-count=1', './gateway/'],
+                 'test_files': ['go-desktop/internal/engine/health_test.go']}
+        reported = unreached_packages({'fixture.modules': entry})
+        self.assertEqual(len(reported), 1)
+        self.assertIn('outside the module', reported[0])
 
     def test_the_selection_rule_rejects_the_shape_that_shipped(self):
         # Negative controls for the rule above: it has to reject the exact shape

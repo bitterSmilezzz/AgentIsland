@@ -3304,6 +3304,7 @@
         "-count=1",
         "-run",
         "(^TestGatewayBill)|^TestBillByProjectGroupsFrozenProject$|^TestBillByProjectUsesFrozenValue$",
+        "./gateway/",
         "./cmd/agentisland-core/"
       ],
       "host_os": [
@@ -3330,7 +3331,8 @@
         "2026-12-01 账单声明合计完整性：此前 Unpriced 只在每个令牌行内，文档层没有说明合计是短少的，一条带未标价请求的账单读起来仍是完整金额。",
         "顶层新增 complete / unpriced / interrupted。complete=false 表示「下面这个金额是下限，不是应付额」；unpriced 是文档级短少数（模型无档位或账本无用量记录）；interrupted 是只有 intent、上游可能已消耗却没有结果的尝试数——它单列而不并入 unpriced，因为「不知道花了多少」与「知道花了多少但没有价格」是两件事。",
         "行的 Unpriced 保留：哪一行短少仍要看得到。中断条目仍不参与定价。",
-        "变异：把 complete 恒为 true → TestGatewayBillPricesRecordedUsage 与 TestGatewayBillExcludesCacheAvoidedUsage 分别报出未计价/中断数不符。"
+        "变异：把 complete 恒为 true → TestGatewayBillPricesRecordedUsage 与 TestGatewayBillExcludesCacheAvoidedUsage 分别报出未计价/中断数不符。",
+        "包覆盖（2026-12-13）：本条声明的 go-core/gateway/projectbill_test.go 位于 ./gateway/，而命令只运行 ./cmd/agentisland-core/，两条项目计费用例因此整整没有被跑到（-run 模式写了名字也无用，因为 go test 没指向那个目录）。现补上 ./gateway/。"
       ]
     },
     "gw14.metrics": {
@@ -3482,6 +3484,7 @@
         "(^(TestCache|TestCacheKey|TestStoredUsage|TestCacheSavings))|^TestApplyConfigRefusesRoutingChanges$|^TestApplyConfigAcceptsUpstreamChange$|^TestApplyConfigRefusesUnresolvableCredential$|^TestRevisionTracksContentNotCounts$|^TestRevisionCarriesNoSecretValue$",
         "./gateway/",
         "./gateway/server/",
+        "./gateway/config/",
         "./cmd/agentisland-core/"
       ],
       "host_os": [
@@ -3520,7 +3523,8 @@
         "**热更新入口 `Server.ApplyConfig`**：此前只改 `s.cfg` 不重建 upstreams/policies/selector，会「报新配置、跑旧表」。现在重建上游表与令牌策略并失效缓存；**路由或成员变更明确拒绝**（`ErrRoutingRequiresRestart`），因为 selector 持有 rounds/issued/cooldowns/consecutive failures，重建会静默清掉刚挣到的健康窗口。",
         "**修 newSelector 未初始化 `now`**：cooldown/ cooled 都读 `sel.now()`，构造时留 nil 会 panic；`server.New` 另设了自己的时钟，所以只有直接调用 newSelector 才暴露。补 `TestNewSelectorIsUsableOnItsOwn`。",
         "用例：`TestRevisionTracksContentNotCounts`（六类变更 + 确定性）、`TestRevisionCarriesNoSecretValue`、`TestCacheIsInvalidatedByAConfigChange`、`TestApplyConfigRefusesRoutingChanges`、`TestApplyConfigAcceptsUpstreamChange`、`TestNewSelectorIsUsableOnItsOwn`。变异三条均变红（Describe 回落、路由变更被接受、now 留 nil）。",
-        "【跨检查项重叠】该文件整体归 sec02.redact（脱敏还原）；本检查项的 -run 只取其中与缓存还原相关的用例，故不重复声明，改在本说明里点明来源。"
+        "【跨检查项重叠】该文件整体归 sec02.redact（脱敏还原）；本检查项的 -run 只取其中与缓存还原相关的用例，故不重复声明，改在本说明里点明来源。",
+        "包覆盖（2026-12-13）：新补的 cache_validate_test.go 与 revision_test.go 位于 ./gateway/config/，命令原来只跑 ./gateway/ ./gateway/server/ ./cmd/agentisland-core/，两条用例名写进了 -run 却从未执行。现补上 ./gateway/config/。"
       ]
     },
     "task07.workspace": {
@@ -10484,6 +10488,18 @@
         "同一次运行的 Linux 核心库与 Windows job 均 success；本机 ci 回执 310/310 passed、指线一致；本机 test-automation-runner.py 连跑 3 次均通过（51 条用例），时序敏感的 test_sigint_writes_run_and_reclaims_grandchild 单跑 5 次均通过。",
         "用 gh run rerun --failed 重跑同一提交同一 job，macOS 转 success、三平台全成功。故判为负载敏感的偶发而非持续回归；本机同样代码与同样命令未复现。",
         "待做（下次复现时）：把远端 runner 上的单个用例名抓到证据里。现有签名表只能回答「红在哪一类失败上」（python_traceback），不回答「哪一条」，而把转录搬进证据会违反 test_output_never_published_even_on_failure。"
+      ]
+    },
+    {
+      "id": "BUG-110",
+      "title": "检查项声明的测试文件所在的包没被命令跑：两条检查项里 14 条用例从未执行",
+      "status": "closed",
+      "requirement": "AUTO-01",
+      "evidence": [
+        "2026-12-13 在收紧 -run 选择范围之后紧接着扫「test_files 是否落在命令所跑的包内」，发现两条真缺口。gw13.bill 声明 go-core/gateway/projectbill_test.go，命令却只跑 ./cmd/agentisland-core/，该文件里 TestBillByProjectGroupsFrozenProject 与 TestBillByProjectUsesFrozenValue 两条从加入起就没被执行过；gw15.cache 同样漏了 ./gateway/config/，cache_validate_test.go 与 revision_test.go 三条用例名写进了 -run 却从不执行。",
+        "这不是 -run 写错，而是 go test 根本没被指向那个目录：-run 模式匹配得再准也不会跨包执行。两条检查项在修复前都返回 0；修复后 gw13.bill 从 10 条用例变为 12 条（projectbill_test.go 的 12 条全部跑通），gw15.cache 从 28 条变为 36 条（config 包的三条出现）。",
+        "修法：新增纯函数 unreached_packages 与规则 test_go_test_commands_reach_every_declared_test_package。只判 *_test.go：声明的 testdata 夹具或规格文档不是可执行物，不带包范围主张；./... 视为覆盖全部；文件不在 -C 指定的模块根下单独报错，因为两个模块根不可互换。配套反向引擎用构造出的历史形态证明它会报、用 testdata 夹具 / ./... / 修好后的包列表证明它不误报，并现场验证把包移除后规则会把两条缺口原样再报出来。",
+        "不足：这只证明命令够得到那些包，不证明包内的每条用例都从断言层面守住了它声明的场景——那是各检查项自身的事。"
       ]
     }
   ],
