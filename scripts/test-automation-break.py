@@ -36,6 +36,35 @@ SNAPSHOT_FIXTURE_FILES = ("test-automation-snapshot.py", "automation/snapshot_sa
                            # "the snapshot check is broken" rather than "the copy is".
                            "automation/lesson_kind.py")
 
+
+def _local_imports(module: str) -> set[str]:
+    """Return the sibling modules ``module`` imports from the automation directory.
+
+    Only plain ``import name`` / ``from name import ...`` lines count: those are the
+    ones that must exist before anything can run. A relative or dotted import is
+    deliberately out of scope -- the fixture copies a flat directory, so a module
+    that is not flat could never be satisfied by a longer list anyway, and pretending
+    otherwise would hide the real problem.
+    """
+    import ast
+    tree = ast.parse((HERE / "automation" / module).read_text(encoding="utf-8"))
+    found: set[str] = set()
+    # Only module-level imports. A module imported inside a function runs long after
+    # the copy has to be importable, and demanding it here would make the list grow
+    # with every lazy import -- which is how a closure check stops meaning "this copy
+    # can start" and starts meaning "this file mentions that file".
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                name = alias.name.split(".", 1)[0]
+                if (HERE / "automation" / f"{name}.py").is_file():
+                    found.add(name)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            name = node.module.split(".", 1)[0]
+            if (HERE / "automation" / f"{name}.py").is_file():
+                found.add(name)
+    return found
+
 # A flaky failure inside `pipeline.py --profile ci` is invisible: the pipeline keeps no
 # child transcript (an existing rule, and a good one), so a red row says only
 # `returncode=1`. This suite already failed twice that way for reasons that could not be
@@ -486,6 +515,17 @@ class BreakTests(unittest.TestCase):
         own = Path(tempfile.mkdtemp(prefix=self.tmp_prefix))
         self.addCleanup(shutil.rmtree, own, True)
         self.assertEqual(self.temp_entries(), {own.name})
+
+    def test_isolated_copy_carries_the_whole_import_closure(self):
+        # The fixture list is maintained by hand while the modules it must carry are
+        # whatever pipeline imports today. That is exactly how a missing entry hides:
+        # the copy fails at import, the check under test returns 1, and the failure
+        # reads as "the snapshot check is broken" rather than "the copy is
+        # incomplete". Derive the closure instead of trusting the list.
+        listed = {name.split("automation/", 1)[1].removesuffix(".py")
+                  for name in SNAPSHOT_FIXTURE_FILES if name.startswith("automation/")}
+        missing = sorted(_local_imports("pipeline.py") - listed)
+        self.assertEqual(missing, [], f"the fixture list does not carry: {missing}")
 
     def test_isolated_copy_includes_tracked_ignored_files(self):
         (self.cwd / ".gitignore").write_text("HIDDEN-TRACKED.txt\n")
