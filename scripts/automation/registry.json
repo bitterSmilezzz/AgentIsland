@@ -10473,6 +10473,18 @@
         "修法：新增 test_go_run_pattern_selects_every_test_in_its_declared_files，把规则抽成纯函数 unselected_tests 并配一组反向引擎（用 gw02.readbounds 与 gw03.ingress 的真实形态证明它会报，用全覆盖模式证明它不会误报）。独占文件按真实用例名精确放宽；由多个检查项拆分场景共享的 5 个文件用 run_exempt_tests 逐条点名（而不是整文件放宽），未点名的仍需被选中。",
         "25 项改动后逐项实跑均通过，无一条因此变红。不足：此修只证明「每个已登记用例都会被选中」，不证明每条用例里的断言真的守住了它声明的场景。"
       ]
+    },
+    {
+      "id": "BUG-109",
+      "title": "automation.runner 在远端 macOS runner 上偶发失败：同一提交重跑即过，根因未定位",
+      "status": "open",
+      "requirement": "AUTO-01",
+      "evidence": [
+        "远端 run 49032288789（提交 e2d30823）的 macOS job 在「统一源码、浏览器及框架门禁」步骤失败：309 passed / 1 failed，failed_or_blocked 为 automation.runner，reason 只有 returncode=1:python_traceback（转录按既有契约不发布，故无法在远端看到具体断言）。",
+        "同一次运行的 Linux 核心库与 Windows job 均 success；本机 ci 回执 310/310 passed、指线一致；本机 test-automation-runner.py 连跑 3 次均通过（51 条用例），时序敏感的 test_sigint_writes_run_and_reclaims_grandchild 单跑 5 次均通过。",
+        "用 gh run rerun --failed 重跑同一提交同一 job，macOS 转 success、三平台全成功。故判为负载敏感的偶发而非持续回归；本机同样代码与同样命令未复现。",
+        "待做（下次复现时）：把远端 runner 上的单个用例名抓到证据里。现有签名表只能回答「红在哪一类失败上」（python_traceback），不回答「哪一条」，而把转录搬进证据会违反 test_output_never_published_even_on_failure。"
+      ]
     }
   ],
   "profile_counts": null
