@@ -17,6 +17,60 @@ BEGIN_MARK = '<!-- generated:requirement-check-mapping:begin -->'
 END_MARK = '<!-- generated:requirement-check-mapping:end -->'
 HOST_OS = 'windows' if sys.platform == 'win32' else sys.platform
 
+# The tests gw03.ingress deliberately leaves to gw11.stream / gw11.serve, listed
+# here so the exemption has a negative control that does not just read the field
+# back from the registry.
+REAL_STREAM_NAMES = ['TestStreamChatUpstreamToMessagesClient', 'TestStreamMessagesUpstreamToChatClient', 'TestStreamMessagesNativePassthrough', 'TestStreamWithoutTerminatorIsInterrupted', 'TestStreamUnconvertibleFrameEndsWithError']
+REAL_SERVER_NAMES = ['TestUnauthorizedRejected', 'TestNonStreamingSuccess', 'TestStreamingPassThroughAndDone', 'TestUpstreamErrorStatus', 'TestMalformedUpstreamJSON', 'TestJSONRedactionOnlyStrings', 'TestJSONRedactionRejectsInvalidBody', 'TestLedgerHasIntentAndResult', 'TestNewRejectsMissingLedgerOrResolver']
+
+
+
+def unselected_tests(checks, root=None):
+    """Report declared tests that the check's own -run pattern never selects.
+
+    Kept as a plain function rather than inline in the test method so the
+    negative controls below can call the same code. A rule asserted only by
+    'this list is empty' proves nothing about whether the rule can reject
+    anything; the sibling rule in this file had that shape and let twenty-five
+    checks ship with most of their declared tests unselected.
+
+    """
+    root = root or ROOT
+    errors = []
+    for cid, entry in checks.items():
+        command = entry.get('command') or []
+        if not command or command[0] != 'go' or 'test' not in command:
+            continue
+        patterns = []
+        for index, part in enumerate(command):
+            if part == '-run' and index + 1 < len(command):
+                patterns.append(command[index + 1])
+        if not patterns:
+            continue
+        for path in entry.get('test_files') or []:
+            target = root / path
+            if not target.is_file():
+                continue
+            corpus = target.read_text(encoding='utf-8')
+            names = [line.split('func ')[1].split('(')[0]
+                     for line in corpus.splitlines()
+                     if line.startswith('func Test') and not line.startswith('func TestMain')]
+            if not names:
+                continue
+            missed = [name for name in names
+                      if not any(re.search(pattern, name) for pattern in patterns)]
+            # A file can be declared by more than one check when the two split it
+            # by scenario (gw03.ingress owns the ingress half of stream_test.go,
+            # gw11.stream owns the translation half). Narrowing there is correct,
+            # so the exemption names the exact tests instead of relaxing the rule
+            # for the whole file: anything not named still has to be selected.
+            exempt = set(entry.get('run_exempt_tests') or [])
+            missed = [name for name in missed if name not in exempt]
+            if missed:
+                errors.append(f'{cid}: {path} declares {len(missed)} test(s) the -run pattern never selects: '
+                               f'{path}: {", ".join(missed[:4])}')
+    return errors
+
 
 def discover(root):
     scripts = root / 'scripts'
@@ -482,6 +536,80 @@ class RegistryTests(unittest.TestCase):
             if not found:
                 errors.append(cid + ': -run matches no test in any declared file')
         self.assertEqual(errors, [])
+
+    def test_go_run_pattern_selects_every_test_in_its_declared_files(self):
+        # The sibling rule above only says "the pattern matches something". That is
+        # too weak to be a guarantee: a check can select one test out of twenty and
+        # still pass it, so every assertion in the other nineteen is unattributed —
+        # delete them and the check that names the file stays green.
+        #
+        # This is not hypothetical. gw02.readbounds declared five new boundary tests
+        # while its command still ran -run ^TestGetJSON, so those five were pinned
+        # in name only; the independent review caught it by deleting them and
+        # watching the check pass. A scan of the registry found the same shape in
+        # twenty-five checks, including gw13.pricing (7 of 13 selected),
+        # task05.writeback (20 of 43) and gw03.ingress (2 of 18).
+        #
+        # Scope, deliberately narrow:
+        #   - only commands whose first word is go; node/python checks are out of
+        #     reach of this rule.
+        #   - only when a -run pattern exists at all. A command without -run runs
+        #     the whole package, which the sibling rule covers.
+        #   - TestMain is excluded: it is not a test, and it never matches -run.
+        #   - a file with no tests at all carries no claim, so it is skipped.
+        #   - several -run flags are joined as alternatives, because go ORs them.
+        errors = unselected_tests(self.registry['checks'])
+        self.assertEqual(errors, [], 'a -run pattern must select every test it declares')
+
+    def test_the_selection_rule_rejects_the_shape_that_shipped(self):
+        # Negative controls for the rule above: it has to reject the exact shape
+        # that shipped, and it has to keep accepting the shapes that are correct.
+        # Each case mutates a copy of the real registry entry and re-runs the same
+        # helper, so a rule that only looks plausible turns green here too.
+        # gw02.readbounds as it really shipped: five boundary tests declared, and a
+        # command that selected none of them. This is the exact case the rule was
+        # written for, so it must be reported.
+        entry = json.loads(json.dumps(self.registry['checks']['gw02.readbounds']))
+        entry['command'][entry['command'].index('-run') + 1] = '^TestGetJSON'
+        reported = unselected_tests({'gw02.readbounds': entry})
+        self.assertEqual(len(reported), 1)
+        self.assertIn('TestParseModelList', reported[0])
+        # A blanket-looking pattern that still misses whole files: it selects
+        # something, so the older sibling rule accepts it, and only the strict
+        # rule sees the gap.
+        # gw03.ingress as it shipped before the fix: two of eighteen selected.
+        # The exemption list is dropped here on purpose — the exemption is what
+        # lets the real check stay narrow, so the fixture must be the shape with
+        # no exemption at all, or it would only prove the exemption works.
+        entry = json.loads(json.dumps(self.registry['checks']['gw03.ingress']))
+        entry.pop('run_exempt_tests', None)
+        entry['command'][entry['command'].index('-run') + 1] = (
+            '^(TestStreamAcceptsOneByteUpstreamReads|TestOrdinaryIngressRejectsBodiesBeforeForwarding)$')
+        reported = unselected_tests({'gw03.ingress': entry})
+        self.assertTrue(reported, 'a pattern that selects one test must not be accepted for a file with more')
+        self.assertTrue(any('stream_test.go' in line for line in reported))
+        self.assertTrue(any('server_test.go' in line for line in reported))
+        # And with the exemption restored, the same entry must pass: the field is
+        # consulted, not decorative.
+        entry['run_exempt_tests'] = sorted(
+            name for line in [REAL_STREAM_NAMES, REAL_SERVER_NAMES] for name in line)
+        self.assertEqual(unselected_tests({'gw03.ingress': entry}), [])
+        # The accepting direction, on a file whose tests all match one pattern:
+        # nothing may be reported.
+        names = [line.split('func ')[1].split('(')[0]
+                 for line in (ROOT / 'go-core/provider/models_test.go').read_text(encoding='utf-8').splitlines()
+                 if line.startswith('func Test') and not line.startswith('func TestMain')]
+        self.assertTrue(names)
+        entry = {'command': ['go', '-C', 'go-core', 'test', '-count=1', '-run', '^Test', './provider/'],
+                 'test_files': ['go-core/provider/models_test.go']}
+        self.assertEqual(unselected_tests({'fixture.self': entry}), [])
+        # Same file, a pattern narrow enough to miss one: '^TestModel' catches
+        # three of four, so the rule must report the fourth. Without this the
+        # accepting case above would also pass for a rule that never reports.
+        entry['command'][entry['command'].index('-run') + 1] = '^TestModel'
+        reported = unselected_tests({'fixture.self': entry})
+        self.assertEqual(len(reported), 1)
+        self.assertIn('TestReadModelsClassifiesCredentialAndTransportFailures', reported[0])
 
     def test_package_wide_checks_name_a_package_that_has_tests(self):
         # The sibling rule above covers commands that filter with -run. A command

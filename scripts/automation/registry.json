@@ -2651,7 +2651,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestRedact|TestDetect|TestSeal|TestOpen|TestStreamNeverEmitsPartialEntity|TestReply|TestNested|TestCacheHitRestoresTheRedactedAnswer|TestCacheStoresTheRedactedAnswer|TestRestores|TestSealed|TestEarlierMapping|TestMapping|TestPolicyOff|TestCustomFormat|TestArchivedPlaceholders)",
+        "(^(TestRedact|TestDetect|TestSeal|TestOpen|TestStreamNeverEmitsPartialEntity|TestReply|TestNested|TestCacheHitRestoresTheRedactedAnswer|TestCacheStoresTheRedactedAnswer|TestRestores|TestSealed|TestEarlierMapping|TestMapping|TestPolicyOff|TestCustomFormat|TestArchivedPlaceholders))|^TestPhonePseudonymRoundTrip$|^TestIDCardChecksumGate$|^TestBankCardLuhn$|^TestUSCC$|^TestEmailAndIPv4$|^TestSecretMasked$|^TestDeterministicPlaceholders$|^TestPhoneBoundaryInsideLongNumber$|^TestNameIsContextGated$|^TestNoKeyIsARefusal$|^TestWrongKeyFailsClosed$|^TestAddIsIdempotentAndKeepsBothDirections$|^TestFingerprintNamesTheTableWithoutValues$|^TestOversizedSealedMappingIsRefused$|^TestRestoreDoesNotTouchFraming$|^TestRestoreLeavesNonJSONPayloadsAlone$|^TestRestoreSkipsUnredactedRequests$",
         "./redact/",
         "./gateway/redactstore/",
         "./gateway/server/"
@@ -2801,7 +2801,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestRequestID",
+        "(^TestRequestID)|^TestCacheHitDoesNotProduceAnUpstreamAttempt$",
         "./gateway/server/"
       ],
       "host_os": [
@@ -3193,7 +3193,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestTokenAllowsAndRefuses|TestUndeclaredBudgetIsNotZero|TestAddressPrefixDoesNotMatchNeighbours|TestParseExpiryAcceptsOnlyStatedForms)",
+        "(^(TestTokenAllowsAndRefuses|TestUndeclaredBudgetIsNotZero|TestAddressPrefixDoesNotMatchNeighbours|TestParseExpiryAcceptsOnlyStatedForms))|^TestWildcardModelListAdmitsAnyModel$",
         "./gateway/"
       ],
       "host_os": [
@@ -3225,7 +3225,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestTokenBudget",
+        "(^TestTokenBudget)|^TestTokenExpiryIsRefused$|^TestTokenFutureExpiryPasses$|^TestTokenModelScopeIsRefused$|^TestTokenAddressScopeIsRefused$",
         "./gateway/server/"
       ],
       "host_os": [
@@ -3256,7 +3256,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestPriceRefusesNegative|TestPriceHistory|TestPriceRounds|TestPriceOverflow|TestChargesOverflow|TestBillingBoundaries)",
+        "(^(TestPriceRefusesNegative|TestPriceHistory|TestPriceRounds|TestPriceOverflow|TestChargesOverflow|TestBillingBoundaries))|^TestPricingDoesNotChargeOneTokenTwice$|^TestPricingRoundsDown$|^TestReasoningIsBilledOnce$|^TestUnpricedModelIsListedNotZero$|^TestFallbackTierCoversEverything$|^TestPriceTableRefusals$|^TestBillGroupsByToken$|^TestEmptyPriceHistoryKeepsTheCurrentTable$|^TestBillRoundsOncePerGroupNotPerRequest$|^TestBillAccumulatesPerModelNotAcrossModels$|^TestPerMillionDoesNotOverflow$|^TestChargesAddSaturates$|^TestChargesAddKeepsNormalCounts$",
         "./gateway/"
       ],
       "host_os": [
@@ -3303,7 +3303,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestGatewayBill",
+        "(^TestGatewayBill)|^TestBillByProjectGroupsFrozenProject$|^TestBillByProjectUsesFrozenValue$",
         "./cmd/agentisland-core/"
       ],
       "host_os": [
@@ -3341,7 +3341,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestPercentile|TestInterruptedRequests|TestEmptyObservation|TestErrorClasses|TestSliding)",
+        "(^(TestPercentile|TestInterruptedRequests|TestEmptyObservation|TestErrorClasses|TestSliding))|^TestThresholdDirection$|^TestMinimumRequestsKeepsATinySampleQuiet$|^TestAlertDedupRaisesOncePerWindow$",
         "./gateway/"
       ],
       "host_os": [
@@ -3453,7 +3453,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestRemember|TestRecall|TestTopics|TestRefusal|TestCorrupt|TestMissing|TestSave|TestForget|TestSummary|TestMemory|TestEstimate|TestFit|TestDescribe)",
+        "(^(TestRemember|TestRecall|TestTopics|TestRefusal|TestCorrupt|TestMissing|TestSave|TestForget|TestSummary|TestMemory|TestEstimate|TestFit|TestDescribe))|^TestOversizedDocumentIsRefusedInBothDirections$",
         "./memory/",
         "./cmd/agentisland-core/"
       ],
@@ -3479,7 +3479,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestCache|TestCacheKey|TestStoredUsage|TestCacheSavings)",
+        "(^(TestCache|TestCacheKey|TestStoredUsage|TestCacheSavings))|^TestApplyConfigRefusesRoutingChanges$|^TestApplyConfigAcceptsUpstreamChange$|^TestApplyConfigRefusesUnresolvableCredential$|^TestRevisionTracksContentNotCounts$|^TestRevisionCarriesNoSecretValue$",
         "./gateway/",
         "./gateway/server/",
         "./cmd/agentisland-core/"
@@ -3605,7 +3605,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestAudit|TestAppendAudit|TestPublishWithAudit)",
+        "(^(TestAudit|TestAppendAudit|TestPublishWithAudit))|^TestStoreAuditNamesCredentialReferenceWithoutItsValue$|^TestStoreAuditNoChangeWritesNoRecord$|^TestStoreAuditRefusesInvalidConfig$",
         "./gateway/config/"
       ],
       "host_os": [
@@ -3703,7 +3703,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestConfig",
+        "(^TestConfig)|^TestReloadConfigAppliesAnUpstreamChange$|^TestReloadConfigKeepsOldConfigOnRefusal$|^TestReloadConfigRefusesAnInvalidFile$|^TestServeSignalsIncludesReload$",
         "./cmd/agentisland-core/"
       ],
       "host_os": [
@@ -3762,7 +3762,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestAlert|TestParseThresholdRoundTrips|TestParseThresholdRefusals|TestThresholdDirection|TestUnknownMetricHasNoCarrier|TestRemoveReleasesTheWindow|TestLockExcludesASecondRun|TestStaleLockRecovered|TestStaleLockIsRecovered|TestStaleLockRecoversAfterClockMovesBackwards)",
+        "(^(TestAlert|TestParseThresholdRoundTrips|TestParseThresholdRefusals|TestThresholdDirection|TestUnknownMetricHasNoCarrier|TestRemoveReleasesTheWindow|TestLockExcludesASecondRun|TestStaleLockRecovered|TestStaleLockIsRecovered|TestStaleLockRecoversAfterClockMovesBackwards))|^TestSaveAndLoadRoundTrip$|^TestFutureVersionIsRefusedWithoutChangingIt$|^TestSaveIsAtomicAndBounded$",
         "./gateway/",
         "./gateway/alertstate/",
         "./cmd/agentisland-core/"
@@ -3797,7 +3797,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestGatewayMetrics|TestUnmeasured|TestInterruptedIsNot|TestGaugeTimestamp|TestGatewayExport)",
+        "(^(TestGatewayMetrics|TestUnmeasured|TestInterruptedIsNot|TestGaugeTimestamp|TestGatewayExport))|^TestRequestCountGaugesAreOmittedWithoutThem$",
         "./otlp/",
         "./cmd/agentisland-core/"
       ],
@@ -3832,7 +3832,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestEndpoint|TestLookupEndpoint)",
+        "(^(TestEndpoint|TestLookupEndpoint))|^TestRerankAndTasksAreRegisteredAsUnserved$|^TestUndeclaredServiceRefusesRerankAndTasksByName$",
         "./gateway/",
         "./gateway/convert/",
         "./gateway/server/"
@@ -3916,7 +3916,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestRewrite|TestGovernanceRewrite)",
+        "(^(TestRewrite|TestGovernanceRewrite))|^TestGovernanceSkipStageKeepsTheRequestServed$",
         "./gateway/",
         "./gateway/server/"
       ],
@@ -4560,7 +4560,12 @@
       ],
       "command_env": {
         "NOT02_LATENCY_CONSISTENCY": "1"
-      }
+      },
+      "run_exempt_tests": [
+        "TestLatencyKeepsRankAndBound",
+        "TestLatencyVerdictAtTarget",
+        "TestNotifierRecordsOnlyNetworkAttemptLatency"
+      ]
     },
     "gw14.interrupted": {
       "command": [
@@ -4883,7 +4888,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestValidateRefusesAccountLabelThatCouldNotBeWritten$|^TestAccountLabelKeepsTheRecordWritable$",
+        "(^TestValidateRefusesAccountLabelThatCouldNotBeWritten$|^TestAccountLabelKeepsTheRecordWritable$)|^TestAccountLabelBoundCountsEncodedBytes$|^TestAccountLabelAloneCannotExceedTheRecord$",
         "./gateway/config/"
       ],
       "host_os": [
@@ -5147,7 +5152,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestSelectDesktopCommandPinsArgvRules)$",
+        "(^(TestSelectDesktopCommandPinsArgvRules)$)|^TestBuiltBinaryDispatchFromAColdBuild$",
         "./cmd/agentisland/"
       ],
       "host_os": [
@@ -5526,7 +5531,12 @@
       ],
       "command_env": {
         "NOT06_UPDATE_SEMANTICS_GATE": "1"
-      }
+      },
+      "run_exempt_tests": [
+        "TestFinishCheckRequiresAnActiveCheck",
+        "TestRestoreRefusesWhileAnOperationRuns",
+        "TestSessionStatusUsesTheWirePhaseNames"
+      ]
     },
     "gw10.credentialfiles": {
       "command": [
@@ -6060,7 +6070,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestBoardColumnOfDerives|^TestStatusMatchesColumn",
+        "(^TestBoardColumnOfDerives|^TestStatusMatchesColumn)|^TestBoardMoveProjectMovesTheTaskIntoTheGroup$|^TestBoardMoveProjectIsANoopWhenAlreadyInThatProject$|^TestBoardMoveProjectRefusesAMissingProject$",
         "./tasks/"
       ],
       "host_os": [
@@ -6661,7 +6671,12 @@
       ],
       "command_env": {
         "SUP04_SEPARATE_GATE": "1"
-      }
+      },
+      "run_exempt_tests": [
+        "TestHealthMatchesRustRules",
+        "TestHealthScoresSustainedGrowthButNotSteadyUsage",
+        "TestIsHungNeedsSustainedObservation"
+      ]
     },
     "sup04.continuous": {
       "command": [
@@ -6740,6 +6755,22 @@
         "另抽出回执用的文件声明集中到本条；多条命令共用同一文件，故用 command_env 变体标记（与 sup04.separate 同一形态）。",
         "过深 JSON 与具体拒绝分支仍未覆盖（2026-12-09 复核）：三条守卫对坏 body 都回同一个 400——解码器拒绝、模型名为空被拒、名字解析不到路由被拒。实测把 json.Unmarshal 的错误整个丢弃后，{\"model\":123} 仍经「空模型名」那道返回 400，用例不会红。因此本项只锁定「坏 body 不被转发且返回 400」这个状态，不声称锁定是哪一道守卫；过深 JSON 同理，没有可命中的变异。",
         "过深 JSON（2026-12-10 补）：表里加了一格 20000 层嵌套，断言「不被转发且答案是 400」。实测 Go 1.27.4 的解码器在这一层数报 exceeded max depth。这一格只能钉住『不转发』，钉不住『是哪道守卫拒的』：单独弱化解码错误仍经「空模型名」返回 400，两条同时弱化则由路由查找接手、答案变成 403（实测 got HTTP 403, want 400）。所以本条对过深 JSON 的结论是边界成立、守卫身份不成立，已写进用例注释。"
+      ],
+      "run_exempt_tests": [
+        "TestJSONRedactionOnlyStrings",
+        "TestJSONRedactionRejectsInvalidBody",
+        "TestLedgerHasIntentAndResult",
+        "TestMalformedUpstreamJSON",
+        "TestNewRejectsMissingLedgerOrResolver",
+        "TestNonStreamingSuccess",
+        "TestStreamChatUpstreamToMessagesClient",
+        "TestStreamMessagesNativePassthrough",
+        "TestStreamMessagesUpstreamToChatClient",
+        "TestStreamUnconvertibleFrameEndsWithError",
+        "TestStreamWithoutTerminatorIsInterrupted",
+        "TestStreamingPassThroughAndDone",
+        "TestUnauthorizedRejected",
+        "TestUpstreamErrorStatus"
       ]
     },
     "task01.crud": {
@@ -6907,7 +6938,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestLease|^TestRenewIsMonotonic|^TestExpiry",
+        "(^TestLease|^TestRenewIsMonotonic|^TestExpiry)|^TestUpdateRecordsTheCurrentStageAndProcess$",
         "./managedrun/"
       ],
       "host_os": [
@@ -8381,7 +8412,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestRefreshReplacesInsteadOfMergingAndStaysWarm|TestRefreshIfNeededAnswersWithoutRescanningAYoungCache|TestScanBundlesStaysSilentAboutThingsItCouldNotRead)$",
+        "(^(TestRefreshReplacesInsteadOfMergingAndStaysWarm|TestRefreshIfNeededAnswersWithoutRescanningAYoungCache|TestScanBundlesStaysSilentAboutThingsItCouldNotRead)$)|^TestRefreshIfNeededRescansWhenTheStampIsInTheFuture$",
         "./installed/"
       ],
       "host_os": [
@@ -8500,7 +8531,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestSegment",
+        "(TestSegment)|^TestRecoverDoesNotClaimAQuarantineItCouldNotPerform$|^TestDeletePlanMarksFullyCoveredSegmentsRemovable$|^TestDeletePlanRetainsSegmentsItDoesNotFullyCover$|^TestDeletePlanRefusesWithoutCommittedHistory$|^TestDeletePlanRefusesAnEmptyTargetSet$|^TestDeletePlanStopsOnTamperedBytes$|^TestBackupManifestListsOnlyCommittedSegments$|^TestBackupManifestRefusesWithoutCommittedHistory$|^TestBackupManifestDriftIsDetected$|^TestBackupManifestSkipsTombstonedSegments$|^TestDeletePlanNeverPlansFromUnverifiedBytes$|^TestRunGateSerialisesInProcessCallers$|^TestRunGateIsReleasedSoASecondWriteCanProceed$|^TestRunGateHoldsTheLockInAnotherProcess$|^TestRunGateRecordsWhatASecondFdGets$|^TestProjectKeyCreateIsCreateOnly$|^TestProjectKeyMissingIsNotReCreated$|^TestProjectKeyRejectsInvalidProjectIDs$|^TestProjectKeyRejectsAKeyOfTheWrongLength$|^TestProjectKeyDeleteReportsMissingSeparately$|^TestProjectKeyServiceNameIsItsOwn$|^TestKeyStoreErrorCodesAreStable$|^TestProjectKeyStoreRefusesWithoutANativeKeychain$",
         "./managedrun/"
       ],
       "host_os": [
@@ -8637,7 +8668,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestPlan|TestOnlySignal|TestObserveSessionActivityBounds|TestObserveSessionActivityStops|TestTerminateEscalatesAgainstAReal|TestATargetThatExitedIsNot",
+        "TestPlan|TestOnlySignal|TestObserveSessionActivityBounds|TestObserveSessionActivityStops|TestTerminateEscalatesAgainstAReal|TestATargetThatExitedIsNot|^TestExecuteSignalsOnlyTheStepsThatPermitIt$|^TestExecuteOnAnAllRefusalPlanTouchesNothing$|^TestVerifySeparatesConfirmedExitFromStillRunning$|^TestVerifySkipsPidsBelowTheTargetFloor$|^TestSignalledStepsMatchesThePlanRefusals$|^TestSelfAndAncestorsIsNeverEmptyAndStaysBounded$|^TestObservationPlanNeverInventsAWindowOrASingleSample$|^TestHungObserverNeedsTheWholeWindow$|^TestHungObserverUsesTheThresholdAndTheWholeFleet$|^TestHungObserverDoesNotCountAMissingReadingAsZero$|^TestHungObserverDropsTheWindowAcrossAGapAndAClockRewind$|^TestHungReasonNamesWhichUnknownItIs$",
         "-run",
         "TestExecute|TestVerify|TestSignalled",
         "-run",
@@ -10429,6 +10460,18 @@
         "远端实测（2026-12-12）：run 48999746102 的 Linux 核心库 job failure，唯一失败用例是 TestRunGateSerialisesInProcessCallers，导致 agentisland.local/core/managedrun 整包 FAIL。本机同一用例 -count=20 连续通过，故这是负载敏感而非平台缺陷。根因：原用例先启动 goroutine 再等 150ms，然后断言「第二个调用者不该返回」。它无法区分「锁把它挡住了」与「goroutine 根本还没被调度」——在 CPU 紧张的 runner 上，150ms 内没拿到锁是必然的，用例因此把正确实现判成失败。修法：第二调用者先 close(started) 宣告「我开始试了」，再申请锁；断言改为「释放前不得获取、释放后必须获取」。",
         "前一半仍是有界窗口（仅作负例），真正确定的是后一半——一个让两个调用者同时进入的实现必然在这一步失败。",
         "同一轮还查清了一件事并写进用例注释：这条用例并不能证明进程内表在起作用。flock 对同一文件再次 LOCK_EX 也会拒绝，把 runDirGates 的 gate.Lock() 整个删掉，用例仍然通过（2026-12-12 变异实测）。该表的作用是让次序显式且不依赖平台行为，在行为上没有可观测差异——所以不能把它当成「进程内锁已被验证」。"
+      ]
+    },
+    {
+      "id": "BUG-108",
+      "title": "检查项的 -run 只选中登记文件里一部分用例：删掉其余用例，该检查项仍绿",
+      "status": "closed",
+      "requirement": "AUTO-01",
+      "evidence": [
+        "2026-12-13 独立审查在 gw02.readbounds 上首次发现：该检查项声明了五条新用例，命令却仍是 -run ^TestGetJSON，五条一条都不在其中；实测删掉它们，该检查项仍返回 0。",
+        "同一形态扫全部登记后共 25 条检查项不合格，包括 gw13.pricing（13 条只选中 6）、task05.writeback（20/43）、gw03.ingress（2/18）、sec02.redact（16/33）。原因是旧规则 test_go_run_pattern_names_at_least_one_declared_test 只要求「命中至少一条」，那些未被选中的断言就没有任何检查项对负责。",
+        "修法：新增 test_go_run_pattern_selects_every_test_in_its_declared_files，把规则抽成纯函数 unselected_tests 并配一组反向引擎（用 gw02.readbounds 与 gw03.ingress 的真实形态证明它会报，用全覆盖模式证明它不会误报）。独占文件按真实用例名精确放宽；由多个检查项拆分场景共享的 5 个文件用 run_exempt_tests 逐条点名（而不是整文件放宽），未点名的仍需被选中。",
+        "25 项改动后逐项实跑均通过，无一条因此变红。不足：此修只证明「每个已登记用例都会被选中」，不证明每条用例里的断言真的守住了它声明的场景。"
       ]
     }
   ],
