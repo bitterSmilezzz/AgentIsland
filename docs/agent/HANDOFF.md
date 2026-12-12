@@ -16,7 +16,7 @@
 | 主线 | **Go**（[ADR 0046](../adr/0046-go-rewrite-migration.md)）；Rust/Tauri 已归档到分支 `archive/rust-final-2026-11-29` |
 | 最近的改动 | **已全部推送**：远端 HEAD 是 `30985df7`，`origin/main..HEAD` 为 0。2026-12-12 那一轮把 check/clean 从「只读入口」补成了可验证的判据链（异常分类、僵尸感知、终止计划、执行与复核、持续观测、会话证据覆盖 9 个档案），并修掉四处会在真机上误导用户的缺陷：清理回执把僵尸报成「仍在运行」、终止按钮比对 2 秒前的旧快照、clean 空结果把「只查了一类」说成「没有异常」、check 的两条路径各自只报一半。每一处都带可编译变异，各自命中具体断言。**远端回执见下一行**，不再是「只有本机回执」。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
-| 远端与本机回执 | 远端：`30985df7` 的 [GitHub Actions run 48993790415](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/48993790415) **三个 job 全部 success**（Linux 核心库 / macOS / Windows）。本机：同一提交 `ci` 308/308、`failed_or_blocked` 为空、源码指纹前后一致。此前 67 个提交在此次推送前**只有本机回执**，这一轮起两者都有。 |
+| 远端与本机回执 | 远端最新 [run 49002501363](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/49002501363)（`44366d2e`）**三平台全部 success**（macOS / Windows / Linux 核心库）。本机同一提交链 `ci` 308/308、`failed_or_blocked` 为空、源码指纹前后一致。此前 67 个提交只有本机回执，2026-12-12 起两者都有。**两次远端失败已如实记录**：`pkg01.dist` 在 macOS runner 上同一代码基一次过、一次不过（BUG-106，open，失败输出被 `set -e` 截空，已加第一步诊断）；Linux 的 RunGate 用例误报（BUG-107，closed，已修为不依赖调度时序）。 |
 | 需求 | 45 条，已完成 6、部分完成 36、未开始 3。 |
 | 检查项 | 314 条。`fast` 288、`ci` 308。 |
 | 未修 bug | BUG-020、BUG-033、BUG-038、BUG-040。BUG-033 是按明文约定保留编号的 resolved 项；BUG-038、BUG-040 属 Windows，当前阶段延期；BUG-020 需与宿主 build 匹配的 macOS 来宾。 |
