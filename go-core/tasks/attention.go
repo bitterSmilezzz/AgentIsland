@@ -137,6 +137,14 @@ func Summarize(data Data) AttentionSummary {
 		}
 		items = append(items, entry{priority: priority, updated: task.UpdatedMS, taskID: task.ID, item: item})
 	}
+	// Ordering is priority first, then "who changed most recently", where
+	// "recently" is the wall clock each write recorded. That clock is the caller's:
+	// a system sleep that jumps time forward, or a user who sets it back, makes
+	// UpdatedMS lie about which change came later. This package has no monotonic
+	// sequence of its own, so it sorts what it was given rather than inventing an
+	// order it cannot prove. The gap is recorded in docs/spec/待决项对照.md (SUP-02):
+	// introducing a sequence means deciding who increments it, where it lives, and
+	// how it continues across restarts -- a decision, not a fix to make here.
 	sort.Slice(items, func(a, b int) bool {
 		left := items[a]
 		right := items[b]

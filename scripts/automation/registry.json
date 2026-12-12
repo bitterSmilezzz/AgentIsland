@@ -126,10 +126,11 @@
         "sup02.confirmreplay",
         "sup02.sourceexpiry",
         "sup02.staleui",
-        "sup02.gateexpiry"
+        "sup02.gateexpiry",
+        "sup02.attentionorder"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；旧运行上未处理事项的作废已由 sup02.gateexpiry 覆盖观测路径上真正可达的那半（2026-12-10）：同运再来一个关口时先前那个标记为 expired 而非删除，两处变异各报出具体断言。startNew 分支里「开新运行时作废旧运行开放关口」那段是重叠防线：连人工路径都构造不出「旧运行已 finished 且仍挂 open 关口」这个前提，因为每次 recordProgress 都先按 runID 把 open 关口置 expired。实测结论写在用例注释里，不为一处造夹具。过期与未知的分开表达已由 sup02.sourceexpiry 覆盖（2026-12-09）：未发布样本报「不可用」、已发布样本里找不到会话报「已过期」、空样本仍可读，五处变异各被具体断言拒绝；LinkSource 原先返回结构化 Error 却不带 sentinel 这一不一致（BUG-073）已修：Error 增加未导出 cause 与 Unwrap，两条路径共用同一谓词，JSON 契约不变，三处变异各被具体断言拒绝。会话过期后在界面上的读数已由 sup02.staleui 覆盖（2026-12-10）：真实 Chromium 里把会话文件删掉让目录来源真的被拒，断言两句失败提示必须分开、被拒的按钮保持禁用；两处变异各被具体断言拒绝。 矩阵里还挂着「睡眠/时钟回拨」一格，2026-12-10 核实为真缺口且不是缺夹具：待处理概览按 UpdatedMS 从新到旧排，而 UpdatedMS 是调用方传入的墙钟，tasks 包内没有单调序号；睡眠后系统时间跳到未来、用户改时间往回跳，都会让「谁更新」失真。把现状钉成断言等于给偏差盖章，故未写判据。 待做：时钟回拨下的排序口径（一条决策：按墙钟还是引入单调序号）。",
+      "coverage_note": "partial — Go 主线两项门禁覆盖核心判据：sup02.actions（21 条断言）测 app/ui/js/agent-actions.js 的 agentNextStep/healthReason/canTerminateAgent——待确认必须指向对应会话、无对应会话时降级为「打开工具」、缺观测不当作可行动故障、内存增长改由结构化 memory_growth 字段驱动（BUG-032 修复后不再按中文措辞匹配，那条分支曾永远不可达）；sup02.firstsnap（14 条断言）测首帧快照的渲染路径。需求四项的落地方式不同：新确认不漏与同事件不重报由通知账本的身份去重（events 包 q.identities，重复事件静默丢弃并计入 duplicates）覆盖；弱信号不冒充明确完成由会话观测状态分级（status 只取观测到的值，未观测不给完成结论）；过期与未知各自独立表达，不合并成同一种「不可用」。Rust 侧 sup02.actions、sup02.firstsnap 两个 id 与本需求同名，Go 侧仍在用，不是缺口。 独立确认重放已由 sup02.confirmreplay 覆盖（2026-12-09）：不同指纹的两次确认各自落地、同指纹不同来源必须分开、同一来源同指纹才是重放，四处变异各被具体断言拒绝；旧运行上未处理事项的作废已由 sup02.gateexpiry 覆盖观测路径上真正可达的那半（2026-12-10）：同运再来一个关口时先前那个标记为 expired 而非删除，两处变异各报出具体断言。startNew 分支里「开新运行时作废旧运行开放关口」那段是重叠防线：连人工路径都构造不出「旧运行已 finished 且仍挂 open 关口」这个前提，因为每次 recordProgress 都先按 runID 把 open 关口置 expired。实测结论写在用例注释里，不为一处造夹具。过期与未知的分开表达已由 sup02.sourceexpiry 覆盖（2026-12-09）：未发布样本报「不可用」、已发布样本里找不到会话报「已过期」、空样本仍可读，五处变异各被具体断言拒绝；LinkSource 原先返回结构化 Error 却不带 sentinel 这一不一致（BUG-073）已修：Error 增加未导出 cause 与 Unwrap，两条路径共用同一谓词，JSON 契约不变，三处变异各被具体断言拒绝。会话过期后在界面上的读数已由 sup02.staleui 覆盖（2026-12-10）：真实 Chromium 里把会话文件删掉让目录来源真的被拒，断言两句失败提示必须分开、被拒的按钮保持禁用；两处变异各被具体断言拒绝。 矩阵里还挂着「睡眠/时钟回拨」一格，2026-12-10 核实为真缺口且不是缺夹具：待处理概览按 UpdatedMS 从新到旧排，而 UpdatedMS 是调用方传入的墙钟，tasks 包内没有单调序号；睡眠后系统时间跳到未来、用户改时间往回跳，都会让「谁更新」失真。把现状钉成断言等于给偏差盖章，故未写判据。 排序依据已钉住现状（sup02.attentionorder，2026-12-13）：按记录时间倒序、回拨后不自作修正、优先级先于新近。此前写「把现状钉成断言等于给偏差盖章，故未写判据」——那句话把两件事混了：钉住「按记录值排序」不是声称它准，而是让后来的人改不掉它而不说明。排序键仍是调用方传入的墙钟，本包没有单调序号；引入序号要先定谁递增、存哪里、跨重启如何续。 待做：时钟回拨下的排序口径（一条决策：按墙钟还是引入单调序号）。",
       "status": "partial"
     },
     "SUP-03": {
@@ -8926,6 +8927,35 @@
         "这条缺口已登记为待决项（docs/spec/待决项对照.md 第九节）：归档的 clean 与 check 共用 scan_anomalies，会把引擎的 is_hung 三态喂给 classify_process，所以「持续高负载」在归档里是可批量清理的对象；Go 侧 scanProcesses 从不传 Hung，故恒不产出。空着是有意的——单拍的高 CPU 只是一个瞬间读数，拿它批量杀进程等于把一次尖峰当成故障。要接它属产品决策：接上之后不带位置参数的 clean 会批量终止高 CPU 进程，而误杀一个只是算得久的进程，用户看到的是「任务被莫名其妙中断」。三个方案与代价写在第九节，标注推荐 A（维持只清孤儿）。",
         "2026-12-12 定案（用户明确选择 A）：clean 只清孤儿，AnomalyHung 不进入清理判据；持续高负载只经 check --observe 报告，人工判断后按 pid 点名 clean <pid>。这不是「暂时没做」而是有意不做——接上等于让批量路径可能误杀一个只是算得久的进程。若将来要改需重新拍板，并同时定窗口、阈值来源与 6 个未声明 CPUFloor 的档案怎么处理。"
       ]
+    },
+    "sup02.attentionorder": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSummarizeOrdersByTheRecordedClockNewestFirst|^TestSummarizeDoesNotCorrectAClockThatWentBackwards|^TestSummarizePutsPriorityBeforeRecency",
+        "./tasks/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tasks/attention_clock_test.go"
+      ],
+      "source": [
+        "SUP-02 的「睡眠/时钟回拨」一格此前只被论证记录、没有任何断言（2026-12-13）：待处理概览按 tasks/attention.go 的 sort 排，键是 priority 再 UpdatedMS，而 UpdatedMS 是每个写入口传入的墙钟；args 回拨后新动的任务时间戳更小，排序把它排到后面。此前写法是「把现状钉成断言等于给偏差盖章，故未写判据」——那句话把两件事混成一件：钉住「按记录值排序」并不等于声称它准，恰恰是为了让后来者改不掉它而不说明。",
+        "现在钉三条：按记录时间倒序（较大 stamp 在前）；回拨后顺序仍按记录值走、不自行修正；优先级先于新近（一个更早的 plan_approval 必须压过更新的等待项）。第三条顺带纠正了一个容易写错的假设——没有关口时 waiting=4、failed=5，所以「失败优先」并不成立；那条改成用真实关口比。",
+        "注释写进 attention.go：排序键是调用方的墙钟，本包没有单调序号，所以「按给它的值排」是刻意行为；引入序号要先定谁递增、存哪里、跨重启如何续，属待决项对照 SUP-02 那条决策，不是在这里顺手改的。",
+        "变异 2/2 被拒：倒序翻转命中 attention_clock_test.go:36（first = \"older\"）；忽略优先级命中 :72（plain 压过了 approval）。",
+        "边界：本项证明的是「当前按记录值排序且不假装准确」，不证明排序在回拨下正确——那需要单调序号，仍待决策。"
+      ]
     }
   },
   "agents": {
@@ -9236,7 +9266,8 @@
       "gw09.alive",
       "gw09.terminaterefusal",
       "gw09.checkmerge",
-      "gw09.cleanempty"
+      "gw09.cleanempty",
+      "sup02.attentionorder"
     ],
     "browser": [
       "not01.latencyui",
@@ -9560,7 +9591,8 @@
       "gw09.alive",
       "gw09.terminaterefusal",
       "gw09.checkmerge",
-      "gw09.cleanempty"
+      "gw09.cleanempty",
+      "sup02.attentionorder"
     ],
     "client": [
       "task04.claudeplanclient"
