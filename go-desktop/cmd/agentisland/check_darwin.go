@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -122,17 +123,43 @@ func runCheck(args []string) int {
 	}
 	roots := sessionRoots(*codexHome, *agentHome)
 	scan := scanProcesses(samples, agents.BuiltinProfiles(), roots, now, readProcessArgs)
-	if *observe {
-		return reportWithObservation(scan, roots, *settingsDir)
+	reportCheck(os.Stdout, scan, roots, *observe, func() {
+		reportWithObservation(scan, roots, *settingsDir)
+	})
+	return 0
+}
+
+// reportCheck prints what one scan found.
+//
+// The orphan half always prints. --observe adds the sustained-load half rather than
+// replacing it: the archive's check produced both classes from one scan, and
+// splitting them made a run that says "持续高负载" read as if it had also looked for
+// orphans -- it had not.
+//
+// The observation half is a callback so this sequence can be exercised without
+// waiting out a real window, and so "does --observe still report orphans" becomes
+// an assertion about behaviour rather than about the source text.
+func reportCheck(w io.Writer, scan procScan, roots map[string][]string, observe bool, observeHalf func()) {
+	reportOrphans(w, scan)
+	fmt.Fprintf(w, "会话静默检查覆盖 %d 个档案的本地会话目录%s。未列出会话目录的档案状态未知，不据此判定孤儿。\n", len(roots), coveredAgentList(roots))
+	if observe {
+		observeHalf()
+		return
 	}
+	fmt.Fprintln(w, "单次采样未评估持续高负载，需要它请加 --observe。")
+}
+
+// reportOrphans prints the orphan half. It is one function so the default run and
+// the --observe run cannot describe the same scan differently -- and it writes to
+// the writer it is given, so what a user reads can be asserted directly.
+func reportOrphans(w io.Writer, scan procScan) {
 	if len(scan.anomalies) == 0 {
-		fmt.Println("本次扫描未发现疑似孤儿进程。")
+		fmt.Fprintln(w, "本次扫描未发现疑似孤儿进程。")
+		return
 	}
 	for _, anomaly := range scan.anomalies {
-		fmt.Printf("%s · PID %d · %s\n", anomaly.AgentName, anomaly.PID, "疑似"+anomaly.Type.Label())
+		fmt.Fprintf(w, "%s · PID %d · %s\n", anomaly.AgentName, anomaly.PID, "疑似"+anomaly.Type.Label())
 	}
-	fmt.Printf("会话静默检查覆盖 %d 个档案的本地会话目录%s。未列出会话目录的档案状态未知，不据此判定孤儿。单次采样未评估持续高负载，需要它请加 --observe。\n", len(roots), coveredAgentList(roots))
-	return 0
 }
 
 // coveredAgentList names the agents whose sessions were actually observed, sorted
