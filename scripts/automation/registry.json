@@ -3510,29 +3510,7 @@
         "go-core/gateway/config/cache_validate_test.go",
         "go-core/gateway/config/revision_test.go"
       ],
-      "source": [
-        "2026-11-30 GW-15 首片：精确答案缓存。键 = 上游 + 模型 + 协议 + 「真正要发往上游的字节」摘要；令牌不进键（同一问题同一答案，进键只会碎片化缓存而不隐藏任何东西）。",
-        "精确就是精确：不做相似匹配、不做正文归一化。语义缓存是另一个特性、另一种失败模式（近似命中会给错答案），本片明确不模拟。",
-        "失效靠配置修订：条目记录写入时的修订，命中时修订不同即拒绝（CacheWrongRevision）。同一字节在配置变更后可能路由到别处，返回旧答案是错的。",
-        "有界：条目上限（超出淘汰最旧，按插入而非按使用——LRU 是调优决策，本片不做）与应答字节上限（超限拒存而不是存了再被淘汰）。关闭时每次查找都未命中且不存。",
-        "入口行为：命中直接返回并标 X-AgentIsland-Cache: hit，不再请求上游；流式永不走缓存（流的价值是帧的到达顺序，存下来就不是它）；X-AgentIsland-No-Cache: 1 可绕过。",
-        "一个必须修的顺序问题：缓存查询最初写在写 intent 之后，命中时留下一条没有 result 的孤儿 intent（账本读成 interrupted）。已把脱敏与缓存查询提到写 intent 之前，命中只留一条记录。",
-        "变异验证（隔离副本六条，均实测变红）：键忽略上游、修订不参与命中、关了照样存取、条目上限失效、入口不查缓存、流式也进缓存。其中「流式也进缓存」第一次逃逸：流路径本就不产生可缓存应答，单看「未存」区分不出条件；改为用流式请求体本身做种、断言流不得被缓存应答后才变红。",
-        "2026-11-30 同片续：缓存节省统计。缓存条目现在连同该答案抓取时的用量一起存（\"Usage\"），命中时把这份用量写进账本记录。原先命中记录不带用量，「省了多少」只能从回复字节里猜，算不出可核实的结果。",
-        "节省量从账本算而不是从内存计数器算：计数器随进程重启归零，每次重启都会报「没有节省」。账本才是实际发生过的记录。",
-        "「未测量」不折成 0：某些答案本身不带 usage，这类命中单独计入 unrecorded_hits，避免一个残缺合计看起来像完整结果。拒绝与中断的请求不计入 miss——它们根本没得到答案，把它们算进去会让命中率随「被截断多少」浮动。",
-        "哨兵口径统一：命中记录的 upstream 固定为 gateway.CacheUpstreamSentinel，服务端与统计共用同一个常量，避免两处字面量漂移。",
-        "新增 gateway cache stats 子命令：hits/misses/measured/hit_rate/avoided_usage/unrecorded_hits；无记录时报 measured=false 且不打印 hit_rate，而不是 0%。读账本用只读入口 ReadEntries，查不存在的 state-dir 不会创建目录。",
-        "变异验证（隔离副本八条，均实测变红）：哨兵不匹配、未记录用量也算进合计、中断计入 miss、条目用量按引用存（调用方改 map 会污染条目）、读取不校验修订、命中不记用量、无记录也打印 0% 命中率、只读入口退回 Reconcile 并建目录。",
-        "未做：语义缓存、多模态端点（images/audio/embeddings/rerank/tasks）、Redis 等外部缓存后端、按金额折算节省（需要价格表与命中用量一起算，属于账单域）。",
-        "**启用但零上限的缓存被拒绝**：`cache.enabled: true` 配 `max_entries: 0` 此前通过校验，而实现在 MaxEntries<=0 时一条都不存——操作者以为开了缓存，缓存从不生效。现在启用时要求 max_entries > 0，禁用时仍允许 0。用例覆盖零/负上限被拒、正数可用（并真存一条）、禁用零上限放行、负的答复上限被拒。变异两条各命中对应子用例。",
-        "**缓存修订号改用整份配置的指纹**：`cacheRevision` 原先用 `config.Describe`，而 Describe 只统计 upstreams/tokens/routes 的**个数**——换上游 URL、换路由策略时标签不变，缓存继续返回旧配置下算出的答案。新增 `config.Revision`（对 `Encode(cfg)` 取 sha256），覆盖 upstream URL、凭据引用、路由策略、令牌项目、币种、价格六类变更；指纹是摘要，不携带凭据值。",
-        "**热更新入口 `Server.ApplyConfig`**：此前只改 `s.cfg` 不重建 upstreams/policies/selector，会「报新配置、跑旧表」。现在重建上游表与令牌策略并失效缓存；**路由或成员变更明确拒绝**（`ErrRoutingRequiresRestart`），因为 selector 持有 rounds/issued/cooldowns/consecutive failures，重建会静默清掉刚挣到的健康窗口。",
-        "**修 newSelector 未初始化 `now`**：cooldown/ cooled 都读 `sel.now()`，构造时留 nil 会 panic；`server.New` 另设了自己的时钟，所以只有直接调用 newSelector 才暴露。补 `TestNewSelectorIsUsableOnItsOwn`。",
-        "用例：`TestRevisionTracksContentNotCounts`（六类变更 + 确定性）、`TestRevisionCarriesNoSecretValue`、`TestCacheIsInvalidatedByAConfigChange`、`TestApplyConfigRefusesRoutingChanges`、`TestApplyConfigAcceptsUpstreamChange`、`TestNewSelectorIsUsableOnItsOwn`。变异三条均变红（Describe 回落、路由变更被接受、now 留 nil）。",
-        "【跨检查项重叠】该文件整体归 sec02.redact（脱敏还原）；本检查项的 -run 只取其中与缓存还原相关的用例，故不重复声明，改在本说明里点明来源。",
-        "包覆盖（2026-12-13）：新补的 cache_validate_test.go 与 revision_test.go 位于 ./gateway/config/，命令原来只跑 ./gateway/ ./gateway/server/ ./cmd/agentisland-core/，两条用例名写进了 -run 却从未执行。现补上 ./gateway/config/。"
-      ]
+      "source": "精确答案缓存（2026-11-30 GW-15 首片起，逐片补到当前形态）：键 = 上游 + 模型 + 协议 + 真正发往上游的字节摘要，令牌不进键；不做相似匹配与正文归一化（语义缓存是另一种失败模式）。失效靠配置修订——条目记录写入时的修订，命中时不同即拒；修订号用整份配置的 sha256 指纹（原用 config.Describe 只统计个数，换上游 URL 或路由策略时标签不变，缓存会继续返回旧配置下算出的答案）。有界：条目上限按插入淘汰最旧，答复字节超限拒存而不是存了再被淘汰；流式永不走缓存。 节省量从账本算而不是内存计数器（计数器随进程重启归零，每次重启都会报「没有节省」）；不带 usage 的命中单列 unrecorded_hits 而不折成 0；拒绝与中断不计入 miss，否则命中率会随「被截断多少」浮动；命中记录的 upstream 固定为 gateway.CacheUpstreamSentinel。gateway cache stats 无记录时报 measured=false 且不打印 0%。 三处修补：缓存查询原来在写 intent 之后，命中会留下没有 result 的孤儿 intent（账本读成 interrupted），已提到写 intent 之前；cache.enabled 配 max_entries: 0 此前通过校验却一条都不存，现在启用要求 > 0；Server.ApplyConfig 原来只改 s.cfg 不重建 upstreams/policies/selector，现在重建并失效缓存，路由或成员变更明确拒绝（ErrRoutingRequiresRestart，selector 持有健康窗口，重建会静默清零）。 变异验证：首片六条、统计片八条、修订号片三条，均实测变红。其中「流式也进缓存」第一次逃逸——流路径本就不产生可缓存应答，单看「未存」区分不出条件；改用流式请求体本身做种后才变红。 包覆盖（2026-12-13）：cache_validate_test.go 与 revision_test.go 在 ./gateway/config/，命令原先不跑该包，两条用例名写进 -run 却从未执行，现已补上。未做：语义缓存、多模态端点、Redis 等外部后端、按金额折算节省。 【跨检查项重叠】该文件整体归 sec02.redact（脱敏还原）；本检查项的 -run 只取其中与缓存还原相关的用例，故不重复声明，改在本说明里点明来源。详见 docs/spec/checks/gw15.cache.md。"
     },
     "task07.workspace": {
       "command": [
@@ -3766,14 +3744,7 @@
         "go-core/gateway/alertstate/state_test.go",
         "go-core/gateway/rule_test.go"
       ],
-      "source": [
-        "2026-12-01 B5 告警决策层与投递（gw14.alert）。规则用一条紧凑字符串 metric:above|below:limit[:min_requests]，四种拒绝码稳定且都引用可接受形状；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关：那份契约的策略开关、夹具与界面文案都按该列表锁定。投递从 remote.Notifier.Dispatch 走，总开关、事件类、静默时段、仅离开时与节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。窗口是真窗口：只评估 (now-window, now]，--now 缺省取当前时钟，界上下限各有用例；此前按整本账本聚合、窗口只影响去重键。读数与窗口同进退：没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（含方向、未截断的限值与最小请求数），0.50001 与 0.50002 曾共用一个键。账本读取新增只读入口 ReadEntries：不建目录、不隔离未知版本段——只读命令对不存在的 state-dir 不得建出 ledger/，对更高版本不得搬走文件。读失败退出 1，与调用错误 2 分开。Notifier 新增结构化结果（accepted/gated/unconfigured/failed）：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合，改一句话就会让调用方把「没发」当「发了」。降级与失败在窗口占用上必须相反——被策略拦下说明用户的选择已经生效，重试等于绕开它；发送失败则不消耗窗口，否则就丢掉这条告警。跨进程状态在 gateway/alertstate：文件 + 独占锁，避免 cron 每分钟重启进程后每窗口重复发送，陈旧锁按时间回收。变异验证（隔离副本十二条）：未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、把 gated 分类成 accepted、把 unconfigured 分类成 gated、把 failed 分类成 accepted、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝，均实测变红。未做：Web 控制台、真实通知通道的端到端验收（本机未配置任何通道）。",
-        "【已知交叉】go-core/gateway/observe_test.go 同一文件里既有观测测试（TestPercentileUsesNearestRank、TestInterruptedRequestsStayOutOfThePercentile、TestEmptyObservationIsNotHealthy、TestErrorClassesAreCounted）又有告警测试（TestThresholdDirection、TestMinimumRequestsKeepsATinySampleQuiet、TestAlertDedupRaisesOncePerWindow）。该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中三个告警测试，这是文件混合造成的交叉，不是声明遗漏。彻底解法是把该文件按语义拆成两个，那属于代码改动，登记层不擅自做。",
-        "【跨检查项重叠】该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中两个告警测试（TestThresholdDirection、TestAlertDedupRaisesOncePerWindow），这是文件混合造成的交叉。",
-        "2026-12-09 命令里原本还带着 ./remote/，实测该包对本项恒为 \"no tests to run\"（告警投递的用例在 go-core/gateway 与 cmd/agentisland-core）。多余的目标会让 remote 包编译失败时也把本项弄红，故删除。",
-        "SMTP 受理不明确时记录为 unconfirmed，告警记住本窗口，下一轮定时执行不再重发。普通确定失败保留原重试资格。回归从实际告警窗口处理入口调用两次，并验证下一个窗口仍可发送。",
-        "告警锁的过期判据用文件时间对真实时钟计算年龄，时钟回拨造成的负年龄按陈旧处理（BUG-098）。回归把锁的时间戳设到未来以模拟回拨，隔离去掉负年龄分支即报 a lock dated ahead of the clock must be reclaimed。"
-      ]
+      "source": "告警决策层与投递（2026-12-01 B5）：规则是 metric:above|below:limit[:min_requests] 紧凑串，四种拒绝码稳定；NaN 与 ±Inf 被拒——它们是合法字面量但让比较恒真恒假。事件类复用通知子系统已声明的列表（failure / costSpike），未知指标返回空载体而不是塞进某个差不多的开关。投递走 remote.Notifier.Dispatch，总开关/事件类/静默时段/仅离开时/节流全部按用户配置执行——另写一套就是第二发送者，用户关掉的开关会失效。 窗口是真窗口：只评估 (now-window, now]，此前按整本账本聚合、窗口只影响去重键。没有样本时 value 整条缺省并说明原因，测得的 0 如实输出 0。去重键按规则全文生成（0.50001 与 0.50002 曾共用一个键）。Notifier 新增结构化结果 accepted/gated/unconfigured/failed：靠解析中文文案判断「被策略拦下」还是「发送失败」是脆弱耦合；降级与失败在窗口占用上必须相反——被策略拦下说明用户选择已生效，重试等于绕开它，发送失败则不消耗窗口。 两处边界：账本读取新增只读入口 ReadEntries，不建目录、不隔离未知版本段（只读命令对不存在的 state-dir 不得建出 ledger/）；跨进程状态在 gateway/alertstate（文件 + 独占锁），陈旧锁按时间回收，时钟回拨造成的负年龄按陈旧处理（BUG-098，回归把锁时间戳设到未来模拟回拨）。 变异验证：隔离副本十二条（未知指标也给载体、阈值接受 NaN、去重键回到四位小数、窗口不再过滤、默认时钟落回纪元零点、谎报 delivered、没有样本时反而输出值、只读入口退回 Reconcile、gated/unconfigured/failed 三类互相误分类、陈旧锁不回收、重复 Add 产生重复条目、未知版本文件不拒绝）均实测变红。命令里原本带 ./remote/，实测该包对本项恒为 no tests to run，多余目标会让 remote 编译失败时把本项弄红，已删。 【已知交叉】go-core/gateway/observe_test.go 同一文件里既有观测测试又有告警测试，该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中三个告警测试，这是文件混合造成的交叉，不是声明遗漏——彻底解法是把该文件按语义拆成两个，属于代码改动，登记层不擅自做。【跨检查项重叠】该文件按「观测为主」归 gw14.metrics；本检查项的 -run 仍会选中其中两个告警测试（TestThresholdDirection、TestAlertDedupRaisesOncePerWindow）。详见 docs/spec/checks/gw14.alert.md。"
     },
     "gw14.export": {
       "command": [
@@ -5815,22 +5786,7 @@
       "test_files": [
         "go-core/plan/hookentry_windows_test.go"
       ],
-      "source": [
-        "Claude Code 官方 hooks 文档写明：Windows 上没有 Git Bash 时 shell form 由 PowerShell 执行，而 PowerShell 会把只由引号包裹的 command 打印出来而不执行。原实现生成的正是这一形态，故在无 Git Bash 的环境里跑不起来。",
-        "改为按后缀分流：.exe/.com 走 exec form（command 只放程序、参数放 args，另加 onFailure=block 防止失败时放行工具调用）；.ps1/.cmd/.bat 走 shell=powershell 且在引号路径前加 &。",
-        "复用旧记录：entryMatches 同时接受新条目与旧「单引号命令 + 参数」字符串，升级不会让已安装的 hook 变成无法识别的孤儿。",
-        "本机以隔离副本把 Windows 分支改到当前平台后实测：三条用例全部执行并通过；把 .exe 也强行走 shell form、或删掉 onFailure，两处变异各自被对应断言拒绝（报 command must be the executable alone）。",
-        "平台边界：host_os 只有 windows，本机那次是改构建约束的模拟执行，不等于原生回执；Windows 原生结果只由新回执判定。",
-        "原生回执 47638398731（d9d8586a）抓到该改动的回归：Windows 的「运行 Windows 核心库测试」步骤失败在 TestConfigStoreEnableDisableWithBackup（config_store_test.go:52 报 Installed:false）。根因是 exec form 把 --claude-plan-hook 放进了 args，而 HookInstalled 判 reserved 只读 command，计数恒为 0：启用后下一次读回报未安装，禁用则被判 ownership 冲突。",
-        "修法：新增 carriesReceiverFlag 同时读 command 与 args 两半，reserved 计数与 entryMatches 共用同一个 receiverFlag 常量；POSIX 的 shell form 把 flag 放在 command 里，同一谓词仍然成立。",
-        "隔离副本把 Windows 分支改到当前平台后先复现了同一条失败消息，修复后 plan 整包 ok；新增用例 TestWindowsInstalledHookStaysRecognisableToTheStore 断言「自己刚写的条目必须能读回为已安装、禁用必须能移除自己的条目」，回退 reserved 判据后该用例变红（报 a hook this store just wrote must read back as installed: false）。",
-        "运行正则改为 ^TestWindows，原先的 ^TestWindowsHook 选不到这条新用例（Go 的 -run 按名字前缀匹配）——加用例而不同步正则，等于新断言从不执行。",
-        "平台边界：本机那次是改构建约束的模拟执行，不等于原生回执；Windows 原生结论只由 d9d8586a 之后的新回执判定。",
-        "原生回执 47640581907（8a9753ff）：Windows job 结论 success，第 8 步「运行 Windows 核心库测试」与第 13 步「运行 Windows 桌面测试」均 success；整份过程中日志 --- FAIL 与 --- SKIP 各 0 行，plan 包两次运行（整包与 ACL 判定步骤）都打印 ok。BUG-048 由此关闭。",
-        "口径限制必须写明：该步骤跑的是 go -C go-core test ./...，非 verbose，因此日志里没有 === RUN TestWindowsInstalledHookStaysRecognisableToTheStore 这类行——plan 包回 ok 且 --- SKIP 为 0 能证明包内用例通过、没有跳过，不能单独证明某一条用例的名字被执行。plan.windows-hook 的登记命令曾加 -v，但旧 Windows workflow 从未调用该命令，逐条回执仍缺。",
-        "profile 归属：host_os 只有 windows，而 ci 与 fast 在 macOS 与本机 runner 上跑；pipeline.py 的 missing_external 遇到 host not in host_os 直接判 blocked（返回码 3）。首次把它挂进 ci/fast 后，run 47640581907 与 47640753202 的「统一源码、浏览器及框架门禁」都是 failed=0、blocked=1、failed_or_blocked=[\"plan.windows-hook\"]，整轮 outcome=blocked。故本项单独挂 windows profile，不进 fast/ci；GW-11 的 requirements[].checks 仍保留它，但映射不等于在该平台执行。",
-        "Windows job 新增必过的专项步骤。scripts/automation/windows_hook.py 读取登记的命令，将 -v 换成 -json，要求四条指定用例逐一产生 run 和 pass。旧记录用例要求读回已安装，禁用后必须移除旧组。本机隔离副本验证完整选择通过，改回 ^TestWindowsHook 后 Go 仍返回 0，但执行器点名遗漏 TestWindowsInstalledHookStaysRecognisableToTheStore 并返回 1。原生回执 47668349204（beb2cefe）：Windows 专项步骤成功，专项日志逐条确认四条用例均 RUN/PASS，零失败、零跳过。"
-      ]
+      "source": "Windows 上 Claude Code hooks 的形态分流（2026-11-30）：PowerShell 会把只由引号包裹的 command 打印出来而不执行，故按后缀分流——.exe/.com 走 exec form（command 只放程序、参数放 args，另加 onFailure=block），.ps1/.cmd/.bat 走 shell=powershell 并在引号路径前加 &；entryMatches 同时接受新条目与旧「单引号命令 + 参数」字符串，升级不会让已装 hook 变成孤儿。 第一次原生回执（47638398731）抓到改动自身的回归：exec form 把 --claude-plan-hook 放进 args，而 HookInstalled 判 reserved 只读 command，计数恒为 0，启用后读回「未安装」、禁用判 ownership 冲突。修法是 carriesReceiverFlag 同时读两半，reserved 与 entryMatches 共用同一常量；补 TestWindowsInstalledHookStaysRecognisableToTheStore，并把 -run 从 ^TestWindowsHook 改成 ^TestWindows（前缀匹配选不到新用例）。 profile 归属：host_os 只有 windows，missing_external 遇 host 不符直接判 blocked，故只挂 windows profile、不进 ci/fast；run 47640581907 与 47640753202 曾因挂错 profile 让整轮 outcome=blocked。 未做的：非 verbose 的整包回 ok 且 --- SKIP 为 0 只能证明包内通过、没有跳过，不能单独证明某条用例被执行；逐条回执由 Windows 专项步骤补（windows_hook.py 把 -v 换 -json 并要求四条逐一 RUN/PASS，回执 47668349204 已确认）。详见 docs/spec/checks/plan.windows-hook.md。"
     },
     "gw13.reserveablation": {
       "command": [
@@ -8684,20 +8640,7 @@
         "go-core/cleaner/evidence_scale_test.go",
         "go-core/cleaner/terminate_darwin_test.go"
       ],
-      "source": [
-        "2026-12-11 移植终止计划（clean 子命令的最后一层判据）：归档 cleaner.rs 的 plan 与 Anomaly::identity。plan 是纯函数——输入两份进程表（扫描时刻与动手前复核）与异常列表，输出每个 pid 该做什么，它不发任何信号，所以三条安全规则都能用构造出来的表离线断言。",
-        "拒绝顺序本身就是安全属性，不是代码风格：低于 PID 下限的进程在身份问题之前就被拒；没记到身份的进程在发信号之前就被拒。因此「比不了」永远不等于「放行」。",
-        "复核基准对根取 Anomaly.command_path、对后代退回扫描表：根的那一份才是「我们以为在杀谁」的凭据，也是界面上那行记录带来的；后代没有各自的异常记录，依据弱一档但仍与复核表比对。用例把两份身份做成只由记录身份才能拒绝的方向，基线下移到扫描表就会放过一个界面上没展示过的进程。",
-        "僵尸按已退出处理：它占着 pid 但不占 CPU 也不占会话，探活会报「还在」，于是收据会把一个已退出的进程写成「杀不掉」。",
-        "按旧版文档的孤儿定义校正归档实现：批量拒绝，逐条点名要求复核仍由 launchd 接管且会话静默。发现活动、读取未知或父进程已变化均拒绝。多个档案匹配同一 PID 时保留拒绝。",
-        "同一个 pid 只排一步且保序去重：两条异常共享子进程时不重复发信号，而顺序本身就是终止顺序，不能为了去重而重排。",
-        "根进程复核通过后才遍历后代。后代身份或父进程关系复核不通过时中止该分支。进程实例出生标识和发信号前复核仍是接入执行入口的缺口。",
-        "原版登记的 11/11 误计了重跑和编译失败，前一阶段共 10 条不同的可编译变异。本轮新判据以隔离变异验证：允许拒绝根带出子进程、允许近期活跃的孤儿、允许被拒父进程带出孙进程，分别被对应断言拒绝。",
-        "执行与复核分开（2026-12-11 补）：Execute 只把 Signals() 的步骤交给终止函数，全拒绝的计划一个信号都不发；Verify 只把确认退出的进程计入回收内存，僵尸算退出。SelfAndAncestors 是「永不许杀」白名单，空集等于关掉保护，所以 darwin 走 getpid/getppid 最长 64 跳并在链不可用时仍保留自身。变异：执行放过拒绝步骤、复核把存活者内存算进回收、复核保留受保护 pid，三条都命中各自断言。等价变异一处（darwin 下空集兜底分支不可达）如实登记、不计入证据。",
-        "边界：本包的 MinTargetPID 是 100（比归档的 2 保守），所以归档用例里的 10/11/12/50 这类 pid 在本包里全都会被判为受保护、证明不了下面任何一条规则。用例因此全部改用 100 以上的 pid，并单列受保护 PID 用例。",
-        "证据扫描的规模边界（2026-12-11 补）：check 现在覆盖 9 个档案，其中 antigravity 的 .gemini/antigravity/brain 在本机有 28934 个文件。全陈旧树下会走完整个树（实测 8×250=2000 文件约 0.46s，可接受），但「遇到第一个新鲜文件就停」这条此前没有任何断言——把 SkipAll 改成 return nil 的变异 SURVIVED。补的是计数而非答案：用例记录实际访问的文件数并要求远小于总数，于是「走完整棵树再返回 recent」不能冒充早退。变异命中 evidence_scale_test.go:120（visited 601 of 600）。",
-        "Terminate 此前只被注入的 kill/alive 替身测过（2026-12-12）：决策对，但「信号真的送到、真的升级」从未验过。新增 terminate_darwin_test.go 用它自己的子进程验证两条：忽略 TERM 的目标会在宽限期后被 KILL、并最终由 IsAlive 判为已退出（裸 kill(pid,0) 在僵尸上恒为真，用例因此必须用 IsAlive，否则会在产品正确时失败）；尊重 TERM 的目标只收到一次 TERM。夹具用显式 trap 脚本，因为 `/bin/sh -c 'sleep 30'` 在本平台收到 TERM 后不会及时退出，那是夹具性质而不是被测行为。"
-      ]
+      "source": "终止计划（2026-12-11 移植归档 cleaner.rs 的 plan 与 Anomaly::identity）：plan 是纯函数，输入两份进程表与异常列表，输出每个 pid 该做什么、不发任何信号，所以三条安全规则都能用构造出来的表离线断言。拒绝顺序本身就是安全属性——低于 PID 下限的进程在身份问题之前就被拒，没记到身份的进程在发信号之前就被拒，因此「比不了」永远不等于「放行」。 复核基准对根取 Anomaly.command_path、对后代退回扫描表：根的那份才是「我们以为在杀谁」的凭据，用例把两份身份做成只由记录身份才能拒绝的方向，基线下移就会放过界面上没展示过的进程。僵尸按已退出处理（占 pid 不占 CPU，探活会报「还在」，收据会把它写成「杀不掉」）；同一 pid 只排一步且保序去重，顺序本身就是终止顺序。 执行与复核分开：Execute 只把 Signals() 的步骤交给终止函数（全拒绝的计划一个信号都不发），Verify 只把确认退出的进程计入回收内存。SelfAndAncestors 是「永不许杀」白名单，空集等于关掉保护，darwin 走 getpid/getppid 最长 64 跳并在链不可用时仍保留自身。 两处实测补的缺口：check 的「遇到第一个新鲜文件就停」把 SkipAll 改成 return nil 的变异 SURVIVED，补的是访问计数而非答案（要求远小于总数，于是「走完整棵树再返回 recent」不能冒充早退，命中 visited 601 of 600）；Terminate 此前只被注入替身测过，新增 terminate_darwin_test.go 用真子进程验证「忽略 TERM 的会被 KILL 且由 IsAlive 判为已退出」「尊重 TERM 的只收到一次」（裸 kill(pid,0) 在僵尸上恒为真，故必须用 IsAlive）。 边界：本包 MinTargetPID 是 100（归档是 2），归档用例里的 10/11/12/50 在本包里全被判为受保护，用例因此全部改用 100 以上。等价变异一处（darwin 下空集兜底分支不可达）如实登记、不计入证据。详见 docs/spec/checks/sup01.plan.md。"
     },
     "gw09.clicheck": {
       "command": [
@@ -10667,7 +10610,8 @@
         "没有继续删的理由：剩下 247 处「此前/曾」大多是本仓明文要求保留的失败与更正记录（例如上面 5157 字节那条记录了两次探针实际抓到的缺陷与一次契约冲突的教训）。删它们会违反「保留失败和更正」。也没有擅自提高上限——那会把一个结构性约束悄悄改掉。",
         "下一步要么把散文迁移到 docs/（例如把 check 的 source 拆成 registry 里的短摘要 + docs 里的详解，由门禁核对两者一致），要么在保留失败记录的前提下重新设计登记形态。两者都改变现有契约，需要先定，不是可以顺手做的。",
         "2026-12-13 缓解：发现 BUG-040 的 evidence 是这 119 条里唯一被写成单个字符串而非数组的（20175 字节，19 段以 \" | \" 连接）。规范为数组是修形态错误，顺带把其中那段「run X 实测 N 项」的逐次回执拼盘换成结论（失败面 39 -> 26 -> 25，三个消失族的根因），该条从 20175 降到 9542 字节；文件从 922344 降到 899577，余量从 5688 恢复到 22023。仍未整体解决：剩下的 106 条 closed 记录同样把 evidence 写成字符串（非本轮引入、渲染器两者都吃，不构成阻塞），以及散文仍占 256 KB。",
-        "2026-12-13 方案与试点：采用「摘要 + 指针」——长判据迁到 docs/spec/checks/<检查项 id>.md，registry 只留摘要与指针。新增门禁 test-check-source-pointers.py 核对三件事：文档存在、文件名必须是该检查项自己的 id、摘要不得短于 120 字符（指针不能替代判据本身），并额外要求文档体积至少是摘要的两倍（否则说明它没承载详解）。三种违规各自实测被拒。已试点 gw09.configcli：source 5125 -> 270 字节，registry 921600 上限下的余量从 12337 升到 22947。"
+        "2026-12-13 方案与试点：采用「摘要 + 指针」——长判据迁到 docs/spec/checks/<检查项 id>.md，registry 只留摘要与指针。新增门禁 test-check-source-pointers.py 核对三件事：文档存在、文件名必须是该检查项自己的 id、摘要不得短于 120 字符（指针不能替代判据本身），并额外要求文档体积至少是摘要的两倍（否则说明它没承载详解）。三种违规各自实测被拒。已试点 gw09.configcli：source 5125 -> 270 字节，registry 921600 上限下的余量从 12337 升到 22947。",
+        "2026-12-13 第二批迁移（继续按「摘要 + 指针」而非删散文）：plan.windows-hook 4350->约 1300、gw15.cache 5762->约 3100、sup01.plan 4127->约 2000、gw14.alert 4071->约 2900 字符，详解迁到 docs/spec/checks/ 下的同名文件，由 scripts/test-check-source-pointers.py 核对（文档存在、文件名必须是该检查项 id、摘要 >=120 字符、文档体积 >= 摘要两倍）。registry 893693->885344 字节，距 900KB 线余量 27907->36256。gw15.cache 与 gw14.alert 的【跨检查项重叠】标记按迁移纪律留在 registry 摘要里（report-check-scope.py 靠它认豁免），gw14.alert 的【已知交叉】同样保留。"
       ]
     },
     {
