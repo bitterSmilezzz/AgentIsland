@@ -10738,6 +10738,22 @@
         "写这条时按记忆猜了两次字段名：先写 Field（实际是 Path）、再写 Value: \"x\"（不是合法 JSON 字面量，被 stage_bad_rewrite_value 拒）。都按真实结构改掉后才通过。",
         "之后三处变异各被拒：放宽 OnError 取值集合、让任意取值都通过、放松响应点重写校验。均 guarded=true 且 build_failed=false。"
       ]
+    },
+    {
+      "id": "BUG-126",
+      "title": "六处判据存在但零断言，其中两处属于「表无上限」（锁文件权限、投递去重表、采样窗口、ISO 日字段、Lookup 兜底、拒绝回执身份）",
+      "status": "closed",
+      "requirement": "GW-13",
+      "evidence": [
+        "2026-12-13 对 19 个 source 里没有变异记录的 go 检查项逐项做可编译变异，发现六处改动后整包仍绿：",
+        "(1) ParseISOMillis 的日字段非数字与两段式日期都能通过（iso_test.go 只喂过月字段坏）；",
+        "(2) 单实例锁 Release 的第二次调用不是空操作也不报错，锁文件 0600 改成 0666 无断言；",
+        "(3) gateway.lookup 末尾的 SupportUnknown 改成 SupportUnsupported 无断言——Matrix() 到不了该分支，但 Lookup() 是导出函数；",
+        "(4) Notifier.delivered 去掉 200 条上限、淘汰顺序改成删最新，都没有读数会暴露；",
+        "(5) 连接探测的拒绝回执丢掉 connection_id 无断言，界面会按它把失败挂到别的行；",
+        "(6) NotifyIntakeLatency 去掉 1000 条窗口上限无断言，样本切片随进程生命周期增长。",
+        "六处各补断言后，对应变异全部被拒；另有两处等价变异（空 segment、sampler 的 pid/start 重置）如实登记为等价、不算证据。"
+      ]
     }
   ],
   "profile_counts": null
