@@ -3984,7 +3984,8 @@
         "「测到的张数」与「未测的 token」分开表达：只测到张数时不再写 input:0/output:0，否则 0 会被读成「测得的 0」，与既有「未测量不折成 0」口径冲突。",
         "按张计费的乘法先饱和再相加：回绕会把一笔大额变成负数，而 perMillion 把负数读成 0。",
         "仍做：音频按秒（时长不在请求里，不可测）、语音按字符（需从请求侧计数）。",
-        "。变异验冷（2026-12-13 补）：本条此前未记变异证据。在隔离副本上用 scripts/mutation-scan.py 断言：imagebill_dropped（删掉 saturatingMul(c.Images, tier.PerImage)）、gw15_imagebill_zero（把 usage[images] 归零）。两项均 guarded=true、build_failed=false。"
+        "。变异验冷（2026-12-13 补）：本条此前未记变异证据。在隔离副本上用 scripts/mutation-scan.py 断言：imagebill_dropped（删掉 saturatingMul(c.Images, tier.PerImage)）、gw15_imagebill_zero（把 usage[images] 归零）。两项均 guarded=true、build_failed=false。",
+        "排序判据（2026-12-13 补，BUG-116）：BillByModel 的模型行序此前零断言；现由 TestBillByModelSortsModelNames 用十个名字逐行断言字典序，不排序即红。"
       ]
     },
     "gw15.charbill": {
@@ -3995,7 +3996,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestBillChargesSpeechPerCharacter|TestBillChargesAllThreeUnitsTogether|TestPriceRefusesNegativeCharRate|TestSpeechCharactersAreCountedInRunes|TestSpeechWithoutInputRecordsNoCharacters|TestSpeechRequestReachesTheBill)",
+        "^(TestBillChargesSpeechPerCharacter|TestBillChargesAllThreeUnitsTogether|TestPriceRefusesNegativeCharRate|TestSpeechCharactersAreCountedInRunes|TestSpeechWithoutInputRecordsNoCharacters|TestSpeechRequestReachesTheBill)|TestBillByTokenSortsTokenNames|TestBillByTokenWithHistorySortsTokenNames",
         "./gateway/",
         "./gateway/server/"
       ],
@@ -4008,7 +4009,8 @@
       "requires_spending": false,
       "test_files": [
         "go-core/gateway/pricing_speech_test.go",
-        "go-core/gateway/server/bill_speech_test.go"
+        "go-core/gateway/server/bill_speech_test.go",
+        "go-core/gateway/token_sort_test.go"
       ],
       "source": [
         "2026-12-01 GW-15 语音按字符计价：audio.speech 改用 EndpointUsageCharacters，字符数取自请求体 input（按 rune 不按字节），Price 新增 char_per_m，账单用既有 perMillion 折算。",
@@ -4017,7 +4019,8 @@
         "input 缺失或非字符串时记为「无读数」而不是 0：畸形请求由上游拒绝，凭空写 0 会把没测说成测得。",
         "请求侧读数与回复侧读数合并而非覆盖：同一请求可能同时被 token、张数与字符数计价。",
         "仍做：音频按秒（时长不在请求里，multipart 无 duration 字段，不可测）。",
-        "。变异验冷（2026-12-13 补）：本条此前未记变异证据。在隔离副本上用 scripts/mutation-scan.py 断言：charbill_dropped（删掉 pricing.go 的 perMillion(c.Chars, tier.CharPerM)）、gw15_charbill_zero（把 usage[characters] 归零）。两项均 guarded=true、build_failed=false。"
+        "。变异验冷（2026-12-13 补）：本条此前未记变异证据。在隔离副本上用 scripts/mutation-scan.py 断言：charbill_dropped（删掉 pricing.go 的 perMillion(c.Chars, tier.CharPerM)）、gw15_charbill_zero（把 usage[characters] 归零）。两项均 guarded=true、build_failed=false。",
+        "排序判据（2026-12-13 补，BUG-116）：BillByToken 的 token 行序此前零断言；现由 TestBillByTokenSortsTokenNames 与 TestBillByTokenWithHistorySortsTokenNames分别守住两条合并路径（后者才是 tokenOrder 排序所在），不排序与逆序各被拒。"
       ]
     },
     "gw09.gwmatrix": {
@@ -4680,7 +4683,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestBillByAccount|TestBillByModel|TestCountAccountRecords)",
+        "^(TestBillByAccount|TestBillByModel|TestCountAccountRecords)|TestBillByModelSortsModelNames|TestBillByAccountSortsAccountNames",
         "./gateway/",
         "./gateway/ledger/"
       ],
@@ -4694,7 +4697,8 @@
       "test_files": [
         "go-core/gateway/accountbill_test.go",
         "go-core/gateway/modelbill_test.go",
-        "go-core/gateway/ledger/account_counts_test.go"
+        "go-core/gateway/ledger/account_counts_test.go",
+        "go-core/gateway/pricing_sort_test.go"
       ],
       "source": [
         "2026-12-01 GW-08 账号维度：账本此前只知道上游名字，不知道这笔钱是哪个账号付的。账单能按 token 与项目分，但「team-a 花了多少」答不出来。",
@@ -4729,7 +4733,8 @@
       "source": [
         "2026-12-01 GW-08 面板模型分组：按冻结 route model 计账本行数，未声明归入 (unassigned)；不计价。与 accounts 同型。",
         "排序判据（2026-12-13 补，BUG-115）：此前只断言两个桶，排序被破坏仍全绿。现由 TestCountModelRecordsSortsNames 用十个名字逐行断言字典序；恒 false 的 sort.Slice 与 sort.Reverse 两个变异各被拒。「_ = sort.Strings」属等价变异（调用仍执行），不计入证据。",
-        "变异验证（2026-12-13）：空模型桶丢弃、排序被破坏（恒 false 的 Slice）、逆序，三项各被拒；「_ = sort.Strings」是等价变异（调用仍执行），不计入。"
+        "变异验证（2026-12-13）：空模型桶丢弃、排序被破坏（恒 false 的 Slice）、逆序，三项各被拒；「_ = sort.Strings」是等价变异（调用仍执行），不计入。",
+        "同包其余分组已核（2026-12-13）：CountAccountRecords 的空账户桶与排序两项变异各被拒，即 BUG-115 里写下的未核项已闭合，不存在同类第二处缺口。"
       ]
     },
     "gw08.panelbill": {
@@ -10603,6 +10608,18 @@
         "面板每个 route model 一行，顺序必须跨运行稳定；排序失效会让行序随 map 遍历变化。补 TestCountModelRecordsSortsNames：十个名字、断言逐行等于字典序，把「顺序」本身写成判据。",
         "之后两个变异各被拒：恒 false 的 sort.Slice（不排序）、sort.Reverse（逆序），均 guarded=true、build_failed=false。此前的「_ = sort.Strings」是等价变异——排序调用仍会执行，只丢弃返回值，不计入证据。",
         "不足：这条只守住模型统计这一处的顺序；同一包内 AccountRecordCount 等其余分组是否也有同样的「两元素刚好对」的断言，未逐一核。"
+      ]
+    },
+    {
+      "id": "BUG-116",
+      "title": "三处账单分组的排序同样没有断言（模型账单、账户账单、按 token 的历史合并）",
+      "status": "closed",
+      "requirement": "GW-13",
+      "evidence": [
+        "2026-12-13 顺着 BUG-115 扫同形态：把 sort.Strings 换成恒 false 的 sort.Slice 后，BillByModel、BillByAccount 与 BillByTokenWithHistory 的 tokenOrder 三处均 rc=0；只有 BillByProject 被拒。三处都是「分组后按名字排序」，输出即账单行序。",
+        "补三条用例：TestBillByModelSortsModelNames、TestBillByAccountSortsAccountNames、TestBillByTokenWithHistorySortsTokenNames，各用十个名字逐行断言字典序。之后不排序与逆序两个方向各被拒（guarded=true、build_failed=false）。",
+        "过程中两次夹具错、都记下来：① 最初把 token 排序用例指向 BillByToken，而那处排序在BillByTokenWithHistory 里，用例根本没经过被测函数；② 即使指对了函数，若十个 token 共用一个model 就只落一个价格组，合并只调用一次，顺序无从观察。两者都会让变异「看起来守住了」。",
+        "Pricing 的第三处 sort.Strings(models) 未补用例：它只影响同一 token 内多模型的累加次序，而累加是整数饱和加法，顺序不改变结果——属等价变异，不是缺口。"
       ]
     }
   ],
