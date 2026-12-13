@@ -4245,7 +4245,9 @@
         "两个必要约束：锚点必须限定包范围——锚点字符串就写在矩阵数据文件里，全仓查找会命中自己（第一次变异因此不红，正是自指缺陷）；「不具备」也必须限定包范围——exec.Command 在仓库别处合法存在，不收窄范围则「MCP 不启服」这句话不成立。",
         "空扫描与空矩阵都判失败：扫不到 Go 文件、或矩阵为空时直接报错，否则路径写错会伪装成干净。",
         "覆盖五行（instructions / mcp 本地配置 / mcp 不启服 / skills 共享根 / Claude 侧无 MCP 管理锚点）；媒体与预热两行无判定锚点，未覆盖，文档里明说不假装覆盖。",
-        "2026-12-01 补两条自指防护：语料构建排除 extmatrix.go 与 extmatrix_test.go（声明文件与其测试都含锚点串，留下即自我满足；测试文件里的断言串曾让自检先红一次）；并加 TestExtensionCorpusExcludesTheDeclaration 守住这个排除，防止后续重构把它悄悄去掉。"
+        "2026-12-01 补两条自指防护：语料构建排除 extmatrix.go 与 extmatrix_test.go（声明文件与其测试都含锚点串，留下即自我满足；测试文件里的断言串曾让自检先红一次）；并加 TestExtensionCorpusExcludesTheDeclaration 守住这个排除，防止后续重构把它悄悄去掉。",
+        "矩阵行名的唯一性此前是死代码（2026-12-13 补，BUG-128）：用例声明了 `seen := map[string]bool{}`，但只在「名字为空」分支里赋值一次，而那个分支紧接着 `t.Fatal` 返回——等于永远不会检查重复。实测把 `skills shared root` 那一行复制一份，本包全绿。两行同名是同一个格子写了两遍，后一条会静默决定矩阵声明什么。已补：重名即 `Fatalf(\"the matrix declares %q twice\")`，复制行后精确命中。",
+        "媒体与预热两行从「无人核对」改为可机检（2026-12-13 补）：文档原写「媒体与预热两行仍无人核对——它们声明的「不具备」没有可判定的锚点，不假装覆盖」。这句自陈其实不成立：那两行的声明是「整个仓库没有对应适配器」，本身就是可机检的 absence 判据。已加 `{Name: \"media adapters\", Absence: \"MediaAdapter\", Scope: \"gateway\"}` 与 `warmup adapters / WarmupAdapter` 两行。探针实测：在 gateway 包里写一个 `type MediaAdapter struct{}`，用例立刻报「media adapters claims no management but the source contains \"MediaAdapter\"」；删掉探针恢复绿。矩阵由五行变七行。"
       ]
     },
     "gw17.skips": {
@@ -10748,6 +10750,17 @@
         "原用例的注释把这个缺口写成了「测试写错了」：「A Google \"AIza\" key is NOT among them — a first version of this test included it and failed, which is the test being wrong, not the product」。实际是产品有两套清单、无人对拍。",
         "修法：补齐 glpat-/AIza/pk-/rk-，并补一致性用例 TestEveryShapeTheRedactorMasksIsAlsoKnownPrivate——夹具从 redact 自己的匹配派生，凡 redact 掩码的形态 KnownPrivate 必须也认。三处变异（去掉 AIza 分支、去掉 glpat-、去掉 pk-/rk-）各被该用例拒绝。",
         "**这次一致性用例本身又抓到两处**：pk- 与 rk- 也在 redact 的清单里而不在 KnownPrivate 里。写这条用例之前我以为只有 AIza 与 glpat- 两处。"
+      ]
+    },
+    {
+      "id": "BUG-128",
+      "title": "扩展矩阵的行名唯一性是死代码；媒体/预热两行被写成「无人核对」其实可机检",
+      "status": "closed",
+      "requirement": "GW-10",
+      "evidence": [
+        "2026-12-13 核实 go-core/gateway/extmatrix_test.go：用例声明了 `seen := map[string]bool{}`，但只在「名字为空」分支里赋值，而那个分支紧接着 t.Fatal 返回——唯一性检查实际上永远不会执行。把 `skills shared root` 那一行复制一份后，本包全绿。",
+        "同一文件旁的 media/warmup 缺口：docs/spec/扩展适配矩阵.md 自陈「媒体与预热两行仍无人核对——它们声明的「不具备」没有可判定的锚点」。这句不成立：它们声明的是「整个仓库没有该类适配器」，而 MediaAdapter / WarmupAdapter 是否出现完全可机检，与该文件已有的 MCP-launch absence 行同型。",
+        "修法：行名重复即 Fatalf；加 media/warmup 两条 absence 行（Scope: gateway）。探针实测：在 gateway 包里写 `type MediaAdapter struct{}`，用例报「media adapters claims no management but the source contains」；删掉探针恢复绿。矩阵由五行变七行，文档同步改口。"
       ]
     }
   ],

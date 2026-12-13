@@ -40,5 +40,12 @@ func ExtensionMatrix() []ExtensionPoint {
 		{Name: "mcp server launch", Managed: false, Absence: "exec.Command", Scope: "mcp"},
 		{Name: "skills shared root", Managed: true, Anchor: `".agents", "skills"`},
 		{Name: "claude mcp config", Managed: false, Absence: ".claude.json", Scope: "prompts"},
+		// Media and warm-up are declared "none" in docs/spec/扩展适配矩阵.md, and
+		// that sentence used to be unchecked prose: the document said "the whole
+		// repository has no such adapter" and nothing would notice if one appeared.
+		// The absence rows make it a fact a test reads, in the same shape as the
+		// MCP-launch row.
+		{Name: "media adapters", Managed: false, Absence: "MediaAdapter", Scope: "gateway"},
+		{Name: "warmup adapters", Managed: false, Absence: "WarmupAdapter", Scope: "gateway"},
 	}
 }

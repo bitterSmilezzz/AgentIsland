@@ -38,11 +38,18 @@ func TestExtensionMatrixMatchesTheSource(t *testing.T) {
 	seen := map[string]bool{}
 	for _, row := range rows {
 		if row.Name == "" {
-			if !seen[row.Name] {
-				seen[row.Name] = true
-			}
 			t.Fatal("a matrix row must be named")
 		}
+		// A name identifies one cell. Two rows with the same name are one cell
+		// written twice, and whichever comes second silently decides what the
+		// matrix claims. The check was declared as a `seen` map and never wired
+		// up: it was only assigned inside the empty-name branch, which returns
+		// immediately, so a duplicated row passed. Appending a copy of the
+		// "skills shared root" row kept this package green.
+		if seen[row.Name] {
+			t.Fatalf("the matrix declares %q twice", row.Name)
+		}
+		seen[row.Name] = true
 		if row.Managed {
 			if row.Anchor == "" {
 				t.Errorf("%s claims management without an anchor to look for", row.Name)
