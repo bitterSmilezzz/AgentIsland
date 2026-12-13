@@ -101,9 +101,16 @@ type Attempt struct {
 
 // Notifier owns the process-local history and retry state for notification sends.
 type Notifier struct {
-	mu            sync.Mutex
-	inFlight      map[string]struct{}
-	throttle      map[string]time.Time
+	mu       sync.Mutex
+	inFlight map[string]struct{}
+	throttle map[string]time.Time
+	// delivered remembers the event identities that were already accepted. The
+	// time-window gate cannot answer "have I sent this event before": a window
+	// expiry makes an old event look new again, and a retry of the same event
+	// inside the window is indistinguishable from a second event of the same kind.
+	// Bounded like the throttle table: this is a guard against repeats, not an
+	// audit log, whose record lives in the ledger.
+	delivered     map[string]time.Time
 	history       []Attempt
 	failureStreak map[Channel]int
 	escalated     map[Channel]bool
@@ -118,6 +125,7 @@ func NewNotifier() *Notifier {
 	return &Notifier{
 		inFlight:      make(map[string]struct{}),
 		throttle:      make(map[string]time.Time),
+		delivered:     make(map[string]time.Time),
 		failureStreak: make(map[Channel]int),
 		escalated:     make(map[Channel]bool),
 		now:           time.Now,
@@ -229,7 +237,7 @@ func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, 
 		return decline(ResultUnconfigured, "未配置："+missing)
 	}
 	key := inputs.AgentID + "|" + string(inputs.Kind)
-	if !test && !n.claim(key, now, time.Duration(policy.ThrottleSeconds)*time.Second) {
+	if !test && !n.claim(key, inputs.EventID, now, time.Duration(policy.ThrottleSeconds)*time.Second) {
 		return decline(ResultGated, "未发：节流命中")
 	}
 	request := render.RenderRequest(message, renderedChannel, config, credential, false)
@@ -242,7 +250,7 @@ func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, 
 		tries++
 	}
 	n.latency.Record(time.Since(started).Milliseconds())
-	n.noteResult(channel, key, now, result, test)
+	n.noteResult(channel, key, inputs.EventID, now, result, test)
 	kind := ResultFailed
 	if result.accepted {
 		kind = ResultAccepted
@@ -266,9 +274,17 @@ func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, 
 	n.record(attempt)
 	return Result{Kind: kind, Text: text, Tries: tries, Channel: channel}
 }
-func (n *Notifier) claim(key string, now time.Time, window time.Duration) bool {
+func (n *Notifier) claim(key, eventID string, now time.Time, window time.Duration) bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	// An event identity is checked before anything else: if this event was already
+	// accepted once, a second delivery of it is a repeat no matter how long the
+	// window was, and no matter what the clock says.
+	if eventID != "" {
+		if _, sent := n.delivered[eventID]; sent {
+			return false
+		}
+	}
 	if _, busy := n.inFlight[key]; busy {
 		return false
 	}
@@ -285,7 +301,7 @@ func (n *Notifier) isEscalated(channel Channel) bool {
 	return n.escalated[channel]
 }
 
-func (n *Notifier) noteResult(channel Channel, key string, now time.Time, result outcome, test bool) {
+func (n *Notifier) noteResult(channel Channel, key, eventID string, now time.Time, result outcome, test bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !test {
@@ -295,6 +311,21 @@ func (n *Notifier) noteResult(channel Channel, key string, now time.Time, result
 	case result.accepted:
 		if !test {
 			n.throttle[key] = now
+			// Remember the identity of the event that was accepted, so the same
+			// event arriving again is a repeat rather than a new notification.
+			if eventID != "" {
+				n.delivered[eventID] = now
+				if len(n.delivered) > throttleLimit {
+					var oldestEvent string
+					var oldestAt time.Time
+					for candidate, at := range n.delivered {
+						if oldestEvent == "" || at.Before(oldestAt) || (at.Equal(oldestAt) && candidate < oldestEvent) {
+							oldestEvent, oldestAt = candidate, at
+						}
+					}
+					delete(n.delivered, oldestEvent)
+				}
+			}
 			if len(n.throttle) > throttleLimit {
 				var oldestKey string
 				var oldest time.Time

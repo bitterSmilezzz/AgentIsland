@@ -67,8 +67,14 @@ func ResolveKind(raw *string) (Channel, *string) {
 // while agent_name is only ever displayed: display names come from callers
 // that can change them, and a new name per event would bypass throttling.
 type Inputs struct {
-	AgentName    string
-	AgentID      string
+	AgentName string
+	AgentID   string
+	// EventID is the queue's own identity for this event. When a caller has one,
+	// it is what makes a repeat a repeat: AgentID|Kind throttles by time window,
+	// which cannot tell "the same event again" from "a new event in the same
+	// window". Empty means the caller cannot identify the event, and only the
+	// time-window gate applies.
+	EventID      string
 	Kind         EventKind
 	Seconds      float64
 	ActionDetail *string

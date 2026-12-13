@@ -17,7 +17,10 @@ func (a *API) RemoteEvent(event events.Event) {
 	if !ok {
 		return
 	}
-	inputs := render.Inputs{AgentID: event.AgentID, AgentName: event.AgentName, Kind: kind, Seconds: event.Duration, Message: event.Message, ActionDetail: event.Detail}
+	// event.ID is the queue's identity for this event. Passing it lets the notifier
+	// treat a repeated delivery of the same event as a repeat, which the AgentID|Kind
+	// time window cannot do on its own.
+	inputs := render.Inputs{EventID: event.ID, AgentID: event.AgentID, AgentName: event.AgentName, Kind: kind, Seconds: event.Duration, Message: event.Message, ActionDetail: event.Detail}
 	go a.dispatchRemote(inputs)
 }
 

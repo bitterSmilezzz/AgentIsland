@@ -303,3 +303,37 @@ func TestRateLimitAndEscalatedChannelDoNotRetry(t *testing.T) {
 		t.Fatal("success did not clear escalation and commit throttle")
 	}
 }
+
+// The throttle key is AgentID|Kind plus a time window. That answers "was something
+// of this kind sent recently", not "was this event sent". Two consequences the
+// window cannot handle: an event re-delivered after the window expires looks new,
+// and a retry inside the window is indistinguishable from a second event. The
+// queue's own event ID is what separates them.
+func TestAcceptedEventIdentityIsNotSentTwice(t *testing.T) {
+	var requests []render.Request
+	notifier := newTestNotifier(func(request render.Request) outcome {
+		requests = append(requests, request)
+		return outcome{accepted: true, text: "已受理"}
+	}, func(Channel) (string, bool) { return "", false })
+
+	inputs := render.Inputs{AgentID: "codex", AgentName: "Codex", Kind: render.EventCompleted, EventID: "event-42"}
+	// ThrottleSeconds is 1 here so the window cannot be what gates the second send:
+	// the identity is the only thing that can refuse it.
+	policy := settings.Policy{MasterEnabled: true, SendCompleted: true, ThrottleSeconds: 1}
+	notifier.Dispatch(inputs, policy, CustomHTTP, testConfig(), Presence{})
+	if len(requests) != 1 {
+		t.Fatalf("first delivery: %d requests, want 1", len(requests))
+	}
+	// Move well past the window, then deliver the same event again.
+	notifier.now = func() time.Time { return time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC) }
+	notifier.Dispatch(inputs, policy, CustomHTTP, testConfig(), Presence{})
+	if len(requests) != 1 {
+		t.Fatalf("the same event identity must not be sent twice, even past the throttle window: %d requests", len(requests))
+	}
+	// A different event of the same kind is not a repeat.
+	notifier.Dispatch(render.Inputs{AgentID: "codex", AgentName: "Codex", Kind: render.EventCompleted, EventID: "event-43"},
+		policy, CustomHTTP, testConfig(), Presence{})
+	if len(requests) != 2 {
+		t.Fatalf("a new event identity must still be sent: %d requests", len(requests))
+	}
+}
