@@ -100,11 +100,52 @@ func hasToolHistory(messages []Message) bool {
 	return false
 }
 
-// CheckTarget fails when any used capability is not supported by target.
+// UsedModalities lists the content kinds this request actually carries.
+//
+// It is a separate axis from UsedCapabilities, and it is not decoration: a
+// picture the target protocol cannot re-emit has to be refused by name, or the
+// message arrives without it and nobody knows it was dropped.
+func (r Request) UsedModalities() []gateway.Modality {
+	modalities := []gateway.Modality{gateway.ModalityText}
+	seen := map[gateway.Modality]bool{gateway.ModalityText: true}
+	for _, message := range r.Messages {
+		for _, part := range message.Parts {
+			kind := gateway.ModalityText
+			switch {
+			case part.Type == "image" || part.ImageURL != "":
+				kind = gateway.ModalityImage
+			case part.Type != "" && part.Type != "text":
+				// A part kind this build has no field for is still content the
+				// caller asked to carry. Reporting it as text would hide it;
+				// reporting the kind lets CheckTarget refuse it by name.
+				kind = gateway.Modality(part.Type)
+			}
+			if !seen[kind] {
+				seen[kind] = true
+				modalities = append(modalities, kind)
+			}
+		}
+	}
+	return modalities
+}
+
+// CheckTarget fails when any used capability is not supported by target, and
+// when a content kind the request carries cannot travel to it.
+//
+// The modality half was missing: gateway.RefuseModality, ModalityMatrix and
+// LookupModality were declared, tested and never called from production code,
+// so a request carrying a picture passed CheckTarget on the strength of its
+// capabilities alone. The matrix said what each protocol can carry and nobody
+// asked it.
 func (r Request) CheckTarget(target gateway.Protocol) error {
 	for _, cap := range r.UsedCapabilities() {
 		if !gateway.Lookup(target, cap).Usable() {
 			return fmt.Errorf("%w: %s does not support %s", ErrUnsupported, target, cap)
+		}
+	}
+	for _, modality := range r.UsedModalities() {
+		if err := gateway.RefuseModality(gateway.ProtocolChat, target, modality); err != nil {
+			return fmt.Errorf("%w: %s", ErrUnsupported, err)
 		}
 	}
 	return nil

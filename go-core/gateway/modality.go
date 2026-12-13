@@ -83,9 +83,11 @@ func modalityCell(protocol Protocol, modality Modality) (Support, string) {
 // content silently: a picture that cannot travel must be an error the caller
 // sees, not a message that quietly arrives without it.
 func RefuseModality(from, to Protocol, modality Modality) error {
-	if modality == ModalityText || modality == ModalityImage {
-		return nil
-	}
+	// The allow-list used to be `modality == ModalityText || modality ==
+	// ModalityImage`. It answered the same as the matrix today and differed the
+	// moment the matrix changed: marking image unknown for one protocol still
+	// let an image through, because the shortcut never asked. Asking is the whole
+	// point of having a matrix, so nothing is short-circuited here.
 	support, _ := LookupModality(to, modality)
 	if support.Usable() {
 		return nil

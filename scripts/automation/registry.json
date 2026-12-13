@@ -3673,8 +3673,9 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestModality|TestTextAndImage|TestUnimplemented|TestUnknownModality|TestRefuseModality)",
-        "./gateway/"
+        "^(TestModality|TestTextAndImage|TestUnimplemented|TestUnknownModality|TestRefuseModality|TestCheckTarget)",
+        "./gateway/",
+        "./gateway/convert/"
       ],
       "host_os": [
         "darwin",
@@ -3684,14 +3685,19 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/modality_test.go"
+        "go-core/gateway/modality_test.go",
+        "go-core/gateway/convert/modality_wiring_test.go",
+        "go-core/gateway/convert/ir.go"
       ],
       "source": [
         "2026-12-01 GW-15 多模态能力逐格登记：新增独立的模态矩阵（4 协议 × 5 模态），不并入既有的 4×5 能力矩阵——后者与归档 Rust 实现逐字节对拍，改它就是改判据，需单独评审。",
         "保守登记：只有本实现能解析且能按目标协议文档形状重新表达的模态才标 supported。当前 text 与 image 支持（IR 的 ImageURL 覆盖 URL 与 data URL）；audio/file/embedding 一律 unknown 并附一句话原因，因为 IR 里没有对应字段、也没有实现重新发出。",
         "unknown 不可用（沿用既有 Usable 语义），并且拒绝时点名协议与模态（ModalityRefusal），不让内容静默丢失。",
         "变异验证（隔离副本四条，均实测变红）：未实现模态标为支持、拒绝不点名协议、不可表达模态放行、未登记模态当支持。",
-        "未做：multipart 端点族（images/edits、audio/transcriptions、audio/translations）与 rerank/tasks 端点；本轮已实现的三族（images/generations、embeddings、audio/speech）见 gw15.endpoints。语义缓存仍未做。"
+        "未做：multipart 端点族（images/edits、audio/transcriptions、audio/translations）与 rerank/tasks 端点；本轮已实现的三族（images/generations、embeddings、audio/speech）见 gw15.endpoints。语义缓存仍未做。",
+        "模态矩阵此前没有生产调用者（2026-12-13 补，BUG-129）：`gateway.ModalityMatrix`、`LookupModality`、`RefuseModality` 三个导出函数在生产代码里零引用，只有 modality_test.go 调用。`convert.Request.CheckTarget` 只查能力维度（Lookup），不查内容维度，于是带图片/未知内容的请求在任何目标协议上都通过。补 `Request.UsedModalities()` 并在 CheckTarget 里调用 RefuseModality。",
+        "**第一次补的用例本身不成立，被变异抓出来**：我写的第一版用例只断言「带图片的请求能通过所有协议」。当前矩阵下 image 到处受支持，所以把 CheckTarget 里的模态循环整段删掉，那个用例照样绿——变异 `checktarget-drops-modality-loop` 报 guarded=false。第二版改用矩阵判为 unknown 的内容（`Part{Type:\"video\"}`），只有真的去查矩阵才可能拒绝。",
+        "同时去掉 RefuseModality 里的快捷路径：原实现 `if modality == ModalityText || modality == ModalityImage { return nil }` 直接放行，今天与矩阵答案一致，但矩阵一旦把某个协议的 image 改成 unknown，这条捷径仍会放行——「有矩阵却不问」正是原缺口。去掉后 `image-unknown-for-gemini` 变异同时命中 gateway 与 convert 两边的用例。"
       ]
     },
     "gw09.configcli": {
@@ -10761,6 +10767,18 @@
         "2026-12-13 核实 go-core/gateway/extmatrix_test.go：用例声明了 `seen := map[string]bool{}`，但只在「名字为空」分支里赋值，而那个分支紧接着 t.Fatal 返回——唯一性检查实际上永远不会执行。把 `skills shared root` 那一行复制一份后，本包全绿。",
         "同一文件旁的 media/warmup 缺口：docs/spec/扩展适配矩阵.md 自陈「媒体与预热两行仍无人核对——它们声明的「不具备」没有可判定的锚点」。这句不成立：它们声明的是「整个仓库没有该类适配器」，而 MediaAdapter / WarmupAdapter 是否出现完全可机检，与该文件已有的 MCP-launch absence 行同型。",
         "修法：行名重复即 Fatalf；加 media/warmup 两条 absence 行（Scope: gateway）。探针实测：在 gateway 包里写 `type MediaAdapter struct{}`，用例报「media adapters claims no management but the source contains」；删掉探针恢复绿。矩阵由五行变七行，文档同步改口。"
+      ]
+    },
+    {
+      "id": "BUG-129",
+      "title": "模态矩阵三个导出函数在生产代码里零调用；CheckTarget 只查能力不查内容，带图片的请求在任何协议上都通过",
+      "status": "closed",
+      "requirement": "GW-15",
+      "evidence": [
+        "2026-12-13 核实：go-core/gateway/modality.go 的 ModalityMatrix / LookupModality / RefuseModality 在 go-core 全仓（排除测试与自身）零引用。convert.Request.CheckTarget 只用 gateway.Lookup 查 Capability，从不问 Modality。",
+        "后果：请求里带一张图片、或带一个本构建没有 IR 字段的 part 类型时，CheckTarget 对四个协议全部放行，内容随后被丢弃且无人被告知。矩阵写着每个协议能承载什么，却没有任何路径去问它。",
+        "修法：新增 Request.UsedModalities()（未知 part 类型按原名上报，而不是当作文本），CheckTarget 增加模态循环调用 RefuseModality；去掉 RefuseModality 里 `text || image 直接 return nil` 的快捷路径（今天与矩阵一致，矩阵一变就会放行）。",
+        "**第一版用例被变异抓出是假的**：只断言「带图片的请求能通过所有协议」，而当前矩阵下 image 处处受支持——把 CheckTarget 的模态循环整段删掉，用例照样绿（checktarget-drops-modality-loop 报 guarded=false）。第二版改用矩阵判为 unknown 的 video 内容，删循环后精确变红。这件事本身记进了 gw03.multimodal 的 source：证明「接线」类用例不能只靠正向断言。"
       ]
     }
   ],
