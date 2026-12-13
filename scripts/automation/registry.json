@@ -4263,7 +4263,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestRewriteOnError|TestGovernanceSkipStageKeepsTheRequestServed|TestGovernanceRewriteSkipIsRecorded)",
+        "^(TestRewriteOnError|TestGovernanceSkipStageKeepsTheRequestServed|TestGovernanceRewriteSkipIsRecorded|TestActiveStagesAcceptsOnlyTheThreeOnErrorVerdicts)",
         "./gateway/",
         "./gateway/server/"
       ],
@@ -4275,7 +4275,8 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/rewrite_policy_test.go"
+        "go-core/gateway/rewrite_policy_test.go",
+        "go-core/gateway/governance_onerror_test.go"
       ],
       "source": [
         "2026-12-01 GW-17 插件失败降级明确：此前 rewrite 阶段一旦应用失败就一律 500 拒绝，没有「哪些失败可安全降级」的声明——而 multipart 等非 JSON 体自带两条跳过路径，运维只能在「破坏所有图像请求」与「删掉阶段」之间选。",
@@ -4284,7 +4285,8 @@
         "统一了两条跳过路径：此前非 JSON 体记 rewrite_skipped_non_json（粗粒度），与 skip 策略的逐阶段记录不一致，读账本的人分不清两种痕迹的差别。现在两条都逐阶段记 rewrite_skipped:<stage>。",
         "坏的 OnError 值在加载期拒绝（stage_bad_rewrite_on_error），接受一个拼错的值等于让人以为自己选了某种行为。",
         "2026-12-01 补记：multipart 走端点路径，根本不进 ApplyRewrites——它的跳过原本只记一个粗粒度 rewrite_skipped_non_json，与 skip 策略的逐阶段记录不一致。现在两条路径都记 rewrite_skipped:<stage>。这条不一致是被端到端用例先红逼出来的，不是读代码发现的（既有用例当时只断言「跳过被记录」，换成精确标签名后才暴露）。",
-        "【跨检查项重叠】该文件整体归 gw17.rewrite（它覆盖同一文件里的全部改写测试）；本检查项的 -run 只取其中的跳过分支两条（TestGovernanceSkipStageKeepsTheRequestServed、TestGovernanceRewriteSkipIsRecorded），故不重复声明文件，改在本说明里点明来源。"
+        "【跨检查项重叠】该文件整体归 gw17.rewrite（它覆盖同一文件里的全部改写测试）；本检查项的 -run 只取其中的跳过分支两条（TestGovernanceSkipStageKeepsTheRequestServed、TestGovernanceRewriteSkipIsRecorded），故不重复声明文件，改在本说明里点明来源。",
+        "OnError 判据（2026-12-13 补，BUG-125）：governance_onerror_test.go 钉住三个合法取值与五个非法取值，并断言响应点 rewrite 必须被拒；三处变异各被拒。"
       ]
     },
     "gw17.tagtrace": {
@@ -10687,6 +10689,19 @@
         "补 validate_draft_test.go：直接对 validateDraft 断言九类拒绝（控制字符、凭据形态、PEM 标记、超长、未知工具、重复工具、非法项目 id、空档位 id、什么都没选）与两处接受（合法 draft、恰好 80 个字符）。",
         "写这条用例时发现一处契约细节：纯空格名称不被 validateDraft 拒绝，因为 Save 先 TrimSpace 再调它，到函数里名字已经空了。所以没有把纯空格写进拒绝列表，而是注明覆盖它的是 TestNameAndToolRules（去掉 TrimSpace 会让那条报 blank was accepted）。",
         "之后四条变异各被拒：去掉长度上限、去掉凭据检查、去掉工具去重、去掉「至少选一个」。均 guarded=true 且 build_failed=false。"
+      ]
+    },
+    {
+      "id": "BUG-125",
+      "title": "治理阶段的 OnError 合法取值没有直接断言：加一个 ignore 只让文档一致性用例变红",
+      "status": "closed",
+      "requirement": "GW-17",
+      "evidence": [
+        "2026-12-13 对 gw17.skips 做变异：给 ActiveStages 的 OnError 合法取值列表加一个 \"ignore\"，./gateway/ 仍全绿。失败的两条是 TestCapabilityPagesExistInTheWorkbench 与 TestProtocolMatrixDocumentMatchesCode，它们只是文档里没写这个词，不是对「合法性」的断言。",
+        "这意味着把文档同步改掉后，非法 OnError 就完全没有断言了：配置里写 on_error: ignore 会被静默接受，读起来像是「这个阶段跑过了」而实际语义未定义——正是 governance.go 注释里说要防的那种「配置与流量错配」。",
+        "补 governance_onerror_test.go：三个合法取值（空、refuse、skip）各必须接受；五个非法取值（ignore、SKIP、带尾空格、refuse!、0）各必须拒，且错误码必须是 stage_bad_rewrite_on_error；另断言响应点的 rewrite 必须被拒（它永远跑不到，拒而不是跳过）。",
+        "写这条时按记忆猜了两次字段名：先写 Field（实际是 Path）、再写 Value: \"x\"（不是合法 JSON 字面量，被 stage_bad_rewrite_value 拒）。都按真实结构改掉后才通过。",
+        "之后三处变异各被拒：放宽 OnError 取值集合、让任意取值都通过、放松响应点重写校验。均 guarded=true 且 build_failed=false。"
       ]
     }
   ],
