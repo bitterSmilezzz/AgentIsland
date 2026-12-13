@@ -514,6 +514,62 @@ def _go_failure_summary(text: str) -> str:
     return summary
 
 
+# unittest 的失败块与 go test 不同形：
+#     FAIL: test_sigint_writes_run_and_reclaims_grandchild (test_automation_runner.RunnerTests.test_...)
+#     AssertionError: False is not true : the grandchild outlived the run
+# 远端 automation.runner 走的就是这条路径。BUG-109 的现场只留下 python_traceback
+# 一个记号——分类对了，但「哪一条用例」永远找不回来。这里只取用例名（末两段，
+# 足够定位到类与方法）与第一句断言，不搬原文。
+# unittest 的用例名写在括号里：FAIL: test_x (module.Class.test_x)。只取空格前的
+# 那一段会得到 test_x 本身——它通常是唯一的，但同一套件里重名的方法（两个类各有一个
+# test_url）就分不开了，而「哪一条用例」正是这条摘要存在的理由。括号里的末两段是
+# 类与方法，足以定位；括号缺失时退回整行第一段。
+_UNITTEST_CASE_LINE = re.compile(r"^(FAIL|ERROR): (?P<head>\S+)(?: \((?P<qualified>[^)]+)\))?")
+_TRACEBACK_HEADER = re.compile(r"^Traceback \(most recent call last\):")
+_TRACEBACK_FRAME = re.compile(r'^File "[^"]*", line \d+')
+_GO_CASE_LINE = re.compile(r"^--- FAIL: (?P<name>\S+)")
+
+
+def _python_failure_summary(text: str) -> str:
+    lines = text.splitlines()
+    cases: list[str] = []
+    assertion = ""
+    for index, line in enumerate(lines):
+        matched = _UNITTEST_CASE_LINE.match(line.strip())
+        if not matched:
+            continue
+        name = matched.group("qualified") or matched.group("head")
+        # "module.Class.method" -> "Class.method": the module path is noise.
+        parts = name.split(".")
+        cases.append(".".join(parts[-2:]) if len(parts) >= 2 else name)
+        if assertion:
+            continue
+        for follow in lines[index + 1:]:
+            stripped = follow.strip()
+            # The block opens with "-----" rules and, when it is a traceback,
+            # with "Traceback (most recent call last):" as well. Neither says
+            # anything about what failed; taking either would fill the summary
+            # with punctuation and push out the sentence that does.
+            if not stripped or set(stripped) <= set("-=~") or _TRACEBACK_HEADER.match(stripped):
+                continue
+            # Inside a traceback, the useful line is the exception at the end,
+            # not the first frame: 'File "...", line 1' names where the code was,
+            # not what went wrong.
+            if _TRACEBACK_FRAME.match(stripped):
+                continue
+            assertion = stripped
+            break
+    if not cases:
+        return ""
+    head = ", ".join(cases[:3])
+    if len(cases) > 3:
+        head += f" 等 {len(cases)} 条"
+    summary = f"unittest 失败用例：{head}"
+    if assertion:
+        summary += f"；{assertion}"
+    return summary
+
+
 def _failure_excerpt(raw: bytes) -> str:
     """取**一行**能定位的摘要（异常类型与消息 / go test 失败用例名与断言），
     脱敏后截断；取不到就返回空串。
@@ -522,15 +578,22 @@ def _failure_excerpt(raw: bytes) -> str:
     转录永远不进去（`test_output_never_published_even_on_failure` 钉着这条）。
     """
     text = raw.decode("utf-8", "replace")
-    candidate = ""
-    for line in text.splitlines():
-        stripped = line.strip()
-        if re.match(r"^[A-Za-z_]*(Error|Exception|Failure)\b", stripped) or stripped.startswith(
-            "AssertionError"
-        ):
-            candidate = stripped
+    # Ordering is deliberate, and it is NOT "most specific exception first".
+    #
+    # A bare traceback has no test name anywhere: the best available answer is
+    # the exception line, which is what the existing case pins. A runner that
+    # prints "FAIL: <case>" blocks does have a name, and the name is the whole
+    # point -- BUG-109's remote failure classified as python_traceback and the
+    # one thing anyone needed ("which case") could not be recovered from it.
+    # So the named summaries win, and the exception line is the fallback.
+    candidate = _python_failure_summary(text) or _go_failure_summary(text)
     if not candidate:
-        candidate = _go_failure_summary(text)
+        for line in text.splitlines():
+            stripped = line.strip()
+            if re.match(r"^[A-Za-z_]*(Error|Exception|Failure)\b", stripped) or stripped.startswith(
+                "AssertionError"
+            ):
+                candidate = stripped
     if not candidate:
         return ""
     summary = "".join(char for char in candidate if char.isprintable())

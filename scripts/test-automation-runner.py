@@ -443,6 +443,55 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(pipeline._failure_signature("同事说：签名损坏：这是聊天记录".encode()),
                          "packaging_refused")
         self.assertEqual(pipeline._failure_signature(b"everything is fine"), "")
+    def test_unittest_failure_excerpt_names_the_case(self):
+        """BUG-109 的现场：分类对了（python_traceback），但「哪一条用例」找不回来。
+
+        远端 automation.runner 走 unittest，失败块形如 FAIL: test_x (module.Class.test_x)
+        加 AssertionError 一行。以前这类输出只能落到最后一行 Error 开头的文本，用例名完全没有。
+        """
+        raw = chr(10).join([
+            "...................F.................",
+            "=" * 70,
+            "FAIL: test_sigint_writes_run_and_reclaims_grandchild "
+            "(test_automation_runner_test.RunnerTests.test_sigint_writes_run_and_reclaims_grandchild)",
+            "-" * 70,
+            "Traceback (most recent call last):",
+            '  File "/tmp/x.py", line 1, in <module>',
+            "AssertionError: False is not true : the grandchild outlived the run",
+            "",
+            "Ran 51 tests in 37.469s",
+            "FAILED (failures=1)",
+        ]).encode()
+        excerpt = pipeline._failure_excerpt(raw)
+        self.assertIn("RunnerTests.test_sigint_writes_run_and_reclaims_grandchild", excerpt)
+        self.assertIn("the grandchild outlived the run", excerpt)
+        # 模块路径是噪声，不该挤占 160 字符的预算。
+        self.assertNotIn("test_automation_runner_test", excerpt)
+        self.assertLessEqual(len(excerpt), pipeline._EXCERPT_LIMIT)
+
+    def test_unittest_failure_excerpt_lists_at_most_three_and_counts_the_rest(self):
+        blocks = []
+        for index in range(5):
+            blocks += [
+                f"FAIL: test_case_{index} (mod.Cls.test_case_{index})",
+                f"AssertionError: case {index} failed",
+            ]
+        excerpt = pipeline._failure_excerpt(chr(10).join(blocks).encode())
+        self.assertIn("Cls.test_case_0", excerpt)
+        self.assertIn("Cls.test_case_2", excerpt)
+        self.assertNotIn("Cls.test_case_3", excerpt)
+        self.assertIn("\u7b49 5 \u6761", excerpt)
+
+    def test_a_bare_traceback_still_reports_the_exception_line(self):
+        """没有用例名可报时，退回异常行——这是既有契约，不能被新分支挤掉。"""
+        raw = chr(10).join([
+            "Traceback (most recent call last):",
+            '  File "/tmp/x.py", line 3, in <module>',
+            "ValueError: something specific went wrong",
+        ]).encode()
+        excerpt = pipeline._failure_excerpt(raw)
+        self.assertIn("ValueError", excerpt)
+        self.assertIn("something specific went wrong", excerpt)
     def test_go_failure_excerpt_stays_within_the_redaction_contract(self):
         # 仍然不许把凭据或用户名带出去。
         raw = "\n".join([

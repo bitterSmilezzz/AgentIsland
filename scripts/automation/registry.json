@@ -1527,7 +1527,10 @@
       "test_files": [
         "scripts/test-automation-runner.py"
       ],
-      "source": "2026-11-19 补：失败摘要原来只认「以 Error/Exception/Failure 开头的行」，cargo test 的失败块（---- <用例名> stdout ---- 加 assertion failed:）一条都不匹配，于是 BUG-012 那次红灯只留下计数、失败用例名永远找不回来。ADR 0046 之后主线是 Go，该提取路改为抓 go test 的 --- FAIL: <用例名> 块与首句断言，仍受既有脱敏与 160 字上限约束，不发布转录。"
+      "source": [
+        "2026-11-19 补：失败摘要原来只认「以 Error/Exception/Failure 开头的行」，cargo test 的失败块（---- <用例名> stdout ---- 加 assertion failed:）一条都不匹配，于是 BUG-012 那次红灯只留下计数、失败用例名永远找不回来。ADR 0046 之后主线是 Go，该提取路改为抓 go test 的 --- FAIL: <用例名> 块与首句断言，仍受既有脱敏与 160 字上限约束，不发布转录。",
+        "- 失败摘要补 unittest 分支（2026-12-13，BUG-109 的可诊断性一半）：远端 automation.runner 失败时证据里只有 python_traceback 一个记号，「哪一条用例」永远找不回来，因为 `_failure_excerpt` 只认 go test 的 `--- FAIL:` 块，Python 的 unittest 输出落到「最后一行 Error 开头的文本」。现在按 `FAIL:/ERROR: name (module.Class.method)` 取类与方法（括号里的末两段，模块路径是噪声）、取块内真断言句（跳过分隔线、`Traceback...` 头与 `File \"...\", line N` 帧），最多列三条并报总数。优先级调整过：带用例名的摘要先于裸异常行，但裸 traceback 没有用例名可报时仍回退到异常行——既有用例钉着这条，未被新分支挤掉。三条新用例（命名、三条上限与总数、裸 traceback 回退）加三处变异各被拒（去掉 unittest 分支、保留模块路径、把分隔线当断言）。**未修的部分**：这是让下一次远端失败可定位，不是定位到已发生的那一次——BUG-109 那次的具体用例名无法追溯，故 bug 仍 open。"
+      ]
     },
     "automation.registry": {
       "command": [
