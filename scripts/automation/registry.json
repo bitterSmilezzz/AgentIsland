@@ -4060,7 +4060,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestServeLock|^TestAnotherInstance",
+        "^TestServeLock|^TestAnotherInstance|TestServeReleasesTheLockWhenItFailsBeforeListening",
         "./cmd/agentisland-core/"
       ],
       "host_os": [
@@ -4071,13 +4071,15 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/cmd/agentisland-core/serve_lock_test.go"
+        "go-core/cmd/agentisland-core/serve_lock_test.go",
+        "go-core/cmd/agentisland-core/serve_release_test.go"
       ],
       "source": [
         "2026-12-01 GW-13 预算的并发边界：同一状态目录只能有一个 serve（gateway.lock 排他锁），因此预算检查不会与另一个进程的已记花费竞争，进程内预留就是全部预留——「跨进程预留」在这套架构下不成立，不是待做项。",
         "把取锁抽成具名函数 acquireServeLock 并加用例：这条结论依赖锁，锁就必须能单独验证，而不是藏在 runGatewayServe 里只能靠起服务器间接观察。",
         "退出码单独命名 exitAnotherInstance=3：运维看到 2 要去改命令或配置，看到 3 要去查「已经有一个在跑」，两种下一步不同。",
-        "仍做：价格历史与币种已有；汇率在单币种设计下无落点（价目表只有一份、币种在配置顶层声明一次），不做。"
+        "仍做：价格历史与币种已有；汇率在单币种设计下无落点（价目表只有一份、币种在配置顶层声明一次），不做。",
+        "退出路径释放（2026-12-13 补，BUG-120）：TestServeReleasesTheLockWhenItFailsBeforeListening 让 ledger.New 失败并把退出码与「锁已释放」一起断言；去掉 defer 或 defer 里绕过 Release 均被拒。"
       ]
     },
     "task07.quota": {
@@ -10686,6 +10688,17 @@
         "没有继续删的理由：剩下 247 处「此前/曾」大多是本仓明文要求保留的失败与更正记录（例如上面 5157 字节那条记录了两次探针实际抓到的缺陷与一次契约冲突的教训）。删它们会违反「保留失败和更正」。也没有擅自提高上限——那会把一个结构性约束悄悄改掉。",
         "下一步要么把散文迁移到 docs/（例如把 check 的 source 拆成 registry 里的短摘要 + docs 里的详解，由门禁核对两者一致），要么在保留失败记录的前提下重新设计登记形态。两者都改变现有契约，需要先定，不是可以顺手做的。",
         "2026-12-13 缓解：发现 BUG-040 的 evidence 是这 119 条里唯一被写成单个字符串而非数组的（20175 字节，19 段以 \" | \" 连接）。规范为数组是修形态错误，顺带把其中那段「run X 实测 N 项」的逐次回执拼盘换成结论（失败面 39 -> 26 -> 25，三个消失族的根因），该条从 20175 降到 9542 字节；文件从 922344 降到 899577，余量从 5688 恢复到 22023。仍未整体解决：剩下的 106 条 closed 记录同样把 evidence 写成字符串（非本轮引入、渲染器两者都吃，不构成阻塞），以及散文仍占 256 KB。"
+      ]
+    },
+    {
+      "id": "BUG-120",
+      "title": "退出时释放单实例锁这一行没有用例守：删掉 defer 后 cmd 包仍全绿",
+      "status": "closed",
+      "requirement": "GW-13",
+      "evidence": [
+        "2026-12-13 变异：把 serve.go 的 defer lock.Release() 换成 _ = lock.Release（取方法值，从不调用），go test ./cmd/agentisland-core/ 全绿。既有两条锁用例都是手工调用 Release、从未进入 runGatewayServe，所以那条 defer 无人守。真实后果：serve 在监听前因配置/账本/server.New 失败退出时状态目录一直锁着，下一次启动会被拒。",
+        "补 TestServeReleasesTheLockWhenItFailsBeforeListening：用「stateDir/ledger 被普通文件占住」让 ledger.New 失败，断言退出码 2 且随后能重新取锁。第一版用 port: 0，配置校验先失败（must be 1..65535），根本没走到 ledger——那是碰巧通过，改成 port: 1 后才命中目标路径。",
+        "两个变异各被拒（去掉 defer、在 defer 里加 if false 绕过 Release），guarded=true 且 build_failed=false。"
       ]
     }
   ],
