@@ -5630,7 +5630,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestStreamFailureAfterToolDeltaIsNeverRetried|TestStreamFailureAfterPartialBodyIsNeverRetried|TestStreamFailureAfterReportedUsageIsNeverRetried)$",
+        "^(TestStreamFailureAfterToolDeltaIsNeverRetried|TestStreamFailureAfterPartialBodyIsNeverRetried|TestStreamFailureAfterReportedUsageIsNeverRetried)$|TestRetryableStatusNamesOnlyTheStatusesAnotherMemberMightChange|TestRetryableClassNamesOnlyClassesAnotherMemberMightChange",
         "./gateway/server/"
       ],
       "host_os": [
@@ -5641,13 +5641,15 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/server/stream_no_retry_test.go"
+        "go-core/gateway/server/stream_no_retry_test.go",
+        "go-core/gateway/server/retry_whitelist_test.go"
       ],
       "source": [
         "go-core/gateway/server/stream_no_retry_test.go 走真实 HTTP 入口及 SSE 上游夹具。部分正文截断后应保留已发内容、保持中断状态且只写一条账本记录。工具 delta 截断后由两成员夹具核对备用上游零次调用。",
         "TestStreamFailureAfterReportedUsageIsNeverRetried 让首选上游发完整的 usage 帧后断流。输入 8、输出 3 仅入账一次，备用上游调用为零。下一请求因累计用量等于预算 11 返回 429，账本仍只有一条中断记录。",
         "本机 Go overlay 反例：中断后强制切换成员会命中 reported usage must stop retries，并观察到备用上游调用一次。预算汇总漏计中断用量则命中 interrupted usage must spend the token budget，并观察到后续请求返回 200。两次均命中指定断言。取消场景由 gw11.serve 中的 TestRequestCancellationPropagatesUpstream 覆盖。",
-        "范围限定：新用例证明的是网关本地账本口径——中断记录保留上游上报的输入 8 与输出 3，同令牌下一次请求因预算 11 已用尽而返回 429。它不证明外部供应商对这次中断请求实际出账；上游账单不在本仓可观测范围。原生回执 47680608012（22f67d57）：ci 200/200、package 3/3、failed_or_blocked 为空，本项逐项为 passed，gw11.serve 同为 passed。"
+        "范围限定：新用例证明的是网关本地账本口径——中断记录保留上游上报的输入 8 与输出 3，同令牌下一次请求因预算 11 已用尽而返回 429。它不证明外部供应商对这次中断请求实际出账；上游账单不在本仓可观测范围。原生回执 47680608012（22f67d57）：ci 200/200、package 3/3、failed_or_blocked 为空，本项逐项为 passed，gw11.serve 同为 passed。",
+        "白名单判据（2026-12-13 补，BUG-117）：两条用例按字面固定 retryableStatus 与 retryableClass，新增可重试成员必须同时改动清单否则红；三处变异各被拒。"
       ]
     },
     "task05.credentialbody": {
@@ -10623,6 +10625,18 @@
         "补三条用例：TestBillByModelSortsModelNames、TestBillByAccountSortsAccountNames、TestBillByTokenWithHistorySortsTokenNames，各用十个名字逐行断言字典序。之后不排序与逆序两个方向各被拒（guarded=true、build_failed=false）。",
         "过程中两次夹具错、都记下来：① 最初把 token 排序用例指向 BillByToken，而那处排序在BillByTokenWithHistory 里，用例根本没经过被测函数；② 即使指对了函数，若十个 token 共用一个model 就只落一个价格组，合并只调用一次，顺序无从观察。两者都会让变异「看起来守住了」。",
         "Pricing 的第三处 sort.Strings(models) 未补用例：它只影响同一 token 内多模型的累加次序，而累加是整数饱和加法，顺序不改变结果——属等价变异，不是缺口。"
+      ]
+    },
+    {
+      "id": "BUG-117",
+      "title": "重试白名单没有直接断言：把 http_400 加进可重试类别，整个 gateway/server 包仍全绿",
+      "status": "closed",
+      "requirement": "GW-12",
+      "evidence": [
+        "2026-12-13 对 gw12.retryexclusions 做变异：给 retryableClass 的白名单加 http_400，go test ./gateway/server/ 全包 rc=0。原因是这两个函数只被端到端路径间接覆盖，而套件里没有任何路径产生 http_400 这个类别——新增一个成员谁也不会察觉。",
+        "这属于安全相关：把请求形状的失败当成可重试，会让同一个 400 请求被反复发往不同上游，账单按次数增长而错误不变。retryableStatus 的成员表同理（加 422 进去也没人拦）。",
+        "补两条按字面断言白名单的用例：retryableStatus 五个可重试状态各必须为真、六个请求形状状态（含 400/401/403/404/422/200）各必须为假；retryableClass 四个可重试类别为真、八个请求形状类别为假。新增成员必须同时改动这份清单，否则红。",
+        "之后三处变异各被拒：把 http_400 加回类别白名单、删掉 stream_close、把 422 加进状态白名单，均 guarded=true 且 build_failed=false（此前 http_400 那一处在无断言时是 guarded=false）。"
       ]
     }
   ],
