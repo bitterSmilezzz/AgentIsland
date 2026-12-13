@@ -5352,7 +5352,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "2026-12-03 TASK-04 临时方案采集链路（go-core/plan 的接收器、缓存与正文绑定）。与聚合的 go.core 分开登记，因为该链路有真实平台差异：darwin 用 birthtime+device+inode 做文件身份、LOCAL_PEERCRED 校验对端；linux 用 SO_PEERCRED，但缺创建时间读取实现，identity 会被 fileIdentity.verifiable() 拒绝——采集在 linux 是「不可用」而非「不安全地可用」；windows 无 Unix socket 对端身份，显式拒绝所有连接。三平台均可交叉编译，但只在 darwin 实跑过 -race，故 host_os 只声明 darwin；要判 linux/windows 可用需在对应机器实跑，交叉编译不算。捕获撤销契约：冲突或私密载荷会撤销旧捕获的正文与绑定（有意，与凭据零容忍同口径），经 Store.Ingest 与真实 Receiver 两条入口验证。缓存身份用创建时间而非 mtime，避免钩子先采集、转录随后追加时有效捕获失配。 | receiver/runtime/store 三个测试文件已加 //go:build darwin：linux 上本实现未提供 dev/inode 与 birth time，身份会被拒绝、采集不可用，故由构建排除而非放宽断言。",
+      "source": "2026-12-03 TASK-04 临时方案采集链路（go-core/plan 的接收器、缓存与正文绑定）。与聚合的 go.core 分开登记，因为该链路有真实平台差异：darwin 用 birthtime+device+inode 做文件身份、LOCAL_PEERCRED 校验对端；linux 用 SO_PEERCRED，但缺创建时间读取实现，identity 会被 fileIdentity.verifiable() 拒绝——采集在 linux 是「不可用」而非「不安全地可用」；windows 无 Unix socket 对端身份，显式拒绝所有连接。三平台均可交叉编译，但只在 darwin 实跑过 -race，故 host_os 只声明 darwin；要判 linux/windows 可用需在对应机器实跑，交叉编译不算。捕获撤销契约：冲突或私密载荷会撤销旧捕获的正文与绑定（有意，与凭据零容忍同口径），经 Store.Ingest 与真实 Receiver 两条入口验证。缓存身份用创建时间而非 mtime，避免钩子先采集、转录随后追加时有效捕获失配。 | receiver/runtime/store 三个测试文件已加 //go:build darwin：linux 上本实现未提供 dev/inode 与 birth time，身份会被拒绝、采集不可用，故由构建排除而非放宽断言。 启用侧判据（2026-12-13 补，BUG-121）：TestRuntimeExposesTheCaptureOnceItIsEnabled 断言启用后必须非 nil、必须是 runtime 自己的 store、禁用后重新变 nil；三个变异各被拒。此前只守「不该暴露」。",
       "test_files": [
         "go-core/plan/config_restore_test.go",
         "go-core/plan/config_store_test.go",
@@ -10699,6 +10699,18 @@
         "2026-12-13 变异：把 serve.go 的 defer lock.Release() 换成 _ = lock.Release（取方法值，从不调用），go test ./cmd/agentisland-core/ 全绿。既有两条锁用例都是手工调用 Release、从未进入 runGatewayServe，所以那条 defer 无人守。真实后果：serve 在监听前因配置/账本/server.New 失败退出时状态目录一直锁着，下一次启动会被拒。",
         "补 TestServeReleasesTheLockWhenItFailsBeforeListening：用「stateDir/ledger 被普通文件占住」让 ledger.New 失败，断言退出码 2 且随后能重新取锁。第一版用 port: 0，配置校验先失败（must be 1..65535），根本没走到 ledger——那是碰巧通过，改成 port: 1 后才命中目标路径。",
         "两个变异各被拒（去掉 defer、在 defer 里加 if false 绕过 Release），guarded=true 且 build_failed=false。"
+      ]
+    },
+    {
+      "id": "BUG-121",
+      "title": "计划捕获的启用侧没有断言：让 Captures() 恒返回 nil，plan 包仍全绿",
+      "status": "closed",
+      "requirement": "TASK-03",
+      "evidence": [
+        "2026-12-13 对 plan.capture 做变异：把 Captures() 的 return r.store 换成 return nil，go test ./plan/ 全绿。既有用例 TestRuntimeExposesNoCaptureUnlessItIsEnabled 只测了两个「不应暴露」的方向（未启用、已禁用），从未断言「启用后必须暴露」。",
+        "后果：捕获功能会静默失效——界面读不到任何捕获内容，而所有测试都说闸门是紧的。另一半（ignore enabled）反而被拒，所以这道闸门此前是「只防泄漏、不防失效」。",
+        "补 TestRuntimeExposesTheCaptureOnceItIsEnabled：启用后 Captures() 必须非 nil、必须是 runtime 自己的 store 而不是副本、禁用后必须重新变成 nil。",
+        "之后三个变异各被拒（改成 return nil、改成返回副本、去掉 Enabled 判断），均 guarded=true 且 build_failed=false。"
       ]
     }
   ],

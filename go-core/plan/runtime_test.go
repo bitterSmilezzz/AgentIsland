@@ -138,3 +138,28 @@ func TestRuntimeResumeSavedRefusesChangedConfiguration(t *testing.T) {
 		t.Fatalf("changed state: %+v", status)
 	}
 }
+
+// The other half of the runtime gate: once capture is enabled, Captures() must
+// actually hand back the store. Only the two "must not expose" directions were
+// asserted, so making Captures return nil unconditionally left the package green --
+// capture would have been silently dead while every test agreed the gate was tight.
+func TestRuntimeExposesTheCaptureOnceItIsEnabled(t *testing.T) {
+	runtime, _ := newRuntimeFixture(t)
+	if !runtime.store.Enabled() {
+		if err := runtime.store.Enable(runtime.roots); err != nil {
+			t.Fatalf("enable: %v", err)
+		}
+	}
+	captures := runtime.Captures()
+	if captures == nil {
+		t.Fatal("an enabled runtime must expose its capture cache")
+	}
+	if captures != runtime.store {
+		t.Fatal("the exposed cache must be the runtime's own store, not a copy")
+	}
+	// And the gate has to close again: disabling the store after exposure stops it.
+	runtime.store.Disable()
+	if again := runtime.Captures(); again != nil {
+		t.Fatal("a disabled cache must stop being exposed")
+	}
+}
