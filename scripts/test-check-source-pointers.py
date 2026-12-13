@@ -40,6 +40,14 @@ def main() -> int:
             # And the document must actually carry the detail, not just repeat the summary.
             if target.stat().st_size < len(remaining) * 2:
                 errors.append(f"{cid}: {path} 只有 {target.stat().st_size} 字节，不像承载了详解")
+            # Some strings in a source are read by other gates, not by people, so a
+            # move must keep them in the registry. 【跨检查项重叠】 is one: report-check-scope.py
+            # greps for it to accept a file shared by two checks. Moving it into the
+            # document made a legitimate overlap read as an unexplained gap -- caught
+            # while migrating gw13.pricing, and the reason this rule exists.
+            if "跨检查项重叠" in target.read_text(encoding="utf-8") and "跨检查项重叠" not in text:
+                errors.append(f"{cid}: {path} 里有【跨检查项重叠】，但 registry 的摘要没保留这个标记"
+                              f"（report-check-scope.py 靠它认这个豁免）")
     if errors:
         for error in errors:
             print(error, file=sys.stderr)

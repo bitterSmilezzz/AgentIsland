@@ -3286,26 +3286,7 @@
         "go-core/gateway/charges_overflow_test.go",
         "go-core/gateway/billing_boundaries_test.go"
       ],
-      "source": [
-        "2026-11-30 B4 二片：分档价格表与费用折算。金额用整数微单位（每百万 token 的单价），不经浮点——浮点计费迟早对不上账。",
-        "计价不重复：input 是总量，cached 与 cache_write 是其子集，先减出来再按各自单价计；reasoning 只在档位显式声明了自己的单价时才单独计费，否则它已在 output 里。",
-        "取整只向下：账单可以少算不到一个微单位，不可以多算。未标价的模型与没有用量记录的条目都单列为 unpriced，不当作 0 计入总额。",
-        "拒绝：负单价、重复档位（含重复的 fallback 档）。星号档为兜底，精确档优先于兜底。",
-        "变异验证（隔离副本五条，均实测变红）：缓存部分被重复计费、取整改为四舍五入、推理重复计费、未标价当零计入、中断条目也计费。",
-        "2026-12-01 价格历史版本落地：配置新增 price_history（每项带 effective_at_ms 与自己的价格表），账单按每条请求的 AtMS 选当时生效的表。此前账单用当前价格表重算全部历史，改一次价就把旧账改了。",
-        "price_history 之前的时间**没有已知价格**：At 返回 false，该条目计入 unpriced，而不是套用最早的版本，也不是套现价。一条会因为你改配置而变化的账单不是账单。",
-        "NewPriceHistory 拒绝空版本、重复生效时间、非法价格表——每种都会让某条请求的价格变得不可判定。",
-        "BillByTokenWithHistory 按解析出的表分组计费再合并，nil 历史退回原来的单表行为，既有调用方不受影响；BillEntry 新增 AtMS（0 表示无可选版本，调用方须显式给当前表）。",
-        "新增用例 TestPriceHistoryPicksTheEffectiveTable、TestPriceHistoryRefusesBadVersions、TestPriceHistoryBillDoesNotRewriteOldEntries、TestGatewayBillUsesPriceHistory（CLI 端到端：早期请求按旧价、晚期请求按新价、改现价不改旧账）。",
-        "变异 6/6 变红并复绿：无论时间总取最新版本、早于首版回落首版、接受重复生效时间、计费忽略历史、空历史清零账单、CLI 不构造历史表。",
-        "**修掉自己刚引入的缺陷**：第一版把「nil 历史」当作唯一退回条件，于是配置里写一个空的 `price_history:` 段会让每条请求都变成 unpriced，账单静默变成 0。现在 `PriceHistory.Empty()` 与 nil 等价处理，语义是「操作者没有声明历史」，而不是「没有已知价格」。这个陷阱是探针实测出来的，已补用例 TestEmptyPriceHistoryKeepsTheCurrentTable 钉住。",
-        "**修掉按请求逐条取整的计费损失**：perMillion 对每条请求单独向下取整。实测 150 微单位/百万 token 时，1000 次各 1000 token 的请求累计为 0，而同样 100 万 token 合并成一次是 150——拆开就不收钱。现在先按 token（再按 model）累计 Charges，每个费率只折算一次，误差上限从「随请求数增长」变成「每费率每账单 1 微单位」。用例 TestBillRoundsOncePerGroupNotPerRequest 与 TestBillAccumulatesPerModelNotAcrossModels；变异两条（退回逐条取整、按 models[0] 的费率算全部）均变红。",
-        "**修掉 perMillion 的整数溢出**：先乘后除在结果远未溢出时中间值就溢出了——1e13 token 配 1e9 微单位/百万，正确账单 1e16，但 tokens*pricePerM=1e22 回绕成 1.86e12，少收约 5000 倍。改为把 token 和价格都拆成商与余数：tq*pricePerM + tr*pq + tr*pr/1e6，每个中间乘积都有界（tq*pricePerM 不超过最终答案，tr*pq < pricePerM，tr*pr < 1e12）。用例覆盖大乘积、大价格配小 token（第二层边界）、正常小额取整、恰好一百万。变异两条（退回先乘后除、删掉价格拆分）均变红，后者第一次不可编译（pq/pr 未使用），补空用后成立。",
-        "**Charges.Add 改为饱和加**：上一轮为修逐条取整新增的 Charges 累加原是裸加 int64，溢出后变成负数，而 perMillion 把负数当 0——整笔账会被静默丢掉。这与本包既有的 addUsage / ReserveInFlight 饱和原则矛盾。现在五个计数字段都用 saturatingAdd，正向溢出饱和到 MaxInt64，负向到 MinInt64。用例 TestChargesAddSaturates（五字段全饱和）+ TestChargesAddKeepsNormalCounts（正常值精确相加）；变异（退回裸加）变红。",
-        "**计费链路集中边界审计（一次穷举而非逐个撞）**：一次性检查「用量分项、单费率折算、多费率求和、跨模型合计」四个位置，发现三处可回绕成负数（`priceAccumulated` 多费率求和、`BillByTokenWithHistory` 合并、`perMillion` 的 `tq*pricePerM` 乘法本身），以及 `chargesOf` 在 cached+cache_write 超过 input 时回绕成大正数。负数会被 `perMillion` 当 0，等于整笔账静默消失。修法：新增 `saturatingMul`，所有求和与乘法先饱和；`chargesOf` 改为 parts>=input 时直接归零。用例 `TestBillingBoundariesStayNonNegative` 四处断言，变异三条分别命中 A/C/D。",
-        "**币种声明**：账单金额是整数微单位，但此前从不说明是哪种货币——操作者无法分辨 150 微单位是美元还是人民币。配置新增 `currency`，校验双向：有价格表却没币种则拒绝（否则账单无法解释），声明币种却没有价格表也拒绝（否则看起来像在计费）。账单输出回显 `currency` 与 `micro_unit`（`1e-6 <currency>`）；未声明时明确写「(currency not declared)」而不是默认成 USD。用例三条：币种回显、缺币种拒绝、有币种无价格拒绝；变异三条分别变红。",
-        "【跨检查项重叠】TestPriceRefusesNegative 前缀还会选中 pricing_images_test.go / pricing_speech_test.go 里的图像与语音计价测试，那两个文件归 gw15.imagebill 与 gw15.charbill。本检查项关心价目表通用规则，靠本说明区分。"
-      ]
+      "source": "价格表、账单单位与溢出。\n价格表按版本生效（历史账单不因改价而变）；账单同时支持 token、图像按张、语音按字符三种单位，一次请求可跨单位计费；\n负数与溢出被拒绝或饱和；未定价模型列为 unpriced 而不是零；缓存命中不计费；按组取整一次而不是逐请求。\n【跨检查项重叠】TestPriceRefusesNegative 前缀还会选中 pricing_images_test.go 与 pricing_speech_test.go 的用例，\n那两个文件分别归 gw15.imagebill 与 gw15.charbill；按判据性质拆开会让每处只测一半，故本项保留该前缀。\n完整判据与逐条更正经过见 docs/spec/checks/gw13.pricing.md。"
     },
     "gw13.bill": {
       "command": [
@@ -3837,28 +3818,7 @@
         "go-core/gateway/server/endpoints_test.go",
         "go-core/gateway/server/multipart_test.go"
       ],
-      "source": [
-        "2026-12-01 GW-15 多模态端点首片：端点族从此是一张显式表（gateway/endpoint.go），每格声明客户端路径、上游路径、请求与回复字节形态、模态与用量口径，以及本实现是否真的服务它。",
-        "表里保留未实现的三族（images/edits、audio/transcriptions、audio/translations）并给出理由：multipart 请求体没有实现，原样转发会绕过 JSON 感知的脱敏。已声明的路径答 501 并点名理由，未声明的路径才是 404——「没实现」与「不存在」是两件事，混成一个会让调用方以为是自己写错了路径。",
-        "按字节形态分派而不是用通用 JSON 代理：audio/speech 的回复是二进制（audio/mpeg 等），走 JSON 路径会把它当非法 JSON 拒掉；因此二进制回复单独读取并原样转发，带上上游的 Content-Type 与 Content-Length。读取有上限（MaxBinaryReply 32 MiB），且在任何字节写给客户端之前完成——半张图片比一次干净的拒绝更糟。",
-        "端点不经过协议互转：每一族都是 OpenAI 形状，所以成员上游必须是 OpenAI 兼容（protocol=chat）。混合路由里指向 Messages 的成员会被本地拒绝（endpoint_unsupported_upstream，502），而不是把 chat 形状的请求发给一个从未声明过它的协议。该类已登记进 localFailure，不算上游的健康信号。",
-        "用量只记录回复里真实读到的：embeddings 的 usage.prompt_tokens（output 记 0 是形状事实，不是对未计费工作的测量）、images 的 input/output/total（三者必须自洽，total 与两者之和对不上就整条不采用）。二进制回复没有 usage 信封，于是不记录任何用量——写 0 会把「没测」说成「测得 0」。覆盖用例 TestEndpointImagesWithoutUsageStaysUnknown 与 TestEndpointSpeechForwardsBinaryWhole。",
-        "端点答复不进对话缓存：精确答案缓存按对话字节做键并回放 JSON 答案；图片与语音是另一类值，语义复用是另一个特性、另一种失败模式。有专门用例（TestEndpointIsNotCached）钉住，且配置里 MaxEntries 必须是正数，否则「缓存开着」与「缓存存不进去」分不开。",
-        "端点继承同一套门禁：令牌表认证、令牌 allow_models、治理阶段、路由解析与别名、预算预留与并发占用、账本 intent/result、失败分类与冷却摘除，全部走既有路径而不是另写一套。",
-        "变异验证（隔离副本八条，均实测变红并复绿）：未实现族不再拒绝、非 OpenAI 成员不被拒、二进制回复走 JSON 路径、缺失用量被填成 0、回复不还原、不写 intent、「端点也进对话缓存」、表里声称 multipart 族已服务。其中缓存那条第一次没变红：测试把 MaxEntries 设成 0（等于不存），改成 8 后才真正走到缓存查询。",
-        "未做：multipart 端点（images/edits、audio/transcriptions、audio/translations）、rerank 与 tasks 端点（无契约）、端点用量折算金额、语义缓存。",
-        "2026-12-01 GW-15 multipart 端点（images/edits、audio/transcriptions、audio/translations）：请求体按 multipart 解析后重建，只为兑现一条既有承诺——JSON 路径会脱敏，原样转发 multipart 会把同一份个人数据明文送上游。文本 part 走脱敏并记占位符，文件 part（带 filename 或非 text 内容类型）逐字节原样转发；文件不是文本，声称能脱敏它要么损坏媒体要么许下做不到的保证。边界写在类型注释里而不是留给使用者去发现。",
-        "回复形状从单一值改成集合（EndpointSpec.Replies），因为形状确实随请求字段变：audio 的 response_format=text/srt/vtt 回的是正文本身，json/verbose_json 回信封。只声明 JSON 会把一份正确回复当非法 JSON 拒成 502。ReplyShapeFor 对未知取值返回 false 而不是回落到默认值，并在发送前就拒绝——一个网关无法归类的回复形状，只能等上游做完并计费之后再被 mangled 或拒绝，那时已经晚了。",
-        "请求/回复上限按族声明（MaxRequest/MaxReply），不再共用会话入口的 16 MiB：images/edits 文档允许 50 MB 图片，共用小上限会拒掉上游认合法的请求，共用大上限会让一次对话请求缓冲 64 MB。上限仍是正数并被表测试钉住。",
-        "「声明了文本回复却声明 token 用量」是表级不变式，不是运行时分支：纯文本回复没有用量信封，运行时那个分支不可达，因此判定点在表里，测试红在表上。",
-        "新增用例：TestEndpointMultipartForwardsFileAndRedactsText（文件字节与文件名原样到达、prompt 里的地址未明文出站、回复被还原）、TestEndpointImagesEditsServesMultipart、TestEndpointTranslationsServesMultipart、TestEndpointTranscriptionPlainTextReply（拒成 502 的那种形状）、TestEndpointRejectsUnknownResponseFormat（未知取值在上游被调用之前就拒）、TestEndpointMultipartRequiresABoundary（替换原先断言 501 的用例）、表测试改为断言这三族已真的被服务，并新增回复形状解析与 DeclaresReply 的断言。",
-        "未做：rerank 与 tasks 端点（无契约）、multipart 端点用量折算金额（audio 目前没有可读的 token 信封）、语义缓存、外部缓存后端。",
-        "2026-12-01 修正已发布代码里的一个真实缺陷：multipart 请求走模型别名时，rewriteEndpointModel 重建请求体（因而换了 boundary），但没有把新 Content-Type 同步回去。上游拿着旧 boundary 读新 body，一个 part 都解析不出来，而网关侧看起来像是正常转发。新增 TestEndpointMultipartAliasKeepsBoundaryConsistent：解析后的模型、文件字节与 header 的 boundary 三者必须同时到位。变异验证（隔离副本）：去掉 ContentType 同步后该用例变红（上游 NextPart 立即 EOF）。",
-        "复核时确认 Sliding.Limit() 用 cap(s.window) 不会随淘汰递减：Add 里先 append 再切掉最老元素，append 重新分配后 cap 保持为 limit。探针实测六次淘汰后 limit 一直是 3，因此不改这一处，也不把它记成 bug。",
-        "2026-12-11 补登记两格（GW-15 的 rerank 与 tasks）：此前端点表只有六族，这两格连一行都没有——不是「登记为不支持」，是「根本没登记」，而需求要求逐格登记。现补入 EndpointRerank / EndpointTasks，形态照端点表注释所说的「表刻意包含本构建不服务的族」：Supported=false、带一句 reason、且不声明任何回复形状与上限（声明形状会指示回复写入器去改写一份没人有契约的正文；写一个正的上限是没有来源的数字）。表一致性用例同步区分两类：服务中的族必须有形状与上限，不服务的族必须有原因且不得声明形状与上限。三条变异各被拒：整行删掉（LookupEndpoint 找不到）、改成 Supported=true、把 reason 清空。",
-        "这条改动的意义是把「未知」与「不存在」分开：省掉这两行等于把「我们没有契约」写成「上游没有这个端点」。拿到上游契约后再填实现，届时只需把 Supported 改回 true 并声明形状与上限。",
-        "2026-12-11 端到端验证「登记是否真的生效」：只改表不算数——路由若够不到，表里加一行什么也不会变。实测新用例请求 /v1/rerank 与 /v1/tasks 得到 501 并在正文里点名缺的是「契约」，上游零字节被调用；而 /v1/imaginary 这类网关从未听说过的路径仍然是 404。「没有契约」与「没有这个端点」因此是两个不同的答案，没有被混为一谈。三条变异各被拒：把这一行从表里删掉（请求退回 404）、让不支持的族照常放行（请求走到 body 上限、答 413）、把拒绝文案换成不含缺失项的通用词（点名断言变红）。"
-      ]
+      "source": "多模态端点族的登记形状与限额（images、audio、embeddings、rerank、tasks）。\n每族声明 HTTP 路径、上游路径、请求/回复形状、模态与用量口径；已服务的族必须有正的上限，未服务的族必须带 reason\n且不得声明形状与上限（声明形状会指示回复写入器改写一份没人有契约的正文）。rerank 与 tasks 登记为不支持，\n据此调用得到具名 501 而不是 404。\n完整判据与逐条更正经过见 docs/spec/checks/gw15.endpoints.md。"
     },
     "task07.gitworktree": {
       "command": [
@@ -8558,27 +8518,7 @@
         "go-core/managedrun/historykey_cgo_darwin_test.go",
         "go-core/managedrun/historykey_cgo_other_test.go"
       ],
-      "source": [
-        "2026-12-11 TASK-05 的写入口此前一直缺席，覆盖说明写的是「ADR 0042 的密文事件段与 ADR 0045 的段索引事务在 Go 侧零实现」。那句话把两件事混在一起：ADR 0045 明确写着「存储层可以在没有生产执行器的情况下独立验收」，所以可写历史的提交事务并不等执行体形态。本次按归档 managed_run_history_segments.rs 移植（SegmentStore 的 append_locked / load_index / publish_index / write_intent / project_used_bytes / recover），口径全部来自 ADR 0045，不是新设计。",
-        "事务顺序照抄 ADR 0045 第 2 条：意图 → 段 → 索引 → 清意图。索引是唯一提交权威（第 1 条），所以读取路径只看索引引用；段文件一旦发布不可改写（第 9 条），发布用 create-only 链接而不是 rename，已存在则逐字节比对，不符即冲突。",
-        "段封套与内容封套刻意分开：段是 AIHS、内容是 AIHM，两个解封函数互相打不开（magic 检查先于任何 AEAD 运算）。段 AAD 按长度前缀绑定格式版本、项目、运行、段 ID、幂等 ID 与首末序号、授权版本、策略版本，任一字段互换都是认证失败；事件 ID、产物 ID、内容版本与分片序号留在已认证密文内。",
-        "幂等按已提交账本结算（第 4 条）：同 ID 同摘要同序号区间 = 重放成功，不新增段、不重复计数、不推进 revision；同 ID 不同内容 = 冲突并失败关闭。序号必须从索引的 next_event_seq 连续递增，缺口与回退都拒绝；AllocateAppend 在锁内分配序号，调用方不自带（ADR 0042 列出的并发追加前置项）。",
-        "容量按项目累计已提交密文、耗尽拒绝新写、绝不驱逐（第 8 条）；只读索引使未提交段不计入，因此崩溃循环本身填不满盘。授权与策略版本在首次写入时固定，之后不符即 AuthorizationRevoked / PolicyChanged（第 5 条）。",
-        "恢复以索引为权威且可重复（第 6 条）：意图已被索引引用则只清意图；段存在且摘要、认证、序号衔接都成立则前滚补入索引；认证失败或序号不衔接则移入 quarantine 并报告，绝不静默删除；非法段文件同样隔离。索引损坏即失败关闭（第 7 条）：保留原字节、不重建、不猜测、不返回任何正文。",
-        "三个崩溃注入点（意图后、段后、索引后）各有用例：任一位置中断都不得让未提交段变成可读正文，也不得让已确认写丢失或重复计数；恢复跑第二遍零变化。另有用例钉住「段封套不能被当成内容打开」与四种身份字段互换。",
-        "变异验证（18 条，16 条被具体断言拒绝；2 条经核实为等价变异并写进用例注释）：去掉幂等比对、重放走真实 commit、接受序号缺口、忽略授权版本、忽略策略版本、容量不拒、revision 不推进、读路径信任孤儿段、恢复删除而非隔离、索引损坏后重建、序号分配不连续、意图永不清除、段 magic 改成 AIHM、序号不进 AAD、版本不进 AAD、接受零版本、帧内缺口被接受。等价的两条是「重放只改内存 revision 不写盘」与「跳过 cipher digest 后 AEAD 仍会拦住」——它们没有可观测差异，不当作证据。",
-        "删除影响预览与备份清单（ADR 0045 第 9、10 条，2026-12-11 追加）：PlanDelete 逐段解密后按目标统计覆盖——完全被覆盖的段列为可移除，只部分覆盖的整段保留（物理段不可改写，重写已有密文不是选项），且 plan.Executed 恒为 false，预览不删除任何字节；段摘要与索引不符时整个预览中止，因为按未核验字节算出的计划可能点到调用方没点名的区间；空目标集合被拒（否则它与「没有可删的」读起来一样）；没有已提交历史时返回 ErrNotFound 而不是空计划。BackupManifest 只列已提交段（墓碑段不列，因为它的字节已按设计不存在，列进去会得到一份恢复不了的清单），连同索引字节的摘要一起给出，供恢复时判断「要信任的索引是不是这份清单描述的那一个」；VerifyManifest 重读一遍并报出第一处漂移。",
-        "这一半的变异验证 9 条：8 条被具体断言拒绝（部分覆盖当成可移除、接受空目标集合、把「没有历史」报成空计划、预览声称已执行、清单不带索引摘要、清单列墓碑段、把「没有历史」报成空清单、漂移不被发现）。余下 1 条经核实是等价变异：去掉 PlanDelete 的段摘要检查后 OpenSegment 的 AEAD 仍会拒绝被篡改的字节，两层防线盯的是同一件事，已写进用例注释，不当作证据。",
-        "边界（不宣称已做）：删除的执行（索引写墓碑才是提交点、删文件可重试）与整包加密备份、导入校验不在本切片；ADR 0045 第 9 条本就只到预览。项目密钥的钥匙串存取与产品写入口仍未做，受管理运行本身仍取决于执行体决策。",
-        "跨进程锁已落地（2026-12-11 追加）：上一条边界此前写着「段文件的跨进程锁未做」。写者确实还没有，但锁本身不需要等它——ADR 0045 的 acquire_lock 就是这份口径。现在 lockRunDir 先拿按运行目录的进程内表、再拿 OS 锁（darwin/linux 走 flock，Windows 走 LockFileEx），等待上界 5 秒、轮询 20 毫秒，超时报 ErrLockTimeout 而不是无界挂起；锁文件以 O_NOFOLLOW/0600 创建（Windows 拒绝重解析点），且永不删除：删掉一个别人还打开的锁文件，等于让两个进程锁两个同名文件。",
-        "锁的变异验证 3/3 被拒：解锁函数不释放、绕过等待上界、把「忙」当成「已获得」（后两者命中同一断言：父进程不得拿到子进程持有的锁）。另附一条实测记录：macOS 上同进程第二个 fd 请求 LOCK_EX|LOCK_NB 会被拒，所以进程内表在本机是双保险而非唯一防线；用例只记录该行为，某平台若改为允许两个 fd，用例不会误报。跨进程那条用例用测试二进制自个子进程持锁 5 秒，本机实测收到 ErrLockTimeout。",
-        "项目数据密钥的钥匙串存取（2026-12-11 追加）：归档 managed_history_key.rs 写明「接口先完成，授权/存储入口仍关闭」，并固定服务名 com.agentisland.managed-history.v1 与七个拒绝态。本条按同一口径实现 ProjectKeyStore（Create/Load/Delete）：Create 是 create-only，已存在即拒绝而不是覆盖——覆盖会让所有用旧密钥封存的段变成永久不可读；Load 在密钥缺失时只说缺失，绝不重建，否则调用方会误以为既有密文可读；长度不对的密钥报「格式无效」而不是「缺失」，否则会把调用方引去创建一个盖在旧密文上的新密钥；项目身份为空/超长/含 NUL 直接拒绝，不做清洗（清洗会让两个项目共用一条钥匙串条目）。",
-        "平台边界照归档：darwin+cgo 走真正的钥匙串（SecKeychainFindGenericPassword/Add/Delete，服务名独立于远程通知与项目授权锚），其余平台一律 KeyUnsupportedPlatform 而不是造一个「会静默丢密钥」的存储。服务名单独钉了一条用例：三个服务名任一被别名化，都会让一个子系统的密钥被另一个当成自己的读。",
-        "钥匙串的变异验证 7/7 被拒：Create 覆盖已有条目、Load 顺手造密钥、短密钥报成缺失、接受空项目身份、删除缺失报成功、服务名改成 com.agentisland.remote、拒绝后端改成接受调用。测试全部走内存替身，不碰用户真实钥匙串——macOS 上写入真实条目会弹系统授权框；本机 darwin+cgo 构建下「无钥匙串平台必须拒绝」那条由构建标签另起一文件（historykey_refuse_test.go）在 CGO_ENABLED=0 下实测通过，不用 t.Skip（本仓要求 --- SKIP 为 0）。",
-        "覆盖率读数变化（如实记录，不当退步也不当提升）：managedrun 80.2% → 76.2%。下降来自两个新文件：historykey_darwin.go 0/26（真实钥匙串在测试里不可触达，写真实条目会弹授权框），historykey.go 19.4%（平台无关的类型与身份校验只被替身路径覆盖）。这是可解释的下降，不为把数字做高去改测试或去碰用户钥匙串。",
-        "恢复路径的隔离诚实性（2026-12-11 修复，BUG 级缺陷）：quarantine 此前把 os.Rename 的错误丢弃，五处调用照着「已隔离」往报告里追加条目。隔离目录不可写、被替换成普通文件、或权限变化时，段字节其实还在原处，而报告说它已被安全移走——这正是 ADR 0045 明确要避免的「悄悄丢内容」的反面：谎报已处理。反例先复现了比预期更坏的结果：同一段被报告了两次（先按 intent 隔离、再被孤儿扫描重复隔离），两次都声称成功而两次都没发生。修法：quarantine 返回 (entry, error)，新增 quarantineOrReport 只在移动真的成功时追加 Quarantined，失败则记 Problems 并保留 journal 意图（留着意图才能让下次恢复重试）；意图只在成功隔离后才删除。变异 2/2 被拒：吞掉 rename 错误、把失败的移动算成已隔离。",
-        "本轮系统核实过的「看起来能脱开决策、其实不能」清单（2026-12-11）：为避免再出现「把可做的误归为需决策」这类误判，逐项核实后记在这里，下轮不必重查。(1) NOT-02 退信分类：smtpFailure/smtpStage 已实现且 bounce_test.go 钉着「RCPT 阶段 5xx 才是退信、DATA 阶段 554 不是」，不是缺口；剩下的异步 DSN 需常驻接收端。(2) NOT-02 模板细则：需求基线只给了「事件邮件、失败、摘要/报告」三类名目，摘要的触发条件、内容与逐类验收细则没有原文；由我发明就等于「先发明协议再拿它当验收标准」，属决策。(3) GW-14 请求日志查询：账本有 ReadEntries/Export 与各类计数，但没有按时间/模型/状态筛选的入口，保留多久、谁能读也未定，属决策。(4) GW-13 时间戳范围：tokens 包已明确把「不校验范围」写成断言（13 月滚到次年），这是既有口径不是遗漏，改它会与归档实现分叉。(5) SUP-02 排序失真：待处理概览按调用方写入的 UpdatedMS 从新到旧排，睡眠或改时间会让「谁更新」失真；引入单调序号要先定谁递增、存哪里、跨重启如何续，属决策。(6) GW-03 过深 JSON：20000 层由 Go 解码器自身的 max depth 拦住，不在本仓代码里，改不了守卫身份。唯一被误归并已补上的是段文件跨进程锁（本轮之前）。二轮核实（同日稍后）追加：(7) GW-02 catalog_id/model：CodexProfile 已带 CatalogID *string 并校验 SafeLabel，界面文案写明「仅用于显示，写入用上面的模型 ID」，apply.go 只写 model/model_provider——行为已确定，需求原文没写谁决定上游请求才是所谓「口径」缺口；(8) GW-05/GW-12 Sticky：conditions.go 里定义，生产代码零调用，判据齐全而无接线，卡在会话身份；(9) SUP-01 真实 GUI 拉起：openApplication 是可替换变量、argv 已钉住，真实拉起需在图形会话里打开一个应用，本机可试但会打扰用户窗口且纪律禁止向运行中的应用注入，不做；(10) 预热：go-core 与 go-desktop 里 warmup/prewarm 仍零命中，属「登记为不具备」的能力不做。"
-      ]
+      "source": "受管理历史的写入路径（段提交、索引续号、幂等重放、容量拒绝、删除计划、运行锁、项目密钥）。\n段写入走 staging + 摘要校验 + 索引续号，同一幂等 id 重放不产生新段、内容不同即冲突；容量到顶时拒绝而不是淘汰；\n删除计划只标记完全覆盖的段可删，未完全覆盖的保留；运行锁串行化同 run 的并发写；项目密钥创建即 create-only、缺失不重建、\n长度与字符集受校验。known 边界：跨进程锁在 Linux/macOS 用 flock，Windows 走另一条路径。\n完整判据与逐条更正经过见 docs/spec/checks/task05.writeback.md。"
     },
     "gw01.credentialwiring": {
       "command": [
