@@ -3583,7 +3583,7 @@
       "requires_spending": false,
       "test_files": [
         "go-core/provider/config_target_test.go",
-        "go-core/mcp/apply_test.go"
+        "go-core/mcp/apply_target_test.go"
       ],
       "source": [
         "MCP 配置的读取、预览与应用（mcp/inspect.go、preview.go、apply.go），带 Rust 对齐夹具（fixture_parity / apply_parity）。",
