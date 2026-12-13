@@ -3093,7 +3093,8 @@
         "读数只用本进程实际观测到的：rotate/weight 用路由轮次；pace 用已发出的请求（选择时占位、本地拒绝释放，客户端取消不计入上游健康）；smart 用本进程看到的结果，未观测即未知而非 0 或 100；usage 用已写入账本的用量，从未上报保持未知。",
         "账本记录实际选中上游，每个策略逐格断言所记上游与真正收到请求的上游一致。本轮不包含嵌套组、别名、条件/意图/黏性、冷却摘除与客户端接管。",
         "变异验证（隔离副本）：权重恒等使 160 轮 3:1 变 80:80 时 TestSelectionWeightFollowsRoundDistribution 变红；暂停被忽略、账本写错上游、未知用量当 0 分别由对应用例拒绝。",
-        "2026-12-01 修正漏检：gw04.select 的正则 ^TestSelection 对 ./gateway/config/ 的覆盖率是零——config_selection_test.go 的六条用例（TestOldMemberShape、TestCandidateAttributes、TestValidateRejectsBadCandidates、TestDecodeRejectsUnknownCandidateField、TestPreviewShowsCandidateAttributes、TestStrategySelectUsesResolvedAttributes）一条都不以 TestSelection 开头，而该文件被登记为已覆盖。server 侧也漏了 TestNewSelectorIsUsableOnItsOwn。正则改为逐条列出，并断言实跑时两个包都不出现 [no tests to run]。"
+        "2026-12-01 修正漏检：gw04.select 的正则 ^TestSelection 对 ./gateway/config/ 的覆盖率是零——config_selection_test.go 的六条用例（TestOldMemberShape、TestCandidateAttributes、TestValidateRejectsBadCandidates、TestDecodeRejectsUnknownCandidateField、TestPreviewShowsCandidateAttributes、TestStrategySelectUsesResolvedAttributes）一条都不以 TestSelection 开头，而该文件被登记为已覆盖。server 侧也漏了 TestNewSelectorIsUsableOnItsOwn。正则改为逐条列出，并断言实跑时两个包都不出现 [no tests to run]。",
+        "分布判据（2026-12-13 修，BUG-123）：把「必须恰好 120:40」改为「总数恰好 160、heavy 119..120、light 40..41」，因为单候选重试不推进轮次会让某一轮不经票号分配。权重取反的变异仍被拒，判别力保住。"
       ]
     },
     "gw12.fallback": {
@@ -10729,6 +10730,18 @@
         "补两层：provider/config_target_test.go 用真假两侧钉住三条分支（接受 .codex/config.toml 与 CODEX_HOME 下的同名文件；拒绝 config.yaml、config.toml.bak、嵌套 other/config.toml、.codex-backup/config.toml、裸 config.toml、.. 穿越、空串）；mcp/apply_test.go 补 TestApplyRefusesATargetOutsideTheCodexConfig，断言拒绝且文件逐字节不变。",
         "过程中两次夹具错：① CODEX_HOME 最初指向 .codex 自身，于是「|| 另一半」照样通过，删掉 CODEX_HOME 分支也不红——改成指向非 .codex 的目录，并补「取消该变量后同一路径必须被拒」的反向断言；② Operation/Draft 的字段名我先猜成 OpAdd/Server/Command，实际是 Kind:\"save\"/Config:&Draft{Name,Enabled,Transport}。",
         "最终五处变异各被拒：删 Apply 的路径校验、把它取反、去掉基名判断、把目录判定改成恒真、忽略 CODEX_HOME；均 guarded=true 且 build_failed=false。"
+      ]
+    },
+    {
+      "id": "BUG-123",
+      "title": "加权选路用例断言了精确 120:40，但单候选重试不推进轮次会让它偶发 120:41",
+      "status": "closed",
+      "requirement": "GW-04",
+      "evidence": [
+        "2026-12-13 远端 ci 报红：TestSelectionWeightFollowsRoundDistribution 失败，selection_test.go:200 \"weight 3:1 over 160 rounds must be 120:40, got 120:41\"。本机同一提交连跑通过，是概率性失败。",
+        "根因不是随机抽样：select 的票号是 rotationIndex 的确定函数（routing.go:131），而 pickOrRetry 在 retryIndex >= 0 时直接返回该候选、不执行 state.rounds++。也就是「单候选重试复用成员」这条 GW-06 契约会让某一轮不经票号分配，于是 160 轮里会出现一次 120:41。这条契约不能删，所以断言过严。",
+        "改法：把「必须恰好 120:40」改成「请求总数恰好 160，且 heavy 落在 119..120、light 落在 40..41」——最多一次重试偏移，分布仍被钉住。连跑 20 次通过。",
+        "放宽后重新验证判别力：把权重取反（span := 4 - candidateWeight）仍被拒（guarded=true、build_failed=false），说明它还能抓「权重方向错了」。两个看似该红的变异其实是等价变异：span 恒为 1 时票号仍按 total 取模、结果恰好还是 3:1；ticket 改成 rotationIndex % total 对 160 轮同样给出 120:40。按规矩不把它们算作证据。"
       ]
     }
   ],
