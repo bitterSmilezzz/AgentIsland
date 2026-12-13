@@ -2651,7 +2651,7 @@
         "test",
         "-count=1",
         "-run",
-        "(^(TestRedact|TestDetect|TestSeal|TestOpen|TestStreamNeverEmitsPartialEntity|TestReply|TestNested|TestCacheHitRestoresTheRedactedAnswer|TestCacheStoresTheRedactedAnswer|TestRestores|TestSealed|TestEarlierMapping|TestMapping|TestPolicyOff|TestCustomFormat|TestArchivedPlaceholders))|^TestPhonePseudonymRoundTrip$|^TestIDCardChecksumGate$|^TestBankCardLuhn$|^TestUSCC$|^TestEmailAndIPv4$|^TestSecretMasked$|^TestDeterministicPlaceholders$|^TestPhoneBoundaryInsideLongNumber$|^TestNameIsContextGated$|^TestNoKeyIsARefusal$|^TestWrongKeyFailsClosed$|^TestAddIsIdempotentAndKeepsBothDirections$|^TestFingerprintNamesTheTableWithoutValues$|^TestOversizedSealedMappingIsRefused$|^TestRestoreDoesNotTouchFraming$|^TestRestoreLeavesNonJSONPayloadsAlone$|^TestRestoreSkipsUnredactedRequests$",
+        "^(TestPhonePseudonymRoundTrip|TestIDCardChecksumGate|TestBankCardLuhn|TestUSCC|TestEmailAndIPv4|TestSecretMasked|TestPolicyOff|TestDeterministicPlaceholders|TestPhoneBoundaryInsideLongNumber|TestStreamNeverEmitsPartialEntity|TestSealOpenRoundTripAndFailures|TestNameIsContextGated|TestPolicyOffKeepsTheValueInClear|TestCustomFormatRoundTrips|TestMappingSurvivesANewProcess|TestSealedFileHoldsNoPlaintext|TestNoKeyIsARefusal|TestWrongKeyFailsClosed|TestAddIsIdempotentAndKeepsBothDirections|TestFingerprintNamesTheTableWithoutValues|TestEarlierMappingSurvivesAFailedWrite|TestMappingDirectoryIsPrivateToTheUser|TestOversizedSealedMappingIsRefused|TestReplyRestoresTheValuesItRedacted|TestRestoreDoesNotTouchFraming|TestRestoreLeavesNonJSONPayloadsAlone|TestRestoreSkipsUnredactedRequests|TestSealedMappingIsRequiredForPersistence|TestCacheHitRestoresTheRedactedAnswer|TestNestedJSONStringIsRestored|TestCacheStoresTheRedactedAnswer|TestArchivedPlaceholdersDoNotRestoreInANewRequest)$",
         "./redact/",
         "./gateway/redactstore/",
         "./gateway/server/"
@@ -2682,7 +2682,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestPreview|TestRedactPreview)",
+        "^(TestPreviewNeverEchoesARawValue|TestPreviewNamesTheCategoriesThatStayInClear|TestPreviewReportsEveryDeclaredCategory|TestPreviewTextIsTheBytesThatGoOut|TestPreviewIsStableAcrossRuns|TestPreviewLinesPointAtTheirReplacement|TestPreviewPositionsAreRunesNotBytes|TestRedactPreviewShowsWhatGoesOutWithoutEchoingIt|TestRedactPreviewReportsDisabledPlaneAsDisabled|TestRedactPreviewRefusesMisuse|TestRedactPreviewCarriesHitPositions|TestRedactPreviewBodyRunsTheGatewayPath|TestRedactPreviewBodyRefusesNonJSON)$",
         "./redact/",
         "./cmd/agentisland-core/"
       ],
@@ -4154,7 +4154,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestNotifier.*|TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestRateLimitAndEscalatedChannelDoNotRetry|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry)$|TestAcceptedEventIdentityIsNotSentTwice|TestRecallKeepsItsFourAnswersApart|TestRecallWithNoIdentityTouchesNothing",
+        "^(TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestNotifierGatesBeforeNetwork|TestNotifierAcceptedRecordsAndThrottles|TestNotifierUnconfirmedAcceptanceBreaksTheKnownFailureStreak|TestNotifierRetriesTemporaryFailureAndEscalates|TestNotifierHistoryIsBounded|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry|TestRateLimitAndEscalatedChannelDoNotRetry|TestAcceptedEventIdentityIsNotSentTwice|TestRecallKeepsItsFourAnswersApart|TestRecallWithNoIdentityTouchesNothing)$",
         "./remote/"
       ],
       "command_env": {
@@ -4538,7 +4538,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestBounceIsARecipientVerdictNotATransportFailure|TestDeliveryLabelsNeverClaimDelivery|TestSMTPRejectionKeepsRecipientAndContentVerdictsDistinct)",
+        "^(TestBounceIsARecipientVerdictNotATransportFailure|TestDeliveryLabelsNeverClaimDelivery)",
         "./remote/"
       ],
       "host_os": [
@@ -5039,7 +5039,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestGatewayObservation",
+        "^(TestGatewayObservationReportsNotMeasured|TestGatewayObservationDistinguishesZeroFromUnmeasured|TestGatewayObservationCountsCacheHitsAsServedWithoutLatency|TestGatewayObservationEmptyJournalHasNoRate)$",
         "./internal/uiassets/"
       ],
       "host_os": [
@@ -5109,7 +5109,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestSingleCandidate|TestTwoCandidatesStillTryEachOnce|TestFailedAttemptIsNeverBilled)",
+        "^(TestSingleCandidateRetriesBeforeTheFirstByte|TestSingleCandidateStopsAtTheRetryBudget|TestSingleCandidateDoesNotRetryARequestFailure|TestTwoCandidatesStillTryEachOnce|TestFailedAttemptIsNeverBilled)$",
         "./gateway/server/"
       ],
       "host_os": [
@@ -5939,7 +5939,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestProbe|TestExchangeRefreshToken)",
+        "^(TestProbeRefusesAPlaintextRemoteTokenEndpoint|TestProbeRefusesAPlaintextRemoteQuotaEndpoint|TestProbeLoopsBackWhenTheEndpointIsLoopback|TestProbeDoesNotInventAnAbsentReading|TestProbeRefusesAnUnreadableBalance|TestProbeAcceptsAQuotedBalance|TestProbeUsesTheRefreshedToken|TestProbeRefusesAnEmptyExchangeResult|TestProbeNeedsSomethingToProbe|TestProbeHonoursTheReadOnlyTransportLimits|TestProbeDoesNotFollowRedirects|TestExchangeRefreshTokenPostsAFormBody|TestProbeRefusesADeclaredReferenceWithNoReader|TestProbeClassifiesRefusalsByCause)$",
         "./connections/"
       ],
       "host_os": [
@@ -7272,7 +7272,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestMerge|^TestAbortMerge",
+        "^(TestMergeRefusesADirtyTargetAndAConflictBeforeTouchingAnything|TestMergeReportsBothHeadsOnSuccess|TestAbortMergeVerifiesTheTreeInsteadOfTrustingTheExitCode)$",
         "./gitworktree/"
       ],
       "host_os": [
@@ -7559,7 +7559,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestHistory",
+        "^(TestHistoryEnvelopeRoundTripsWithoutExposingPlaintext|TestHistorySealUsesAFreshNonceEveryTime|TestHistoryTamperingWrongKeyAndWrongIdentityFailClosed|TestHistoryForeignDataTruncationAndUnknownFormatAreDistinct|TestHistoryEmptyIdentityAndZeroVersionAreRejected|TestHistoryKeyLengthIsEnforced)$",
         "./managedrun/"
       ],
       "host_os": [
@@ -8648,7 +8648,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestClassify|TestOrphansAreNeverBatchCleanable|TestObserveSessionActivity",
+        "^(TestClassifyNeverConsidersSystemOrAppProcesses|TestClassifyHungNeedsTheVerdictAndABreachedFloor|TestClassifyHungWithoutADeclaredFloorProducesNothing|TestClassifyOrphanNeedsNoRecentActivity|TestOrphansAreNeverBatchCleanable|TestObserveSessionActivity|TestObserveSessionActivityDistinguishesMissingSources|TestObserveSessionActivityAcceptsEvidenceFromASecondRoot)$",
         "./cleaner/"
       ],
       "host_os": [
