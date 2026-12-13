@@ -2913,7 +2913,7 @@
         "go-core/gateway/gatewaylock/lock_test.go"
       ],
       "source": [
-        "网关单实例锁使用 Unix flock 与 x/sys/windows.LockFileEx。用例覆盖同进程两次打开，并用独立子进程检查持锁时立即拒绝、释放后可重新获取。macOS 带竞态检测运行 20 轮通过；隔离去掉 Unix 非阻塞标志后，子进程命中等待期限断言并退出 1。Windows amd64 和 arm64 测试二进制已交叉编译，Windows 原生运行待验。",
+        "网关单实例锁使用 Unix flock 与 x/sys/windows.LockFileEx。用例覆盖同进程两次打开，并用独立子进程检查持锁时立即拒绝、释放后可重新获取。macOS 带竞态检测运行 20 轮通过；隔离去掉 Unix 非阻塞标志后，子进程命中等待期限断言并退出 1。**Windows 原生运行已取得回执（2026-12-13 复核并更正此前的「待验」）**：run 49136864204 的 Windows job 有专项步骤「打印 Windows 账本与锁的原生判定」，把 TestExclusiveAcquireAcrossProcesses 与 ./gateway/gatewaylock/ 一起显式点名跑，日志打印 gatewaylock 包 ok；同一 job 的「运行 Windows 核心库测试」（go -C go-core test ./...）也覆盖该包并同样 ok。此前登记的「Windows amd64 与 arm64 测试二进制已交叉编译、原生运行待验」是当时的事实，现在不再是——但要注意专项步骤跑的是 TestExclusiveAcquireAcrossProcesses，而本轮新增的 TestReleaseIsIdempotent、TestLockFileIsOwnerOnly（Windows 上 Skip）、TestExclusiveAcquire 只由 ./... 全量覆盖，`-v` 不在其中，故「哪一条用例被执行」只能由 ./... 的包级 ok 推出，不能逐条点名。",
         "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
         "CLI 使用网关凭据解析器。后端及失败路径由 gw11.credential 验收。",
         "- 变异 4/4 被拒（2026-12-13 补）：把 flock 从 LOCK_EX|LOCK_NB 换成 LOCK_SH（共享锁）、去掉 Release 里的 l.file = nil（幂等防线）、去掉 l == nil || l.file == nil 里后半个条件、把建锁文件的 0600 改成 0666，各被具体断言拒绝。其中两条是本轮发现并补的：Release 被调用两次在两条真实路径上都会发生（defer 加显式调用、serve 失败后的停机路径），而「第二次 Release 必须是空操作」此前零断言；锁文件权限 0600 也零断言。**另有一条未定论**：把 LOCK_EX|LOCK_NB 换成阻塞式 LOCK_EX 后测试进程挂住直到扫描器 300s 超时——这确实是「拿不到就立刻失败」的反面，但超时不是断言变红，故不作为被守住的证据，只记为「该变异会让本包测试挂住」。去掉 errors.Is(EWOULDBLOCK) 分支那条因引入未使用变量而编译失败，不算证据。",
@@ -7362,7 +7362,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestSingleCandidateWaitsForTheStatedRetryAfter$|^TestSingleCandidateAddsNoDelayOfItsOwn$",
+        "^TestSingleCandidateWaitsForTheStatedRetryAfter$|^TestSingleCandidateAddsNoDelayOfItsOwn|^TestWaitBeforeRetryStopsOnCancellation$|^TestWaitBeforeRetryReturnsWhenTheDeadlineAlreadyPassed$|^TestWaitBeforeRetryWaitsWhenTheContextStaysAlive$",
         "./gateway/server/"
       ],
       "host_os": [
@@ -7381,7 +7381,8 @@
         "实现给了 Server 一个 retryWait 钩子，门禁用它断言决策而不花真实秒数；生产路径是 time.NewTimer 加 ctx.Done 的 select。",
         "用例两条：带 Retry-After: 1 的上游只失败一次后恢复，断言等待恰好发生一次、时长是上游给的 1s、重试后成功；不带该头的上游断言 waited 为空，即我们没有自造延迟。",
         "变异验证（三条）：删掉整段等待、给无头的上游加固定 100ms、把有头的等待改成固定 500ms —— 各被对应用例拒绝。第一条第一版存活：原用例只经钩子检查时长参数，不检查钩子是否被调用；补了 waited==1 的断言后才红。",
-        "边界：本项不覆盖「退避曲线」（次数→次数+间隔的契约变更）。那需要先改契约并同步改选路语义验收，属决策，未做。也不覆盖 429 的成员冷却（gw12.fallback 已有）。"
+        "边界：本项不覆盖「退避曲线」（次数→次数+间隔的契约变更）。那需要先改契约并同步改选路语义验收，属决策，未做。也不覆盖 429 的成员冷却（gw12.fallback 已有）。",
+        "等待的两端都有断言了（2026-12-13 补，此前是空话）：`waitBeforeRetry` 的注释写着「a cancelled client stops it」，但两条用例都注入了 `retryWait` 替身，恰好在真实计时器之前返回——把 `select { case <-timer.C; case <-ctx.Done() }` 整个换成 `<-timer.C`（即删掉取消分支）后，本包全绿。补三条直接测 `waitBeforeRetry` 自己的用例：已取消的上下文一小时等待必须立刻返回、已过期的 deadline 一样、未取消的必须真的等（否则「立刻返回」的实现也能满足前两条）。变异：删掉取消分支命中第一条、把时长换成 0 命中第三条（报 returned after 0s）；**第三条变异如实记为不计证据**——把 select 换成裸 `<-timer.C` 且 `_ = ctx` 时用例是**挂住到 2 分钟测试超时**，超时不是断言变红。"
       ]
     },
     "gw14.observationwindow": {

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -75,5 +76,54 @@ func TestSingleCandidateAddsNoDelayOfItsOwn(t *testing.T) {
 	}
 	if len(waited) != 0 {
 		t.Fatalf("a peer that stated no wait must not be given one by us: %v", waited)
+	}
+}
+
+// The wait has a second exit: a cancelled client. Its comment says so plainly
+// ("a cancelled client stops it: waiting for a caller that has already gone is
+// wasted time"), and nothing asserted it -- both cases above install a
+// retryWait hook, which returns before the real timer is ever consulted.
+// Removing the ctx.Done() branch kept this package green.
+//
+// It is tested on the function rather than through a request because the
+// property is about the wait itself: a cancellation has to end it promptly,
+// not at the end of the peer's stated interval. A request-level test would
+// have to wait out the timer to tell the two apart.
+func TestWaitBeforeRetryStopsOnCancellation(t *testing.T) {
+	s := newTestServer(t, testConfig("http://127.0.0.1:9"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	started := time.Now()
+	// An hour is longer than any test should survive: if the cancellation is
+	// ignored, this hangs rather than quietly passing.
+	s.waitBeforeRetry(ctx, time.Hour)
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Fatalf("a cancelled wait must return at once, took %v", elapsed)
+	}
+}
+
+// A cancelled context that is already done must not wait either -- the
+// difference from the case above is only when the cancellation arrives, and
+// both are the same promise to the caller.
+func TestWaitBeforeRetryReturnsWhenTheDeadlineAlreadyPassed(t *testing.T) {
+	s := newTestServer(t, testConfig("http://127.0.0.1:9"))
+	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	time.Sleep(time.Millisecond)
+	started := time.Now()
+	s.waitBeforeRetry(ctx, time.Hour)
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Fatalf("an expired context must not wait, took %v", elapsed)
+	}
+}
+
+// And the ordinary path still waits: a case that only proved cancellation
+// would pass for a wait that returns immediately every time.
+func TestWaitBeforeRetryWaitsWhenTheContextStaysAlive(t *testing.T) {
+	s := newTestServer(t, testConfig("http://127.0.0.1:9"))
+	started := time.Now()
+	s.waitBeforeRetry(context.Background(), 40*time.Millisecond)
+	if elapsed := time.Since(started); elapsed < 30*time.Millisecond {
+		t.Fatalf("an uncancelled wait must actually wait, returned after %v", elapsed)
 	}
 }
