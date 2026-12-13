@@ -2913,7 +2913,8 @@
         "网关单实例锁使用 Unix flock 与 x/sys/windows.LockFileEx。用例覆盖同进程两次打开，并用独立子进程检查持锁时立即拒绝、释放后可重新获取。macOS 带竞态检测运行 20 轮通过；隔离去掉 Unix 非阻塞标志后，子进程命中等待期限断言并退出 1。Windows amd64 和 arm64 测试二进制已交叉编译，Windows 原生运行待验。",
         "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
         "CLI 使用网关凭据解析器。后端及失败路径由 gw11.credential 验收。",
-        "- 变异 4/4 被拒（2026-12-13 补）：把 flock 从 LOCK_EX|LOCK_NB 换成 LOCK_SH（共享锁）、去掉 Release 里的 l.file = nil（幂等防线）、去掉 l == nil || l.file == nil 里后半个条件、把建锁文件的 0600 改成 0666，各被具体断言拒绝。其中两条是本轮发现并补的：Release 被调用两次在两条真实路径上都会发生（defer 加显式调用、serve 失败后的停机路径），而「第二次 Release 必须是空操作」此前零断言；锁文件权限 0600 也零断言。**另有一条未定论**：把 LOCK_EX|LOCK_NB 换成阻塞式 LOCK_EX 后测试进程挂住直到扫描器 300s 超时——这确实是「拿不到就立刻失败」的反面，但超时不是断言变红，故不作为被守住的证据，只记为「该变异会让本包测试挂住」。去掉 errors.Is(EWOULDBLOCK) 分支那条因引入未使用变量而编译失败，不算证据。"
+        "- 变异 4/4 被拒（2026-12-13 补）：把 flock 从 LOCK_EX|LOCK_NB 换成 LOCK_SH（共享锁）、去掉 Release 里的 l.file = nil（幂等防线）、去掉 l == nil || l.file == nil 里后半个条件、把建锁文件的 0600 改成 0666，各被具体断言拒绝。其中两条是本轮发现并补的：Release 被调用两次在两条真实路径上都会发生（defer 加显式调用、serve 失败后的停机路径），而「第二次 Release 必须是空操作」此前零断言；锁文件权限 0600 也零断言。**另有一条未定论**：把 LOCK_EX|LOCK_NB 换成阻塞式 LOCK_EX 后测试进程挂住直到扫描器 300s 超时——这确实是「拿不到就立刻失败」的反面，但超时不是断言变红，故不作为被守住的证据，只记为「该变异会让本包测试挂住」。去掉 errors.Is(EWOULDBLOCK) 分支那条因引入未使用变量而编译失败，不算证据。",
+        "- 平台边界（2026-12-13 远端 Windows 任务发现并修）：`TestLockFileIsOwnerOnly` 曾无条件断言 0600，Windows 上 `os.OpenFile` 的 perm 参数除只读位外被忽略，文件实际是 0666，该任务因此变红。这不是产品缺陷——Windows 的访问控制是 ACL 而不是 mode 位——所以用例改为在 windows 上 Skip 并写明原因，锁判据本身仍由 POSIX 分支守住。本机无法运行 Windows 分支，只验到 `GOOS=windows go test -c` 能编译；实际跳过行为由远端 macOS/Windows 任务验证。"
       ]
     },
     "gw11.convert": {
@@ -5398,7 +5399,8 @@
       ],
       "source": [
         "Windows 原生套件里 6 个用例名的失败原话是 invalid uri authority: C:%5CUsers…（BUG-040）。根因是 url.URL{Scheme:\"file\", Path:\"C:\\…\"}.String() 在 Windows 产出 file://C:%5C…：盘符被 net/url 读成 authority。三处生产构造点（sessionprobe/sqlite.go、tokens/database.go、tokens/database_rows.go）与一处测试侧构造点（sessionprobe/dim_test.go）统一走 go-core/internal/sqlitedsn，避免各写一套。改写是纯字符串操作而不是 filepath.ToSlash：后者在 darwin 上是空操作，那样这些断言就只能在 Windows 上跑、本机无法验。相对路径的漏洞是复查时补的——先 Abs 再判盘符会让相对名在 Windows 变成 C:\\… 后绕过改写，所以改成先判盘符。UNC 与设备路径无法用 file: DSN 表达，返回 ErrUnsupportedPath 让调用方看见拒绝，而不是延迟到 SQL 层才炸。",
-        "- 变异 4/4 被拒（2026-12-13 补）：删掉盘符改写分支、放过 UNC 前缀、把 hasDrivePrefix 改成「含冒号即盘符」、把 # 的转义还原回去，各被具体断言拒绝。第三条首次跑时是**存活**的——原用例只断言「没有被改写成 /a...」，而改坏后的 DSN 恰好也不含该串，等于断言在探测一个碰巧的巧合。已改成断言完整后缀 /a:b%5Cc.sqlite，改坏后精确命中 TestColonAndBackslashInPosixNameArePreserved。"
+        "- 变异 4/4 被拒（2026-12-13 补）：删掉盘符改写分支、放过 UNC 前缀、把 hasDrivePrefix 改成「含冒号即盘符」、把 # 的转义还原回去，各被具体断言拒绝。第三条首次跑时是**存活**的——原用例只断言「没有被改写成 /a...」，而改坏后的 DSN 恰好也不含该串，等于断言在探测一个碰巧的巧合。已改成断言完整后缀 /a:b%5Cc.sqlite，改坏后精确命中 TestColonAndBackslashInPosixNameArePreserved。",
+        "- 平台边界（2026-12-13 远端 Windows 任务发现并修）：`TestColonAndBackslashInPosixNameArePreserved` 曾无条件断言 POSIX 名字原样保留，而 Windows 上 `a:b` 本来就被 `filepath.Join`/`Abs` 当成盘符，DSN 变成 `/C:/Users/.../a:b/c.sqlite` 是正确的平台行为，该任务因此变红。用例改为在 windows 上 Skip 并说明「Windows 里冒号是盘符分隔符，不是文件名字符」，POSIX 分支（含本轮补的完整后缀断言）仍在 macOS/Linux 守住。同样只验到能交叉编译。"
       ]
     },
     "not01.intakelatency": {

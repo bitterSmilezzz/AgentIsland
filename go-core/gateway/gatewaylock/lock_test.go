@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,16 @@ func TestExclusiveAcquire(t *testing.T) {
 // widening it to 0666 kept the package green. The mode is not a security
 // boundary on its own -- what it protects is that a second instance's failure
 // message cannot be read out of a world-readable file by another local user.
+//
+// POSIX only. Windows has no mode bits to set: os.OpenFile ignores the perm
+// argument beyond the read-only flag, so the file comes back 0666 and asserting
+// 0600 there fails on a platform whose access control is an ACL instead. The
+// claim this case makes is about the Unix flock file, so the Windows build is
+// out of scope by construction, not by an oversight.
 func TestLockFileIsOwnerOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX mode bits; the ACL is the access control here")
+	}
 	path := filepath.Join(t.TempDir(), "gateway.lock")
 	lock, err := Acquire(path)
 	if err != nil {

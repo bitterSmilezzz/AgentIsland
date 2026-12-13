@@ -3,6 +3,7 @@ package sqlitedsn
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -78,7 +79,17 @@ func TestUncPathIsRefusedNotSilentlyMangled(t *testing.T) {
 }
 
 // A POSIX name may contain ':' and backslashes; it must stay untouched.
+//
+// This is a POSIX-only claim, and the guard says so. On Windows there is no such
+// name: "a:b" is read as drive "a:" plus the rest, so filepath.Join and Abs treat
+// the colon as a drive separator and the DSN legitimately becomes
+// /C:/Users/.../a:b/c.sqlite. Asserting the POSIX shape there made the Windows
+// job fail the moment this case was added -- the same mistake the file's header
+// warns about for "/tmp" (an absolute path on POSIX, drive-relative on Windows).
 func TestColonAndBackslashInPosixNameArePreserved(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a ':' in a Windows path is a drive separator, not a file-name character")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a:b\\c.sqlite")
 	got, err := File(path, "")
