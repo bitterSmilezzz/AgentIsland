@@ -10522,6 +10522,18 @@
         "修法：新增规则 test_every_go_check_disables_the_test_result_cache，接受 -count / -count=N / 裸 -v 任意一种（后两者本身已是明确的重跑请求），配反向引擎证明去掉 -count=1 会被报、split 形式 -count 1 与 -count=1 都会被接受。九条命令补上 -count=1 后实测：gw11.credential 0.06s(cached) → 0.34s，gw11.config (cached) → 0.75s，gw11.serve 13.36s 全量重跑，三平台 ci 全部 passed。",
         "不足：这条只保证 go 检查项不会被缓存短路，不覆盖 node/python 脚本自身的缓存行为——它们本身不缓存，但若将来引入夹具缓存，需要另立规则。"
       ]
+    },
+    {
+      "id": "BUG-112",
+      "title": "macOS job 的「编译检查」是第一次触网：公共代理一次超时就把整个 job 打死在第一步",
+      "status": "closed",
+      "requirement": "AUTO-01",
+      "evidence": [
+        "远端 run 49043170283（提交 a95a6689）的 macOS job 在「编译检查」步骤失败：cmd/agentisland/frames.go:9:2 github.com/wailsapp/wails/v3@v3.1.0 Get https://proxy.golang.org/... dial tcp ...:443 i/o timeout。同一次运行的 Windows 与 Linux 核心库均 success，本机同代码 ci 回执 310/310 passed、指纹一致——与本次改动无关。",
+        "根因不是偶发网络，是工作流结构：.github/workflows/build.yml 的 setup-go 显式 cache: false，而 go build 是整条流水线第一次触网的地方。于是「下载依赖」与「编译」混在同一个退出码里，一次公共代理超时被记成编译失败，且它发生在所有门禁之前——后面的步骤一条都跑不到，这一轮的证据等于零。",
+        "修法：在「暂存内嵌界面」之前插入独立的「预热 Go 模块缓存」步骤，跑 go -C go-core mod download 与go -C go-desktop mod download。这样下载有明确的名字、可以单独重跑，也不再和编译共用一个退出码；本机两模块 mod download 均 rc=0，yaml 通过解析，脱敏扫描通过。",
+        "不足与边界：这只能把网络失败与编译失败分开、并让失败点可重试，不能让公共代理不超时；setup-go 的 cache: false 是有意关掉的内置缓存（避免缓存键猜错），本轮没有改动它。"
+      ]
     }
   ],
   "profile_counts": null
