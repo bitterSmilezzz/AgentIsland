@@ -3536,12 +3536,15 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "test_files": [],
+      "test_files": [
+        "go-core/workspaces/validate_draft_test.go"
+      ],
       "source": [
         "Go 主线既有的工作区模型：目录、类型与操作（workspaces/ops.go）。",
         "并行隔离靠 journal：合入前逐项校验（journal_validate.go）、按存储持久化并带恢复测试（journal_store.go）。",
         "本门禁此前缺失——包已存在且有测试，但需求状态把 TASK-07 记成「未开始」，会让接手者误判。补登记后按实际测试口径验收。",
-        "未做：真正的 Git 仓库操作与分支隔离（本片只有工作区与 journal 层）。"
+        "未做：真正的 Git 仓库操作与分支隔离（本片只有工作区与 journal 层）。",
+        "工作区隔离判据（2026-12-13 补，BUG-124）：validate_draft_test.go 直接对 validateDraft 断言九类拒绝与两处接受；四条变异各被拒。此前它与 validate(list) 互为备份，单独删掉任一道都没有用例发现。"
       ]
     },
     "task10.mcp": {
@@ -10671,6 +10674,19 @@
         "根因不是随机抽样：select 的票号是 rotationIndex 的确定函数（routing.go:131），而 pickOrRetry 在 retryIndex >= 0 时直接返回该候选、不执行 state.rounds++。也就是「单候选重试复用成员」这条 GW-06 契约会让某一轮不经票号分配，于是 160 轮里会出现一次 120:41。这条契约不能删，所以断言过严。",
         "改法：把「必须恰好 120:40」改成「请求总数恰好 160，且 heavy 落在 119..120、light 落在 40..41」——最多一次重试偏移，分布仍被钉住。连跑 20 次通过。",
         "放宽后重新验证判别力：把权重取反（span := 4 - candidateWeight）仍被拒（guarded=true、build_failed=false），说明它还能抓「权重方向错了」。两个看似该红的变异其实是等价变异：span 恒为 1 时票号仍按 total 取模、结果恰好还是 3:1；ticket 改成 rotationIndex % total 对 160 轮同样给出 120:40。按规矩不把它们算作证据。"
+      ]
+    },
+    {
+      "id": "BUG-124",
+      "title": "validateDraft 与 validate 互为备份但都没有直接用例：单独删掉任一道都无人发现",
+      "status": "closed",
+      "requirement": "TASK-07",
+      "evidence": [
+        "2026-12-13 对 task07.workspace 做变异：单独跳过 validateDraft（把 if err := validateDraft(draft); err != nil 改成 …&& false）后，go test ./workspaces/ 仍全绿。原因是 validate(list) 在每次写入与读回时也会调用 validateDraft，两道闸互为备份。",
+        "这不是缺口而是纵深防御，但副作用是真的：validateDraft 与 validate 都没有任何直接用例，规则只靠端到端路径间接生效。同时改动两道（实测同时关掉「引用可用」与 validateDraft）仍然全绿——说明没有用例把名称/工具规则钉在函数本身上。",
+        "补 validate_draft_test.go：直接对 validateDraft 断言九类拒绝（控制字符、凭据形态、PEM 标记、超长、未知工具、重复工具、非法项目 id、空档位 id、什么都没选）与两处接受（合法 draft、恰好 80 个字符）。",
+        "写这条用例时发现一处契约细节：纯空格名称不被 validateDraft 拒绝，因为 Save 先 TrimSpace 再调它，到函数里名字已经空了。所以没有把纯空格写进拒绝列表，而是注明覆盖它的是 TestNameAndToolRules（去掉 TrimSpace 会让那条报 blank was accepted）。",
+        "之后四条变异各被拒：去掉长度上限、去掉凭据检查、去掉工具去重、去掉「至少选一个」。均 guarded=true 且 build_failed=false。"
       ]
     }
   ],
