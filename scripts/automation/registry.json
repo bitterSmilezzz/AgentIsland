@@ -4147,7 +4147,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestNotifier.*|TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestRateLimitAndEscalatedChannelDoNotRetry|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry)$",
+        "^(TestNotifier.*|TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestRateLimitAndEscalatedChannelDoNotRetry|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry)$|TestAcceptedEventIdentityIsNotSentTwice",
         "./remote/"
       ],
       "command_env": {
@@ -4167,7 +4167,8 @@
         "2026-12-01 NOT-05 策略与交付状态：此前该需求只挂 not01.latencyui（通知时延 UI，属 NOT-01），等于 NOT-05 没有属于自己的验收。本项指向 remote/notifier.go 的真实用例。",
         "覆盖 NOT-05 要求的可测部分：渠道开关与静默（GatesBeforeNetwork + decline 原因）、去重（同时通知共享一次发送）、节流（AcceptedRecordsAndThrottles）、重试与永久失败分类、故障升级（RetriesTemporaryFailureAndEscalates）、抑制原因（未发：总开关未开/该类事件已关闭/静默时段/有人在机器前/节流命中）、受理与收到分开（FailedSendIsNotReportedAsAccepted、GatedDeclineIsNeverClassifiedAsAccepted）。",
         "command_env 只作「变体」标记：notifier_test.go 已由 go.core 全量门禁覆盖，注册表允许带 command_env 的变体与全量项共用一个测试文件，避免同一文件被两个专用门禁各写一套断言而漂移。",
-        "未确认受理不推进连续确定失败计数。go-core/remote/notifier_test.go 的正例保留确定失败升级，隔离去掉分支后报告未确认被错误升级。-run 调整为匹配全部 TestNotifier 系列（BUG-096）。"
+        "未确认受理不推进连续确定失败计数。go-core/remote/notifier_test.go 的正例保留确定失败升级，隔离去掉分支后报告未确认被错误升级。-run 调整为匹配全部 TestNotifier 系列（BUG-096）。",
+        "按事件身份去重（2026-12-13，NOT-02 重复发送）：新增 TestAcceptedEventIdentityIsNotSentTwice 已并入本项的 -run，覆盖「窗口过后同一事件不再发」与「新身份仍要发」两个方向。"
       ]
     },
     "sup04.sustained": {
