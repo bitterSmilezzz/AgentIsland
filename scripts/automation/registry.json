@@ -3739,41 +3739,7 @@
         "go-core/cmd/agentisland-core/config_publish_test.go",
         "go-core/cmd/agentisland-core/serve_test.go"
       ],
-      "source": [
-        "2026-12-01 GW-09 配置 CLI：gateway config validate / diff / audit。校验一次报全部问题；diff 只列变化路径；audit 读变更轨迹（空账本返回空数组而非报错）。",
-        "退出码分工明确：0 有效或成功，1 配置被拒（拒绝文本可读），2 调用方式错误。脚本因此能区分「配置不行」与「叫错了」。",
-        "写入已落地（config publish）：默认只预览，需显式 --apply 才写。此前注释把「不写」写成刻意限制，理由是缺桌面壳那套合并与加锁；核实后那套机制其实都在（config.Store 预览/备份/跨进程锁/原子发布、PublishWithAudit、gatewaylock），缺的只是 config.Lock 的实现与生产调用点。所以限制被实现替代，而不是被删掉。",
-        "拒绝文本不回显凭据引用值——有用例断言错误里不出现 auth_ref 的值。",
-        "修了一个测试辅助缺陷：captureStdout 原先在非零退出时丢弃输出，导致命令自己的拒绝文本不可断言（正是最该测的部分）；改为同时返回输出与退出码。",
-        "变异验证（隔离副本四条）：拒绝也返回 0、误用也返回 1、差异总是为空、错误回显凭据引用，均实测变红。其中「差异总是为空」最初因 Go 未使用变量无法编译，换成可编译等效变异后成立。",
-        "**核实更正（2026-12-09）：这条此前写的「未做：配置写入的 CLI」是过期的。** go-core/cmd/agentisland-core/config.go 早就有 publish 子命令（--apply 才写、取跨进程锁、备份、原子发布、记审计），并由 TestConfigPublishPreviewsWithoutWriting 等六条用例钉住，变异 5/5 变红。所以 CLI 侧的写入不是缺口；真正没做的只有 GUI 侧的同等入口（那一格归界面口径，不在本检查项）。",
-        "config.Lock 由 gatewaylock 适配（gateway/config/lock.go）：本包不自己实现平台锁，网关已经有一个用途相同的建议锁，第二份平台实现是第二个会写错的地方。Acquire 立即失败而非等待——一次配置变更若静默排在一次运行中的 serve 之后，就会在没人选定的时刻生效。空路径拒绝（ErrNoLockPath），因为「守卫不了任何东西的锁」会让两个写入者都以为自己持有它。",
-        "写入路径走 Store.Update 而不是 Publish：Update 校验、取跨进程锁、备份当前文件、原子发布。直接 Publish 正是此前注释担心的第二写者。",
-        "**修正了一处自己引入的缺陷**：第一版在 Store.Update 之后又调 PublishWithAudit，那会在锁外再发布一次，且发生在已经告诉操作者「已应用」之后。改为发布后直接 AppendAudit 记一条（并记录备份文件名）。这个缺陷是变异没变红暴露出来的——去掉 Update 后测试仍绿，说明还有第二条写入路径。",
-        "审计条目在发布之后追加：此处失败意味着「已应用但没有留痕」，不是「未应用」；报成失败会招来一次重复发布的重试。",
-        "新增用例：TestConfigPublishPreviewsWithoutWriting（默认不写、文件逐字节不变）、TestConfigPublishAppliesWithExplicitFlag、TestConfigPublishRecordsWhatItChanged（预览不记、应用记一条含 who/why/diff）、TestConfigPublishRefusesAnInvalidCandidate、TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock（锁被持有则拒绝且不写）、TestConfigPublishBadInvocationIsMisuse。",
-        "变异 5/5 实测变红并复绿：预览也写、--apply 被忽略、应用后不记审计、拒绝报成成功、写入前不取锁。撤下 1 条不可观察变异（「无效候选仍被写入」）：Load/Decode、Store.Preview、Publish 三层都在校验，单点变异无法让它变红，属纵深防御，撤下不记为通过。",
-        "未做：GUI 侧的同等入口、共享与同步。",
-        "新增用例 TestConfigPublishCanApplyMoreThanOnce：连续两次 --apply 都成功、两代备份同时在盘上、两条审计记录各自指向不同备份。变异 2/2 变红并复绿（退回固定名、审计上报最旧一代）。",
-        "**修掉上一片引入的缺陷：写 CLI 只能成功一次**。config.Backup 用固定名 config.backup 并以 O_EXCL 创建，第一次 --apply 留下该文件后，第二次发布被 ErrExist 拒掉——探针实测第二次直接返回 1。",
-        "修法**不动 Backup 的独占契约**：既有用例 TestBackupIsExclusive 明确要求第二次备份失败，而那个契约是对的——config.backup 是上次改动之前唯一的字节副本，覆盖它比拒绝更糟。改为在调用点解决：Store.Update 备份前先调用 ArchiveBackup，把上一代 rename 到 config.backup.N，于是倒出一个空位。谁也不覆盖谁，两步都是原子的。",
-        "审计记录改为上报**最新**一代（config.backup.N 里 N 最大者），不再硬编码文件名，否则操作者会被指到比本次改动更早的文件。",
-        "新增用例 TestConfigPublishCanApplyMoreThanOnce：连续两次 --apply 都成功、两代备份同时在盘、两条审计记录各指不同备份。变异 2/2 变红并复绿（不归档上一代、审计上报最旧一代）。教训：当新需求与既有用例冲突时，先判断既有契约是否真的错；这次它没错，错的是我在函数里改了契约。",
-        "**第二轮边界探针又抓到一个缺陷：备份会无界增长，最终让发布永久失败**。每一代都保留，一千代之后 freeBackupName 找不到空名，config publish --apply 报 no free backup name 就再也起不来——这和上一轮「只能成功一次」是同一个毛病：把「还能不能发布」绑在历史备份数量上。探针预置 1000 个代数实测到 code=1 才确认。",
-        "修法：给保留量设上限 MaxBackupGenerations=20，每次归档先 pruneBackups 再找空名。淘汰集合**按目录实际内容枚举**而不是在固定窗口内探测——窗口式淘汰在遇到超量历史时仍会漏掉多余项，等于把旧缺陷换个位置。prune 失败不阻塞发布：一个只读的旧文件不该让一次真实改动失败。",
-        "新增用例 TestConfigPublishOutlivesItsOwnBackups：预置 1..1000 全部占满后发布仍成功，且留下的代数有界。有界断言写成 ≤ MaxBackupGenerations+1——淘汰在 rename 之前，两者之间允许一代差额；承诺是「有界」而不是「恰好 N」。",
-        "变异 1/1 变红并复绿（不淘汰旧代）。**撤下 1 条不可观察变异**：把 MaxBackupGenerations 改大——测试本身就是拿这个常量做断言，改了常量等于改了断言，属自评出局，不记为通过。",
-        "**复核发现并修掉一个会让本轮计费改动形同虚设的缺陷**：`flatten()` 只列出 token 的 id/hash/allow_models，完全没有 price/price_history/project/budget/group/cache/governance/routing。于是只改价格或项目时 diff 为空，Publish 照常应用，但 ReadAudit 把空 diff 的记录丢掉——「已发布但审计说没发生」。补齐所有这些字段的扁平化。",
-        "**敏感路径规则误伤**：sensitivePath 用整条路径做子串匹配，tokens[0].project 和 tokens[0].budget 因容器名叫 tokens 被判为敏感，值被写进 Redacted、Diff 为空。改为只看最后一段字段名，凭据仍被遮，项目与预算正常入 diff。",
-        "新增用例 TestConfigPublishSeesBillingOnlyChanges，覆盖 token 项目、预算、价格表、价格历史、缓存块五类「只改计费字段」的场景：预览必须点名路径，应用后必须恰好留一条带 diff 的审计记录。变异 3/3 变红并复绿（去掉项目、去掉价格、恢复整路径敏感匹配）。",
-        "发布备份与审计使用同一把配置锁。每次从磁盘读取变更前原始字节，以独占方式发布带唯一后缀的备份，审计写本次实际生成的基名。按配置文件保留最近 20 份新格式备份，过期名称不再使用，旧格式文件原样保留。CLI 连续发布 24 次核对保留窗口和每条审计的原始字节，配置包另验陈旧 Store 的差异以锁内读取为准。",
-        "**移除第二写者**：PublishWithAudit 零生产调用者、只在测试里用，而且它直接 Publish（不取锁）并硬编码 config.backup，与真实入口（Store.UpdateWithAudit 的唯一后缀备份）已经分叉。删除该函数，审计路径只留一条；三个只测它的用例改写成走 Store.UpdateWithAudit 的真实入口断言（凭据只记名不记值、无变更不记、拒绝候选不留记录）。audit_publish.go 只保留 AuditPathFor。",
-        "隔离变异：跳过审计追加变红（两条用例）；关掉敏感路径判定变红（凭据值进 diff）。**「不取文件锁」在本层不可观察**——包内用例串行执行，反例仍绿；同类行为由 CLI 层 TestConfigPublishRefusesWhileAnotherWriterHoldsTheLock 覆盖，记为本层不可覆盖，不算通过。",
-        "**声明运行时作用域**：`gateway serve` 只在启动时 `config.Load` 一次，既没有信号处理也没有文件监听，因此 publish 写完文件后运行中的实例仍用启动时的配置。CLI 现在在 `--apply` 的输出里带 `runtime` 字段说明这一点；预览不带，因为预览没有运行时效果。变异两条均变红（去掉说明文字、预览也声称运行时效果）。未能做可靠运行时探测：实例锁在 `state-dir/gateway.lock`，而 publish 只知道配置文件路径，猜路径会让「正在运行」变成猜测。",
-        "**ApplyConfig 与 New 同门槛**：server.New 会解析每个上游的凭据引用，ApplyConfig 原先只做 config.Validate（不解析凭据），于是热更新会接受一个拿不到凭据的配置，直到第一个请求才失败。现在 ApplyConfig 也解析凭据，失败时整体拒绝、不改动任何状态。用例 TestApplyConfigRefusesUnresolvableCredential 用带拒绝 resolver 的 Server，断言失败后修订号不变且旧配置继续服务；变异（去掉凭据校验）变红。",
-        "**SIGHUP 重载接线**：`gateway serve` 现在处理 SIGHUP——重新读配置并调用 `ApplyConfig`；失败时打印「reload refused, still serving the previous config」并继续服务，不因一个 typo 变成故障。抽出具名 `serveSignals()` 以便断言 HUP 在其中（漏掉会让重载请求什么都不做）。`Server.Config()` 返回配置副本，调用方无法绕过 ApplyConfig 直接改运行态。用例四条：上游地址变更生效（断言具体 URL 而非摘要非空）、路由变更被拒、坏文件被拒、信号集含 HUP；变异三条均变红。",
-        "2026-12-01 publish 的 runtime 文案必须同时说明「SIGHUP 可重载」与「路由/成员变更仍需重启」：serve 早已处理 SIGHUP，旧文案只说 until restarted，会让运维多做一次没必要的停机。用例断言两个词都在，退回旧文案即变红。"
-      ]
+      "source": "配置 CLI 与写入（validate / diff / audit / publish）。校验一次报全部问题；diff 只列变化路径；audit 读变更轨迹（空账本返回空数组）。退出码 0/1/2 分别对应有效、配置被拒、调用方式错误。写入默认只预览，需显式 --apply；写入走 Store.Update（校验、跨进程锁、备份、原子发布），发布后追加审计。拒绝文本不回显凭据引用值，有用例钉住。变异 5/5 变红。\n完整判据与取舍（含每次更正的经过与驳回理由）见 docs/spec/checks/gw09.configcli.md。"
     },
     "gw14.alert": {
       "command": [
@@ -9081,6 +9047,25 @@
         "这三行（需求计数、检查项与 profile 计数、未修 bug）是 registry 的纯函数，现由 render-handoff-counters.py 生成并比对；表格其余行仍手写——「最近改了什么」「哪次运行通过」是关于某一刻的事实，不是 registry 的属性。",
         "未修 bug 行带一句短原因：给每条未修 bug 在 registry 里加 short_reason 字段（缺字段时退到标题截断，只作兜底），这样一行里既有 id 也有人能读懂的原因，且原因仍只在 registry 一处维护。"
       ]
+    },
+    "gw09.configcli.pointers": {
+      "command": [
+        "python3",
+        "scripts/test-check-source-pointers.py"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "source": [
+        "核对「摘要 + 指针」形态：检查项的 source 可以指向 docs/spec/checks/<id>.md，但指针必须诚实——文档存在、文件名就是该检查项 id、摘要至少 120 字符（指针不能替代判据），且文档体积至少是摘要的两倍（否则它没承载详解）。这条门禁是 BUG-119 的收口手段：它让长判据可以搬出 registry 而不丢失可核对性。"
+      ],
+      "test_files": [
+        "scripts/test-check-source-pointers.py"
+      ]
     }
   },
   "agents": {
@@ -9394,7 +9379,8 @@
       "gw09.cleanempty",
       "sup02.attentionorder",
       "gw02.readbounds",
-      "automation.handoffcounters"
+      "automation.handoffcounters",
+      "gw09.configcli.pointers"
     ],
     "browser": [
       "not01.latencyui",
@@ -9721,7 +9707,8 @@
       "gw09.cleanempty",
       "sup02.attentionorder",
       "gw02.readbounds",
-      "automation.handoffcounters"
+      "automation.handoffcounters",
+      "gw09.configcli.pointers"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -9749,7 +9736,8 @@
       "not02.smtp",
       "not02.smtptls",
       "auto02.lessonkind",
-      "automation.handoffcounters"
+      "automation.handoffcounters",
+      "gw09.configcli.pointers"
     ],
     "note": "Selected blocked checks never yield success. The Go main line packages a macOS .app (pkg01.bundle, ad-hoc signed) under the opt-in package profile; Developer ID signing and notarization are still not built; there is no automated release profile either — v0.1.0 was published manually via gh on 2026-11-29 (ADR 0046 P4 second half). client opt-in. No profile sends real paid requests. protocol = L2 format/protocol subset (also in ci).",
     "protocol": [
@@ -10684,7 +10672,7 @@
     },
     {
       "id": "BUG-119",
-      "title": "registry 已到 900 KB 线上（2026-12-13 缓解到 22 KB 余量，仍未整体解决）",
+      "title": "registry 已到 900 KB 线上（2026-12-13 试点「摘要+指针」缓解，仍 open）",
       "status": "open",
       "requirement": "AUTO-01",
       "evidence": [
@@ -10693,7 +10681,8 @@
         "已按规则做了一次真正的删减：GW-11 的 coverage_note 里那段逐版失败计数叙事（91 -> 46 -> ... -> 39 等序列）属 CHANGELOG 材料，替换为结论 + 根因，减 1076 字节。剩下约 1121 字节余量，约等于一条中等说明，很快会再越线。",
         "没有继续删的理由：剩下 247 处「此前/曾」大多是本仓明文要求保留的失败与更正记录（例如上面 5157 字节那条记录了两次探针实际抓到的缺陷与一次契约冲突的教训）。删它们会违反「保留失败和更正」。也没有擅自提高上限——那会把一个结构性约束悄悄改掉。",
         "下一步要么把散文迁移到 docs/（例如把 check 的 source 拆成 registry 里的短摘要 + docs 里的详解，由门禁核对两者一致），要么在保留失败记录的前提下重新设计登记形态。两者都改变现有契约，需要先定，不是可以顺手做的。",
-        "2026-12-13 缓解：发现 BUG-040 的 evidence 是这 119 条里唯一被写成单个字符串而非数组的（20175 字节，19 段以 \" | \" 连接）。规范为数组是修形态错误，顺带把其中那段「run X 实测 N 项」的逐次回执拼盘换成结论（失败面 39 -> 26 -> 25，三个消失族的根因），该条从 20175 降到 9542 字节；文件从 922344 降到 899577，余量从 5688 恢复到 22023。仍未整体解决：剩下的 106 条 closed 记录同样把 evidence 写成字符串（非本轮引入、渲染器两者都吃，不构成阻塞），以及散文仍占 256 KB。"
+        "2026-12-13 缓解：发现 BUG-040 的 evidence 是这 119 条里唯一被写成单个字符串而非数组的（20175 字节，19 段以 \" | \" 连接）。规范为数组是修形态错误，顺带把其中那段「run X 实测 N 项」的逐次回执拼盘换成结论（失败面 39 -> 26 -> 25，三个消失族的根因），该条从 20175 降到 9542 字节；文件从 922344 降到 899577，余量从 5688 恢复到 22023。仍未整体解决：剩下的 106 条 closed 记录同样把 evidence 写成字符串（非本轮引入、渲染器两者都吃，不构成阻塞），以及散文仍占 256 KB。",
+        "2026-12-13 方案与试点：采用「摘要 + 指针」——长判据迁到 docs/spec/checks/<检查项 id>.md，registry 只留摘要与指针。新增门禁 test-check-source-pointers.py 核对三件事：文档存在、文件名必须是该检查项自己的 id、摘要不得短于 120 字符（指针不能替代判据本身），并额外要求文档体积至少是摘要的两倍（否则说明它没承载详解）。三种违规各自实测被拒。已试点 gw09.configcli：source 5125 -> 270 字节，registry 921600 上限下的余量从 12337 升到 22947。"
       ]
     },
     {
