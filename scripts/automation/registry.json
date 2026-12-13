@@ -421,7 +421,7 @@
         "gw01.plaintextgate",
         "gw01.credentialwiring"
       ],
-      "coverage_note": "partial — 设置页针对已保存连接提供「读取状态」。浏览器用例 gw01.connectionsui 与 gw01.refreshui 覆盖认证方案表单与回执显示，余额缺失时不填零。真实桥接命令根据连接 ID 和配置修订调用 ProbeWithDefaults，过期返回 409。gw01.probecommand 通过合成的环境变量和回环端点验证凭据、余额回执与拒绝分类，gw01.authgate 和 gw01.probewiring 覆盖 RFC 6749 令牌刷新、凭据缺失和传输判据，gw01.plaintextgate 覆盖远程明文拒绝。生产入口通过 os.LookupEnv 读取桌面进程环境。通过 Finder 或登录项启动时，终端里导出的变量不会自动进入桌面进程。待验：真实上游端到端。",
+      "coverage_note": "partial — 设置页针对已保存连接提供「读取状态」。浏览器用例 gw01.connectionsui 与 gw01.refreshui 覆盖认证方案表单与回执显示，余额缺失时不填零。真实桥接命令根据连接 ID 和配置修订调用 ProbeWithDefaults，过期返回 409。gw01.probecommand 通过合成的环境变量和回环端点验证凭据、余额回执与拒绝分类，gw01.authgate 和 gw01.probewiring 覆盖 RFC 6749 令牌刷新、凭据缺失和传输判据，gw01.plaintextgate 覆盖远程明文拒绝。生产入口通过 os.LookupEnv 读取桌面进程环境。通过 Finder 或登录项启动时，终端里导出的变量不会自动进入桌面进程。待验：真实上游端到端。 待验项复核（2026-12-13）：逐层查过「能不能用合成件替代真实上游」，结论是不能。刷新流程本身已实现且有端到端用例（TestProbeUsesTheRefreshedToken 走完整 exchange、TestExchangeRefreshTokenPostsAFormBody 断言表单体三字段），凭据注入缝也存在（API.CredentialLookup 是字段，测试可注入合成值）；但上游的响应形状、错误码分布与配额字段只由真实上游决定，合成端点只能复述我们猜的形状，那是自证不是验收。本机 127.0.0.1:3425 确有一个真实的本地中转在监听，但没有用它做验收：向用户运行中的服务投合成请求违反本仓「用户真实状态只读」的既有纪律，且会真实计费。待验：真实上游端到端（需真实上游凭据，本层不可合成）。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
