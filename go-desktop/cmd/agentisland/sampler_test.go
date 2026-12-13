@@ -560,3 +560,34 @@ func TestSamplerBindsEventsToTheirRollouts(t *testing.T) {
 		t.Fatal("acknowledged event still exposes a route")
 	}
 }
+
+// The relocation question GW-07 asks is: after the user renames the project folder,
+// does the old session still show up? Discovery answers it without a real Claude
+// session, because latestClaudeSession walks .claude/projects and picks by mtime --
+// it never matches a directory name against the current project path. A fixture that
+// puts a session under a now-stale project directory is therefore the whole test:
+// the stale directory is exactly what a rename leaves behind.
+func TestClaudeSessionSurvivesAProjectRename(t *testing.T) {
+	home := t.TempDir()
+	claude := filepath.Join(home, ".claude")
+	staleProject := filepath.Join(claude, "projects", "-Users-someone-old-project-name")
+	if err := os.MkdirAll(staleProject, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := "{}\n"
+	session := filepath.Join(staleProject, "session.jsonl")
+	if err := os.WriteFile(session, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path, mod := latestClaudeSession(claude)
+	if path != session {
+		t.Fatalf("a session under a renamed project must still be found: got %q, want %q", path, session)
+	}
+	if mod == 0 {
+		t.Fatal("the modification time has to come back with the path")
+	}
+	lines := readSessionTail(path, 1024)
+	if len(lines) != 1 || lines[0] != "{}" {
+		t.Fatalf("tail of a relocated session: %v", lines)
+	}
+}
