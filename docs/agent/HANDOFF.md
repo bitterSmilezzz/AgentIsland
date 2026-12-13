@@ -20,7 +20,7 @@
 <!-- generated:handoff-counters:begin -->
 | 需求 | 45 条，已完成 7、部分完成 35、未开始 3。 |
 | 检查项 | 320 条。`fast` 294、`ci` 314。 |
-| 未修 bug | 共 129 条登记，未修 6 条：BUG-020（需与宿主 build 匹配的 macOS 来宾）；BUG-038（Windows 阶段延期）；BUG-040（Windows 阶段延期）；BUG-106（pkg01.dist 远端偶发（6 次 1 次，根因未定位））；BUG-109（automation.runner 远端偶发（重跑即过，根因未定位））；BUG-119（registry 已到 900 KB 线上（20…）。 |
+| 未修 bug | 共 130 条登记，未修 6 条：BUG-020（需与宿主 build 匹配的 macOS 来宾）；BUG-038（Windows 阶段延期）；BUG-040（Windows 阶段延期）；BUG-106（pkg01.dist 远端偶发（6 次 1 次，根因未定位））；BUG-109（automation.runner 远端偶发（重跑即过，根因未定位））；BUG-119（registry 已到 900 KB 线上（20…）。 |
 <!-- generated:handoff-counters:end -->
 
 > 以下四段是**早期轮次的失败与更正记录**（2026-12 上旬及更早），保留是因为它们各自修正过一次误判；当前状态以表格为准，不要把下面的「曾」「此前」读成现在还成立。

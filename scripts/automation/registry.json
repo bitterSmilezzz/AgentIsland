@@ -5498,15 +5498,7 @@
         "go-core/update/update_test.go",
         "go-core/update/skip_agreement_test.go"
       ],
-      "source": [
-        "2026-12-06 NOT-06 的登记缺口：CanSkipVersion / IsSkippedVersion / UpdaterReason 的签名拒绝映射早就有真用例（go-core/update/state_test.go），但 NOT-06 的检查项原本只有两个前端脚本（not06.update-state 跑 scripts/test-update-state.mjs、not06.update-panel 跑真浏览器），Go 侧这部分只被 go.core 的跨子系统全量回归间接跑到——按「事实只声明一次」的口径，那是 AUTO-01 的回归项，不归属 NOT-06，于是本需求的跳过语义与签名拒绝没有自己的追踪项。",
-        "覆盖需求原文的四条：版本比较按数字而非字典序（TestSemverComparisonIsNumericNotLexical）；降级与跳过（TestPromptAndSkipDecisions、TestSkipPersistsOnlyTheVersionACheckOffered——只能跳过比当前更新的版本）；签名校验失败拒绝（TestUpdaterReasonCollapsesToActionableCategories 把 signature/verify/minisign 折成「更新包签名校验失败，已拒绝安装」）；不在用户不知情时重启（TestInstallAndRestartStayBehindTheirPredecessors：安装必须在成功检查之后、重启必须在成功安装之后）。",
-        "未覆盖（如实写明）：网络更新器本身仍未移植（NoUpdaterReason 报「更新服务未接入本构建」），所以「清单资产名与端点一致」仍无主体可验，那条仍是待决项（docs/spec/待决项对照.md 第五节）；本项只证明状态机与拒绝分类正确，不证明能从网络拿到清单。",
-        "command_env 只作变体标记：go-core/update/state_test.go 已由 go.core 的全量回归声明，注册表要求一个测试文件只归一个检查项，带 command_env 的变体是唯一合法的共用口子（与 not05.notifier、not02.latencyconsistency 同一形态）。变体让 NOT-06 有归属自己的追踪项，同时不把该文件从全量回归里摘掉。",
-        "变异验证（隔离副本，只算能编译并命中具体断言的）：把 CanSkipVersion 的 less-than 取反 → TestPromptAndSkipDecisions 报「an older version cannot be skipped」、TestSkipPersistsOnlyTheVersionACheckOffered 报「只能跳过高于当前版本的更新」；把 UpdaterReason 的 signature 分支改名 → TestUpdaterReasonCollapsesToActionableCategories 报出 signature mismatch 仍被归到「更新失败，请稍后重试」而不是「更新包签名校验失败，已拒绝安装」。另两次试作的变异只换来编译失败（currentVersion 未使用、fmt 未导入），不计入证据。",
-        "陈旧跳过此前没有断言（2026-12-13 补）：skip 存的是一个版本号而不是开关，所以「跳过了 0.0.380、升到 0.0.381 之后又被提供 0.0.380」要判两种都错——不该提示（不再更新）也不该算「被跳过」（skip 只意味着「在我越过它之前别提示」）。既有 TestPromptAndSkipDecisions 覆盖了常规情形，但没有这一格；去掉 IsSkippedVersion 里的 CanSkipVersion 前提后，只有新用例变红。",
-        "同时补一条「skip 是版本不是阈值」：目标比被跳过的版本更新时必须照常提示。这条有用例才测得出来——把 `skippedVersion.equal(targetVersion)` 改成 `!targetVersion.less(skippedVersion)`（把版本号读成阈值）后，新用例与既有 TestPromptAndSkipDecisions 一起变红。**注意方向**：先写成了 `!skippedVersion.less(targetVersion)`，那是「目标不新于跳过版本」，与 `equal` 在 0.0.382 与 0.0.380 上给同一答案，属等价变异——改对方向才成为证据。"
-      ],
+      "source": "NOT-06 的跳过语义与签名拒绝（2026-12-06 起的登记缺口）：CanSkipVersion/IsSkippedVersion/UpdaterReason 早有真用例，但本需求原先只有两个前端脚本，Go 侧只被 go.core 全量回归间接跑到，按「事实只声明一次」不归本需求。 覆盖需求四条：版本比较按数字非字典序、只允许跳过高于当前的版本、签名类错误折成「更新包签名校验失败，已拒绝安装」、安装必须在成功检查之后且重启必须在成功安装之后。未覆盖如实写明：网络更新器仍未移植，清单资产名与端点一致无主体可验（待决项第五节）。command_env 只作变体标记，让本需求有归属自己的追踪项同时不把该文件从全量回归摘掉——与 not05.notifier、not02.latencyconsistency 同形态。 变异：把 CanSkipVersion 的 less-than 取反、把 UpdaterReason 的 signature 分支改名，各命中具体断言；另两次只换来编译失败（变量未使用、fmt 未导入），不计证据。 陈旧跳过（2026-12-13 补）：skip 是版本号不是开关，跳过 0.0.380、升到 0.0.381 后再被提供 0.0.380 要判两种都错——不该提示，也不该算「被跳过」。既有用例没有这一格，去掉 IsSkippedVersion 的 CanSkipVersion 前提后只有新用例变红。另补「skip 不是阈值」：把 equal 改成 !targetVersion.less(skippedVersion) 后两条用例一起变红；先写反方向（!skippedVersion.less(targetVersion)）时是等价变异，如实记录。详见 docs/spec/checks/not06.updatesemantics.md。",
       "command_env": {
         "NOT06_UPDATE_SEMANTICS_GATE": "1"
       },
@@ -9051,14 +9043,14 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "scripts/test-render-status.py",
-        "scripts/automation/render-status.py"
+        "scripts/test-render-status.py"
       ],
       "source": [
         "需求状态表是每次接手第一眼读的东西（「完成了多少」），而它的三值判定只由一个纯函数 declared_status 决定。这个函数此前没有任何直接用例。",
         "**缺口是实测出来的，不是推断的**：把 `if not checks: return planned` 这一支删掉，再跑一次 `--write` 让文档与生成器同步，整个 ci profile（313 项）全部通过。原因是门禁只比对「文档 == 生成器」，两边一起动就看不出。同样的形态还有两处：把 done 前缀判定改成子串匹配（`any(m in note ...)`）、改成大小写不敏感，旧门禁也都全绿。",
         "补 12 条直接断言，钉住三分支与边界：无 checks 一律 planned（连「done — 声称做完了」也是 planned）；done 必须是前缀且大小写敏感，`doneish —`、`DONE —`、正文里提到「done —」都不算；有 checks 无 done 前缀即 partial（含无 note 与未知前缀）；STATUS_LABEL 的词表恰好是三个键。",
-        "四处变异各被拒绝：删空 checks 分支、done 改子串匹配、done 改大小写不敏感、partial 分支直接返回 done。其中后两条是旧门禁完全发现不了的——`gate_rc` 为 0。"
+        "四处变异各被拒绝：删空 checks 分支、done 改子串匹配、done 改大小写不敏感、partial 分支直接返回 done。其中后两条是旧门禁完全发现不了的——`gate_rc` 为 0。",
+        "**归属说明**：`scripts/automation/render-status.py` 整体归 automation.status（它守「文档不漂移」）；本项只声明新的直接用例文件，不重复声明同一脚本，否则该脚本一改两个检查项一起变红、读者分不清哪条契约坏了（`report-check-scope.py` 会拒绝）。"
       ]
     }
   },
@@ -10681,7 +10673,8 @@
         "下一步要么把散文迁移到 docs/（例如把 check 的 source 拆成 registry 里的短摘要 + docs 里的详解，由门禁核对两者一致），要么在保留失败记录的前提下重新设计登记形态。两者都改变现有契约，需要先定，不是可以顺手做的。",
         "2026-12-13 缓解：发现 BUG-040 的 evidence 是这 119 条里唯一被写成单个字符串而非数组的（20175 字节，19 段以 \" | \" 连接）。规范为数组是修形态错误，顺带把其中那段「run X 实测 N 项」的逐次回执拼盘换成结论（失败面 39 -> 26 -> 25，三个消失族的根因），该条从 20175 降到 9542 字节；文件从 922344 降到 899577，余量从 5688 恢复到 22023。仍未整体解决：剩下的 106 条 closed 记录同样把 evidence 写成字符串（非本轮引入、渲染器两者都吃，不构成阻塞），以及散文仍占 256 KB。",
         "2026-12-13 方案与试点：采用「摘要 + 指针」——长判据迁到 docs/spec/checks/<检查项 id>.md，registry 只留摘要与指针。新增门禁 test-check-source-pointers.py 核对三件事：文档存在、文件名必须是该检查项自己的 id、摘要不得短于 120 字符（指针不能替代判据本身），并额外要求文档体积至少是摘要的两倍（否则说明它没承载详解）。三种违规各自实测被拒。已试点 gw09.configcli：source 5125 -> 270 字节，registry 921600 上限下的余量从 12337 升到 22947。",
-        "2026-12-13 第二批迁移（继续按「摘要 + 指针」而非删散文）：plan.windows-hook 4350->约 1300、gw15.cache 5762->约 3100、sup01.plan 4127->约 2000、gw14.alert 4071->约 2900 字符，详解迁到 docs/spec/checks/ 下的同名文件，由 scripts/test-check-source-pointers.py 核对（文档存在、文件名必须是该检查项 id、摘要 >=120 字符、文档体积 >= 摘要两倍）。registry 893693->885344 字节，距 900KB 线余量 27907->36256。gw15.cache 与 gw14.alert 的【跨检查项重叠】标记按迁移纪律留在 registry 摘要里（report-check-scope.py 靠它认豁免），gw14.alert 的【已知交叉】同样保留。"
+        "2026-12-13 第二批迁移（继续按「摘要 + 指针」而非删散文）：plan.windows-hook 4350->约 1300、gw15.cache 5762->约 3100、sup01.plan 4127->约 2000、gw14.alert 4071->约 2900 字符，详解迁到 docs/spec/checks/ 下的同名文件，由 scripts/test-check-source-pointers.py 核对（文档存在、文件名必须是该检查项 id、摘要 >=120 字符、文档体积 >= 摘要两倍）。registry 893693->885344 字节，距 900KB 线余量 27907->36256。gw15.cache 与 gw14.alert 的【跨检查项重叠】标记按迁移纪律留在 registry 摘要里（report-check-scope.py 靠它认豁免），gw14.alert 的【已知交叉】同样保留。",
+        "2026-12-13 第三批：not06.updatesemantics 3535->约 1900 字符迁到 docs/spec/checks/not06.updatesemantics.md。中间加入 automation.statustable 一项时体积一度到 900930，仍在 921600 之内；迁移后 898926，余量 22674。"
       ]
     },
     {
@@ -10808,6 +10801,18 @@
         "后果：请求里带一张图片、或带一个本构建没有 IR 字段的 part 类型时，CheckTarget 对四个协议全部放行，内容随后被丢弃且无人被告知。矩阵写着每个协议能承载什么，却没有任何路径去问它。",
         "修法：新增 Request.UsedModalities()（未知 part 类型按原名上报，而不是当作文本），CheckTarget 增加模态循环调用 RefuseModality；去掉 RefuseModality 里 `text || image 直接 return nil` 的快捷路径（今天与矩阵一致，矩阵一变就会放行）。",
         "**第一版用例被变异抓出是假的**：只断言「带图片的请求能通过所有协议」，而当前矩阵下 image 处处受支持——把 CheckTarget 的模态循环整段删掉，用例照样绿（checktarget-drops-modality-loop 报 guarded=false）。第二版改用矩阵判为 unknown 的 video 内容，删循环后精确变红。这件事本身记进了 gw03.multimodal 的 source：证明「接线」类用例不能只靠正向断言。"
+      ]
+    },
+    {
+      "id": "BUG-130",
+      "title": "需求状态表的三值判定无直接用例：改坏 declared_status 并同步生成物后 ci 313 项全绿",
+      "status": "closed",
+      "requirement": "AUTO-01",
+      "evidence": [
+        "2026-12-13 实测：把 scripts/automation/render-status.py 的 `if not checks: return planned` 分支删掉，再跑一次 --write 让文档与生成器同步，整个 ci profile（313 项）全部通过。render-status 有 --check 守着「文档不漂移」，但没有任何东西守着「判定规则本身」——两边一起动就看不出。",
+        "同形态另两处，旧门禁也都全绿：把 done 前缀判定改成子串匹配（any(m in note for m in DONE_MARKERS)）、把 done 改成大小写不敏感（note.lower().startswith）。这两种改法都会让「正文里提到 done —」或「DONE —」被判成已完成。",
+        "修法：新增 scripts/test-render-status.py 作为独立检查项 automation.statustable，12 条直接断言钉住三分支与边界，四处变异各被拒绝（后两条旧门禁的 gate_rc 为 0）。",
+        "登记时踩了一次既有规则：新检查项最初把 render-status.py 也写进 test_files，被 test-test-registry 拒绝（「duplicate check ids for scripts/automation/render-status.py」）——同一文件不能归两个检查项，否则它一改两个项一起变红。现只声明新用例文件。"
       ]
     }
   ],
