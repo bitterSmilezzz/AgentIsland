@@ -255,6 +255,22 @@ func TestUnknownSupportIsNotUsable(t *testing.T) {
 	if Lookup(ProtocolChat, CapabilityReasoning) != SupportUnsupported {
 		t.Fatal("the chat reasoning cell is unsupported")
 	}
+	// A combination outside the four-protocol/five-capability grid also answers
+	// unknown. Matrix() never reaches this branch — it only asks the declared
+	// cells — so the fallthrough had no assertion at all: turning it into
+	// unsupported kept the whole package green. The difference matters because
+	// unknown and unsupported are different answers to a caller deciding whether
+	// to route at all: unsupported says "we tried"; unknown says "never verified".
+	for _, name := range []Protocol{"grpc", "", "Chat"} {
+		if got := Lookup(name, CapabilityStreaming); got != SupportUnknown {
+			t.Fatalf("unknown protocol %q must stay unknown, got %s", name, got)
+		}
+	}
+	for _, name := range []Capability{"audio", "", "Streaming"} {
+		if got := Lookup(ProtocolChat, name); got != SupportUnknown {
+			t.Fatalf("unknown capability %q must stay unknown, got %s", name, got)
+		}
+	}
 }
 
 func uint64Ptr(value uint64) *uint64 {

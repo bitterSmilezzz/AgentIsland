@@ -44,7 +44,18 @@ func TestParseISOMillisKeepsItsCurrentContract(t *testing.T) {
 
 // Text that is not a date at all must be unknown, never a fabricated instant.
 func TestParseISOMillisRefusesUnreadableText(t *testing.T) {
-	for _, in := range []string{"", "   ", "2026", "2026-01", "not a date", "2026-01-01", "2026-01-01T", "2026-01-01Txx:yy", "2026-1a-01T00:00:00Z"} {
+	for _, in := range []string{
+		"", "   ", "2026", "2026-01", "not a date", "2026-01-01", "2026-01-01T", "2026-01-01Txx:yy",
+		"2026-1a-01T00:00:00Z",
+		// A date that splits into two parts is not a date. Only the three-part
+		// form is accepted; a two-part one would otherwise reach daysFromCivil
+		// with a zero day and land on the last day of the previous month.
+		"2026-01T00:00:00Z",
+		// The day field gets the same treatment as the month: a non-number is
+		// unreadable text, not a zero. Without this case, dropping the day
+		// check from the parse kept the whole package green.
+		"2026-01-1xT00:00:00Z",
+	} {
 		if got := ParseISOMillis(in); got != nil {
 			t.Fatalf("%q: want nil, got %d", in, *got)
 		}

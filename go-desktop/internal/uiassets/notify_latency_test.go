@@ -65,6 +65,32 @@ func TestNotifyIntakeLatencyStaysUnknownUntilTheSampleSetIsEnough(t *testing.T) 
 	}
 }
 
+// TestNotifyIntakeLatencyWindowStaysBounded pins the cap. The sample slice lives
+// for the life of the app, so without a bound it grows with every notification
+// the process ever accepts -- a slow leak with no reading that would reveal it,
+// because Report only ever looks at the newest samples. Nothing asserted the
+// cap: removing it kept the package green, since every other case observes far
+// fewer than notifyLatencyWindow samples.
+func TestNotifyIntakeLatencyWindowStaysBounded(t *testing.T) {
+	latency := &NotifyIntakeLatency{}
+	for i := 0; i < notifyLatencyWindow+25; i++ {
+		latency.Observe(time.Duration(i) * time.Microsecond)
+	}
+	_, samples, known := latency.Report()
+	if !known || samples != notifyLatencyWindow {
+		t.Fatalf("the window must stop at %d samples: known=%v samples=%d", notifyLatencyWindow, known, samples)
+	}
+	// The samples that survive are the newest ones: the cap is a sliding window,
+	// not a "stop recording" switch. The oldest 25 are dropped, so the smallest
+	// remaining sample is 25us and the p95 still comes from the newest end.
+	latency.mu.Lock()
+	oldest := latency.samples[0]
+	latency.mu.Unlock()
+	if oldest != 25*time.Microsecond {
+		t.Fatalf("the window must drop the oldest samples: oldest kept = %v, want 25us", oldest)
+	}
+}
+
 // TestNotifyIntakeLatencyReadsNearestRankP95 pins the percentile itself. The
 // values are chosen so any other convention (mean, max, or a 0.95 index without
 // rounding up) lands on a different number.

@@ -185,12 +185,22 @@ func TestConnectionTestKeepsItsRefusalsDistinct(t *testing.T) {
 		t.Fatalf("a refusal is a receipt, not a transport error: %d %s", refused.Code, refused.Body.String())
 	}
 	var receipt struct {
-		Status      string  `json:"status"`
-		FailureCode *string `json:"failure_code"`
-		Reason      string  `json:"reason"`
+		ConnectionID string  `json:"connection_id"`
+		Status       string  `json:"status"`
+		FailureCode  *string `json:"failure_code"`
+		Reason       string  `json:"reason"`
 	}
 	if err := json.Unmarshal(refused.Body.Bytes(), &receipt); err != nil {
 		t.Fatalf("refusal receipt: %v %s", err, refused.Body.String())
+	}
+	// A refusal names the row it belongs to, exactly like a success does. The
+	// page keys its per-row cache on connection_id; a refusal without one lands
+	// on whichever row was measured last, so the user reads a failure against a
+	// connection that is perfectly fine. Nothing asserted this: emptying the id
+	// on the refusal path kept the package green, because only the success case
+	// checked it.
+	if receipt.ConnectionID != snapshot.Items[0].ID {
+		t.Fatalf("a refusal must still name its connection: got %q want %q", receipt.ConnectionID, snapshot.Items[0].ID)
 	}
 	if receipt.Status != "auth_failed" || receipt.FailureCode == nil || *receipt.FailureCode != "credential_unavailable" {
 		t.Fatalf("a missing credential is an auth failure: %+v", receipt)

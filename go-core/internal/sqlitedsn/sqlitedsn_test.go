@@ -88,6 +88,13 @@ func TestColonAndBackslashInPosixNameArePreserved(t *testing.T) {
 	if strings.Contains(got, "file:///a") {
 		t.Fatalf("dsn rewrote a posix name: %q", got)
 	}
+	// The name itself has to survive whole: the colon stays, the backslash is
+	// escaped as part of the URI path. Checking only "it was not rewritten"
+	// passed even when hasDrivePrefix answered true for every path — the rewritten
+	// form happened not to contain the probe string either.
+	if !strings.HasSuffix(got, "/a:b%5Cc.sqlite") {
+		t.Fatalf("dsn lost or mangled the posix name: %q", got)
+	}
 }
 
 // The Dim fixture deliberately uses '#', '%' and '?' in the file name.

@@ -224,6 +224,67 @@ func newTestNotifier(perform func(render.Request) outcome, read func(Channel) (s
 	return notifier
 }
 
+// The delivered table is what refuses a repeat, so it has to be bounded: it
+// lives for the life of the process and one app run can accept thousands of
+// events. Two properties, neither asserted before -- dropping the cap and
+// evicting the entry being written both kept the package green:
+//
+//   - the table stops at throttleLimit entries;
+//   - eviction removes the OLDEST accepted event, so recently accepted events
+//     keep their protection instead of the newest one losing it.
+func TestDeliveredTableIsBoundedAndEvictsTheOldest(t *testing.T) {
+	var requests []render.Request
+	notifier := newTestNotifier(func(request render.Request) outcome {
+		requests = append(requests, request)
+		return outcome{accepted: true, text: "已受理"}
+	}, func(Channel) (string, bool) { return "", false })
+	policy := settings.Policy{MasterEnabled: true, SendCompleted: true, ThrottleSeconds: 1}
+	base := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	send := func(index int) {
+		notifier.now = func() time.Time { return base.Add(time.Duration(index) * time.Minute) }
+		notifier.Dispatch(render.Inputs{AgentID: "codex", AgentName: "Codex", Kind: render.EventCompleted,
+			EventID: fmt.Sprintf("event-%d", index)}, policy, CustomHTTP, testConfig(), Presence{})
+	}
+	// probe re-sends an identity under a different agent id, so the throttle
+	// table (keyed on agent|kind) cannot be what answers: only the delivered
+	// table can. Without that, a probe whose clock moves backwards is refused by
+	// the throttle window and proves nothing about the delivered table.
+	probe := func(eventID string) bool {
+		notifier.now = func() time.Time { return base.Add(time.Duration(throttleLimit+1) * time.Minute) }
+		before := len(requests)
+		notifier.Dispatch(render.Inputs{AgentID: "codex-probe", AgentName: "Codex", Kind: render.EventCompleted,
+			EventID: eventID}, policy, CustomHTTP, testConfig(), Presence{})
+		return len(requests) > before
+	}
+	// One past the cap: the oldest entry is the one pushed out.
+	for index := 0; index < throttleLimit+1; index++ {
+		send(index)
+	}
+	notifier.mu.Lock()
+	size := len(notifier.delivered)
+	_, oldestKept := notifier.delivered["event-0"]
+	_, newestKept := notifier.delivered[fmt.Sprintf("event-%d", throttleLimit)]
+	notifier.mu.Unlock()
+	if size != throttleLimit {
+		t.Fatalf("the delivered table must stop at %d entries, got %d", throttleLimit, size)
+	}
+	if oldestKept {
+		t.Fatal("the oldest accepted event is the one that must be evicted")
+	}
+	if !newestKept {
+		t.Fatal("the event just accepted must keep its identity, or the next repeat is sent twice")
+	}
+	// Both halves have an observable consequence, not just a map shape: the
+	// evicted identity may be sent again (it is no longer remembered), while the
+	// newest one is still refused.
+	if probe(fmt.Sprintf("event-%d", throttleLimit)) {
+		t.Fatal("a still-tracked event must not be sent twice")
+	}
+	if !probe("event-0") {
+		t.Fatal("an evicted identity is no longer remembered, so it must be sendable again")
+	}
+}
+
 func TestSimultaneousNotificationsShareOneSend(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	notifier := newTestNotifier(func(render.Request) outcome {

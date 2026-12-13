@@ -2107,7 +2107,10 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "GW-03 协议兼容矩阵逐格核对：唯一声明处是 go-core/gateway/protocol.go 的 lookup()，Go 测试直接比对 docs/spec/协议兼容矩阵.md 的每一格与代码返回值，未知格不许被写成支持。",
+      "source": [
+        "GW-03 协议兼容矩阵逐格核对：唯一声明处是 go-core/gateway/protocol.go 的 lookup()，Go 测试直接比对 docs/spec/协议兼容矩阵.md 的每一格与代码返回值，未知格不许被写成支持。",
+        "- 变异 3/3 被拒（2026-12-13 补）：把 chat/reasoning 从 unsupported 改成 supported、把 gemini/reasoning 从 unknown 改成 supported、把 lookup 末尾的兜底 SupportUnknown 改成 SupportUnsupported，各被具体断言拒绝。第三条是本轮发现的真洞：Matrix() 只问声明的 20 格，永远到不了兜底分支，而 Lookup() 是导出函数、外部可以传任意组合——兜底被改成 unsupported 时整包全绿。已在 TestUnknownSupportIsNotUsable 里补三组未声明的协议名与能力名，钉住「unknown 不是 unsupported」。"
+      ],
       "test_files": [
         "go-core/gateway/protocol_doc_test.go",
         "go-core/gateway/protocol.go",
@@ -2591,7 +2594,10 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "NOT-01 通知键名契约：go-desktop/internal/engine/testdata/notify-keys.json 是界面回归（scripts/test-notify-latency-ui.mjs）与 Go 侧共用的唯一清单，Go 测试保证 EngineState 的 JSON 键名与事件类型/开关键清单一致。",
+      "source": [
+        "NOT-01 通知键名契约：go-desktop/internal/engine/testdata/notify-keys.json 是界面回归（scripts/test-notify-latency-ui.mjs）与 Go 侧共用的唯一清单，Go 测试保证 EngineState 的 JSON 键名与事件类型/开关键清单一致。",
+        "- 变异 2/2 被拒（2026-12-13 补）：把 NotifyUnacked 的 json 键名改成 camelCase、把 NotifyPersistence 的键名改成 -（即不序列化），各被具体断言拒绝。"
+      ],
       "test_files": [
         "go-desktop/internal/engine/notify_contract_test.go",
         "go-desktop/internal/engine/testdata/notify-keys.json"
@@ -2906,7 +2912,8 @@
       "source": [
         "网关单实例锁使用 Unix flock 与 x/sys/windows.LockFileEx。用例覆盖同进程两次打开，并用独立子进程检查持锁时立即拒绝、释放后可重新获取。macOS 带竞态检测运行 20 轮通过；隔离去掉 Unix 非阻塞标志后，子进程命中等待期限断言并退出 1。Windows amd64 和 arm64 测试二进制已交叉编译，Windows 原生运行待验。",
         "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
-        "CLI 使用网关凭据解析器。后端及失败路径由 gw11.credential 验收。"
+        "CLI 使用网关凭据解析器。后端及失败路径由 gw11.credential 验收。",
+        "- 变异 4/4 被拒（2026-12-13 补）：把 flock 从 LOCK_EX|LOCK_NB 换成 LOCK_SH（共享锁）、去掉 Release 里的 l.file = nil（幂等防线）、去掉 l == nil || l.file == nil 里后半个条件、把建锁文件的 0600 改成 0666，各被具体断言拒绝。其中两条是本轮发现并补的：Release 被调用两次在两条真实路径上都会发生（defer 加显式调用、serve 失败后的停机路径），而「第二次 Release 必须是空操作」此前零断言；锁文件权限 0600 也零断言。**另有一条未定论**：把 LOCK_EX|LOCK_NB 换成阻塞式 LOCK_EX 后测试进程挂住直到扫描器 300s 超时——这确实是「拿不到就立刻失败」的反面，但超时不是断言变红，故不作为被守住的证据，只记为「该变异会让本包测试挂住」。去掉 errors.Is(EWOULDBLOCK) 分支那条因引入未使用变量而编译失败，不算证据。"
       ]
     },
     "gw11.convert": {
@@ -3286,7 +3293,10 @@
         "go-core/gateway/charges_overflow_test.go",
         "go-core/gateway/billing_boundaries_test.go"
       ],
-      "source": "价格表、账单单位与溢出。\n价格表按版本生效（历史账单不因改价而变）；账单同时支持 token、图像按张、语音按字符三种单位，一次请求可跨单位计费；\n负数与溢出被拒绝或饱和；未定价模型列为 unpriced 而不是零；缓存命中不计费；按组取整一次而不是逐请求。\n【跨检查项重叠】TestPriceRefusesNegative 前缀还会选中 pricing_images_test.go 与 pricing_speech_test.go 的用例，\n那两个文件分别归 gw15.imagebill 与 gw15.charbill；按判据性质拆开会让每处只测一半，故本项保留该前缀。\n完整判据与逐条更正经过见 docs/spec/checks/gw13.pricing.md。"
+      "source": [
+        "价格表、账单单位与溢出。\n价格表按版本生效（历史账单不因改价而变）；账单同时支持 token、图像按张、语音按字符三种单位，一次请求可跨单位计费；\n负数与溢出被拒绝或饱和；未定价模型列为 unpriced 而不是零；缓存命中不计费；按组取整一次而不是逐请求。\n【跨检查项重叠】TestPriceRefusesNegative 前缀还会选中 pricing_images_test.go 与 pricing_speech_test.go 的用例，\n那两个文件分别归 gw15.imagebill 与 gw15.charbill；按判据性质拆开会让每处只测一半，故本项保留该前缀。\n完整判据与逐条更正经过见 docs/spec/checks/gw13.pricing.md。",
+        "- 变异 5/5 被拒（2026-12-13 补）：删掉负价检查里 char_per_m 那一项（负的每字符费率被接受）、让 Tier 在未命中时返回 true（未定价模型被当成「已定价、成本 0」）、把每百万的除数从 1_000_000 改成 1_000、把重复 tier 的拒绝删掉、把「按分组累加后只取整一次」改成「每个请求各自取整再相加」，各被具体断言拒绝。最后一条命中的是 TestBillRoundsOncePerGroupNotPerRequest：1000 个各 1000 token 的请求应当合计 150 micro，按请求取整会全变成 0。另有一条写到 if false 的（把整段 neg 检查关掉）因变量未使用而编译失败，不算证据。"
+      ]
     },
     "gw13.bill": {
       "command": [
@@ -3599,7 +3609,8 @@
         "任务模型与看板（tasks/types.go、board.go）、项目归组、导航与编辑、校验。",
         "已观测任务的读取（observed.go）与相关测试。",
         "此前无门禁而实现已存在，补登记避免看板与导航被静默改坏。",
-        "未做：多端完整工作台与跨设备同步（TASK-12 的其余部分）。"
+        "未做：多端完整工作台与跨设备同步（TASK-12 的其余部分）。",
+        "- 变异 5/5 被拒（2026-12-13 补）：把清单状态的合法集合从三个扩到四个（加 skipped）、跳过 `checklistStatusValid` 校验、让同一运行的新关口不作废旧关口、让 `Handled` 忽略当前运行已变更、让已处理/过期的关口仍能被结账，各被具体断言拒绝。命中的分别是 TestChecklistMarkOnlyAcceptsTheThreeKnownStatuses、TestASecondGateOnTheSameRunExpiresTheFirst、TestHandledRefusesASecondClickAndAStaleSource。"
       ]
     },
     "gw17.audit": {
@@ -3821,7 +3832,10 @@
         "go-core/gateway/server/endpoints_test.go",
         "go-core/gateway/server/multipart_test.go"
       ],
-      "source": "多模态端点族的登记形状与限额（images、audio、embeddings、rerank、tasks）。\n每族声明 HTTP 路径、上游路径、请求/回复形状、模态与用量口径；已服务的族必须有正的上限，未服务的族必须带 reason\n且不得声明形状与上限（声明形状会指示回复写入器改写一份没人有契约的正文）。rerank 与 tasks 登记为不支持，\n据此调用得到具名 501 而不是 404。\n完整判据与逐条更正经过见 docs/spec/checks/gw15.endpoints.md。"
+      "source": [
+        "多模态端点族的登记形状与限额（images、audio、embeddings、rerank、tasks）。\n每族声明 HTTP 路径、上游路径、请求/回复形状、模态与用量口径；已服务的族必须有正的上限，未服务的族必须带 reason\n且不得声明形状与上限（声明形状会指示回复写入器改写一份没人有契约的正文）。rerank 与 tasks 登记为不支持，\n据此调用得到具名 501 而不是 404。\n完整判据与逐条更正经过见 docs/spec/checks/gw15.endpoints.md。",
+        "- 变异 2/2 被拒（2026-12-13 补）：把 rerank 的 Supported: false 改成 true、把 LookupEndpoint 的名字比较换成 if true（即按名查找退化成返回第一条），各被具体断言拒绝。"
+      ]
     },
     "task07.gitworktree": {
       "command": [
@@ -3984,7 +3998,8 @@
         "双向核对：矩阵声称的子命令必须在 cmd/agentisland-core/main.go 的分派里真实存在；分派里的网关子命令必须都被矩阵覆盖。只查一个方向会漏掉一半漂移。",
         "矩阵自身也要能拒错：空名字、空命令、重复命令、既不读也不写（无法判断能否在服务运行时执行）四种行在加载时拒绝，避免「一行什么都没说」也能通过比对。",
         "只做 CLI 一列，不做 GUI/Web：那一列没有可机检的锚点，把没核对过的列和有核对的列并排放，会让整张表失去证据地位。",
-        "2026-12-01 补 GUI 列：EntryCapability 增加 Page（workbench 页面 key），用例读 app/ui/js/navigation.js 的 workbenchPages 做单向核对——声称的页面必须在表里；不要求反向，因为页面可以存在而没有对应网关能力（overview 就是）。此前 GUI 列被判为「无可机检锚点」，实际导航表就是锚点。"
+        "2026-12-01 补 GUI 列：EntryCapability 增加 Page（workbench 页面 key），用例读 app/ui/js/navigation.js 的 workbenchPages 做单向核对——声称的页面必须在表里；不要求反向，因为页面可以存在而没有对应网关能力（overview 就是）。此前 GUI 列被判为「无可机检锚点」，实际导航表就是锚点。",
+        "- 变异 3/3 被拒（2026-12-13 补）：关掉空名字检查、关掉重复子命令检查、关掉「既不读也不写」检查，各被 TestCapabilityMatrixRefusals 的具体子用例（no_name / duplicate / no_operation）拒绝。"
       ]
     },
     "gw13.singleinstance": {
@@ -4014,7 +4029,8 @@
         "把取锁抽成具名函数 acquireServeLock 并加用例：这条结论依赖锁，锁就必须能单独验证，而不是藏在 runGatewayServe 里只能靠起服务器间接观察。",
         "退出码单独命名 exitAnotherInstance=3：运维看到 2 要去改命令或配置，看到 3 要去查「已经有一个在跑」，两种下一步不同。",
         "仍做：价格历史与币种已有；汇率在单币种设计下无落点（价目表只有一份、币种在配置顶层声明一次），不做。",
-        "退出路径释放（2026-12-13 补，BUG-120）：TestServeReleasesTheLockWhenItFailsBeforeListening 让 ledger.New 失败并把退出码与「锁已释放」一起断言；去掉 defer 或 defer 里绕过 Release 均被拒。"
+        "退出路径释放（2026-12-13 补，BUG-120）：TestServeReleasesTheLockWhenItFailsBeforeListening 让 ledger.New 失败并把退出码与「锁已释放」一起断言；去掉 defer 或 defer 里绕过 Release 均被拒。",
+        "- 变异 2/2 被拒（2026-12-13 补）：把忙目录的退出码 `exitAnotherInstance = 3` 改成 2（与加载失败同码）、把 `defer lock.Release()` 改成只在 `if false` 里释放，各被具体断言拒绝。第二条命中的是 TestServeReleasesTheLockWhenItFailsBeforeListening：「已经退出的 serve 必须把状态目录放开」。直接把 defer 整行删掉会因 lock 未使用而编译失败——本轮先试了那种写法，如实记为不可观测、不算证据，可编译形态才计入。"
       ]
     },
     "task07.quota": {
@@ -4084,7 +4100,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestNotifierGatesBeforeNetwork|TestNotifierAcceptedRecordsAndThrottles|TestNotifierUnconfirmedAcceptanceBreaksTheKnownFailureStreak|TestNotifierRetriesTemporaryFailureAndEscalates|TestNotifierHistoryIsBounded|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry|TestRateLimitAndEscalatedChannelDoNotRetry|TestAcceptedEventIdentityIsNotSentTwice|TestRecallKeepsItsFourAnswersApart|TestRecallWithNoIdentityTouchesNothing)$",
+        "^(TestFailedSendIsNotReportedAsAccepted|TestGatedDeclineIsNeverClassifiedAsAccepted|TestNotifierGatesBeforeNetwork|TestNotifierAcceptedRecordsAndThrottles|TestNotifierUnconfirmedAcceptanceBreaksTheKnownFailureStreak|TestNotifierRetriesTemporaryFailureAndEscalates|TestNotifierHistoryIsBounded|TestSimultaneousNotificationsShareOneSend|TestManualSendGatesBeforeCredentialsAndSkipsRetry|TestRateLimitAndEscalatedChannelDoNotRetry|TestAcceptedEventIdentityIsNotSentTwice|TestRecallKeepsItsFourAnswersApart|TestRecallWithNoIdentityTouchesNothing|TestDeliveredTableIsBoundedAndEvictsTheOldest)$",
         "./remote/"
       ],
       "command_env": {
@@ -4106,7 +4122,8 @@
         "command_env 只作「变体」标记：notifier_test.go 已由 go.core 全量门禁覆盖，注册表允许带 command_env 的变体与全量项共用一个测试文件，避免同一文件被两个专用门禁各写一套断言而漂移。",
         "未确认受理不推进连续确定失败计数。go-core/remote/notifier_test.go 的正例保留确定失败升级，隔离去掉分支后报告未确认被错误升级。-run 调整为匹配全部 TestNotifier 系列（BUG-096）。",
         "按事件身份去重（2026-12-13，NOT-02 重复发送）：新增 TestAcceptedEventIdentityIsNotSentTwice 已并入本项的 -run，覆盖「窗口过后同一事件不再发」与「新身份仍要发」两个方向。",
-        "撤回（2026-12-13，NOT-02）：新增 Recall 与三条用例，已并入本项 -run。四条分支各被拒（交付守卫取反、去掉已撤回守卫、去掉空身份守卫、不盖撤回戳）。"
+        "撤回（2026-12-13，NOT-02）：新增 Recall 与三条用例，已并入本项 -run。四条分支各被拒（交付守卫取反、去掉已撤回守卫、去掉空身份守卫、不盖撤回戳）。",
+        "- 变异 4/4 被拒（2026-12-13 补）：去掉按事件身份去重（`n.delivered[eventID]` 的命中检查）、去掉投递表的 200 条上限、把淘汰改成删掉刚写入的 key（即最新一条失去保护），各被具体断言拒绝。后两条是本轮发现的真洞：`delivered` 随进程生命周期增长、每次接受事件写一条，去掉上限后没有任何读数会暴露它；淘汰顺序也零断言，删错一条只是让某个旧事件可以被再发一次。已补 TestDeliveredTableIsBoundedAndEvictsTheOldest，并让它通过「换一个 agent id 重发同一 event id」来隔离投递表——否则节流表（键为 agent|kind）会先拒掉探测，测不到投递表。另有一条把淘汰比较换成「取第一条」的变异因未使用变量而编译失败，不算证据。"
       ]
     },
     "sup04.sustained": {
@@ -5379,7 +5396,10 @@
       "test_files": [
         "go-core/internal/sqlitedsn/sqlitedsn_test.go"
       ],
-      "source": "Windows 原生套件里 6 个用例名的失败原话是 invalid uri authority: C:%5CUsers…（BUG-040）。根因是 url.URL{Scheme:\"file\", Path:\"C:\\…\"}.String() 在 Windows 产出 file://C:%5C…：盘符被 net/url 读成 authority。三处生产构造点（sessionprobe/sqlite.go、tokens/database.go、tokens/database_rows.go）与一处测试侧构造点（sessionprobe/dim_test.go）统一走 go-core/internal/sqlitedsn，避免各写一套。改写是纯字符串操作而不是 filepath.ToSlash：后者在 darwin 上是空操作，那样这些断言就只能在 Windows 上跑、本机无法验。相对路径的漏洞是复查时补的——先 Abs 再判盘符会让相对名在 Windows 变成 C:\\… 后绕过改写，所以改成先判盘符。UNC 与设备路径无法用 file: DSN 表达，返回 ErrUnsupportedPath 让调用方看见拒绝，而不是延迟到 SQL 层才炸。"
+      "source": [
+        "Windows 原生套件里 6 个用例名的失败原话是 invalid uri authority: C:%5CUsers…（BUG-040）。根因是 url.URL{Scheme:\"file\", Path:\"C:\\…\"}.String() 在 Windows 产出 file://C:%5C…：盘符被 net/url 读成 authority。三处生产构造点（sessionprobe/sqlite.go、tokens/database.go、tokens/database_rows.go）与一处测试侧构造点（sessionprobe/dim_test.go）统一走 go-core/internal/sqlitedsn，避免各写一套。改写是纯字符串操作而不是 filepath.ToSlash：后者在 darwin 上是空操作，那样这些断言就只能在 Windows 上跑、本机无法验。相对路径的漏洞是复查时补的——先 Abs 再判盘符会让相对名在 Windows 变成 C:\\… 后绕过改写，所以改成先判盘符。UNC 与设备路径无法用 file: DSN 表达，返回 ErrUnsupportedPath 让调用方看见拒绝，而不是延迟到 SQL 层才炸。",
+        "- 变异 4/4 被拒（2026-12-13 补）：删掉盘符改写分支、放过 UNC 前缀、把 hasDrivePrefix 改成「含冒号即盘符」、把 # 的转义还原回去，各被具体断言拒绝。第三条首次跑时是**存活**的——原用例只断言「没有被改写成 /a...」，而改坏后的 DSN 恰好也不含该串，等于断言在探测一个碰巧的巧合。已改成断言完整后缀 /a:b%5Cc.sqlite，改坏后精确命中 TestColonAndBackslashInPosixNameArePreserved。"
+      ]
     },
     "not01.intakelatency": {
       "command": [
@@ -5389,7 +5409,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestNotifyIntakeLatencyStaysUnknownUntilTheSampleSetIsEnough|TestNotifyIntakeLatencyReadsNearestRankP95|TestNotifyIntakeLatencyDropsOnlyBackwardsSamples|TestNotifyIntakeLatencyIsMeasuredOnTheRealInvokePath|TestNotifyIntakeLatencyIgnoresARefusedNotification|TestNotifyIntakeLatencyCountsDistinctSameTickNotifications)$",
+        "^(TestNotifyIntakeLatencyStaysUnknownUntilTheSampleSetIsEnough|TestNotifyIntakeLatencyReadsNearestRankP95|TestNotifyIntakeLatencyDropsOnlyBackwardsSamples|TestNotifyIntakeLatencyIsMeasuredOnTheRealInvokePath|TestNotifyIntakeLatencyIgnoresARefusedNotification|TestNotifyIntakeLatencyCountsDistinctSameTickNotifications|TestNotifyIntakeLatencyWindowStaysBounded)$",
         "./internal/uiassets/"
       ],
       "host_os": [
@@ -5398,7 +5418,10 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "NOT-01 的需求口径是结构化 hook 进入本机 HTTP 服务到通知入队的那段延迟。此前 not01.queuesoak 的 p95 只量 Queue.Push，起点是队列入口而不是 HTTP 受理；remote.Latency 量的又是外发投递，由 not02.latencyconsistency 覆盖。两段都不是需求要的那条路径。现在在 go-desktop/internal/uiassets/ui.go 的 invoke 入口记录起点，覆盖读取和解码 HTTP 请求体以及等待写入锁。go-desktop/internal/uiassets/notify.go 在 TaskEvents.Push 成功返回后记样本；测量器在 notify_latency.go，生产启动在 cmd/agentisland/main.go 接线。判据：最近 1000 条窗口、nearest-rank p95；样本少于 20 条时明确报未知而不是 0；负时长丢弃（时钟回拨会拉低分位数），零时长保留。本机验证：受控时钟驱动生产 Handler 成功入队 20 条独立通知，其中 19 条读取耗时 1 秒、1 条耗时 2 秒，p95 精确为 1 秒。隔离恢复旧计时后测试失败，因其排除了 HTTP 请求体读取。被拒通知不产生样本。该用例固定测量边界，正常负载的实际性能需独立取证。范围：本进程受理与入队，不含外发投递；Windows 与 Linux 的实际分位数只由原生回执给出。 原生回执（2026-12-05，run 47568272916 / 0998ed75）：macOS 门禁证据包里该检查项 status=passed、returncode=0、耗时 1.671s，ci 与 package 两个 profile 均 outcome=passed、failed_or_blocked=[]；同轮 Windows 与 Linux 核心库 job 均 success，Windows 日志 --- FAIL 与 --- SKIP 均为 0、包级 ok 60 行。此前一轮 47566464474 该用例在 Windows 原生上失败，原话 p95 = 0s over 20 real handler calls：粗时钟把 20 次调用压进同一刻度，真实读数就是 0，而断言当时拒绝零值。已改为只拒负值（负值只可能来自时钟回拨），样本数非零仍照原样断言，随后 Windows 转绿。范围未变：量的是本进程受理与入队，不含外发投递；Windows 与 Linux 的具体分位数仍只由各自原生回执给出。",
+      "source": [
+        "NOT-01 的需求口径是结构化 hook 进入本机 HTTP 服务到通知入队的那段延迟。此前 not01.queuesoak 的 p95 只量 Queue.Push，起点是队列入口而不是 HTTP 受理；remote.Latency 量的又是外发投递，由 not02.latencyconsistency 覆盖。两段都不是需求要的那条路径。现在在 go-desktop/internal/uiassets/ui.go 的 invoke 入口记录起点，覆盖读取和解码 HTTP 请求体以及等待写入锁。go-desktop/internal/uiassets/notify.go 在 TaskEvents.Push 成功返回后记样本；测量器在 notify_latency.go，生产启动在 cmd/agentisland/main.go 接线。判据：最近 1000 条窗口、nearest-rank p95；样本少于 20 条时明确报未知而不是 0；负时长丢弃（时钟回拨会拉低分位数），零时长保留。本机验证：受控时钟驱动生产 Handler 成功入队 20 条独立通知，其中 19 条读取耗时 1 秒、1 条耗时 2 秒，p95 精确为 1 秒。隔离恢复旧计时后测试失败，因其排除了 HTTP 请求体读取。被拒通知不产生样本。该用例固定测量边界，正常负载的实际性能需独立取证。范围：本进程受理与入队，不含外发投递；Windows 与 Linux 的实际分位数只由原生回执给出。 原生回执（2026-12-05，run 47568272916 / 0998ed75）：macOS 门禁证据包里该检查项 status=passed、returncode=0、耗时 1.671s，ci 与 package 两个 profile 均 outcome=passed、failed_or_blocked=[]；同轮 Windows 与 Linux 核心库 job 均 success，Windows 日志 --- FAIL 与 --- SKIP 均为 0、包级 ok 60 行。此前一轮 47566464474 该用例在 Windows 原生上失败，原话 p95 = 0s over 20 real handler calls：粗时钟把 20 次调用压进同一刻度，真实读数就是 0，而断言当时拒绝零值。已改为只拒负值（负值只可能来自时钟回拨），样本数非零仍照原样断言，随后 Windows 转绿。范围未变：量的是本进程受理与入队，不含外发投递；Windows 与 Linux 的具体分位数仍只由各自原生回执给出。",
+        "- 变异 5/5 被拒（2026-12-13 补）：最小样本数 20 改成 1、nearest-rank 改成取最大值（ordered[samples-1]）、放过负样本、去掉 1000 条窗口上限、把窗口改成保留最旧而非最新，各被具体断言拒绝。窗口那两条是本轮发现的真洞：样本切片随应用生命周期增长，去掉上限后没有读数会暴露它（Report 只看最新的若干条），而其余用例观测数都远低于 1000。已补 TestNotifyIntakeLatencyWindowStaysBounded，同时钉住「超限丢最旧」而不是「停止记录」。"
+      ],
       "test_files": [
         "go-desktop/internal/uiassets/notify_latency_test.go"
       ]
@@ -5736,7 +5759,8 @@
       ],
       "source": [
         "通过桌面 HTTP 桥接调用 mcp_preview 与 mcp_apply，核对预览绑定配置修订与操作。缺配置目录、缺备份目录、错误参数、错误操作、陈旧修订与不匹配的预览均被明确拒绝。预览和拒绝路径保留配置原字节且不生成备份。确认写入后读回目标与原件备份。",
-        "隔离的 Go 覆盖层把桥接输入的 planId 改成 plan_id 后，使用真实界面字段的确认调用返回 400，命中写入回执断言。"
+        "隔离的 Go 覆盖层把桥接输入的 planId 改成 plan_id 后，使用真实界面字段的确认调用返回 400，命中写入回执断言。",
+        "- 变异 2/2 被拒（2026-12-13 补）：把 `plan.PlanID != planID` 的比较关掉（陈旧预览被接受）被拒，命中 TestMCPBridgeRequiresMatchingPreviewBeforeWriting/stale_plan——写入回执变成了 200 并落了盘。另一条把 `CommitText` 里的 Codex 目标校验关掉时本项仍全绿，但那是**范围问题不是缺口**：该判据由 go-core/mcp/apply_target_test.go 直接守着（本轮已实测删掉该校验后 `go test ./mcp/` 变红），只是不在本条 `-run` 选中的用例里。本条只覆盖桌面桥接层，写入路径本身归 mcp 包的检查项。"
       ]
     },
     "not05.secretset": {
@@ -5762,7 +5786,8 @@
       ],
       "source": [
         "通过桌面 HTTP 桥接调用通知凭据保存命令，断言缺失、null、类型错误和空白值收到结构化拒绝，正常形态继续交给通道校验。",
-        "以隔离的 ntfy 默认配置执行，通道拒绝发生在系统凭据后端前。修复前 null、遗漏字段、空串及空白五个子用例进入通道校验并失败，修复后八个子用例全部通过。"
+        "以隔离的 ntfy 默认配置执行，通道拒绝发生在系统凭据后端前。修复前 null、遗漏字段、空串及空白五个子用例进入通道校验并失败，修复后八个子用例全部通过。",
+        "- 变异 2/2 被拒（2026-12-13 补）：空值分支返回 refused 改成返回 ok、strings.TrimSpace(*input.Value) == \"\" 改成 *input.Value == \"\"（即放过纯空白），各被具体子用例拒绝。第二条证明「纯空白也算空」不是恰好成立。"
       ]
     },
     "plan.windows-hook": {
@@ -6442,7 +6467,10 @@
         "go-desktop/internal/uiassets/ui_test.go",
         "go-desktop/internal/uiassets/workspace_profile_test.go"
       ],
-      "source": "桌面壳的 Go 测试此前没有任何一条全量门禁：registry 里 13 个 go-desktop 检查项都是 -run 收窄到个别用例，layoutnative 与 internal/selftest 两个含测试文件的包从未被任何检查项点名。结果是几十个已提交的测试文件写了但从未在门禁里执行过——这与我此前几轮「补了用例就以为被守住」的假设直接冲突。 本项跑 go -C go-desktop test -count=1 ./...，即桌面壳全部包的全部用例。它不声明 test_files（它覆盖整棵树而不是单个文件），与 go.core 覆盖核心库同一形态。 已核实的本机基线：go -C go-desktop test -count=1 ./... 全部包 ok（cmd/agentisland、internal/engine、internal/layoutnative、internal/selftest、internal/uiassets；internal/version 无测试文件）。 代价：这条会跑整棵树，比其他窄项慢（本机约 4 秒余，含一次链接）。它抓的是「测试文件存在但没人跑」这类缺口，与逐项窄门禁互补而不是替代。 未做：Rust 时代的桌面壳测试已随 ADR 0046 归档；浏览器层回归仍走 browser profile，不在本项。 2026-12-08 缺浏览器运行时时，Go 侧的浏览器回归曾被记为失败而不是无法验证：browser-check.mjs 以退出码 3 表达「装不上运行时」，而调用点把非零一律 t.Fatalf。同一台机器于是出现 16 项 blocked、6 项 failed。新增 browserBlocked 助手把退出码 3 转成显式跳过并保留其余退出码为失败；五个直接 import playwright 的脚本改为前置校验并 exit 3。本机复跑后那五项从 failed 变为 blocked。"
+      "source": [
+        "桌面壳的 Go 测试此前没有任何一条全量门禁：registry 里 13 个 go-desktop 检查项都是 -run 收窄到个别用例，layoutnative 与 internal/selftest 两个含测试文件的包从未被任何检查项点名。结果是几十个已提交的测试文件写了但从未在门禁里执行过——这与我此前几轮「补了用例就以为被守住」的假设直接冲突。 本项跑 go -C go-desktop test -count=1 ./...，即桌面壳全部包的全部用例。它不声明 test_files（它覆盖整棵树而不是单个文件），与 go.core 覆盖核心库同一形态。 已核实的本机基线：go -C go-desktop test -count=1 ./... 全部包 ok（cmd/agentisland、internal/engine、internal/layoutnative、internal/selftest、internal/uiassets；internal/version 无测试文件）。 代价：这条会跑整棵树，比其他窄项慢（本机约 4 秒余，含一次链接）。它抓的是「测试文件存在但没人跑」这类缺口，与逐项窄门禁互补而不是替代。 未做：Rust 时代的桌面壳测试已随 ADR 0046 归档；浏览器层回归仍走 browser profile，不在本项。 2026-12-08 缺浏览器运行时时，Go 侧的浏览器回归曾被记为失败而不是无法验证：browser-check.mjs 以退出码 3 表达「装不上运行时」，而调用点把非零一律 t.Fatalf。同一台机器于是出现 16 项 blocked、6 项 failed。新增 browserBlocked 助手把退出码 3 转成显式跳过并保留其余退出码为失败；五个直接 import playwright 的脚本改为前置校验并 exit 3。本机复跑后那五项从 failed 变为 blocked。",
+        "- 本项是全量套件而不是单点判据，没有可摘的单一守卫；它的证据是 -C go-desktop test ./... 覆盖 57 个测试文件且全绿，逐项变异由各自的检查项负责。此处不重复登记变异。"
+      ]
     },
     "gw01.probewiring": {
       "command": [
@@ -6673,7 +6701,8 @@
         "修法：采样器改为按 profile 持有 processObservation{pid, start, engine.SustainedObservation}，每次有效 CPU 读数交给引擎的 Observe（含间隔重置、阈值含等号、低读数断连续），无效读数即丢弃窗口；进程身份变化或 CPU 计数器回退都从零开始。健康分只拿本拍有效的 CPU 读数，未测读数不再被当成 0%。",
         "用例走真实 snapshotSamples 与合成进程样本（同 antigravity_darwin_test.go 的做法）：连续四拍 10 秒高 CPU 后在 40 秒判卡死；三个子用例分别制造「间隔 60 秒」「PID 复用」「CPU 计数器重置」，都必须在那一刻判不出。旧实现三处各报 after Ns, interrupted observation must be unknown, got true/false。",
         "未覆盖：真实系统睡眠与真实进程崩溃下的读数只能原生验收，本项是合成样本。",
-        "对应缺陷 BUG-057。"
+        "对应缺陷 BUG-057。",
+        "- 变异 2/2（2026-12-13 补）：把 CPU 有效性改成恒真（if cpuValid || true）被拒，命中的是「CPU 计数器重置后必须判不出」那一支。另一条（去掉 observation.pid != sample.pid || observation.start != sample.start 的重置）是**等价变异**，如实登记：该条件为假时 cpuValid 也必为假（sampleCPU 要求 previous.start != 0 && previous.start == sample.start），控制流随后走 else 分支删掉观察记录，行为与被改坏前一致，故测不出差别、不算证据。"
       ]
     },
     "sup05.edgeshape": {
@@ -6824,7 +6853,8 @@
       "source": [
         "2026-12-09 ParseISOMillis 此前零测试引用，而它是每张表与每张图的时间键：五类可读格式（含毫秒与 +00:00 后缀）、只写到分钟的写法、以及九种读不出来的文本必须给 nil 而不是编一个时间点。",
         "**同时记录一个范围缺口**：它不校验月/日/时/分的取值范围，daysFromCivil 会把 13 月滚到次年、把 99 日滚到别的月份，于是坏记录变成一个看起来合理的时间点。用例把「13 月滚到 2027-01-01」写成断言，使这个行为一旦改变就会红。归档 Rust 的 parse_iso_ms 用的是同一套宽松公式，所以改不改属于口径决策（要不要把坏时间当未知），不由本次自选。",
-        "该缺口已登记进 docs/spec/未做项论证.md 的决策节，而不是当成「已覆盖」。"
+        "该缺口已登记进 docs/spec/未做项论证.md 的决策节，而不是当成「已覆盖」。",
+        "- 变异 7/7 被拒（2026-12-13 补）：去掉 +00:00 后缀剥离、把 clock 最少两段改成三段、不截掉毫秒、接受无法解析的日字段、接受两段式日期、接受无法解析的 clock、接受缺 T 分隔符，各被具体断言拒绝。首次跑时「接受无法解析的日字段」与「接受两段式日期」是**存活**的——iso_test.go 只喂过月字段坏，没喂过日字段坏，也没喂过 2026-01T... 这种少一段的写法。补这两个拒绝输入后才被拒。另有一条（把三处 err 检查改成 if false）因变量未使用而编译失败，如实记为不可观测、不算证据。"
       ]
     },
     "sup01.launch": {
@@ -7359,7 +7389,8 @@
       "source": [
         "设置页「读取状态」调用 connection_test，带连接 ID 和所见修订。桥接在探测前拒绝过期修订，按已保存连接配置调用 ProbeWithDefaults。生产入口的 CredentialLookup 取桌面进程环境。",
         "桌面测试以合成的进程环境变量和回环额度端点核对凭据引用、实际 Bearer 请求头、余额、套餐和连接 ID。缺凭据返回 auth_failed 与 credential_unavailable。连接文件不写凭据值。",
-        "BUG-089 修复前，本检查项只运行核心库失败分类用例，没有选中已登记的桌面桥接文件。现用桌面包的两条测试。核心库失败分类仍由 gw01.authgate 执行。"
+        "BUG-089 修复前，本检查项只运行核心库失败分类用例，没有选中已登记的桌面桥接文件。现用桌面包的两条测试。核心库失败分类仍由 gw01.authgate 执行。",
+        "- 变异 2/2 被拒（2026-12-13 补）：忽略读数修订（if err == nil && snapshot.Revision != ... 改成 if false && ...）、把拒绝回执里的 connection_id 改成空串，各被具体断言拒绝。第二条是本轮发现的真洞：此前只有成功回执断言了 connection_id——界面的逐行缓存以它为键，失败回执丢了身份就会把失败挂到别的行上。另两条（空 id 被接受、缺配置目录改成放行）的锚点在 ui.go 里各出现 2 次与 3 次，无法唯一定位，未作为证据。"
       ]
     },
     "gw06.retrywait": {
@@ -8475,7 +8506,8 @@
       "source": [
         "回归按 main 初始化顺序构造 Options 后再设置队列，经 OnShutdown 保存后重开隔离账本，确认仅恢复退出前的事件。关闭开始后，采样器迟到的 Push 仍可更新内存，但不会发布新快照。另覆盖无队列、仅内存队列。",
         "f61084d5 在构造 Options 时提前捕获了 nil。新用例实测旧实现报 generation 2, want 1。隔离移除钩子、以 FlushPersistence 代替关闭、提前捕获队列均被断言拒绝，移除 nil 守卫在无队列子用例触发 panic。",
-        "本机无窗口隔离进程从 ApplicationStarted 调用 app.Quit，经过 AppKit 终止后在 PostShutdown 观测。开启关闭时已保存代次追上当前代次，后续 Push 不推进代次，文件只有退出前一条事件。绕过关闭时后续 Push 将代次从 1 推进到 2。对照组的旧代次是否已写由异步调度决定。此探针使用单独 HOME 与设置目录，单列本机证据。退出发布失败回归在启用后占用目标，核对失败代次、无待写快照及告警。隔离绕过日志时命中该回归断言。本机隔离 AppKit 探针同样记录一次告警并成功退出，未留下暂存文件。另一轮以 Go overlay 将写入停滞 30 秒，AppKit 在 2011 毫秒后退出并记录保存未完成。含独立窗口的本机探针收到显示事件后关闭最后一个窗口，从 AppKit 终止回调确认落盘。另一隔离进程检查默认菜单的 Cmd-Q 对应 terminate:，由 AppKit 菜单响应进程内按键，普通 Q 无效，Cmd-Q 终止后原有事件可恢复。没有投递系统级按键。 探针脚本已交付为 scripts/probe-notify-ledger-exit.py（不属于门禁：CI 没有窗口服务器），可在交互式 Mac 上复跑；其中的史料读数（1 1 1 / 1 0 2 / 2011 毫秒）是本机一次性观测，不是持续验证。窗口显示后关闭最后窗口和进程内 Cmd-Q 的读数来自 .scratch 中的一次性脚本，未随仓库交付。"
+        "本机无窗口隔离进程从 ApplicationStarted 调用 app.Quit，经过 AppKit 终止后在 PostShutdown 观测。开启关闭时已保存代次追上当前代次，后续 Push 不推进代次，文件只有退出前一条事件。绕过关闭时后续 Push 将代次从 1 推进到 2。对照组的旧代次是否已写由异步调度决定。此探针使用单独 HOME 与设置目录，单列本机证据。退出发布失败回归在启用后占用目标，核对失败代次、无待写快照及告警。隔离绕过日志时命中该回归断言。本机隔离 AppKit 探针同样记录一次告警并成功退出，未留下暂存文件。另一轮以 Go overlay 将写入停滞 30 秒，AppKit 在 2011 毫秒后退出并记录保存未完成。含独立窗口的本机探针收到显示事件后关闭最后一个窗口，从 AppKit 终止回调确认落盘。另一隔离进程检查默认菜单的 Cmd-Q 对应 terminate:，由 AppKit 菜单响应进程内按键，普通 Q 无效，Cmd-Q 终止后原有事件可恢复。没有投递系统级按键。 探针脚本已交付为 scripts/probe-notify-ledger-exit.py（不属于门禁：CI 没有窗口服务器），可在交互式 Mac 上复跑；其中的史料读数（1 1 1 / 1 0 2 / 2011 毫秒）是本机一次性观测，不是持续验证。窗口显示后关闭最后窗口和进程内 Cmd-Q 的读数来自 .scratch 中的一次性脚本，未随仓库交付。",
+        "- 变异 3/3 被拒（2026-12-13 补）：把 ClosePersistence 调用短路成恒成功、删掉失败日志那行、把 2s 的 flush 超时改成 0s，各被具体断言拒绝。超时那条命中的是「停机前的快照必须落盘完成」，不是时序碰巧。"
       ]
     },
     "shell.sidebar": {
@@ -8523,7 +8555,10 @@
         "go-core/managedrun/historykey_cgo_darwin_test.go",
         "go-core/managedrun/historykey_cgo_other_test.go"
       ],
-      "source": "受管理历史的写入路径（段提交、索引续号、幂等重放、容量拒绝、删除计划、运行锁、项目密钥）。\n段写入走 staging + 摘要校验 + 索引续号，同一幂等 id 重放不产生新段、内容不同即冲突；容量到顶时拒绝而不是淘汰；\n删除计划只标记完全覆盖的段可删，未完全覆盖的保留；运行锁串行化同 run 的并发写；项目密钥创建即 create-only、缺失不重建、\n长度与字符集受校验。known 边界：跨进程锁在 Linux/macOS 用 flock，Windows 走另一条路径。\n完整判据与逐条更正经过见 docs/spec/checks/task05.writeback.md。"
+      "source": [
+        "受管理历史的写入路径（段提交、索引续号、幂等重放、容量拒绝、删除计划、运行锁、项目密钥）。\n段写入走 staging + 摘要校验 + 索引续号，同一幂等 id 重放不产生新段、内容不同即冲突；容量到顶时拒绝而不是淘汰；\n删除计划只标记完全覆盖的段可删，未完全覆盖的保留；运行锁串行化同 run 的并发写；项目密钥创建即 create-only、缺失不重建、\n长度与字符集受校验。known 边界：跨进程锁在 Linux/macOS 用 flock，Windows 走另一条路径。\n完整判据与逐条更正经过见 docs/spec/checks/task05.writeback.md。",
+        "- 变异 2/2（2026-12-13 补）：把 segmentEndsWithNewline 的末字节判断改成恒真（任何末字节都算完整）被拒，命中的是 TestTornFinalLineIsDroppedAndEarlierRecordsSurvive。另一条是**等价变异**，如实登记：把「空 segment 返回 true」改成 false 测不出差别，因为空文件里根本不会产生任何一行，`held` 始终为 nil，readEntries 里那句 `if held != nil && endsComplete` 的右操作数永远不会被求值。我最初据此补了一条用例（推断空段在真实目录里会出现），但前提就错了——New() 只 MkdirAll、不建 segment 文件，用例在基线上直接 panic，已撤回。"
+      ]
     },
     "gw01.credentialwiring": {
       "command": [
