@@ -6541,7 +6541,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestMediaEndpointRequestCeiling|TestMediaEndpointReplyCeiling|TestMediaEndpointCancellationReachesUpstream)$",
+        "^(TestMediaEndpointRequestCeiling|TestMediaEndpointReplyCeiling|TestMediaEndpointCancellationReachesUpstream)$|TestMediaEndpointCeilingsMatchTheUploadsTheyMustAdmit",
         "./gateway/server/"
       ],
       "host_os": [
@@ -6552,12 +6552,14 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [
-        "go-core/gateway/server/endpoint_ceiling_test.go"
+        "go-core/gateway/server/endpoint_ceiling_test.go",
+        "go-core/gateway/endpoint_ceiling_test.go"
       ],
       "source": [
         "用真实媒体生产路径验证边界。图像生成请求在小型测试上限处成功，超过一个字节返回 413，回环上游调用与账本尝试均为零。真实 JSON 图像、纯文本转录、二进制语音回复分支在边界成功，超限返回 502 与 upstream_body。",
         "经 HTTP handler 向回环图像上游发送请求，等待上游接收后取消。上游收到取消，网关只保留一次非成功尝试且无用量记录。本项只验证上游接收请求后、响应开始前的取消传播。",
-        "本机 -race 连跑 10 次通过。绝对路径 Go overlay 分别移除请求比较、三个回复比较和取消上下文，五处均由各自用例报具体断言。"
+        "本机 -race 连跑 10 次通过。绝对路径 Go overlay 分别移除请求比较、三个回复比较和取消上下文，五处均由各自用例报具体断言。",
+        "上限数值判据（2026-12-13 补，BUG-118）：六族各自钉住 request/reply 具体字节数，并就 25 MB 音频与 50 MB 图像两条下限单独断言；三处变异各被拒。"
       ]
     },
     "gw10.governanceorder": {
@@ -10637,6 +10639,18 @@
         "这属于安全相关：把请求形状的失败当成可重试，会让同一个 400 请求被反复发往不同上游，账单按次数增长而错误不变。retryableStatus 的成员表同理（加 422 进去也没人拦）。",
         "补两条按字面断言白名单的用例：retryableStatus 五个可重试状态各必须为真、六个请求形状状态（含 400/401/403/404/422/200）各必须为假；retryableClass 四个可重试类别为真、八个请求形状类别为假。新增成员必须同时改动这份清单，否则红。",
         "之后三处变异各被拒：把 http_400 加回类别白名单、删掉 stream_close、把 422 加进状态白名单，均 guarded=true 且 build_failed=false（此前 http_400 那一处在无断言时是 guarded=false）。"
+      ]
+    },
+    {
+      "id": "BUG-118",
+      "title": "媒体端点上限的具体数值没有断言：把音频上限从 32 MB 缩到 1 MB，gateway 包仍绿",
+      "status": "closed",
+      "requirement": "GW-10",
+      "evidence": [
+        "2026-12-13 对 gw10.endpointceilings 做变异：把 endpoint.go 的 audioCeiling 从 32 MB 缩到 1 MB，./gateway/ 仍通过。此前只断言了「已服务的族上限必须为正」「未服务的族不得声明上限」，具体数值没有任何断言。",
+        "它危险的原因：上限是唯一挡住恶意 multipart 上传直接吃进网关内存的东西。缩到 1 MB 会拒绝一个合法的 25 MB 音频上传，但没有任何用例说这是错的——下游的文档一致性检查会碰巧变红，那不是同一条主张。",
+        "补 TestMediaEndpointCeilingsMatchTheUploadsTheyMustAdmit：六个已服务族各自钉住 request/reply 的具体字节数，并额外断言音频两族的请求上限不低于文档写明的 25 MB、图像编辑不低于 50 MB。新增或改动上限必须同时改这份清单。",
+        "之后三处变异各被拒（音频缩到 1 MB、图像缩到 8 MB、文本长到 64 MB），均 guarded=true、build_failed=false。同期一个「mediaReplyCeiling 换成 textCeiling」的变异 build_failed，不计入证据。"
       ]
     }
   ],
