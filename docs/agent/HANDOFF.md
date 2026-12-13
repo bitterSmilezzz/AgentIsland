@@ -17,9 +17,11 @@
 | 最近的改动 | **已全部推送**：远端 HEAD 是 `3b87ddab`，`origin/main..HEAD` 为 0。2026-12-13 这一轮集中在「门禁看似守住、实际没守住」这一类，连挖五层：① `gw02.readbounds` 声明了五条用例但 `-run` 一条都不在其中（BUG-108，已将规则改为「必须选中每一条」，并修二十五项）；② 命令根本没跑到声明的测试包（BUG-110，gw13.bill 与 gw15.cache 共十四条用例从未执行）；③ 九条 go 门禁没带 `-count=1`，输出 `(cached)` 也被当成这一轮跑过（BUG-111）；④ 二十二处「golden 缺失即 Skip」让删掉已入库的 golden 就能让二十个检查项变绿（BUG-113）；⑤ 日志账本的撕裂末行会让整本读不出来——一个被杀的进程能藏掉它之前的每一条记录（BUG-114）。另外统一了两处台账矛盾（GW-15 旧描述、SEC-01 密钥三处边界）与两条误归节的决策项（TASK-01、SUP-02，已补侯选方案）。每处改动都带可编译变异。 |
 | 版本 | `VERSION` = `0.1.0`，已于 2026-11-29 发布。 |
 | 远端与本机回执 | 远端最新 [run 49059812643](https://github.com/bitterSmilezzz/AgentIsland/actions/runs/49059812643) （`3b87ddab`）**三平台全部 success**（macOS / Windows / Linux 核心库）。本机同一提交 `ci` 310/310、`failed_or_blocked` 为空、源码指线前后一致。**两项未修的远端偶发已如实记录**：BUG-106（`pkg01.dist`）6 次 1 次；BUG-109（`automation.runner`）同一提交重跑即过。两者均为 open，根因未定位，不当偶发放过。 |
+<!-- generated:handoff-counters:begin -->
 | 需求 | 45 条，已完成 7、部分完成 35、未开始 3。 |
-| 检查项 | 316 条。`fast` 290、`ci` 310。 |
-| 未修 bug | 共 114 条登记，未修 5 条：BUG-020（需与宿主 build 匹配的 macOS 来宾）、BUG-038 / BUG-040（属 Windows，当前阶段延期）、BUG-106（`pkg01.dist` 远端 macOS runner 偶发，6 次 1 次，根因未定位）、BUG-109（`automation.runner` 远端偶发，同一提交重跑即过，根因未定位）。BUG-033 是按明文约定保留编号的 resolved 项。 |
+| 检查项 | 317 条。`fast` 291、`ci` 311。 |
+| 未修 bug | 共 114 条登记，未修 5 条：BUG-020（需与宿主 build 匹配的 macOS 来宾）；BUG-038（Windows 阶段延期）；BUG-040（Windows 阶段延期）；BUG-106（pkg01.dist 远端偶发（6 次 1 次，根因未定位））；BUG-109（automation.runner 远端偶发（重跑即过，根因未定位））。 |
+<!-- generated:handoff-counters:end -->
 
 > 以下四段是**早期轮次的失败与更正记录**（2026-12 上旬及更早），保留是因为它们各自修正过一次误判；当前状态以表格为准，不要把下面的「曾」「此前」读成现在还成立。
 

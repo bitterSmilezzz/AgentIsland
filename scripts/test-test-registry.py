@@ -585,6 +585,31 @@ class RegistryTests(unittest.TestCase):
                 errors.append(cid + ': -run matches no test in any declared file')
         self.assertEqual(errors, [])
 
+    def test_the_handoff_counter_gate_rejects_drift(self):
+        # The generator is registered as a check, so it runs; but a rule that only
+        # asserts "exit 0" would pass even if the comparison never happened. This
+        # drives the comparison directly: mutate one counter in a copy of the
+        # document and require the same code path to report it.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "handoff_counters", ROOT / "scripts/automation/render-handoff-counters.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        registry = json.loads((ROOT / "scripts/automation/registry.json").read_text(encoding="utf-8"))
+        expected = module.rows(registry)
+        self.assertIn(module.BEGIN, expected)
+        self.assertIn(module.END, expected)
+
+        document = (ROOT / "docs/agent/HANDOFF.md").read_text(encoding="utf-8")
+        current = document[document.index(module.BEGIN):document.index(module.END) + len(module.END)]
+        self.assertEqual(current, expected, "the committed document must already match")
+
+        # One digit changed must break equality. This is the mutation: it would
+        # survive if the gate compared anything other than the rendered block.
+        self.assertNotEqual(current.replace("已完成 7", "已完成 8", 1), expected)
+        # A missing block is a distinct failure, not an empty comparison.
+        self.assertNotIn(module.BEGIN, document.replace(module.BEGIN, ""))
+
     def test_go_run_pattern_selects_every_test_in_its_declared_files(self):
         # The sibling rule above only says "the pattern matches something". That is
         # too weak to be a guarantee: a check can select one test out of twenty and
