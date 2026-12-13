@@ -66,7 +66,8 @@
         "automation.wirejson",
         "go.vet",
         "go.build",
-        "automation.statustable"
+        "automation.statustable",
+        "automation.matrixtable"
       ],
       "audit_ref": "docs/测试映射盘点.md",
       "coverage_note": "partial — Go 主线现有门禁：auto01.version、auto01.buildlock、auto01.publish，以及 automation.* 十五项（runner/registry/evidence/adapters/trigger/driver/development/verifier/snapshot/candidate/pause/break/break-snapshot/status）。Rust 侧独有七项属于**Rust 发版工具链与 Rust 源码级夹具**：auto01.staging 与 auto01.restartapp 测的是 release.sh 的暂存函数与 restart-app.sh 的优雅退出，automation.update-manifest 是 Tauri 的 latest.json 清单，auto01.headlesslog 与 auto01.headlesslogbin 用 rustc 夹具跑 runtime_log.rs。Go 主线没有 release.sh（ADR 0046：tag 与 Release 用 gh CLI 手动执行），这些随归档失去对应物，不作为待做。automation.artifact 与 automation.break-artifact 是构建回执元测试与消融，Go 侧同族是 automation.evidence/snapshot/candidate，未逐条核对等价性，故不声称覆盖。 BUG-044 的夹具修复已获 macOS 门禁回执。 登记洞已关闭（2026-12-05）：go.core（go -C go-core test -count=1 ./... 全量、host_os 含 darwin/linux/windows）此前不挂任何需求，而它正是 Windows 全量套件失败的唯一检查项，于是那些失败不进需求追踪。现挂到本条：它是跨子系统的全量回归，不为某一个子系统所有，归属本需求（自动开发流水线的「门禁全部通过才可发候选」）比挂到任一功能需求更合适——挂到功能需求会让那个需求替别人的回归背锅。防止重复登记的机制已存在：同一命令或同一 test_files 被两个检查项共用时 test-test-registry.py 会拒绝，故本条不做 alias 复制。 浏览器门禁的本机状态（2026-12-05 核实）：此前六项失败（task08.go_desktop 与 sup05.hitarea/contrast/focusring/overflow、task08.page）全部只是缺 Chromium 运行时。按锁定的 playwright 1.64.0 装 Chrome for Testing 156.0.8078.4（即 browsers.json 的 chromium 1248）后，五项 node 门禁与 scripts/test-go-desktop.py 均真实通过（后者 GD_EXIT=0、--- FAIL 与 --- SKIP 均为 0）。注意：上传的 chromium_headless_shell-1248 无法用符号链接替代（可执行文件按自身路径找 Framework），故用 TEST_CHROMIUM_PATH 显式指向完整 Chrome，browser-check.mjs 会打印「explicit TEST_CHROMIUM_PATH (not version-pinned)」；版本钉住仍由 node_modules 与 lock 一致保证。另：本机 run 47470809666 的 CI 门禁证据为 passed、failed_or_blocked 为空，但该 run 的 macOS job 结论是 success、Windows 仍是核心库步骤失败，两者不矛盾——macOS 跑 pipeline，Windows 跑 go test。 wirejson.Encode（所有落盘文档的序列化出口）此前整包无测试，现由 automation.wirejson 覆盖：U+2028/U+2029 反解、字面反斜杠不被误判、往返一致、缩进生效、HTML 字符不转义。三处可编译变异各被拒（其中一条首版为绿，补断言后才钉住）。 待做：自动开发的链路前半段。需求要求「需求收集到候选发布」全链：输入有来源、去重、澄清、需求版本；矩阵另有授权过期与预算不足两组场景。实测去重、澄清、需求版本、授权过期、预算不足五个 token 在 scripts/automation/ 与全部 test-automation-*.py 中零命中；23 个检查项覆盖的是开发→测试→审查→合并→回滚这一后半段与门禁面（含 publish.py 的 rollback 子命令及其两条用例）。",
@@ -8954,16 +8955,7 @@
       "test_files": [
         "go-core/provider/model_read_bounds_test.go"
       ],
-      "source": [
-        "GW-02 矩阵要求「目录不可读/空/超限」与「保存不等于生成权限」（2026-12-13 核实）：空目录与配置错误由 front-end 用例覆盖，但「超限」这一格在 Go 侧零断言——getJSON 里有 maxModelBodyBytes 与 too_large 分类，models_test.go 四条用例却没有一条喂过超大响应。边界存在、无人守。",
-        "补三条：超过上限一个字节必须拒且错误码是 too_large（不是不可达）；恰好等于上限必须接受（差一的实现会静默拒掉每一份真实清单）；重定向必须拒绝而不是跟随，并断言 Authorization 没有到达重定向目标。",
-        "重定向那条不是顺手补的：跟随 302 会把 Bearer 交给用户从未声明的地址，这是安全属性而不是便捷性；用例用两个 httptest 服务端断言目标端收到的头为空。",
-        "变异 3/3 被拒：去掉长度检查命中 :40、去掉重定向拒绝命中 :89（错误码变成 http_status）、把上限改成 >= 命中 :62。第三条正是「恰好等于上限必须接受」那条用例存在的理由。",
-        "边界：本项只证明读取路径的边界与重定向拒绝；目录不可读、空目录、清缓存等其余矩阵格由 front-end 用例与其自身检查项承担，不在此重复声明。",
-        "名单本身的边界（2026-12-13 补）：此前 4096 条目上限与 200 条截断 / Truncated 在 ParseModelList 里存在但零断言，删掉后 go test ./provider/ 仍全绿。两条字面量改成 maxListEntries / maxDisplayedModels 两个命名常量（两个预算含义不同：前者是解析上限、后者是显示预算），并由五条用例钉住——超上限一条必须拒且具名「数量超过读取上限」（夹具刻意压在 512KB 体积上限之下，确保失败点落在条目检查而不是传输上限）、恰好等于上限必须接受并按显示预算截断、超出显示预算时必须 Truncated 为真且 Total 保留截断前的真总数（若在切分之后算 Total，界面的「显示前200个」永远不可达）、恰好等于显示预算时不得声称截断、以及两个预算的字面值本身（4096 / 200）与页面文案一致。隔离副本七项变异各被具体断言拒绝：删上限、把上限改成 >=（差一）、删截断与 Truncated、把 Total 改成截断后的长度、把上限改成 1、把显示预算改成 1 或 50。最后一项是补钉子时发现的真洞：前四条都用这两个常量构造 payload（正是它们成为边界用例的原因），因此把 maxDisplayedModels 改成 1 时整个文件仍全绿。",
-        "显示层那一半在同族的 gw02.ifacemodels：空清单必须印「服务返回空模型列表。」而不是留空、「不代表生成权限、运行模型或账单」那句声明必须与清单同时出现、截断时状态行必须报真总数并写明「显示前200个」、未截断时不得声称是前缀。",
-        "门禁选择范围（2026-12-13 独立审查发现并已修）：本条登记的 run 命令此前是 -run ^TestGetJSON，只选中边界与重定向三条；新补的五条 TestParseModelList* / TestModelListBudgets* 一条都不在其中，删掉它们本条仍会绿，等于判据存在但专项检查项守不住。这些用例并非无人运行（go.core 的全量 ./... 会跑到），缺的是本条的可定位性，所以改 -run 而不是新建检查项。现在 -run ^TestGetJSON|^TestParseModelList|^TestModelListBudgets 覆盖十条。"
-      ]
+      "source": "GW-02 的「超限」这一格此前在 Go 侧零断言：getJSON 有 maxModelBodyBytes 与 too_large 分类，models_test.go 四条用例没有一条喂过超大响应。补三条——超上限一个字节必拒且错误码是 too_large、恰好等于上限必须接受（差一会静默拒掉每份真实清单）、重定向必须拒绝并断言 Authorization 没到目标（跟随 302 会把 Bearer 交给用户从未声明的地址，这是安全属性）。变异 3/3 被拒。 名单边界（2026-12-13 补）：4096 条目上限与 200 条截断此前零断言，删掉后 ./provider/ 仍全绿。两条字面量改成 maxListEntries / maxDisplayedModels 两个命名常量（解析上限 vs 显示预算），五条用例钉住：超上限必拒（夹具压在 512KB 体积上限之下，确保失败点落在条目检查）、恰好等于上限按显示预算截断、超出时 Truncated 为真且 Total 保留截断前真总数（切分后算 Total 会让「显示前200个」永远不可达）、恰好等于显示预算不得声称截断、两个字面值与页面文案一致。七项变异各被拒；最后一项是补钉子时发现的真洞——前四条都用这两个常量构造 payload，故把 maxDisplayedModels 改成 1 时整个文件仍绿。 显示层那一半在 gw02.ifacemodels。门禁选择范围（2026-12-13 独立审查发现并已修）：-run 原为 ^TestGetJSON，只选中三条，新补的五条一条不在其中，删掉仍绿——判据存在但专项项守不住。这些用例并非无人运行（go.core 全量会跑到），缺的是可定位性，所以改 -run 而非新建检查项。详见 docs/spec/checks/gw02.readbounds.md。"
     },
     "automation.handoffcounters": {
       "command": [
@@ -9051,6 +9043,28 @@
         "补 12 条直接断言，钉住三分支与边界：无 checks 一律 planned（连「done — 声称做完了」也是 planned）；done 必须是前缀且大小写敏感，`doneish —`、`DONE —`、正文里提到「done —」都不算；有 checks 无 done 前缀即 partial（含无 note 与未知前缀）；STATUS_LABEL 的词表恰好是三个键。",
         "四处变异各被拒绝：删空 checks 分支、done 改子串匹配、done 改大小写不敏感、partial 分支直接返回 done。其中后两条是旧门禁完全发现不了的——`gate_rc` 为 0。",
         "**归属说明**：`scripts/automation/render-status.py` 整体归 automation.status（它守「文档不漂移」）；本项只声明新的直接用例文件，不重复声明同一脚本，否则该脚本一改两个检查项一起变红、读者分不清哪条契约坏了（`report-check-scope.py` 会拒绝）。"
+      ]
+    },
+    "automation.matrixtable": {
+      "command": [
+        "python3",
+        "scripts/test-render-matrix.py"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "scripts/test-render-matrix.py"
+      ],
+      "source": [
+        "需求→检查项映射表的**内容规则**此前只有「文档不漂移」这一道保险。render-matrix.py 的 `--check` 比对「文档 == 生成器输出」，但生成器自己算错了什么，两边一起动就看不出。",
+        "**缺口是实测的**：把 profile 归属 lookup 改成恒空（`for cid in {}`），矩阵里所有 profile 列都变成 `—`，再跑一次 --write 同步文档，整个 ci profile 全通过。而这一列回答的正是「这个检查项实际跑在哪里」——写错的乐观方向会让读者以为某个检查项在 ci 里跑，其实没有。",
+        "补 6 组直接断言（用合成 registry，不读真文档）：检查项只出现在它真在的 profile、多 profile 时按名称排序（夹具刻意把 dict 顺序写成非字母序，否则分不出排序与插入序）、无 profile 时渲染 `—` 而不是空串、无检查项的需求只列一次 planned、未挂任何需求的检查项仍出现在「（未挂需求）」行、块以 BEGIN/END 收尾。",
+        "四处变异各被拒绝：profile lookup 恒空、去掉排序、丢掉未挂需求的检查项、省略 planned 行。**第五处（把 `—` 改成空串）没测到**——我的替换锚点没匹配上（同一表达式在文件里出现两次），如实记为未验。"
       ]
     }
   },
@@ -9368,7 +9382,8 @@
       "automation.handoffcounters",
       "gw09.configcli.pointers",
       "sec01.credentialparity",
-      "automation.statustable"
+      "automation.statustable",
+      "automation.matrixtable"
     ],
     "browser": [
       "not01.latencyui",
@@ -9698,7 +9713,8 @@
       "automation.handoffcounters",
       "gw09.configcli.pointers",
       "sec01.credentialparity",
-      "automation.statustable"
+      "automation.statustable",
+      "automation.matrixtable"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -10813,6 +10829,18 @@
         "同形态另两处，旧门禁也都全绿：把 done 前缀判定改成子串匹配（any(m in note for m in DONE_MARKERS)）、把 done 改成大小写不敏感（note.lower().startswith）。这两种改法都会让「正文里提到 done —」或「DONE —」被判成已完成。",
         "修法：新增 scripts/test-render-status.py 作为独立检查项 automation.statustable，12 条直接断言钉住三分支与边界，四处变异各被拒绝（后两条旧门禁的 gate_rc 为 0）。",
         "登记时踩了一次既有规则：新检查项最初把 render-status.py 也写进 test_files，被 test-test-registry 拒绝（「duplicate check ids for scripts/automation/render-status.py」）——同一文件不能归两个检查项，否则它一改两个项一起变红。现只声明新用例文件。"
+      ]
+    },
+    {
+      "id": "BUG-131",
+      "title": "需求→检查项映射表的 profile 列无内容断言：改成恒空并同步生成物后 ci 全绿",
+      "status": "closed",
+      "requirement": "AUTO-01",
+      "evidence": [
+        "2026-12-13 实测：把 scripts/automation/render-matrix.py 里 profile 归属 lookup 的 `for cid in registry[\"checks\"]` 改成 `for cid in {}`（恒空），矩阵里所有 profile 列渲染成 `—`，再 --write 同步文档，整个 ci profile 全通过。",
+        "这一列回答的是「这个检查项实际跑在哪里」。写错的乐观方向会让读者以为某检查项在 ci 里跑，实际没有——与 BUG-130（状态表三值判定）同一形态：--check 只比对「文档 == 生成器」，两边一起动看不出。",
+        "修法：新增 scripts/test-render-matrix.py 与独立检查项 automation.matrixtable，用合成 registry 补 6 组断言（profile 归属、多 profile 按名排序、无 profile 渲染 `—`、无检查项需求只列一次 planned、未挂需求检查项仍出现、块边界）。四处变异各被拒：lookup 恒空、去掉排序、丢掉未挂需求项、省略 planned 行。**第五处（`—` 改成空串）没测到**：替换锚点在同一表达式上出现两次，如实记为未验。",
+        "夹具也修过一次：初版 profiles 字典顺序恰好是字母序，`where-keeps-unsorted` 变异存活——分不出排序与插入序。改成非字母序后该变异被拒。"
       ]
     }
   ],
