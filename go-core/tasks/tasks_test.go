@@ -11,7 +11,7 @@ import (
 func TestTaskDocumentMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/tasks.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	var decoded Data
 	decoder := json.NewDecoder(bytes.NewReader(want))
@@ -109,7 +109,7 @@ func strPtr(value string) *string { return &value }
 func TestAttentionSummaryMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/attention.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	var document struct {
 		Data    Data             `json:"data"`

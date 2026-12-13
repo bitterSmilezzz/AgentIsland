@@ -12,7 +12,7 @@ import (
 func TestImportPreviewMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/import.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	dir := t.TempDir()
 	seed := `[{"id":"existing","name":"Existing","model":"m0","provider_id":"p0","provider_name":"P0","base_url":"http://127.0.0.1:1/v1","env_key":"K","wire_api":"responses"}]`

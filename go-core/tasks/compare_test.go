@@ -12,7 +12,7 @@ import (
 func TestCompareMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/compare.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	var document []struct {
 		Name    string          `json:"name"`

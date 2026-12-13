@@ -18,7 +18,7 @@ func golden(t *testing.T) string {
 	t.Helper()
 	data, err := os.ReadFile(goldenPath)
 	if err != nil {
-		t.Skipf("golden file not present: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	return strings.TrimSuffix(string(data), "\n")
 }

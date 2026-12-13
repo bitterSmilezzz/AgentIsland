@@ -183,7 +183,7 @@ func TestKnownPrivateShapes(t *testing.T) {
 func TestEmptyLibraryMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/default-library.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	data, err := encode(Default())
 	if err != nil {

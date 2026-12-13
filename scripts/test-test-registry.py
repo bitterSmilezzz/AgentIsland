@@ -609,6 +609,57 @@ class RegistryTests(unittest.TestCase):
         errors = unselected_tests(self.registry['checks'])
         self.assertEqual(errors, [], 'a -run pattern must select every test it declares')
 
+    def test_declared_test_files_do_not_skip_on_a_tracked_golden(self):
+        # A check that returns 0 while its tests skipped has proven nothing. The
+        # golden-missing skips were the biggest single source of that shape:
+        # twenty-two sites across twenty files, all reading a testdata file that
+        # is tracked in the repository.
+        #
+        # The distinction that matters: a skip for an unsupported platform is
+        # honest (the test cannot run here), but a skip for a missing tracked file
+        # is not -- the file's absence means a broken checkout, and "broken
+        # checkout" must fail, not quietly turn the check green. It also removes
+        # the cheapest way to make a stubborn gate pass: delete the golden.
+        #
+        # Only the skip-for-missing-golden shape is forbidden. Platform skips
+        # (symlinks, Windows developer mode) stay allowed and are visible in the
+        # junit output as SKIP lines.
+        errors = []
+        for cid, entry in self.registry['checks'].items():
+            for path in entry.get('test_files') or []:
+                if not path.endswith('_test.go'):
+                    continue
+                target = ROOT / path
+                if not target.is_file():
+                    continue
+                for number, line in enumerate(target.read_text(encoding='utf-8').splitlines(), 1):
+                    if 'Skip' not in line:
+                        continue
+                    if 'golden' not in line.lower():
+                        continue
+                    errors.append(f'{cid}: {path}:{number} skips when a tracked golden is missing: '
+                                  f'{line.strip()}')
+        self.assertEqual(errors, [], 'a missing tracked golden must fail, not skip')
+
+    def test_the_golden_rule_separates_tracked_files_from_platform_gaps(self):
+        # Negative controls, both directions: the golden skip is reported, and a
+        # platform skip is not.
+        golden_skip = '\t\tif err != nil {\n\t\t\tt.Skipf("golden missing: %v", err)'
+        platform_skip = '\t\tif err != nil {\n\t\t\tt.Skipf("symlink unavailable: %v", err)'
+        platform_win = '\t\t\tt.Skip("creating a Windows symlink requires developer mode")'
+        def flagged(corpus):
+            return [line for line in corpus.splitlines()
+                    if 'Skip' in line and 'golden' in line.lower()]
+        self.assertEqual(len(flagged(golden_skip)), 1)
+        self.assertEqual(flagged(platform_skip), [])
+        self.assertEqual(flagged(platform_win), [])
+        # And the live tree must be clean in the same sense the rule measures.
+        errors = []
+        for line in (ROOT / 'go-core/provider/models_test.go').read_text(encoding='utf-8').splitlines():
+            if 'Skip' in line and 'golden' in line.lower():
+                errors.append(line)
+        self.assertEqual(errors, [])
+
     def test_every_go_check_disables_the_test_result_cache(self):
         # go test caches a passing result keyed on the package content. The cache
         # is honest about content: change the source and it reruns. What it does

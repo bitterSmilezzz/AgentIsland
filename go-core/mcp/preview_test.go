@@ -13,7 +13,7 @@ import (
 func TestMcpPreviewMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/preview.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	root := t.TempDir()
 	configPath := filepath.Join(root, "config.toml")

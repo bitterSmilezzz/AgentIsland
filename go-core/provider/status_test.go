@@ -12,7 +12,7 @@ import (
 func TestStatusMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/status.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.toml")

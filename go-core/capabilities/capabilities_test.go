@@ -36,7 +36,7 @@ func buildFixture(t *testing.T) string {
 func TestInventoryMatchesTheRustWireContract(t *testing.T) {
 	want, err := os.ReadFile("testdata/inventory.json")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	home := buildFixture(t)
 	got := InventoryAt(home, filepath.Join(home, ".codex"), "~/.codex")

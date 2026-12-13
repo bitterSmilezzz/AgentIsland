@@ -11,7 +11,7 @@ import (
 func TestRustContainerDecryptsInGo(t *testing.T) {
 	hexText, err := os.ReadFile("testdata/container.hex")
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	container, err := hex.DecodeString(strings.TrimSpace(string(hexText)))
 	if err != nil {

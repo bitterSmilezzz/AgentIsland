@@ -1003,7 +1003,7 @@ func TestTasksSnapshotCommand(t *testing.T) {
 
 	golden, err := os.ReadFile(filepath.Join("..", "..", "..", "go-core", "tasks", "testdata", "tasks.json"))
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	if err := os.WriteFile(api.TasksPath, golden, 0o600); err != nil {
 		t.Fatal(err)
@@ -1977,7 +1977,7 @@ func TestProviderExportCommands(t *testing.T) {
 	}
 	golden, err := os.ReadFile(filepath.Join("..", "..", "..", "go-core", "provider", "testdata", "container.hex"))
 	if err != nil {
-		t.Skipf("golden missing: %v", err)
+		t.Fatalf("golden missing (it is tracked in the repository, so its absence means a broken checkout, not an unsupported platform): %v", err)
 	}
 	goldenBytes, err := hex.DecodeString(strings.TrimSpace(string(golden)))
 	if err != nil {
