@@ -2880,7 +2880,8 @@
         "8 条测试含负例。磁盘满行为与不完全用量口径随 B1 收尾接线。",
         "账本容量淘汰补断言（2026-12-07，变异扫描发现）：Enforce 有两条淘汰规则（按年龄、按总字节），但只有 TestEnforceRemovesOldSegments 覆盖了按年龄那条。把 total += info.Size() 改成 total += 0 后整个 ledger 包仍全绿 —— 也就是说账本可以无限长到 MaxBytes(64MiB) 之上，只要每段都还年轻。新增 TestEnforceRemovesSegmentsUntilUnderTheByteBudget：两段各 MaxBytes/2+1 且 mtime 为当前，断言最旧段被移除、最新段存活；另加一例断言预算内的段不会被误删。两处变异（累计清零、去掉提前 break）各自命中不同断言。",
         "原生回执 47700814595（869c7cee）：三平台 job 均 success，macos-ci-evidence 的 ci 203/203、package 3/3，failed_or_blocked 为空，本项逐项 passed。",
-        "2026-12-11 补时钟回拨一侧（本条同时是账本保留判据的归属项）：年龄判据是 now.Sub(info.ModTime()) > MaxAge，回拨时差值为负、不成立，所以未来的段不会被删。方向安全，但此前无用例守着——一次「把负年龄也算过期」的改动会把未来的段删掉而全绿。新用例把 mtime 设到未来一小时并断言不被删除，与既有的「正常时钟下旧段必须删」构成一对。变异 2/2 被拒：负年龄也算过期 → 新用例报 dated-ahead 的段被删；让年龄判据永不触发 → 既有用例报 old segment must be removed。边界：真正兜住磁盘的是同一个 Enforce 的第二段字节预算 MaxBytes；年龄段在回拨下失效是保守取舍，不是保证。"
+        "2026-12-11 补时钟回拨一侧（本条同时是账本保留判据的归属项）：年龄判据是 now.Sub(info.ModTime()) > MaxAge，回拨时差值为负、不成立，所以未来的段不会被删。方向安全，但此前无用例守着——一次「把负年龄也算过期」的改动会把未来的段删掉而全绿。新用例把 mtime 设到未来一小时并断言不被删除，与既有的「正常时钟下旧段必须删」构成一对。变异 2/2 被拒：负年龄也算过期 → 新用例报 dated-ahead 的段被删；让年龄判据永不触发 → 既有用例报 old segment must be removed。边界：真正兜住磁盘的是同一个 Enforce 的第二段字节预算 MaxBytes；年龄段在回拨下失效是保守取舍，不是保证。",
+        "撕裂末行（2026-12-13 修，BUG-114）：账本是 O_APPEND + 每行 fsync 的追加写 JSONL，崩溃会留下一行没写完的数据。此前这种情形被当成“坏记录”整本拒读，于是一个被杀的进程能藏掉它之前的每一条记录。现只丢弃每段的末行碎片（它没到 fsync、因此从未发生），中间行拆裂仍失败关闭。用例 TestTornFinalLineIsDroppedAndEarlierRecordsSurvive 钉佖；两个变异（末行改回一律报错、中间行也 continue）各被拒。"
       ]
     },
     "gw11.cli": {
@@ -10548,6 +10549,18 @@
         "本机当时零 SKIP，所以这些站点没有被触发过；这正是它们危险的地方——它们只在损坏或裁剪的检出里生效，而那正是证据最不可信的场景。",
         "修法：22 处全部改成 t.Fatalf，并把原因写进消息（golden 在仓库内、缺失意味着检出损坏而不是平台不支持）。新增规则 test_declared_test_files_do_not_skip_on_a_tracked_golden，只禁「缺失 golden 就跳过」这一种，平台性跳过（符号链接不可用、Windows 需开发者模式）保留——那是诚实的不可运行，且在 junit 里以 SKIP 可见。反向引擎分两向：构造 golden skip 必须被报，构造平台 skip 必须不报；并现场在副本里把一处改回 Skipf，规则原样报出。",
         "实证：副本里删掉 provider/testdata/models.json 后，修复前是 Skip，修复后是 --- FAIL 并打印原因。全量 go test ./... 在 go-core 与 go-desktop 均为零 FAIL、零 SKIP。"
+      ]
+    },
+    {
+      "id": "BUG-114",
+      "title": "账本被截断的末行保把整本读不出来：一个被杀的进程能藏掉它之前的每一条记录",
+      "status": "closed",
+      "requirement": "GW-14",
+      "evidence": [
+        "2026-12-13 实测：ledger 是 O_APPEND + 每行 fsync 的追加写 JSONL，了解缓存中断会留下一行没写完的数据。实测（在真包里上探针）：一行完整记录 + 一行被截断的末行，ReadEntries 返回 \"ledger: corrupt record in ledger-1.jsonl: unexpected end of JSON input\"，整本读不出来——那一条没落盘的残留连带把它之前的记录一起毫一二。",
+        "修法：只允许每个段的末行缺尾换行并丢弃（那一条没到 fsync、因此从未发生），中间行拆裂仍然失败关闭——那些记录确实落盘了，静默跳过会让对账失真。字节读回改用 os.ReadFile + 按\\n 切分，去掉 bufio.Scanner。",
+        "新用例 TestTornFinalLineIsDroppedAndEarlierRecordsSurvive：写一条 intent、再追加一行无换行的碎片，断言 Reconcile 不报错、先前那条存活且因无 result 而标为 interrupted。两个变异各被拒：把丢弃末行改回一律报错；把中间行也改成 continue。都 guarded=true、build_failed=false。",
+        "不足：只解决“末行截断”这一种宕身形态，不证明账本在崩溃后值得恢复，也不覆盖多段同时截断的情形；先前的 TestCorruptRecordRejected（整行乱码必须失败）原样保留，不被这次修改冲掉。"
       ]
     }
   ],

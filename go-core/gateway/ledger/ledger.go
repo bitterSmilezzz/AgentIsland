@@ -5,7 +5,7 @@
 package ledger
 
 import (
-	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -266,10 +266,27 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64*1024), MaxRecordBytes+1)
-		for sc.Scan() {
-			line := sc.Bytes()
+		payload, readErr := os.ReadFile(file)
+		f.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		// An append-only journal whose last record was interrupted by a crash ends
+		// mid-line: the write never reached fsync, so that record never happened.
+		// Dropping only that tail is the honest reading; refusing it would make one
+		// killed process hide every record written before it. A torn line in the
+		// middle is a different thing -- those records did land -- so it still
+		// fails closed below.
+		complete := bytes.HasSuffix(payload, []byte("\n"))
+		lines := strings.Split(string(payload), "\n")
+		if !complete {
+			lines = lines[:len(lines)-1]
+		}
+		for _, raw := range lines {
+			line := []byte(raw)
+			if len(line) == 0 {
+				continue
+			}
 			if len(line) > MaxRecordBytes {
 				f.Close()
 				return nil, fmt.Errorf("ledger: oversized record in %s", filepath.Base(file))
@@ -311,11 +328,6 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 				order = append(order, i.ID)
 			}
 			intents[i.ID] = i
-		}
-		err = sc.Err()
-		f.Close()
-		if err != nil {
-			return nil, err
 		}
 	}
 	entries := make([]Entry, 0, len(order))

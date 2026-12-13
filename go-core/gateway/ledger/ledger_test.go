@@ -257,3 +257,39 @@ func TestEnforceKeepsASegmentDatedAheadOfTheClock(t *testing.T) {
 		t.Fatalf("a segment dated ahead of the clock must not be deleted: %v", err)
 	}
 }
+
+// A crash between append and fsync leaves the last line unfinished. Dropping
+// only that tail is the honest reading: the record never reached the journal,
+// and refusing it would let one killed process hide every record written before
+// it. A torn line in the middle is a different thing -- those records did land
+// -- so the corpus below pins both sides: the tail is dropped, the middle still
+// fails closed (that is TestCorruptRecordRejected, kept separate on purpose).
+func TestTornFinalLineIsDroppedAndEarlierRecordsSurvive(t *testing.T) {
+	l, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := NewID("req", "9")
+	if err := l.WriteIntent(Intent{ID: id, AtMS: 1, Token: "t", Model: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate the crash: append a fragment with no trailing newline.
+	file, err := os.OpenFile(l.pathFor(1), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(`{"v":1,"id":"torn",`); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	entries, err := l.Reconcile()
+	if err != nil {
+		t.Fatalf("a torn tail must not make the journal unreadable: %v", err)
+	}
+	if len(entries) != 1 || entries[0].ID != id {
+		t.Fatalf("the records written before the crash must survive: %+v", entries)
+	}
+	if entries[0].Status != StatusInterrupted {
+		t.Fatalf("an intent with no result is incomplete, not ok: %+v", entries[0])
+	}
+}
