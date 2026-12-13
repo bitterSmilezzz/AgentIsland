@@ -90,6 +90,12 @@ func (s DeliveryState) Label() string {
 }
 
 // Attempt is the redacted result shown in recent notifications.
+//
+// EventID and RecalledAtMS exist for the same reason the identity gate does:
+// "which notification is this" cannot be answered from a title and a timestamp,
+// and a recall has to name one record rather than a stretch of time. The record
+// stays in the history after a recall: deleting it would make a withdrawal
+// indistinguishable from a delivery that never happened.
 type Attempt struct {
 	AtMS          int64         `json:"atMs"`
 	Title         string        `json:"title"`
@@ -97,6 +103,8 @@ type Attempt struct {
 	Accepted      bool          `json:"accepted"`
 	Delivery      DeliveryState `json:"delivery"`
 	DeliveryLabel string        `json:"deliveryLabel"`
+	EventID       string        `json:"eventId,omitempty"`
+	RecalledAtMS  int64         `json:"recalledAtMs,omitempty"`
 }
 
 // Notifier owns the process-local history and retry state for notification sends.
@@ -200,7 +208,7 @@ func (n *Notifier) attempt(inputs render.Inputs, policy settings.Policy, channel
 func (n *Notifier) dispatchResult(inputs render.Inputs, policy settings.Policy, channel Channel, config settings.ChannelConfig, presence Presence, now time.Time, test bool) Result {
 	policy = Normalize(policy)
 	message := render.Render(inputs, config)
-	attempt := Attempt{AtMS: now.UnixMilli(), Title: message.Title, Delivery: DeliveryUnknown, DeliveryLabel: DeliveryUnknown.Label()}
+	attempt := Attempt{AtMS: now.UnixMilli(), Title: message.Title, Delivery: DeliveryUnknown, DeliveryLabel: DeliveryUnknown.Label(), EventID: inputs.EventID}
 	// A gate that declines is not a failure: nothing was attempted. Keeping the
 	// three outcomes apart here is what lets a caller decide whether to try
 	// again later without parsing the sentence.
@@ -359,6 +367,72 @@ func (n *Notifier) record(attempt Attempt) {
 		return
 	}
 	n.history = append(n.history, attempt)
+}
+
+// RecallRefusal is why a recall did not take effect. Each value is a different
+// answer for the operator, and collapsing them would make "there is nothing to
+// withdraw" look like "the withdrawal was refused".
+type RecallRefusal string
+
+const (
+	// RecallUnknown means no notification carries that event identity. Either the
+	// event was never dispatched, or its record has already left the bounded history.
+	RecallUnknown RecallRefusal = "unknown"
+	// RecallDelivered means the platform confirmed the message reached the recipient.
+	// A withdrawal cannot undo that, so it is refused rather than silently marked: a
+	// record that says "recalled" for a message the user already read is a lie.
+	RecallDelivered RecallRefusal = "delivered"
+	// RecallAlready means the record was already withdrawn; recalling it again is a
+	// no-op, not a second withdrawal.
+	RecallAlready RecallRefusal = "already"
+)
+
+// RecallResult reports what happened, so a caller can say it precisely.
+type RecallResult struct {
+	EventID string        `json:"eventId"`
+	AtMS    int64         `json:"atMs"`
+	Recall  RecallRefusal `json:"recall,omitempty"`
+	Attempt *Attempt      `json:"attempt,omitempty"`
+}
+
+// Recall withdraws the notification recorded for one event identity. The record
+// stays in the history with a recall timestamp: the message did go out, and a
+// history that hides it would misreport the past. The identity gate is unchanged,
+// so a recalled event still will not be sent a second time.
+func (n *Notifier) Recall(eventID string, now time.Time) RecallResult {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	result := RecallResult{EventID: eventID, AtMS: now.UnixMilli()}
+	if eventID == "" {
+		result.Recall = RecallUnknown
+		return result
+	}
+	for index := len(n.history) - 1; index >= 0; index-- {
+		attempt := &n.history[index]
+		if attempt.EventID != eventID {
+			continue
+		}
+		if attempt.RecalledAtMS != 0 {
+			result.Recall = RecallAlready
+			copy := *attempt
+			result.Attempt = &copy
+			return result
+		}
+		// A confirmed delivery is not withdrawable. "Accepted" and "unconfirmed"
+		// are still open questions, so those can be withdrawn.
+		if attempt.Delivery == DeliveryAccepted && attempt.Accepted {
+			result.Recall = RecallDelivered
+			copy := *attempt
+			result.Attempt = &copy
+			return result
+		}
+		attempt.RecalledAtMS = now.UnixMilli()
+		copy := *attempt
+		result.Attempt = &copy
+		return result
+	}
+	result.Recall = RecallUnknown
+	return result
 }
 
 func (n *Notifier) Recent() []Attempt {

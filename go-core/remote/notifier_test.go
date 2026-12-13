@@ -337,3 +337,97 @@ func TestAcceptedEventIdentityIsNotSentTwice(t *testing.T) {
 		t.Fatalf("a new event identity must still be sent: %d requests", len(requests))
 	}
 }
+
+// A recall names one record by event identity, and the four answers have to stay
+// distinct: "nothing carries that identity", "the platform already confirmed it
+// arrived", "it was withdrawn before", and "withdrawn now". Collapsing them makes
+// a refused withdrawal look like a successful one.
+func TestRecallKeepsItsFourAnswersApart(t *testing.T) {
+	var requests []render.Request
+	notifier := newTestNotifier(func(request render.Request) outcome {
+		requests = append(requests, request)
+		return outcome{accepted: true, text: "已受理"}
+	}, func(Channel) (string, bool) { return "", false })
+
+	policy := settings.Policy{MasterEnabled: true, SendCompleted: true, ThrottleSeconds: 0}
+	inputs := render.Inputs{AgentID: "codex", AgentName: "Codex", Kind: render.EventCompleted, EventID: "event-77"}
+	notifier.Dispatch(inputs, policy, CustomHTTP, testConfig(), Presence{})
+	if len(requests) != 1 {
+		t.Fatalf("dispatch: %d requests, want 1", len(requests))
+	}
+
+	// Unknown identity: the answer must say so rather than pretend to withdraw.
+	if got := notifier.Recall("event-does-not-exist", notifier.now()); got.Recall != RecallUnknown {
+		t.Fatalf("an unknown identity: %q, want %q", got.Recall, RecallUnknown)
+	}
+	if got := notifier.Recall("", notifier.now()); got.Recall != RecallUnknown {
+		t.Fatalf("an empty identity: %q, want %q", got.Recall, RecallUnknown)
+	}
+
+	// The record was accepted with delivery "accepted". DeliveryAccepted means the
+	// platform confirmed it reached the recipient, so it is not withdrawable.
+	first := notifier.Recall("event-77", notifier.now())
+	if first.Recall != RecallDelivered {
+		t.Fatalf("a confirmed delivery: %q, want %q", first.Recall, RecallDelivered)
+	}
+	if first.Attempt == nil || first.Attempt.RecalledAtMS != 0 {
+		t.Fatalf("a refused recall must not stamp the record: %+v", first.Attempt)
+	}
+
+	// The same identity a second time must say "already" once a recall succeeded,
+	// which needs an accepted-but-unconfirmed record. Send one whose delivery state
+	// stays unknown.
+	unconfirmed := newTestNotifier(func(render.Request) outcome {
+		return outcome{acceptanceUnknown: true, text: "已提交，未确认"}
+	}, func(Channel) (string, bool) { return "", false })
+	unconfirmedInputs := render.Inputs{AgentID: "codex", AgentName: "Codex", Kind: render.EventCompleted, EventID: "event-78"}
+	unconfirmed.Dispatch(unconfirmedInputs, policy, CustomHTTP, testConfig(), Presence{})
+	withdrawn := unconfirmed.Recall("event-78", unconfirmed.now())
+	if withdrawn.Recall != "" {
+		t.Fatalf("an unconfirmed record must be withdrawable, got %q", withdrawn.Recall)
+	}
+	if withdrawn.Attempt == nil || withdrawn.Attempt.RecalledAtMS == 0 {
+		t.Fatalf("a successful recall must stamp the record: %+v", withdrawn.Attempt)
+	}
+	again := unconfirmed.Recall("event-78", unconfirmed.now())
+	if again.Recall != RecallAlready {
+		t.Fatalf("a second recall: %q, want %q", again.Recall, RecallAlready)
+	}
+	// The record stays in the history: the message did go out.
+	recent := unconfirmed.Recent()
+	if len(recent) != 1 || recent[0].EventID != "event-78" || recent[0].RecalledAtMS == 0 {
+		t.Fatalf("the withdrawn record must remain visible: %+v", recent)
+	}
+}
+
+// An empty identity cannot name a record, so it must be refused as unknown and must
+// not touch anything. Distinguishing this from "no record carries that identity"
+// needs its own case: both return RecallUnknown, but only the empty one can arrive
+// from a caller that forgot to pass the identity at all.
+func TestRecallWithNoIdentityTouchesNothing(t *testing.T) {
+	var requests int
+	notifier := newTestNotifier(func(render.Request) outcome {
+		requests++
+		return outcome{acceptanceUnknown: true, text: "已提交，未确认"}
+	}, func(Channel) (string, bool) { return "", false })
+	policy := settings.Policy{MasterEnabled: true, SendCompleted: true, ThrottleSeconds: 0}
+	notifier.Dispatch(render.Inputs{AgentID: "codex", AgentName: "Codex", Kind: render.EventCompleted, EventID: "event-90"},
+		policy, CustomHTTP, testConfig(), Presence{})
+	if requests != 1 {
+		t.Fatalf("dispatch: %d, want 1", requests)
+	}
+	// A dispatch that carries no identity must still be refused a recall, and the
+	// real record must keep its zero recall stamp.
+	notifier.Dispatch(render.Inputs{AgentID: "codex", AgentName: "Codex", Kind: render.EventCompleted},
+		policy, CustomHTTP, settings.ChannelConfig{URLTemplate: "https://example.test/send", BodyTemplate: "title={title}"}, Presence{})
+	got := notifier.Recall("", notifier.now())
+	if got.Recall != RecallUnknown {
+		t.Fatalf("an empty identity: %q, want %q", got.Recall, RecallUnknown)
+	}
+	recent := notifier.Recent()
+	for _, attempt := range recent {
+		if attempt.RecalledAtMS != 0 {
+			t.Fatalf("an empty identity must not stamp any record: %+v", attempt)
+		}
+	}
+}
