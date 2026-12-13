@@ -5,7 +5,7 @@
 package ledger
 
 import (
-	"bytes"
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -247,6 +247,29 @@ func ReadEntries(dir string) ([]Entry, error) {
 	return (&Ledger{dir: dir}).readEntries(false)
 }
 
+// segmentEndsWithNewline reports whether the segment's final byte terminates a
+// record. Reading that one byte is O(1), and the answer is what separates a crash
+// fragment (never fsynced, so it never happened) from corruption anywhere else.
+func segmentEndsWithNewline(path string) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	if info.Size() == 0 {
+		return true, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	buf := make([]byte, 1)
+	if _, err := f.ReadAt(buf, info.Size()-1); err != nil {
+		return false, err
+	}
+	return buf[0] == '\n', nil
+}
+
 func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 	directory, err := os.ReadDir(l.dir)
 	if err != nil {
@@ -266,10 +289,10 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 		if err != nil {
 			return nil, err
 		}
-		payload, readErr := os.ReadFile(file)
-		f.Close()
-		if readErr != nil {
-			return nil, readErr
+		endsComplete, tailErr := segmentEndsWithNewline(file)
+		if tailErr != nil {
+			f.Close()
+			return nil, tailErr
 		}
 		// An append-only journal whose last record was interrupted by a crash ends
 		// mid-line: the write never reached fsync, so that record never happened.
@@ -277,19 +300,18 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 		// killed process hide every record written before it. A torn line in the
 		// middle is a different thing -- those records did land -- so it still
 		// fails closed below.
-		complete := bytes.HasSuffix(payload, []byte("\n"))
-		lines := strings.Split(string(payload), "\n")
-		if !complete {
-			lines = lines[:len(lines)-1]
-		}
-		for _, raw := range lines {
-			line := []byte(raw)
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 0, 64*1024), MaxRecordBytes+1)
+		var held []byte
+		// consume parses one line. Every line except the last is consumed, and the
+		// last one only when the segment ended with a newline; a fragment there is
+		// the crash tail, which never reached fsync and so never happened.
+		consume := func(line []byte) error {
 			if len(line) == 0 {
-				continue
+				return nil
 			}
 			if len(line) > MaxRecordBytes {
-				f.Close()
-				return nil, fmt.Errorf("ledger: oversized record in %s", filepath.Base(file))
+				return fmt.Errorf("ledger: oversized record in %s", filepath.Base(file))
 			}
 			var head struct {
 				Version int    `json:"v"`
@@ -297,38 +319,55 @@ func (l *Ledger) readEntries(quarantine bool) ([]Entry, error) {
 				Status  Status `json:"status"`
 			}
 			if err := json.Unmarshal(line, &head); err != nil {
-				f.Close()
-				return nil, fmt.Errorf("ledger: corrupt record in %s: %w", filepath.Base(file), err)
+				return fmt.Errorf("ledger: corrupt record in %s: %w", filepath.Base(file), err)
 			}
 			if head.Version != SchemaVersion {
-				f.Close()
 				if !quarantine {
-					return nil, fmt.Errorf("%w: %d in %s", ErrUnknownVersion, head.Version, filepath.Base(file))
+					return fmt.Errorf("%w: %d in %s", ErrUnknownVersion, head.Version, filepath.Base(file))
 				}
 				if err := l.quarantine(file); err != nil {
-					return nil, err
+					return err
 				}
-				return nil, fmt.Errorf("%w: %d in %s (quarantined)", ErrUnknownVersion, head.Version, filepath.Base(file))
+				return fmt.Errorf("%w: %d in %s (quarantined)", ErrUnknownVersion, head.Version, filepath.Base(file))
 			}
 			if head.Status != "" {
 				var r Result
 				if err := json.Unmarshal(line, &r); err != nil {
-					f.Close()
-					return nil, err
+					return err
 				}
 				results[r.ID] = r
-				continue
+				return nil
 			}
 			var i Intent
 			if err := json.Unmarshal(line, &i); err != nil {
-				f.Close()
-				return nil, err
+				return err
 			}
 			if _, seen := intents[i.ID]; !seen {
 				order = append(order, i.ID)
 			}
 			intents[i.ID] = i
+			return nil
 		}
+		for sc.Scan() {
+			if held != nil {
+				if err := consume(held); err != nil {
+					f.Close()
+					return nil, err
+				}
+			}
+			held = append(held[:0], sc.Bytes()...)
+		}
+		if err := sc.Err(); err != nil {
+			f.Close()
+			return nil, err
+		}
+		if held != nil && endsComplete {
+			if err := consume(held); err != nil {
+				f.Close()
+				return nil, err
+			}
+		}
+		f.Close()
 	}
 	entries := make([]Entry, 0, len(order))
 	for _, id := range order {
