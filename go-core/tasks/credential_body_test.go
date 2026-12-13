@@ -41,12 +41,11 @@ func TestCredentialShapedBodyIsNeverWritten(t *testing.T) {
 				}
 			}
 
-			// Only the shapes prompts.KnownPrivate actually recognises are asserted
-			// here: sk-, sk_, ghp_, github_pat_, AKIA and xoxb- prefixes. A Google
-			// "AIza" key is NOT among them — a first version of this test included
-			// it and failed, which is the test being wrong, not the product: the
-			// interface says "可识别的凭据内容不会保存", and "recognised" is a
-			// narrower promise than "every possible key format".
+			// Every shape prompts.KnownPrivate recognises, and nothing else. The list
+			// is asserted as a set: a first version of this test had to drop "AIza"
+			// because the product did not know it, which meant the gateway redactor
+			// masked a Google key in transit while this write path stored it
+			// verbatim. The gap was in the product, not in the test.
 			for _, secret := range []string{
 				"sk-" + strings.Repeat("a", 32),
 				"ghp_" + strings.Repeat("b", 30),
@@ -68,6 +67,27 @@ func TestCredentialShapedBodyIsNeverWritten(t *testing.T) {
 				}
 			}
 
+			// Google and GitLab keys are the shapes the gateway redactor already
+			// recognised while this build's own "recognised" list did not. A key
+			// that redact masks in transit must not be written verbatim into
+			// tasks.v1.json, or the same text is private on one path and a plain
+			// literal on another.
+			for _, secret := range []string{
+				"AIza" + strings.Repeat("D", 30),
+				"glpat-" + strings.Repeat("e", 24),
+			} {
+				body := "说明\n" + secret + "\n结尾"
+				if _, err := record(body); err == nil {
+					t.Fatalf("%s: a credential-shaped body must be refused", secret[:6])
+				}
+				on, err := os.ReadFile(store.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(on), secret) {
+					t.Fatalf("%s was written to the task file despite the refusal", secret[:6])
+				}
+			}
 			// The negative control: an ordinary body still writes. Without it the
 			// loop above would pass if every body were refused.
 			if _, err := record("正常的产出正文，没有凭据。"); err != nil {

@@ -10,7 +10,12 @@ import (
 // It is deliberately narrow: a miss is not proof the text is safe.
 func KnownPrivate(text string) bool {
 	lower := strings.ToLower(text)
-	for _, prefix := range []string{"sk-", "sk_", "ghp_", "github_pat_", "akia", "xoxb-"} {
+	// The list matches the shapes go-core/redact recognises. Two credential
+	// inventories in one build drift apart: a Google key pasted into a task body
+	// was caught by the gateway redactor and written to tasks.v1.json by this
+	// one, because only one of the two knew about AIza. gitlabPat and googleApi
+	// below were missing for exactly that reason.
+	for _, prefix := range []string{"sk-", "sk_", "pk-", "rk-", "ghp_", "github_pat_", "glpat-", "xoxb-", "akia"} {
 		offset := 0
 		for {
 			index := strings.Index(lower[offset:], prefix)
@@ -24,6 +29,12 @@ func KnownPrivate(text string) bool {
 			}
 			offset = start + len(prefix)
 		}
+	}
+	// Google API keys carry no delimiter: AIza then 35 base64url chars.
+	// A 25-char floor is what redact uses; keeping the two in step matters more
+	// than the exact width.
+	if start := strings.Index(text, "AIza"); start >= 0 && tokenTail(text[start+4:]) >= 25 {
+		return true
 	}
 	for _, line := range strings.Split(lower, "\n") {
 		var key, value string
