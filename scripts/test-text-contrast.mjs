@@ -145,7 +145,8 @@ try {
   await page.waitForTimeout(300);
   const report = await page.evaluate(probe);
   assert.ok(report.textCount >= 10, shell + ': 只检查到 ' + report.textCount + ' 段文字，断言太虚');
-  assert.ok(report.failures.length <= 6, shell + ': 对比度失败太多，先把列表看清楚再决定收口范围：' + JSON.stringify(report.failures.slice(0, 12), null, 1));
+  // 容差曾是 <= 6，没有任何出处：实测 42 段文字里失败数是 0，那个 6 只是让「最多 6 处不达标」也能 PASS，而 PASS 那行仍打印「全部达标」——两句话互相矛盾。WCAG AA 是逐条判据，不是配额，所以这里是 0。
+  assert.equal(report.failures.length, 0, shell + ': 对比度未达标 ' + report.failures.length + ' 处：' + JSON.stringify(report.failures.slice(0, 12), null, 1));
   assert.equal(errors.length, 0, shell + ': page errors: ' + errors.join('; '));
   // 反例：把文字刷成接近白色，白底上必然不达标。探针必须报出来——
   // 否则这句 PASS 只证明「跑了没报错」。
