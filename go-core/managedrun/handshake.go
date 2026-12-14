@@ -24,8 +24,8 @@ import (
 // pid is reused the ticket is single-use and must be redeemed at once.
 //
 // Ported from archive/rust-final-2026-11-29:app/src-tauri/src/managed_run_runner_handshake.rs.
-// The pipe, the timeout and the stop sequence are not ported: they need a real
-// child process, which is the executor decision this build has not made.
+// The pipe, the timeout and the stop sequence live in process_launcher.go once
+// a real child is started; the handshake judgment itself stays here.
 
 // SecretLen is the one-time secret's length: enough to resist guessing, short
 // enough to travel down one pipe.
@@ -37,9 +37,11 @@ const MaxEchoBytes = 4096
 // Every refusal names one state that must fail closed, so a report can tell
 // "the secret is wrong" from "the process is wrong".
 var (
-	ErrRunnerSecretMismatch  = errors.New("runner_secret_mismatch")
-	ErrRunnerProcessMismatch = errors.New("runner_process_mismatch")
-	ErrRunnerInvalidIdentity = errors.New("runner_invalid_identity")
+	ErrRunnerSecretMismatch     = errors.New("runner_secret_mismatch")
+	ErrRunnerProcessMismatch    = errors.New("runner_process_mismatch")
+	ErrRunnerInvalidIdentity    = errors.New("runner_invalid_identity")
+	ErrRunnerHandshakeTimeout   = errors.New("runner_handshake_timeout")
+	ErrRunnerHandshakeTransport = errors.New("runner_handshake_transport")
 )
 
 // HandshakeTicket is one launch's ticket. Redeeming consumes it, so one ticket
