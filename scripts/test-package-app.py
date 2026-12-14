@@ -52,9 +52,12 @@ echo "$*" >> "$FAKE_CODESIGN_CALLS"
 case "$1" in
     --force)  exit "${FAKE_SIGN_RC:-0}" ;;
     --verify) exit "${FAKE_VERIFY_RC:-0}" ;;
+    # `-dv` prints the signature description. The packaging gate reads it to
+    # tell an ad-hoc signature from a Developer ID one, so the stub has to
+    # answer like the real tool: no output would read as "not ad-hoc".
+    -dv)      echo "Signature=${FAKE_SIGNATURE:-adhoc}"; exit 0 ;;
     *)        exit 0 ;;
-esac
-"""
+esac"""
 
 UNAME_STUB = """#!/bin/bash
 echo Linux
@@ -109,6 +112,26 @@ class PackageAppTests(unittest.TestCase):
         self.assertIn("--verify --strict", sign_calls)
         self.assertEqual(list(self.root.glob("agentisland-package.*")), [])
 
+    def test_a_signature_that_is_not_adhoc_is_rejected(self):
+        """--verify --strict only proves a signature is valid, not which one.
+
+        This build ships ad-hoc signed and un-notarized (README says so, and
+        Developer ID is not configured). Handing the packaging script a real
+        identity would change what Gatekeeper does on first launch while
+        still passing --verify, so the difference has to be asserted.
+        """
+        result = self.run_script("--check", FAKE_SIGNATURE="Developer ID Application: Nobody")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("签名类型错误", result.stderr)
+
+    def test_the_adhoc_expectation_is_a_real_check_not_a_tautology(self):
+        """The positive case above passes for the right reason only if the stub
+        answers like codesign does. Without the -dv branch the stub prints
+        nothing and the check fails on every run -- so this asserts the stub
+        shape too, otherwise the two cases could agree on a broken reading."""
+        result = self.run_script("--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("-dv", self.sign_calls.read_text())
     def test_bundle_layout_and_plist_content(self):
         out = self.out_dir()
         result = self.run_script("--out", str(out))

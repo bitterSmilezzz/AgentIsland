@@ -116,6 +116,25 @@ if ! codesign --verify --strict "$bundle"; then
     echo "签名校验失败：codesign --verify。" >&2
     exit 1
 fi
+# --verify --strict only proves the signature is *valid*; it says nothing about
+# WHICH identity signed it. This build has no Developer ID, and README states
+# plainly that the artifact is ad-hoc signed and not notarized -- but nothing
+# checked either claim. Signing with a real identity would change what the user
+# sees on first launch (Gatekeeper) and would still pass --verify above, so the
+# difference has to be asserted rather than described.
+signature_info="$(codesign -dv "$bundle" 2>&1 || true)"
+case "$signature_info" in
+    *Signature=adhoc*) ;;
+    *) echo "签名类型错误：本构建只做 ad-hoc 签名（Developer ID 与公证未接入）。" >&2; exit 1 ;;
+esac
+# Notarization leaves a stapled ticket; this build must not claim to have one.
+# `stapler validate` exits nonzero when nothing is stapled, which is the
+# expected state here -- so a SUCCESS means somebody notarized this artifact
+# without updating the documented limitation.
+if xcrun stapler validate "$bundle" >/dev/null 2>&1; then
+    echo "公证状态错误：本构建的产物不应已公证（Developer ID 与公证未接入）。" >&2
+    exit 1
+fi
 if [ "$("$binary" --version)" != "agentisland $version (packaged)" ]; then
     echo "版本错误：打包二进制缺少版本戳或版本与 VERSION 不一致。" >&2
     exit 1

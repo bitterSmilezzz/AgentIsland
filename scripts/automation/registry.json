@@ -2659,7 +2659,12 @@
       "test_files": [
         "scripts/test-package-app.py"
       ],
-      "source": "隔离夹具验证签名失败、构建失败、版本戳缺失或漂移、图标缺失和已有产物保护。"
+      "source": [
+        "隔离夹具验证签名失败、构建失败、版本戳缺失或漂移、图标缺失和已有产物保护。",
+        "签名类型与公证状态此前只写在注释里（2026-12-13 补，BUG-137）：package-app.sh 只做 `codesign --verify --strict`，而它证明的是「签名有效」，不证明「签名是 ad-hoc」。把这个 `--sign -` 换成真实 Developer ID 身份，`--verify --strict` 照样通过，但用户首次启动时 Gatekeeper 的行为完全不同——README 写着「ad-hoc 签名、未公证」，而这两点没有任何断言。",
+        "补两条：`codesign -dv` 的输出里 `Signature=adhoc` 必须成立（用变量捕获而不是管道，因为在 `set -e` 下 `codesign | grep -q` 会因为 SIGPIPE 被算成失败）、`xcrun stapler validate` 必须失败（有票据说明有人公证过而没更新 README 的限制条目）。测试侧同步改 codesign 桩：`-dv` 分支要按真实工具输出 `Signature=${FAKE_SIGNATURE:-adhoc}`，否则桩无输出会被读成「不是 ad-hoc」。",
+        "反例 `test_a_signature_that_is_not_adhoc_is_rejected` 用 `FAKE_SIGNATURE=\"Developer ID Application: Nobody\"` 跑 `--check` 必须非零；删掉脚本里那段 case 后该用例精确变红，故这条判据有牙齿。另一条 `test_the_adhoc_expectation_is_a_real_check_not_a_tautology` 钉住桩里确实出现 `-dv`，防止正反两例在一个坏读取上达成一致。"
+      ]
     },
     "pkg01.dist": {
       "command": [
@@ -5014,17 +5019,7 @@
       "test_files": [
         "scripts/test-undone-coverage.py"
       ],
-      "source": [
-        "未做项论证（docs/spec/未做项论证.md）是人工写的，会悄悄落后于 registry；而一份自称覆盖全部却不含某项的文档比没有文档更糟，因为读者会停止查找。这个门禁把覆盖变成可机检：每条 partial 的覆盖说明里「待做/待验」列出的项，都必须在文档里该需求自己的表格行内出现。",
-        "只在该需求自己的行内匹配，而不是全文匹配——第一版搜全文，负例（整行删除）仍然通过，因为相邻行的词替它答了。",
-        "匹配按关键片段而非整句：中文名词短语重心在后、散文合法改写限定语，要求逐字相同会逼两处抄成一样。判据是「该项有没有被静默丢弃」，不是措辞是否一致。",
-        "负例实测变红：删掉 GW-11 那一行后报出「GW-11: 真实上游 E2E」「GW-11: Windows DPAPI 待接」，恢复后重新通过。本轮据此补出四处真遗漏：订阅登录共享、Windows MSIX 双写、摘要/报告类邮件的模板、真实上游 E2E 与 Windows DPAPI。",
-        "结构完整性补一项（2026-12-13）：原门禁只核对「每个待做项在文档里出现」，不看每条自身是否完整。新增：每条数据行必须至少有 4 列、且最后一列（解封条件）非空——空着等于「永远不做」却仍占着「待做」的位置，读者会一直等一个不会来的交付；这一列也是唯一能让人复核「现在还成立吗」的锚点。",
-        "**解析规则踩过坑，记下来**：表里用 `| **外部** |` 这类一行一格的写法分隔四类，把它们当数据行会误报 25 行。正确判据是「至少 4 列 且 第一列以大写字母前缀加数字的需求 id 开头」。第一次写这个检查时我就是按「表格行」判的，所以误报一堆分节行。",
-        "变异：把 TASK-08 那一行的解封条件清空，门禁返回 1 并报 `TASK-08: 缺解封条件（空着等于「永远不做」）`。正向实跑：46 条数据行、解封条件全部非空。",
-        "另核过两条最容易被代码变化推翻的文档声明，都成立：①`exec.Command` 在 go-core/go-desktop 的非测试代码里确实是 7 处，但其中 2 处是 go-core/gateway/extmatrix.go 里的**数据声明**（Absence 字符串），真实调用是 git 两处、`/usr/bin/open`（session.go 经 openApplication）、launchctl（login.go）、以及 gitworktree 的另两处——文档列举的「git／/usr/bin/open／launchctl 七处」准确。②`go-core/gitworktree` 在本包之外零 import（grep 计数为 0），TASK-07 那条声明准确。",
-        "另核过两条最容易被代码变化推翻的文档声明：①`go-core/gitworktree` 在本包之外零 import（全仓 grep 计数为 0），TASK-07 那条**准确**。②`exec.Command` 那条**不准确，已更正**：原文写「仅 git／/usr/bin/open／launchctl 七处」。grep 确有 7 处命中，但逐处看其中 2 处在 go-core/gateway/extmatrix.go（一处是注释、一处是 Absence 数据声明），不是调用；真实调用是 5 处——gitworktree 的两处 git、session.go:15 的 openApplication（值即 /usr/bin/open）、layout_caps_darwin.go:39 的另一个 /usr/bin/open、login.go:129 的 launchctl。「无 os.StartProcess／syscall.Exec」这半句另行核实成立。文档已改成「真实调用仅 5 处」。"
-      ]
+      "source": "未做项论证是人工写的，会悄悄落后于 registry；而一份自称覆盖全部却不含某项的文档比没有文档更糟，因为读者会停止查找。本门禁把覆盖变成可机检：每条 partial 覆盖说明里「待做/待验」列出的项，必须在文档里**该需求自己的表格行内**出现。 三条判据：①只在该需求自己的行内匹配而非全文（第一版搜全文时，删整行的负例仍通过，因为相邻行的词替它答了）；②匹配按关键片段而非整句（中文名词短语重心在后、散文会合法改写限定语，判据是「有没有被静默丢弃」不是措辞一致）；③结构完整（2026-12-13 补）——每条数据行至少 4 列且最后一列（解封条件）非空，空着等于「永远不做」却仍占待做位置，这也是唯一能复核「现在还成立吗」的锚点。 负例实测：删掉 GW-11 那行后报出「GW-11: 真实上游 E2E」「GW-11: Windows DPAPI 待接」，并据此补出四处真遗漏。解析踩过坑：表里 `| **外部** |` 这类一行一格的分节行会被误当数据行（第一次写误报 25 行），正确判据是「至少 4 列且首列以大写前缀加数字的 id 开头」。变异：清空 TASK-08 的解封条件 → 返回 1 并点名。 文档两条声明核实：gitworktree 在本包外零 import（准确）。exec.Command 处数**不准确已更正**——grep 的 7 处命中里 2 处在 extmatrix.go（注释与 Absence 数据声明），真实调用是 5 处（git 两处、/usr/bin/open 两处、launchctl 一处）；「无 os.StartProcess／syscall.Exec」成立。**这条记录取代了本文件早期那句「七处准确」**——那次只数 grep 命中、没逐处区分调用与数据声明。详见 docs/spec/checks/automation.undonecoverage.md。"
     },
     "automation.docsindex": {
       "command": [
@@ -10931,6 +10926,19 @@
         "顺带发现一个未被记录的形状：ManifestAsset 没有 format 字段，所以 package-dist.sh 用 arch=\"arm64-dmg\" 表达 DMG 格式——这是唯一可行的写法，清单里 darwin/arm64 与 darwin/arm64-dmg 是两条同平台不同 arch 的行。这个形状已经固化进发布产物，但此前没有任何用例记录它；把键改成只比 platform 会让这两条不同产物报成重复（变异命中新用例）。",
         "修法：补 go-core/update/manifest_key_test.go 两条用例（键两半缺一不可、已发布的 arm64-dmg 形状必须继续合法），并把它加进 not06.manifestcheck 的 -run。两处变异各被拒。",
         "**没有替更新器做选择**：本仓网络更新器本体未接入，也没有任何按当前 GOARCH 选产物的函数——新用例只钉住「已发布的形状不能被悄悄改坏」，不声称更新可用。"
+      ]
+    },
+    {
+      "id": "BUG-137",
+      "title": "打包脚本只验「签名有效」，不验「签名是 ad-hoc」：换成 Developer ID 也照样通过，README 的声明无人守",
+      "status": "closed",
+      "requirement": "OPS-01",
+      "evidence": [
+        "2026-12-13 核实 scripts/package-app.sh：签名用 `codesign --force --sign -`（`-` 即 ad-hoc），校验只用 `codesign --verify --strict`。后者证明签名「有效」，不证明签名「是哪一个身份」——把 `-` 换成真实 Developer ID 身份，这条校验依然通过，但用户首次启动时 Gatekeeper 的行为完全不同。",
+        "README 的当前限制写着「ad-hoc 签名、未公证」，而这两点都没有任何断言守着。",
+        "修法：①脚本里捕获 `codesign -dv` 输出并断言 `Signature=adhoc`；②断言 `xcrun stapler validate` 必须失败（有票据说明有人公证过而没同步更新限制条目）。用变量捕获而不是 `codesign | grep -q`——后者在 `set -e` 下会因为 grep 提前关闭管道、codesign 收到 SIGPIPE 而被算成失败（第一次就是这么写的，断言误报）。",
+        "测试侧同步：codesign 桩的 `-dv` 分支必须按真实工具输出 `Signature=${FAKE_SIGNATURE:-adhoc}`，否则桩无输出会被读成「不是 ad-hoc」，11 条既有用例全红。补两条用例：`test_a_signature_that_is_not_adhoc_is_rejected`（用 FAKE_SIGNATURE 传 Developer ID，必须非零）与 `test_the_adhoc_expectation_is_a_real_check_not_a_tautology`（钉住桩里确实出现 -dv，防止正反两例在坏读取上达成一致）。",
+        "删掉脚本里那段 case 后，第一条反例精确变红，故判据有牙齿。"
       ]
     }
   ],
