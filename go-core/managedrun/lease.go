@@ -93,6 +93,16 @@ func (l *RunLease) Expired(nowMs int64) bool {
 	return nowMs-l.RenewedAtMs > l.Policy.TTLMs
 }
 
+// Snapshot exports what recovery reads from disk.
+func (l *RunLease) Snapshot() RunSnapshot {
+	return RunSnapshot{
+		RunID:          l.RunID,
+		Stage:          l.Stage,
+		LeaseRenewedMs: l.RenewedAtMs,
+		PID:            l.PID,
+	}
+}
+
 // leaseWire is the on-disk shape: flat fields, no nesting, so the reader stays
 // small. The policy is stored flat and rebuilt on the way in.
 type leaseWire struct {
