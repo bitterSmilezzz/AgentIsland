@@ -12,11 +12,16 @@ import (
 // interface.
 type fakeLauncher struct {
 	starts, stops, tickets, secrets, echoes int
-	startErr, ticketErr, deliverErr       error
-	echoErr                               error
-	ticket                                *HandshakeTicket
-	secret                                string
-	pid                                   uint32
+	waits, reads                            int
+	startErr, ticketErr, deliverErr         error
+	echoErr                                 error
+	lineErr, waitErr                        error
+	ticket                                  *HandshakeTicket
+	secret                                  string
+	lines                                   []string
+	pid                                     uint32
+	waitCode                                *int
+	waitDone                                bool
 }
 
 func (f *fakeLauncher) Start() error { f.starts++; return f.startErr }
@@ -47,7 +52,28 @@ func (f *fakeLauncher) ReadEcho(timeout time.Duration) (string, error) {
 }
 
 func (f *fakeLauncher) PID() uint32 { return f.pid }
-func (f *fakeLauncher) Stop() error  { f.stops++; return nil }
+func (f *fakeLauncher) Stop() error { f.stops++; return nil }
+
+func (f *fakeLauncher) TryWait() (*int, bool, error) {
+	f.waits++
+	if f.waitErr != nil {
+		return nil, false, f.waitErr
+	}
+	return f.waitCode, f.waitDone, nil
+}
+
+func (f *fakeLauncher) ReadLine(timeout time.Duration) (string, error) {
+	f.reads++
+	if f.lineErr != nil {
+		return "", f.lineErr
+	}
+	if len(f.lines) == 0 {
+		return "", errors.New("fixture: no line queued")
+	}
+	line := f.lines[0]
+	f.lines = f.lines[1:]
+	return line, nil
+}
 
 const (
 	fixtureProject = "11111111-1111-4111-8111-111111111111"

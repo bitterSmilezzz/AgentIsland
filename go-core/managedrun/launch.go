@@ -55,6 +55,14 @@ type RunnerLauncher interface {
 	// ReadEcho waits for the child to echo the secret back, bounded by the
 	// caller's timeout.
 	ReadEcho(timeout time.Duration) (string, error)
+	// TryWait reports whether the process has finished, without blocking.
+	// done is false while it still runs; a nil code with done true means the
+	// process died from a signal. This is how the supervisor notices a runner
+	// that died without writing a report.
+	TryWait() (code *int, done bool, err error)
+	// ReadLine reads one line the runner wrote to its own standard output
+	// after the handshake, bounded by timeout.
+	ReadLine(timeout time.Duration) (string, error)
 	// PID is the pid this build recorded when it started the process.
 	PID() uint32
 	// Stop reclaims the process. Called on every failure after Start.
@@ -69,6 +77,15 @@ type RunSession struct {
 	// writing history is a separate consent rather than a precondition.
 	History  *HistoryWriteGrant
 	Launcher RunnerLauncher
+}
+
+// PID is the process this session verified. Zero means the session has no
+// launcher, which only happens for a zero value.
+func (s RunSession) PID() uint32 {
+	if s.Launcher == nil {
+		return 0
+	}
+	return s.Launcher.PID()
 }
 
 // Abort stops the run, so a caller never has to reach into the launcher.
