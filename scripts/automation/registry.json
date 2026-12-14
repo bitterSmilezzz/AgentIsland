@@ -732,7 +732,12 @@
       "requires_spending": false,
       "notes": "L8 流水线自身自测（30 项）。不调用真实 Agent/CLI。嵌套执行时子流水线用 AUTOMATION_WORKSPACE 独立工作区根，全部用例照常完整跑。",
       "test_files": [],
-      "source": "流水线自测（对应 registry 的 automation.selfcheck，测试框架 L8）。 这些用例证明的是**流水线本身能拒错**，不是产品功能通过： 1. mock ok → 全链 passed，证据四件套齐全。 2. mock auth → Agent 轮次 failed，下游门禁 blocked，整体 failed（不谎报）。 3. mock timeout → 同上，错误文本体现超时强杀。 4. 未预授权使用真实驱动 → blocked，且不创建隔离工作区（无副作用）。 5. 未登记需求 ID → 明确失败，不去执行来路不明的检查。 ；脚本 scripts/automation/selftest.py。"
+      "source": [
+        "流水线自测（对应 registry 的 automation.selfcheck，测试框架 L8）。 这些用例证明的是**流水线本身能拒错**，不是产品功能通过： 1. mock ok → 全链 passed，证据四件套齐全。 2. mock auth → Agent 轮次 failed，下游门禁 blocked，整体 failed（不谎报）。 3. mock timeout → 同上，错误文本体现超时强杀。 4. 未预授权使用真实驱动 → blocked，且不创建隔离工作区（无副作用）。 5. 未登记需求 ID → 明确失败，不去执行来路不明的检查。 ；脚本 scripts/automation/selftest.py。",
+        "失败传播已用探针证明（2026-12-13）：本项**就是**「流水线能否拒错」的用例集（6 组：mock ok 全链通过、auth 失败、timeout 失败、未预授权 blocked、未登记需求失败、lessons 幂等），它自己没有独立的被测判据可变异。所以改验「它自己的失败会不会被记下来并传播」：在 `check()` 里把第一条 check 的条件强制置假，实跑得 rc=1、输出 `[FAIL] mock ok: exit 0` 与 `FAILED: 1 case(s): mock ok: exit 0`，证明记录与退出码都是活的。",
+        "另两条按常规做但**必然存活**，如实说明：把 `FAILURES.append` 关掉、把 `main()` 里 `if FAILURES` 改成恒假——在「所有用例本来就通过」的基线里两者都测不出差别（第二次实跑都是 ALL PASS、rc=0）。这不是缺口，是这类「自身即判据」的检查项没有可变异对象；上面的强制失败探针才是对它的有效验证。",
+        "人工另核过三条最可能恒真的条件：`evidence_complete` 只查 run.json 与 agent-result.json 两个文件存在（真条件，不是恒真）、`case_ok` 的 outcome/fingerprint 断言都是等值比较、`case_agent_failure` 要求所有 gate 状态都是 blocked 而不是「至少一个」。"
+      ]
     },
     "secrets.workspace": {
       "command": [
@@ -1764,7 +1769,10 @@
         "scripts/automation/break_check.py"
       ],
       "note": "Break protocol unit tests: strict structured-evidence validation, containment, and the isolated CLI. The break-snapshot gate below is covered by the same suite; an empty test_files there is deliberate — listing one file under two check ids without command_env would trip the duplicate-owner guard, and it is that guard, not a per-gate file, that keeps the gates from drifting apart. 2026-11-19 第43轮修正 flake：所有隔离用例原本共用 automation-break- 前缀，ci profile 里 break / break-snapshot 同时跑、共用一个临时目录根，于是「我这套件的前后快照」会看到别人刚建的目录，红成「本测试泄漏」（.scratch/automation-break-failures.jsonl 里那条既有 flake 就是这个机制）。现给每轮用例一个专属前缀（经 AGENTISLAND_BREAK_TMP_PREFIX 传给 break_check），temp_entries 只看本前缀。证据：旧实现 8 份并发 8/8 失败；新实现 6 份并发 6/6 通过；变异「快照退回全局 glob」被新回归用例拒绝。 2026-11-29 Go-only 改造：automation.break-artifact 随 Rust 版构建收据与 artifact.py 一并退役——它的目标检查项 automation.artifact 已不存在；隔离执行的真实反例现在只有 automation.snapshot（凭据形状字节在写入任何 Git 对象前被拒）。",
-      "source": "Break protocol tests: synthetic registries and real disposable subprocesses only.；脚本 scripts/test-automation-break.py（129 条断言）。 隔离副本的清单必须覆盖 pipeline 的模块级本地导入（2026-12-12）：SNAPSHOT_FIXTURE_FILES 是逐文件手写清单，而 pipeline 到底导入哪些模块是另一件事——两者一旦分叉，副本在 import 阶段就失败，被测的 snapshot 检查返回 1，读起来像「快照检查坏了」而不是「副本缺文件」。上一轮新增 lesson_kind 正是这样让两个 meta 门禁变红，而我先往快照方向查了一轮。现由 test_isolated_copy_carries_the_whole_import_closure 用 AST 取 pipeline 的模块级导入并与清单求差集，缺项直接点名。判据只取模块级导入：函数内 import 在副本拷贝完成之后才可能发生，把它算进闭包会让清单随每个惰性导入增长，从「这个副本能启动」退化成「这个文件提到过那个文件」。变异：把 lesson_kind 从清单删掉，用例当场报 [\"lesson_kind\"] != []，随后文件逐字节还原。"
+      "source": [
+        "Break protocol tests: synthetic registries and real disposable subprocesses only.；脚本 scripts/test-automation-break.py（129 条断言）。 隔离副本的清单必须覆盖 pipeline 的模块级本地导入（2026-12-12）：SNAPSHOT_FIXTURE_FILES 是逐文件手写清单，而 pipeline 到底导入哪些模块是另一件事——两者一旦分叉，副本在 import 阶段就失败，被测的 snapshot 检查返回 1，读起来像「快照检查坏了」而不是「副本缺文件」。上一轮新增 lesson_kind 正是这样让两个 meta 门禁变红，而我先往快照方向查了一轮。现由 test_isolated_copy_carries_the_whole_import_closure 用 AST 取 pipeline 的模块级导入并与清单求差集，缺项直接点名。判据只取模块级导入：函数内 import 在副本拷贝完成之后才可能发生，把它算进闭包会让清单随每个惰性导入增长，从「这个副本能启动」退化成「这个文件提到过那个文件」。变异：把 lesson_kind 从清单删掉，用例当场报 [\"lesson_kind\"] != []，随后文件逐字节还原。",
+        "- 变异框架本身实测（2026-12-13）：本项被测对象就是「拒错能力」，所以检查它自己不是补用例而是确认它的判据真的会拒。四处变异各被具体错误码断言拒绝（不是文档漂移）：删掉基线拒绝检查、删掉变异体假绿检查、删掉重复 id 检查、把 `is not True` 改成 `not`，报错分别是 4/4/1/4 条 `experiment_not_discriminating` 或 `duplicate_experiment`。另用探针确认严格身份判定：`baseline_rejected` 传 `1` 也被拒（不是「非零即真」），`0`/`\"true\"`/`None`/`False` 同样被拒。`run_isolated_check` 另读过一遍：快照前后指纹比对、源漂移检测、临时目录清理都各有独立失败码，未发现恒真式。"
+      ]
     },
     "automation.break-snapshot": {
       "command": [
