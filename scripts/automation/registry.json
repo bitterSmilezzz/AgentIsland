@@ -2282,7 +2282,10 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "SUP-05 热区≠视觉专项（test-hit-areas.mjs，真浏览器几何）：用 elementFromPoint 命中测试而不是只量 getBoundingClientRect——决定点在哪里的不是几何，是命中。 对每个完整落在视口内的可点控件采样「中心 + 四条边中点」，每个采样点都必须解析到控件自身或其子孙；同时断言两个控件的可点区域互不重叠（重叠意味着点击会被其中一个吃掉）。 两点刻意选择：①**不采样四角**——圆角控件的角本来就不在可视形状里，采角会把 border-radius 误报成「热区小于视觉」（本轮实测就误报了两条）； ②只看完整落在视口内的控件——被滚动裁掉一半的控件命中自然落空，那不是热区问题。两种 shell（island / workbench）各跑一遍； 反例：把控件命中关掉后探针必须报出 misses，否则「PASS」只是「跑了没报错」。",
+      "source": [
+        "SUP-05 热区≠视觉专项（test-hit-areas.mjs，真浏览器几何）：用 elementFromPoint 命中测试而不是只量 getBoundingClientRect——决定点在哪里的不是几何，是命中。 对每个完整落在视口内的可点控件采样「中心 + 四条边中点」，每个采样点都必须解析到控件自身或其子孙；同时断言两个控件的可点区域互不重叠（重叠意味着点击会被其中一个吃掉）。 两点刻意选择：①**不采样四角**——圆角控件的角本来就不在可视形状里，采角会把 border-radius 误报成「热区小于视觉」（本轮实测就误报了两条）； ②只看完整落在视口内的控件——被滚动裁掉一半的控件命中自然落空，那不是热区问题。两种 shell（island / workbench）各跑一遍； 反例：把控件命中关掉后探针必须报出 misses，否则「PASS」只是「跑了没报错」。",
+        "- 反例探针验证（2026-12-13）：本项自带 `pointer-events: none` 反例——把可点控件的命中关掉后要求探针报出「点不到自己」，否则报「断言没有牙齿」。判据本身用 `deepEqual(misses, [])` 与 `deepEqual(overlaps, [])` 严格为空，不是容差比较；采样点用「中心 + 四条边中点」而不是四角，因为圆角控件的角本来不在可视形状里（这一点写进了注释）。实跑：island 1 个控件、workbench 18 个控件，视觉框全部可命中且互不重叠，反例可用。"
+      ],
       "test_files": [
         "scripts/test-hit-areas.mjs"
       ]
@@ -2319,7 +2322,10 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "SUP-05 焦点可见专项（test-focus-visibility.mjs，真浏览器键盘驱动）：只测「Tab 能到」不够（那由 sup05.keyboard 管），这里测**到的那一刻有没有环**。 用真实 Tab 键走 24 步（先按一次 Tab 让浏览器进入键盘交互模式，:focus-visible 才会命中；程序 focus() 不算），每个停靠点读 computed style： outline 必须有宽度且不是 none，或 box-shadow 必须「至少三个长度且不全为 0」（0 0 0 0 的空壳不算环）；同时断言焦点元素在视口内。 反例：注入 *:focus-visible { outline:none; box-shadow:none } 后探针必须报出无环（实测 17 处全部报出）。实测工作台 17 个焦点停靠点全部有环且在视口内。",
+      "source": [
+        "SUP-05 焦点可见专项（test-focus-visibility.mjs，真浏览器键盘驱动）：只测「Tab 能到」不够（那由 sup05.keyboard 管），这里测**到的那一刻有没有环**。 用真实 Tab 键走 24 步（先按一次 Tab 让浏览器进入键盘交互模式，:focus-visible 才会命中；程序 focus() 不算），每个停靠点读 computed style： outline 必须有宽度且不是 none，或 box-shadow 必须「至少三个长度且不全为 0」（0 0 0 0 的空壳不算环）；同时断言焦点元素在视口内。 反例：注入 *:focus-visible { outline:none; box-shadow:none } 后探针必须报出无环（实测 17 处全部报出）。实测工作台 17 个焦点停靠点全部有环且在视口内。",
+        "- 反例探针验证（2026-12-13）：把焦点环拿掉后要求探针报出「无环」，实跑反例报出 18 处，正向断言是 `stops.length >= 4`（防空扫描）与「每站都有可见环且在视口内」。实跑工作台 18 个焦点停靠点全部通过。"
+      ],
       "test_files": [
         "scripts/test-focus-visibility.mjs"
       ]
@@ -2335,7 +2341,10 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "SUP-05 布局溢出专项（test-layout-overflow.mjs，真浏览器三档窗口）：页面不许横向滚动，文字不许被推出视口或被自己盒子裁掉。 这类缺陷在宽屏上看不出来，只有在窄窗口下才暴露——而窄窗口恰恰是常驻小窗的常态。三档 900x620 / 720x560 / 1280x800。 判据：documentElement.scrollWidth-clientWidth ≤ 1；每段文字元素 rect 不得超出视口左右边界，也不得 scrollWidth>clientWidth 且 overflow-x 为 hidden/clip（那是被裁）。 每档断言至少检查 20 段文字（实测 41 段），避免「没找到东西所以通过」。 反例：720 档塞一个 2000px 宽的文字块，探针必须报溢出。",
+      "source": [
+        "SUP-05 布局溢出专项（test-layout-overflow.mjs，真浏览器三档窗口）：页面不许横向滚动，文字不许被推出视口或被自己盒子裁掉。 这类缺陷在宽屏上看不出来，只有在窄窗口下才暴露——而窄窗口恰恰是常驻小窗的常态。三档 900x620 / 720x560 / 1280x800。 判据：documentElement.scrollWidth-clientWidth ≤ 1；每段文字元素 rect 不得超出视口左右边界，也不得 scrollWidth>clientWidth 且 overflow-x 为 hidden/clip（那是被裁）。 每档断言至少检查 20 段文字（实测 41 段），避免「没找到东西所以通过」。 反例：720 档塞一个 2000px 宽的文字块，探针必须报溢出。",
+        "- 容差与反例（2026-12-13 核）：`pageOverflow <= 1` 的 1px 与探针里 `rect.right > innerWidth + 1`、`clippedByBox` 的 `> 1` 是同一个亚像素容差，三处自洽——不是无出处常数。真正的判据是下一行 `assert.deepEqual(report.pushed, [])`（严格为空），1px 只用于吸收亚像素舍入。反例：720px 宽下塞一个 2000px 的块，要求 `pageOverflow > 1 || pushed.length > 0`。实跑三档视口（900/720/1280）各 42 段文字、零推出、零溢出。"
+      ],
       "test_files": [
         "scripts/test-layout-overflow.mjs"
       ]
