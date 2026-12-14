@@ -91,8 +91,8 @@ go -C go-desktop build -o ../dist/agentisland ./cmd/agentisland
 
 ## 当前限制
 
-- macOS 是当前唯一交付平台：v0.1.0 已作为 GitHub Release 发布（zip 与 DMG，**ad-hoc 签名、未公证**，首次打开需右键 → 打开）。Developer ID 签名与公证待接入。Windows 与 Linux 未交付验证；移动端（Android 先行、iOS 后续）未开工。
+- macOS 是当前唯一交付平台：v0.1.0 已作为 GitHub Release 发布（zip 与 DMG，**ad-hoc 签名、未公证**，首次打开需右键 → 打开）。Developer ID 签名与公证待接入。Windows 与 Linux 未交付验证（`scripts/package-dist.sh` 只产出 macOS 产物；`ubuntu-latest` / `windows-latest` 两个 job 跑的是测试，不是打包）；移动端（Android 先行、iOS 后续）未开工。
 - **Web 不做**：`docs/spec/入口能力矩阵.md` 的 Web 列是 Rust 版历史记录，Go 主线没有对应服务端；需求要求该入口带调用方认证与限额，属独立设计，不在当前范围内。
-- 用量覆盖取决于工具是否提供可读取的本机会话记录；云端用量和缓存读取消耗不能凭本地净消耗推导。
-- 档位只修改本机 Codex 配置，不验证账号或模型可用性；目标接口须兼容客户端协议，新会话或重启后读取配置。原生 profile 覆盖暂不支持切换；原生登录及特殊认证配置不能保存为本应用档位。模型与接口字段的一致性检查不等于运行模型验证。
+- 用量覆盖取决于工具是否提供可读取的本机会话记录（`go-core/tokens/agent_report.go` 的 `AgentSource` 只接受本地 roots 与 SQLite 账本）；云端用量和缓存读取消耗不能凭本地净消耗推导。
+- 档位只修改本机 Codex 配置（`go-core/provider/apply.go`），不验证账号或模型可用性；目标接口须兼容客户端协议，新会话或重启后读取配置。原生 profile 覆盖暂不支持切换（`go-core/provider/adapter.go` 拒绝并提示先在客户端取消选择）；原生登录及特殊认证配置不能保存为本应用档位。模型与接口字段的一致性检查不等于运行模型验证（`models_verified` 只由 `go-desktop/internal/uiassets/ui.go` 的连接探测写入）。
 - 网关侧的受管理运行执行体、可信会话身份与网络更新器尚未定案，对应能力见 `docs/spec/待决项对照.md` 第四至六节；在这些决策定案前，定时任务只会被记为「未配置执行器」而不是被假装执行。**更新器分两层**：清单核对已落地（发布脚本产出 `latest.json` 并回读校验，端点名与资产名、摘要、大小都在门禁里核过），但**网络更新器本体仍未接入**——本构建不会去检查更新，`NoUpdaterReason` 会如实说明这一点，不会静默报「已是最新」。

@@ -52,6 +52,37 @@ def main() -> int:
         if rel not in linked:
             problems.append(f"not indexed: {rel}")
 
+    # 3) README's「当前限制」must stay a list of checkable claims.
+    #
+    # AGENTS.md 要求「已知限制条目必须逐条对着代码核实再留着——过期的限制比没有
+    # 限制更误导人」。这条门禁不能替人核实语义，但它能挡住两种最常见的形式腐坏：
+    # 整节被删掉（于是就没人知道还有哪些限制），以及某条限制不再指向任何代码锚点
+    # （于是没人知道该去哪儿核）。带 ` 的标识符或 .md/.go/.sh/.mjs 路径都算锚点。
+    readme = ROOT / "README.md"
+    if not readme.is_file():
+        problems.append("README.md is missing; its 当前限制 section cannot be checked")
+    else:
+        body = readme.read_text(encoding="utf-8")
+        marker = "## 当前限制"
+        if marker not in body:
+            problems.append("README.md no longer has a 当前限制 section")
+        else:
+            section = body.split(marker, 1)[1]
+            # The section ends at the next level-2 heading, if any.
+            for line in section.splitlines():
+                if line.startswith("## "):
+                    section = section.split(line, 1)[0]
+                    break
+            entries = [line for line in section.splitlines() if line.startswith("- ")]
+            if not entries:
+                problems.append("README.md 的当前限制节没有任何条目")
+            for entry in entries:
+                # An anchor is an inline-code identifier or a path to a source/doc file.
+                has_anchor = bool(re.search(r"`[^`]+`", entry)) or bool(
+                    re.search(r"[\w./-]+\.(?:md|go|sh|mjs|py|json)", entry))
+                if not has_anchor:
+                    problems.append("README.md 的限制条目没有代码锚点，无法核对：" + entry[:60])
+
     if problems:
         print("文档索引与实物不一致：")
         for problem in problems:
