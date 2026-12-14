@@ -88,9 +88,10 @@ func (e *SuperviseError) Unwrap() error { return e.Cause }
 // tied together. The three cannot be updated independently: a stage that says
 // "executing" with a dead process is the state this layer exists to prevent.
 type SupervisedRun struct {
-	Lifecycle Lifecycle
-	Session   RunSession
-	Lease     *RunLease
+	Lifecycle    Lifecycle
+	Session      RunSession
+	Lease        *RunLease
+	leasePersist LeasePersister
 }
 
 // PID is the process this run owns.
@@ -105,7 +106,9 @@ func (s *SupervisedRun) Heartbeat(nowMs int64) bool {
 	if s.Lease == nil {
 		return false
 	}
-	return s.Lease.Renew(nowMs)
+	ok := s.Lease.Renew(nowMs)
+	_ = s.flushLease()
+	return ok
 }
 
 // ObserveExit checks whether the process has finished and, when it has, moves
@@ -189,6 +192,7 @@ func (s *SupervisedRun) syncLease() {
 		return
 	}
 	s.Lease.Update(string(s.Lifecycle.Stage), runPIDPtr(s.PID()))
+	_ = s.flushLease()
 }
 
 // syncLeaseCleared records the stage with no process, for when the process is
@@ -198,6 +202,21 @@ func (s *SupervisedRun) syncLeaseCleared() {
 		return
 	}
 	s.Lease.Update(string(s.Lifecycle.Stage), nil)
+	_ = s.flushLease()
+}
+
+// BindLeasePersister attaches disk mirroring for recovery. It must be set
+// before the first flush on a path that should survive process exit.
+func (s *SupervisedRun) BindLeasePersister(p LeasePersister) { s.leasePersist = p }
+
+func (s *SupervisedRun) flushLease() error {
+	if s.leasePersist == nil || s.Lease == nil {
+		return nil
+	}
+	if s.Lifecycle.Stage.Terminal() {
+		return s.leasePersist.Clear(s.Lease.RunID)
+	}
+	return s.leasePersist.Persist(s.Lease)
 }
 
 // StartSupervisedRun ties a real process to the stage machine in the only
@@ -232,6 +251,7 @@ func StartSupervisedRun(
 	launcher RunnerLauncher,
 	policy LeasePolicy,
 	nowMs int64,
+	persist LeasePersister,
 ) (SupervisedRun, *StartRefusal) {
 	// Invariant 1: the stage machine decides before anything is started.
 	if lifecycle.Stage != Confirming || !lifecycle.PlanReady || !lifecycle.PlanConfirmed {
@@ -259,7 +279,14 @@ func StartSupervisedRun(
 		return SupervisedRun{}, &StartRefusal{Kind: StartRefusedByLease, Detail: err.Error()}
 	}
 
-	return SupervisedRun{Lifecycle: lifecycle, Session: session, Lease: lease}, nil
+	run := SupervisedRun{Lifecycle: lifecycle, Session: session, Lease: lease, leasePersist: persist}
+	if persist != nil {
+		if err := run.flushLease(); err != nil {
+			_ = session.Abort()
+			return SupervisedRun{}, &StartRefusal{Kind: StartRefusedByLease, Detail: err.Error()}
+		}
+	}
+	return run, nil
 }
 
 func runPIDPtr(pid uint32) *uint32 {
