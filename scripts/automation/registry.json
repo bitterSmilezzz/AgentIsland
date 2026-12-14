@@ -1452,7 +1452,10 @@
       "requires_live_service": false,
       "requires_spending": false,
       "external_requirement": "real pinned Claude Code CLI 2.1.291 (Claude Code)",
-      "source": "Claude 计划客户端：起一个本地 HTTP 端点接收 plan，只接受由该隔离客户端自身 system prompt 明确指名的 plan；脚本 scripts/test-claude-plan-client.py（4 条断言）。这是 client 档的门禁，需真实 Claude 订阅才能跑通，因此该档长期为 blocked 而非通过。",
+      "source": [
+        "Claude 计划客户端：起一个本地 HTTP 端点接收 plan，只接受由该隔离客户端自身 system prompt 明确指名的 plan；脚本 scripts/test-claude-plan-client.py（4 条断言）。这是 client 档的门禁，需真实 Claude 订阅才能跑通，因此该档长期为 blocked 而非通过。",
+        "profile 归属说明（2026-12-13 补）：本条属 client profile、不在 ci/fast——它需要真实 Claude 订阅才能跑通，长期为 blocked 而非通过（这一点 source 正文已写明）。全仓只有三项需求的检查项不全在 ci（GW-11 的 plan.windows-hook 是 windows profile、OPS-01 的 pkg01.* 是 package profile、本项是 client profile），三者各有理由，不是漏跑。"
+      ],
       "requires_env": {
         "CLAUDE_PLAN_CLIENT": "1"
       },
@@ -1886,19 +1889,7 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": [
-        "NOT-02 的 465 隐式 TLS 与无响应超时：走生产路径 go-core/remote/send.go 的 smtpTransport，不再是 Python 镜像的明文会话。覆盖 TLS、超时与回执状态。",
-        "TestSMTPProductionTransportKeepsTheAnchoredSettings：生产构造器的三条锚（roots 为 nil 即系统信任根、timeout 等于 deliveryTimeout、deliveryTimeout 本身是 10s）。夹具自带 roots 与预算，若不直接断言构造器，生产侧改成自造信任根或永不超时仍然全绿。",
-        "TestSMTPTransportDeclaresVersionAndVerification：tlsConfig 的 MinVersion 是 TLS 1.2、ServerName 是配置的 host、InsecureSkipVerify 为假且 RootCAs 就是 transport.roots。",
-        "TestSMTPRefusesAServerThatOnlyOffersObsoleteVersions：只提供 TLS 1.0/1.1 的服务端被客户端在握手阶段拒绝（实测服务端回报 client offered only unsupported versions），结果是连接阶段失败而不是被受理。",
-        "TestSMTPImplicitTLS：回环随机端口上真正完成 TLS 握手、SNI 为配置 host、AUTH PLAIN、MAIL、RCPT、DATA 并读回 250；服务端断言收到的正文含预期正文。",
-        "TestSMTPRejectsWrongCertificateName：证书主机名不匹配时在 SMTP 之前就以「SMTP 连接失败」拒绝，服务端握手失败。",
-        "TestSMTPReturnsRetryableFailureWhenServerStopsResponding：RCPT 后静默的服务端让客户端按自己的截止时间返回可重试的「SMTP 收件人失败」；同时断言耗时 ≥ 预算（截止真的生效）且 ≤ 2s（低于夹具 4s 看门狗，证明是客户端预算而不是服务端断开）。",
-        "变异 4/4 在隔离副本中被拒：MinVersion 降到 1.0 → 声明断言与过期版本用例同时红（后者实测握手成功并进入会话建立）；构造器改为 x509.NewCertPool() → 信任根断言红；读截止改成 time.Time{} → 超时用例在 4.00s 红并指出看门狗先于预算；tlsConfig 加 InsecureSkipVerify → 声明断言与错证书名用例同时红。编译失败与零用例的试作已弃用，不计入。",
-        "范围：只证明生产 Go 协议路径与合成证书的隐式 TLS、主机名校验、最低版本与无响应超时。合成证书仅在测试内作为信任根。没有向真实邮箱发信，没有用真实凭据，没有运行 STARTTLS 或自签证书配置（ADR 0005 只走 465），也不证明送达——送达仍是未做项。",
-        "TestSMTPRejectionKeepsRecipientAndContentVerdictsDistinct 对比 RCPT 550 与 DATA 554，并核对生产通知历史。两个拒绝都只尝试一次，只有 RCPT 永久拒绝记为同步退信。",
-        "TestSMTPRetryRequiresAnExplicitRefusalAfterData 由 TLS 服务端读完整正文后断开，或明确返回 451。前者只收到一次正文且历史无受理确认，后者允许重试后受理。隔离把阶段判据移到发信人或撤掉不明回执的重试守卫，分别触发退信状态和收到两份正文的断言。"
-      ],
+      "source": "NOT-02 的 465 隐式 TLS 与无响应超时走生产路径 go-core/remote/send.go 的 smtpTransport（不是 Python 镜像的明文会话）。三条生产构造器锚：roots 为 nil 即系统信任根、timeout 等于 deliveryTimeout、deliveryTimeout 本身是 10s——夹具自带 roots 与预算，若不直接断言构造器，生产侧改成自造信任根或永不超时仍全绿。 声明与边界：tlsConfig 的 MinVersion 是 TLS 1.2、ServerName 是配置 host、InsecureSkipVerify 为假、RootCAs 就是 transport.roots；只提供 TLS 1.0/1.1 的服务端在握手阶段被拒。隐式 TLS 用例在回环随机端口完成握手、SNI、AUTH PLAIN、MAIL/RCPT/DATA 并读回 250；错证书名在 SMTP 之前就以连接失败拒绝；RCPT 后静默的服务端让客户端按自己的截止返回可重试失败，并断言耗时 ≥ 预算且 ≤ 2s（低于夹具 4s 看门狗，证明是客户端预算而非服务端断开）。 拒绝判定：RCPT 550 与 DATA 554 对比并核对生产通知历史，两个拒绝都只试一次、只有 RCPT 永久拒绝记为同步退信；正文读完后断开或返回 451 的用例分别验证「只收到一次正文」与「允许重试后受理」。 变异 4/4 被拒（MinVersion 降到 1.0、构造器自造 CertPool、读截止改零值、加 InsecureSkipVerify）；编译失败与零用例的试作不计入。范围：只证明生产 Go 协议路径与合成证书的隐式 TLS、主机名校验、最低版本与超时；没有向真实邮箱发信、没有真实凭据、不走 STARTTLS（ADR 0005 只走 465），**不证明送达**。详见 docs/spec/checks/not02.smtptls.md。",
       "test_files": [
         "go-core/remote/smtp_transport_test.go"
       ]
@@ -2644,7 +2635,10 @@
       "requires_live_service": false,
       "requires_spending": false,
       "test_files": [],
-      "source": "在隔离副本中重新嵌入静态 UI，构建本机架构的 Wails 应用。二进制须报告打包版本戳，Info.plist 的两个版本字段须与 VERSION 一致，ad-hoc 签名须通过严格校验。"
+      "source": [
+        "在隔离副本中重新嵌入静态 UI，构建本机架构的 Wails 应用。二进制须报告打包版本戳，Info.plist 的两个版本字段须与 VERSION 一致，ad-hoc 签名须通过严格校验。",
+        "profile 归属说明（2026-12-13 补）：本条属 package profile，不在 ci/fast。package 由 .github/workflows/build.yml:87 的 `--profile package` 一步执行，与 ci 并列而非被跳过——它要在真实打包产物上跑，放进 ci 会让每次门禁都做一遍完整签名打包。全仓只有三项需求的检查项不全在 ci：GW-11 的 plan.windows-hook（host_os 只有 windows）、OPS-01 的 pkg01.*（package profile）、TASK-04 的 task04.claudeplanclient（client profile，需真实 Claude 订阅）。三者各有理由，不是漏跑。"
+      ]
     },
     "pkg01.regressions": {
       "command": [
@@ -2663,7 +2657,8 @@
         "隔离夹具验证签名失败、构建失败、版本戳缺失或漂移、图标缺失和已有产物保护。",
         "签名类型与公证状态此前只写在注释里（2026-12-13 补，BUG-137）：package-app.sh 只做 `codesign --verify --strict`，而它证明的是「签名有效」，不证明「签名是 ad-hoc」。把这个 `--sign -` 换成真实 Developer ID 身份，`--verify --strict` 照样通过，但用户首次启动时 Gatekeeper 的行为完全不同——README 写着「ad-hoc 签名、未公证」，而这两点没有任何断言。",
         "补两条：`codesign -dv` 的输出里 `Signature=adhoc` 必须成立（用变量捕获而不是管道，因为在 `set -e` 下 `codesign | grep -q` 会因为 SIGPIPE 被算成失败）、`xcrun stapler validate` 必须失败（有票据说明有人公证过而没更新 README 的限制条目）。测试侧同步改 codesign 桩：`-dv` 分支要按真实工具输出 `Signature=${FAKE_SIGNATURE:-adhoc}`，否则桩无输出会被读成「不是 ad-hoc」。",
-        "反例 `test_a_signature_that_is_not_adhoc_is_rejected` 用 `FAKE_SIGNATURE=\"Developer ID Application: Nobody\"` 跑 `--check` 必须非零；删掉脚本里那段 case 后该用例精确变红，故这条判据有牙齿。另一条 `test_the_adhoc_expectation_is_a_real_check_not_a_tautology` 钉住桩里确实出现 `-dv`，防止正反两例在一个坏读取上达成一致。"
+        "反例 `test_a_signature_that_is_not_adhoc_is_rejected` 用 `FAKE_SIGNATURE=\"Developer ID Application: Nobody\"` 跑 `--check` 必须非零；删掉脚本里那段 case 后该用例精确变红，故这条判据有牙齿。另一条 `test_the_adhoc_expectation_is_a_real_check_not_a_tautology` 钉住桩里确实出现 `-dv`，防止正反两例在一个坏读取上达成一致。",
+        "profile 归属说明（2026-12-13 补）：本条属 package profile，不在 ci/fast。package 由 .github/workflows/build.yml:87 的 `--profile package` 一步执行，与 ci 并列而非被跳过——它要在真实打包产物上跑，放进 ci 会让每次门禁都做一遍完整签名打包。全仓只有三项需求的检查项不全在 ci：GW-11 的 plan.windows-hook（host_os 只有 windows）、OPS-01 的 pkg01.*（package profile）、TASK-04 的 task04.claudeplanclient（client profile，需真实 Claude 订阅）。三者各有理由，不是漏跑。"
       ]
     },
     "pkg01.dist": {
@@ -2681,7 +2676,10 @@
         "scripts/package-dist.sh",
         "scripts/test-package-dist.py"
       ],
-      "source": "2026-11-29 新建：在已签名 .app 之上生成分发包——ditto 打包 zip（保留 bundle 属性），hdiutil 制作 UDZO DMG（拖入 Applications 布局）。校验链：unzip -t 完整性、解包后 codesign --verify --strict（证明签名穿过 zip 存活）、hdiutil verify 校验和与 imageinfo 格式核对；任一步失败即非零。回归测试（test-package-dist.py）以假应用包桩加真实 ditto/hdiutil/unzip 覆盖 9 条用例，包括未签名应用在 zip 往返后被拒、已有产物保护、版本分隔符必须是句点。UDZO/拖入布局与未公证提示沿用本地口径；上传 Release 待用户确认。"
+      "source": [
+        "2026-11-29 新建：在已签名 .app 之上生成分发包——ditto 打包 zip（保留 bundle 属性），hdiutil 制作 UDZO DMG（拖入 Applications 布局）。校验链：unzip -t 完整性、解包后 codesign --verify --strict（证明签名穿过 zip 存活）、hdiutil verify 校验和与 imageinfo 格式核对；任一步失败即非零。回归测试（test-package-dist.py）以假应用包桩加真实 ditto/hdiutil/unzip 覆盖 9 条用例，包括未签名应用在 zip 往返后被拒、已有产物保护、版本分隔符必须是句点。UDZO/拖入布局与未公证提示沿用本地口径；上传 Release 待用户确认。",
+        "profile 归属说明（2026-12-13 补）：本条属 package profile，不在 ci/fast。package 由 .github/workflows/build.yml:87 的 `--profile package` 一步执行，与 ci 并列而非被跳过——它要在真实打包产物上跑，放进 ci 会让每次门禁都做一遍完整签名打包。全仓只有三项需求的检查项不全在 ci：GW-11 的 plan.windows-hook（host_os 只有 windows）、OPS-01 的 pkg01.*（package profile）、TASK-04 的 task04.claudeplanclient（client profile，需真实 Claude 订阅）。三者各有理由，不是漏跑。"
+      ]
     },
     "sec02.redact": {
       "command": [
@@ -2940,13 +2938,7 @@
       "test_files": [
         "go-core/gateway/gatewaylock/lock_test.go"
       ],
-      "source": [
-        "网关单实例锁使用 Unix flock 与 x/sys/windows.LockFileEx。用例覆盖同进程两次打开，并用独立子进程检查持锁时立即拒绝、释放后可重新获取。macOS 带竞态检测运行 20 轮通过；隔离去掉 Unix 非阻塞标志后，子进程命中等待期限断言并退出 1。**Windows 原生运行已取得回执（2026-12-13 复核并更正此前的「待验」）**：run 49136864204 的 Windows job 有专项步骤「打印 Windows 账本与锁的原生判定」，把 TestExclusiveAcquireAcrossProcesses 与 ./gateway/gatewaylock/ 一起显式点名跑，日志打印 gatewaylock 包 ok；同一 job 的「运行 Windows 核心库测试」（go -C go-core test ./...）也覆盖该包并同样 ok。此前登记的「Windows amd64 与 arm64 测试二进制已交叉编译、原生运行待验」是当时的事实，现在不再是——但要注意专项步骤跑的是 TestExclusiveAcquireAcrossProcesses，而本轮新增的 TestReleaseIsIdempotent、TestLockFileIsOwnerOnly（Windows 上 Skip）、TestExclusiveAcquire 只由 ./... 全量覆盖，`-v` 不在其中，故「哪一条用例被执行」只能由 ./... 的包级 ok 推出，不能逐条点名。",
-        "CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 <=30s）。",
-        "CLI 使用网关凭据解析器。后端及失败路径由 gw11.credential 验收。",
-        "- 变异 4/4 被拒（2026-12-13 补）：把 flock 从 LOCK_EX|LOCK_NB 换成 LOCK_SH（共享锁）、去掉 Release 里的 l.file = nil（幂等防线）、去掉 l == nil || l.file == nil 里后半个条件、把建锁文件的 0600 改成 0666，各被具体断言拒绝。其中两条是本轮发现并补的：Release 被调用两次在两条真实路径上都会发生（defer 加显式调用、serve 失败后的停机路径），而「第二次 Release 必须是空操作」此前零断言；锁文件权限 0600 也零断言。**另有一条未定论**：把 LOCK_EX|LOCK_NB 换成阻塞式 LOCK_EX 后测试进程挂住直到扫描器 300s 超时——这确实是「拿不到就立刻失败」的反面，但超时不是断言变红，故不作为被守住的证据，只记为「该变异会让本包测试挂住」。去掉 errors.Is(EWOULDBLOCK) 分支那条因引入未使用变量而编译失败，不算证据。",
-        "- 平台边界（2026-12-13 远端 Windows 任务发现并修）：`TestLockFileIsOwnerOnly` 曾无条件断言 0600，Windows 上 `os.OpenFile` 的 perm 参数除只读位外被忽略，文件实际是 0666，该任务因此变红。这不是产品缺陷——Windows 的访问控制是 ACL 而不是 mode 位——所以用例改为在 windows 上 Skip 并写明原因，锁判据本身仍由 POSIX 分支守住。本机无法运行 Windows 分支，只验到 `GOOS=windows go test -c` 能编译；实际跳过行为已由远端 run 49129184600 验证：Linux 核心库 / Windows / macOS 三个任务全 success。"
-      ]
+      "source": "单实例锁：Unix flock 与 x/sys/windows.LockFileEx；用例覆盖同进程两次打开、独立子进程检查持锁时立即拒绝与释放后可重新获取；macOS 带竞态检测 20 轮通过。Windows 原生运行已取得回执——run 49136864204 的 Windows job 有专项步骤显式点名 TestExclusiveAcquireAcrossProcesses 与 ./gateway/gatewaylock/，包 ok，同一 job 的 ./... 也覆盖；但专项只点名那一条，后来加的 TestReleaseIsIdempotent 与 TestExclusiveAcquire 只由 ./... 的包级 ok 推出、不能逐条点名。 CLI 入口 agentisland-core gateway serve 持有锁并负责 SIGTERM/SIGINT 停机（排空 ≤30s）；凭据后端与失败路径归 gw11.credential。 变异 4/4 被拒：flock 换共享锁、去掉 Release 的 l.file = nil、去掉 nil 判定的后半个条件、锁文件 0600 改 0666。其中「第二次 Release 必须空操作」与「锁文件 0600」都是当时发现零断言才补的。另有一条**未定论**：换成阻塞式 LOCK_EX 会让测试挂住到扫描器 300s 超时——那是「拿不到就立刻失败」的反面，但超时不是断言变红，不作为被守住的证据。 平台边界（远端 Windows 任务发现并修）：TestLockFileIsOwnerOnly 曾无条件断言 0600，而 Windows 的 os.OpenFile 除只读位外忽略 perm、实际是 0666——这不是产品缺陷（那边访问控制是 ACL），用例改为 windows 上 Skip 并写明原因；跳过行为由 run 49129184600 三平台全 success 验证。详见 docs/spec/checks/gw11.cli.md。"
     },
     "gw11.convert": {
       "command": [
