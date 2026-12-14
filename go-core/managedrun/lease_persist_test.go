@@ -14,7 +14,7 @@ func TestSupervisedRunPersistsLeaseOnStart(t *testing.T) {
 	project, target, lifecycle := startFixture(t)
 	launcher := &fakeLauncher{pid: 42}
 	run, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, store)
+		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, store, nil)
 	if refusal != nil {
 		t.Fatal(refusal)
 	}
@@ -35,7 +35,7 @@ func TestSupervisedRunHeartbeatMirrorsRenewalToDisk(t *testing.T) {
 	}
 	project, target, lifecycle := startFixture(t)
 	run, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, &fakeLauncher{pid: 42}, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, store)
+		time.Second, &fakeLauncher{pid: 42}, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, store, nil)
 	if refusal != nil {
 		t.Fatal(refusal)
 	}
@@ -58,7 +58,7 @@ func TestSupervisedRunClearsLeaseWhenUserCancels(t *testing.T) {
 	}
 	project, target, lifecycle := startFixture(t)
 	run, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, &fakeLauncher{pid: 42}, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, store)
+		time.Second, &fakeLauncher{pid: 42}, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, store, nil)
 	if refusal != nil {
 		t.Fatal(refusal)
 	}
@@ -80,7 +80,7 @@ func TestStartSupervisedRunRefusesWhenLeasePersistFails(t *testing.T) {
 	project, target, lifecycle := startFixture(t)
 	launcher := &fakeLauncher{pid: 42}
 	_, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, bad)
+		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, bad, nil)
 	if refusal == nil || refusal.Kind != StartRefusedByLease {
 		t.Fatalf("got %v", refusal)
 	}

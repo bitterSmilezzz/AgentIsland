@@ -88,10 +88,13 @@ func (e *SuperviseError) Unwrap() error { return e.Cause }
 // tied together. The three cannot be updated independently: a stage that says
 // "executing" with a dead process is the state this layer exists to prevent.
 type SupervisedRun struct {
-	Lifecycle    Lifecycle
-	Session      RunSession
-	Lease        *RunLease
-	leasePersist LeasePersister
+	Lifecycle     Lifecycle
+	Session       RunSession
+	Lease         *RunLease
+	leasePersist  LeasePersister
+	runID         string
+	lastNowMs     int64
+	recordPersist RecordPersister
 }
 
 // PID is the process this run owns.
@@ -106,8 +109,9 @@ func (s *SupervisedRun) Heartbeat(nowMs int64) bool {
 	if s.Lease == nil {
 		return false
 	}
+	s.lastNowMs = nowMs
 	ok := s.Lease.Renew(nowMs)
-	_ = s.flushLease()
+	_ = s.flushDisk()
 	return ok
 }
 
@@ -192,7 +196,7 @@ func (s *SupervisedRun) syncLease() {
 		return
 	}
 	s.Lease.Update(string(s.Lifecycle.Stage), runPIDPtr(s.PID()))
-	_ = s.flushLease()
+	_ = s.flushDisk()
 }
 
 // syncLeaseCleared records the stage with no process, for when the process is
@@ -202,12 +206,18 @@ func (s *SupervisedRun) syncLeaseCleared() {
 		return
 	}
 	s.Lease.Update(string(s.Lifecycle.Stage), nil)
-	_ = s.flushLease()
+	_ = s.flushDisk()
 }
 
 // BindLeasePersister attaches disk mirroring for recovery. It must be set
 // before the first flush on a path that should survive process exit.
 func (s *SupervisedRun) BindLeasePersister(p LeasePersister) { s.leasePersist = p }
+
+// BindRecordPersister mirrors stage changes to run records.
+func (s *SupervisedRun) BindRecordPersister(runID string, p RecordPersister) {
+	s.runID = runID
+	s.recordPersist = p
+}
 
 func (s *SupervisedRun) flushLease() error {
 	if s.leasePersist == nil || s.Lease == nil {
@@ -252,6 +262,7 @@ func StartSupervisedRun(
 	policy LeasePolicy,
 	nowMs int64,
 	persist LeasePersister,
+	recordPersist RecordPersister,
 ) (SupervisedRun, *StartRefusal) {
 	// Invariant 1: the stage machine decides before anything is started.
 	if lifecycle.Stage != Confirming || !lifecycle.PlanReady || !lifecycle.PlanConfirmed {
@@ -279,9 +290,13 @@ func StartSupervisedRun(
 		return SupervisedRun{}, &StartRefusal{Kind: StartRefusedByLease, Detail: err.Error()}
 	}
 
-	run := SupervisedRun{Lifecycle: lifecycle, Session: session, Lease: lease, leasePersist: persist}
-	if persist != nil {
-		if err := run.flushLease(); err != nil {
+	run := SupervisedRun{
+		Lifecycle: lifecycle, Session: session, Lease: lease,
+		leasePersist: persist, runID: target.RunID, lastNowMs: nowMs,
+		recordPersist: recordPersist,
+	}
+	if persist != nil || recordPersist != nil {
+		if err := run.flushDisk(); err != nil {
 			_ = session.Abort()
 			return SupervisedRun{}, &StartRefusal{Kind: StartRefusedByLease, Detail: err.Error()}
 		}

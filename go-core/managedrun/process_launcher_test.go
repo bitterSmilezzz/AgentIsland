@@ -140,7 +140,7 @@ func TestStartSupervisedRunWithARealProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1, 3*time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil)
+	run, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1, 3*time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil, nil)
 	if refusal != nil {
 		t.Fatalf("start supervised: %v", refusal)
 	}

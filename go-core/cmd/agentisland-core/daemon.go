@@ -5,19 +5,31 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"agentisland.local/core/internal/schedule"
+	"agentisland.local/core/managedrun"
 )
 
 // runDaemon is the opt-in resident scheduler. It holds the runner lock for
 // its lifetime, so a second instance exits instead of double-scheduling.
 func runDaemon(path string, nowMS int64) int {
+	if nowMS == 0 {
+		nowMS = time.Now().UnixMilli()
+	}
 	store, err := schedule.OpenStore(path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
+	}
+	managedDir := filepath.Join(filepath.Dir(path), "managed-run")
+	if outcome, err := managedrun.RecoverOnStartupAt(managedDir, nowMS); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	} else if len(outcome.Reclaimed) > 0 {
+		fmt.Fprintf(os.Stderr, "managed-run: reclaimed %d run(s) on startup\n", len(outcome.Reclaimed))
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

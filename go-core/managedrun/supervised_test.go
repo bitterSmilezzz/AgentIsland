@@ -29,7 +29,7 @@ func startRun(t *testing.T, launcher *fakeLauncher) SupervisedRun {
 	t.Helper()
 	project, target, lifecycle := startFixture(t)
 	run, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil)
+		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil, nil)
 	if refusal != nil {
 		t.Fatalf("fixture: a ready run must start: %v", refusal)
 	}
@@ -54,7 +54,7 @@ func TestStartSupervisedRunRefusesBeforeSpawningWithoutPlanConfirmation(t *testi
 	lifecycle.PlanConfirmed = false
 	launcher := &fakeLauncher{pid: 42}
 	_, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil)
+		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil, nil)
 	if refusal == nil || refusal.Kind != StartRefusedByLifecycle {
 		t.Fatalf("an unconfirmed plan must be refused by the stage machine, got %v", refusal)
 	}
@@ -74,7 +74,7 @@ func TestStartSupervisedRunRefusesOutsideTheConfirmingStage(t *testing.T) {
 	lifecycle.PlanConfirmed = true
 	launcher := &fakeLauncher{pid: 42}
 	_, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil)
+		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil, nil)
 	if refusal == nil || refusal.Kind != StartRefusedByLifecycle {
 		t.Fatalf("a queued run must not start, got %v", refusal)
 	}
@@ -92,7 +92,7 @@ func TestStartSupervisedRunPropagatesTheLaunchRefusal(t *testing.T) {
 	}
 	launcher := &fakeLauncher{pid: 42}
 	_, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil)
+		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil, nil)
 	if refusal == nil || refusal.Kind != StartRefusedByLaunch {
 		t.Fatalf("an unauthorized project must be a launch refusal, got %v", refusal)
 	}
@@ -138,7 +138,7 @@ func TestStartSupervisedRunReclaimsTheProcessWhenTheStageRefusesToAdvance(t *tes
 	lifecycle.Executor = "runner-a"
 	launcher := &fakeLauncher{pid: 42}
 	_, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil)
+		time.Second, launcher, LeasePolicy{TTLMs: 3000, RenewIntervalMs: 1000}, 1000, nil, nil)
 	if refusal == nil || refusal.Kind != StartRefusedByTransition {
 		t.Fatalf("a stage that refuses executing must be reported as a transition refusal, got %v", refusal)
 	}
@@ -160,7 +160,7 @@ func TestStartSupervisedRunReclaimsTheProcessWhenTheLeasePolicyIsInvalid(t *test
 	project, target, lifecycle := startFixture(t)
 	launcher := &fakeLauncher{pid: 42}
 	_, refusal := StartSupervisedRun(lifecycle, project, target, RunRoleExecutor, 1, "runner-a", 1,
-		time.Second, launcher, LeasePolicy{TTLMs: 1000, RenewIntervalMs: 1000}, 1000, nil)
+		time.Second, launcher, LeasePolicy{TTLMs: 1000, RenewIntervalMs: 1000}, 1000, nil, nil)
 	if refusal == nil || refusal.Kind != StartRefusedByLease {
 		t.Fatalf("an unusable lease policy must be a lease refusal, got %v", refusal)
 	}

@@ -1,6 +1,9 @@
 package managedrun
 
-import "errors"
+import (
+	"errors"
+	"path/filepath"
+)
 
 type RecoveryOutcome struct {
 	Reclaimed     []string
@@ -12,6 +15,19 @@ type RecoveryOutcome struct {
 }
 
 var ErrRecoveryLeaseScan = errors.New("recovery_lease_scan_failed")
+
+// RecoverOnStartupAt opens leases/ and records/ under base and runs recovery.
+func RecoverOnStartupAt(base string, nowMs int64) (RecoveryOutcome, error) {
+	leases, err := LeaseStoreAt(filepath.Join(base, "leases"))
+	if err != nil {
+		return RecoveryOutcome{}, err
+	}
+	records, err := RecordStoreAt(filepath.Join(base, "records"))
+	if err != nil {
+		return RecoveryOutcome{}, err
+	}
+	return RecoverOnStartup(leases, records, nowMs)
+}
 
 func RecoverOnStartup(leases *LeaseStore, records *RecordStore, nowMs int64) (RecoveryOutcome, error) {
 	outcome := RecoveryOutcome{}
