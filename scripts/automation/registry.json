@@ -6885,7 +6885,7 @@
         "test",
         "-count=1",
         "-run",
-        "(^TestLease|^TestRenewIsMonotonic|^TestExpiry)|^TestUpdateRecordsTheCurrentStageAndProcess$",
+        "(^TestLeasePolicy|^TestLeaseRefuses|^TestLeaseRoundTrips|^TestRenewIsMonotonic|^TestExpiry)|^TestUpdateRecordsTheCurrentStageAndProcess$",
         "./managedrun/"
       ],
       "host_os": [
@@ -9061,7 +9061,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestLaunchRun",
+        "^TestLaunchRun(Authorizes|Reclaims|Stops|Succeeds)",
         "./managedrun/"
       ],
       "host_os": [
@@ -9092,7 +9092,7 @@
         "test",
         "-count=1",
         "-run",
-        "^(TestStartSupervised|TestObserveExit|TestHeartbeat|TestCancelByUser|TestIsInconsistent|TestReadAndAcceptReport)",
+        "^TestStartSupervisedRun(RefusesBefore|RefusesOutside|Propagates|Ties|Reclaims)|^TestObserveExit|^TestHeartbeat|^TestCancelByUser|^TestIsInconsistent|^TestReadAndAcceptReport",
         "./managedrun/"
       ],
       "host_os": [
@@ -9175,7 +9175,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestSupervisedRunPersists|TestSupervisedRunHeartbeat|TestSupervisedRunClears|TestStartSupervisedRunRefusesWhenLeasePersist",
+        "^TestSupervisedRun(PersistsLease|HeartbeatMirrors|ClearsLease)|^TestStartSupervisedRunRefusesWhenLeasePersist",
         "./managedrun/"
       ],
       "host_os": [
@@ -9201,7 +9201,7 @@
         "test",
         "-count=1",
         "-run",
-        "^TestRecordStore|^TestRecoverOnStartup",
+        "^TestRecordStore|^TestRecoverOnStartup(Reclaims|LeavesUnknown)",
         "./managedrun/"
       ],
       "host_os": [
@@ -9228,7 +9228,7 @@
         "test",
         "-count=1",
         "-run",
-        "TestSupervisedRunPersistsRecord|TestSupervisedRunCancelWrites|TestSupervisedRunRecordFollows|TestStartSupervisedRunRefusesWhenRecord|TestRecoverOnStartupAtEmpty",
+        "TestRecoverOnStartupAtEmpty|TestSupervisedRunPersistsRecord|TestSupervisedRunCancelWrites|TestSupervisedRunRecordFollows|TestStartSupervisedRunRefusesWhenRecord",
         "./managedrun/"
       ],
       "host_os": [
