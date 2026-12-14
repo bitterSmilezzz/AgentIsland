@@ -508,7 +508,8 @@
         "task03.recoveryplan",
         "task03.authorization",
         "task03.transitiontable",
-        "task03.rolechange"
+        "task03.rolechange",
+        "task03.launch"
       ],
       "coverage_note": "partial — Go 主线已有项目授权这一层（go-core/projectauth：planner/executor/reviewer 三角色、逐项目目录身份绑定、历史采集默认关、Keychain 锚，对应 ADR 0043/0044）。运行本身分成两层：判据层（阶段机、租约、重启回收、汇报解析、退出归类、口令握手）已移植；执行层（真正 spawn 子进程、管道读写、握手时限、SIGTERM→宽限→SIGKILL、运行记录）仍未实现——全仓 exec.Command 仅 git、/usr/bin/open、launchctl 七处，无 os.StartProcess 或 syscall.Exec。阻塞同上：执行体形态未定案（见 docs/spec/待决项对照.md 第四节）。已移植的是阶段机判据 阶段机判据已移植并由 task03.lifecycle 覆盖（八阶段、合法转移、计划先行、终态不复活、重跑另起一轮、领版本防双汇报），三处可编译变异各被拒。启动、监督、汇报、租约与运行记录仍随执行体形态而定，见本文下方决策节。 运行租约判据也已移植并由 task03.lease 覆盖（策略自洽、续租单调、过期与落盘往返），三处可编译变异各被拒。 重启回收判据也已移植并由 task03.recovery 覆盖（以租约而非 pid 判定、边界含等号、未知阶段不猜、回收写明原因），三处可编译变异各被拒。 runner 汇报行协议也已移植并由 task03.reportline 覆盖（三种句子、整行拒绝、认领版本拒零与前导零、超长行），三处可编译变异各被拒。 退出归类与汇报应用两块判断也已移植并由 task03.supervise 覆盖（信号死亡算失败、四类拒绝的先后、失败措辞不丢），三处可编译变异各被拒。 runner 身份握手的纯判据部分也已移植并由 task03.handshake 覆盖（口令与 pid 双重约束、先口令后 pid、常量时间比较、调试不泄露），三处可编译变异各被拒。 重启恢复的批量计划已实现纯内存判定，由 task03.recoveryplan 单元测试覆盖（2026-12-09）。计划根据传入的租约结果与记录阶段返回回收、保留、不动或不确定，读不出记录时保留原因。任务派发、目录扫描、真实记录读取和恢复写回尚未接线。 判据层六片现已全部取得 macOS 原生回执（2026-12-09）：03f4611b（48180774227）的 ci 249/249 passed、package 3/3 passed、failed_or_blocked 为空，task03.lifecycle / lease / recovery / reportline / supervise / handshake 逐项 passed。此前 reportline、supervise、handshake 三片只存在于排队中的提交里，现已补齐。 授权变更的版本语义也已补上（task03.rolechange）：同一项目二次确认时按 sameRoles 判断这次算不算换过授权，末尾追加、等长换成员、删成员三种都推进 GrantVersion，同集合换顺序不推进。授权判据已补上（task03.authorization，2026-12-09 移植自 archive 的 managed_run_authorization.rs）：授权一次、之后每次动作都复查；授权版本与历史采集版本分开；新建项目默认关闭；幂等的范围变更不推进版本；版本到上限拒绝而不回绕；HistoryWriteGrant 是授权与存储之间的唯一接线点，写入前还要按当前策略复查。这一片是纯内存判据、未接线，没有生产路径调用它，所以它不改变「受管理运行真的跑起来」今天不成立这件事——执行体形态仍未定案（docs/spec/待决项对照.md 第四节）。 待做：运行阶段机与 runner 监督。真正 spawn 子进程、管道读写、握手时限、SIGTERM→宽限→SIGKILL 与运行记录都未实现；任务派发、目录扫描、真实记录读取与恢复写回同样未接线。前置＝执行体形态定案（待决项对照第四节）。",
       "status": "partial"
@@ -3345,22 +3346,7 @@
         "go-core/cmd/agentisland-core/bill_test.go",
         "go-core/gateway/projectbill_test.go"
       ],
-      "source": [
-        "2026-12-01 账单不再给缓存命中开票：命中记录里的用量是它节省的量，整条跳过；它也不计入已计费请求数（服务了多少请求看 gateway stats 与 gateway cache stats）。",
-        "2026-11-30 B4 二片：gateway bill 子命令从账本按令牌汇总并输出 JSON（schema_version 1）。",
-        "只计 ok 与 failed：interrupted（只有 intent）与 rejected 不参与计费，避免把没完成的请求算成消费。",
-        "每个令牌带分组；未标价与无用量记录单列，总额只汇总已计价条目——不让一个看着完整的数字掩盖缺口。",
-        "变异验证：把「中断条目不参与计费」去掉后 TestGatewayBillPricesRecordedUsage 变红。",
-        "2026-12-01 项目维度计费：配置令牌新增 project 标签，服务端在写 intent 时冻结进账本（三处写入点：会话面、端点面、缓存命中面）。BillByProject 按账本里冻结的值分组，不查当前配置——改令牌的项目不能把一次旧请求挪到另一个项目，和改价不能重写旧账是同一条规则。",
-        "没有项目标签的旧条目归到 (unassigned) 单列，不丢、也不并入某个恰好叫空名的项目。账单 CLI 在原有 tokens 之外新增 projects 数组，旧消费者不受影响。",
-        "会话维度不做：HTTP 面没有可信的会话身份，靠客户端自报 header 等于用不可信输入定义账单的键。这条取舍要写进 CONTEXT/ADR。",
-        "新增用例 TestBillByProjectGroupsFrozenProject、TestBillByProjectUsesFrozenValue、TestGatewayBillProjectsUsesLedgerValue、TestEndpointFreezesProjectIntoLedger。变异 3/3 变红并复绿：服务端不冻结、未分配条目被丢、按当前项目而非冻结值分组。",
-        "2026-12-01 账单声明合计完整性：此前 Unpriced 只在每个令牌行内，文档层没有说明合计是短少的，一条带未标价请求的账单读起来仍是完整金额。",
-        "顶层新增 complete / unpriced / interrupted。complete=false 表示「下面这个金额是下限，不是应付额」；unpriced 是文档级短少数（模型无档位或账本无用量记录）；interrupted 是只有 intent、上游可能已消耗却没有结果的尝试数——它单列而不并入 unpriced，因为「不知道花了多少」与「知道花了多少但没有价格」是两件事。",
-        "行的 Unpriced 保留：哪一行短少仍要看得到。中断条目仍不参与定价。",
-        "变异：把 complete 恒为 true → TestGatewayBillPricesRecordedUsage 与 TestGatewayBillExcludesCacheAvoidedUsage 分别报出未计价/中断数不符。",
-        "包覆盖（2026-12-13）：本条声明的 go-core/gateway/projectbill_test.go 位于 ./gateway/，而命令只运行 ./cmd/agentisland-core/，两条项目计费用例因此整整没有被跑到（-run 模式写了名字也无用，因为 go test 没指向那个目录）。现补上 ./gateway/。"
-      ]
+      "source": "gateway bill 从账本按令牌汇总（schema_version 1）。只计 ok 与 failed：interrupted（只有 intent）与 rejected 不参与计费，避免把没完成的请求算成消费；每个令牌带分组，未标价与无用量记录单列，总额只汇总已计价条目。缓存命中不给发票——命中记录的用量是它节省的量，整条跳过，也不计入已计费请求数。 项目维度：配置令牌的 project 标签在写 intent 时冻结进账本（会话面、端点面、缓存命中面三处写入点）；BillByProject 按冻结值分组而不查当前配置——改令牌的项目不能把旧请求挪到另一个项目，与「改价不能重写旧账」同一条规则。无标签的旧条目归 (unassigned) 单列。会话维度不做：HTTP 面没有可信会话身份，靠客户端自报 header 等于用不可信输入定义账单的键。 2026-12-01 补合计完整性：顶层新增 complete / unpriced / interrupted——complete=false 表示「这个金额是下限不是应付额」；unpriced 是模型无档位或无用量记录；interrupted 单列而不并入 unpriced，因为「不知道花了多少」与「知道花了多少但没有价格」是两件事。行内 Unpriced 保留。 变异：去掉「中断不计费」、把 complete 恒为 true、服务端不冻结、未分配条目被丢、按当前项目而非冻结值分组，各命中对应用例。包覆盖（2026-12-13）：projectbill_test.go 在 ./gateway/ 而命令只跑 ./cmd/agentisland-core/，两条项目计费用例整整没被跑到，现补上 ./gateway/。详见 docs/spec/checks/gw13.bill.md。"
     },
     "gw14.metrics": {
       "command": [
@@ -3458,21 +3444,7 @@
         "go-core/gateway/server/governance_test.go",
         "go-core/gateway/server/governance_enforce_test.go"
       ],
-      "source": [
-        "2026-11-30 B6 首片：治理开关与阶段注册。整个平面默认关闭；关闭时即使声明了阶段也不运行——这是本批验收的核心「关掉即不生效」。",
-        "阶段声明点（request/response）与类型（deny/tag/truncate）；deny 命中即拒绝并停止后续阶段——已拒绝的请求不该再被追加标记，否则账本里的原因与实际不符。",
-        "拒绝（加载期）：空名、重名、未知点、未知类型、缺 pattern、truncate 的 limit<=0。声明顺序即执行顺序。",
-        "双重防线刻意保留：加载时按开关决定阶段表，入口再检查一次开关。两者任意去掉一个都可以被注入路径绕过，因此有一个只走入口的用例专门证明入口那道存在。",
-        "入口拒绝返回 403 并点名阶段（不回显 pattern），不发上游、不写账本。",
-        "变异验证（隔离副本五条，均实测变红）：开关失效仍在跑、入口不检查开关、拒绝后继续跑、阶段不区分请求或响应、未知类型不被拒绝。",
-        "未做：真实改写（body 变换与 transformer 链）、MCP 网关、审计日志导出、插件注册机制。本片只交付可验证的开关与判定。",
-        "2026-12-01 同片续（执行面）：此前 tag 与 truncate 被算出来就地丢弃——ApplyStages 返回了 Tags 与 TruncatedTo，而 govern 只读 Denied，于是配置被接受却什么都不做；StageResponse 这个声明点从头到尾没有被评估。现在三者各自有真实落点。",
-        "truncate 在两侧含义不同，差别写进类型注释：请求点遇到超过上限的体是拒绝（413 并点名阶段），不是切短——JSON 体按字节切开就不再是 JSON，转发它等于把一条策略决定变成一个畸形请求。响应点同理：答复装不进上限就不发（502 并点名阶段），错误类为 governance_response_limit 并进账本。",
-        "tag 的落点是账本：Intent 与 Entry 新增可选 Tags 字段（omitempty，不加 schema 版本，旧记录与新记录字节仍可比），请求记录能看到是哪条规则打了标签。不落账的 tag 等于没打。",
-        "两个入口共用同一个 governRequest 判定：会话面与端点面不能对同一份阶段表给出不同答案；请求点 413 与 403 分开，因为运营者修的不是同一件事。",
-        "变异验证（隔离副本六条，均实测变红并复绿）：请求上限回 403、请求上限当放行、tags 算了不落账、响应上限不检查、端点入口绕过共用判定、请求上限仍拒绝但丢掉限值。",
-        "【跨检查项重叠】本检查项的 -run 里 TestGovernance 前缀还会选中 governance_rewrite_test.go 与 governance_tagtrace_test.go 里的用例，那两个文件分别归 gw17.rewrite 与 gw17.tagtrace。同一治理面从不同角度（开关/拒绝、改写、标签）看，靠本说明区分，不硬拆文件。"
-      ]
+      "source": "治理平面默认关闭；关闭时即使声明了阶段也不运行——这是本批的核心「关掉即不生效」。阶段声明点（request/response）与类型（deny/tag/truncate）；deny 命中即拒绝并停止后续阶段，否则账本里的原因与实际不符。加载期拒绝：空名、重名、未知点、未知类型、缺 pattern、truncate 的 limit<=0；声明顺序即执行顺序。 双重防线刻意保留：加载时按开关决定阶段表、入口再检查一次开关，任意去掉一个都能被注入路径绕过，故有一条只走入口的用例专门证明入口那道存在。入口拒绝返回 403 并点名阶段（不回显 pattern），不发上游、不写账本。 2026-12-01 执行面：此前 tag 与 truncate 被算出来就地丢弃（ApplyStages 返回 Tags/TruncatedTo 而 govern 只读 Denied），配置被接受却什么都不做，StageResponse 从头到尾没被评估。现在三者各有落点：truncate 在请求点是拒绝（413，JSON 按字节切就不再是 JSON）、在响应点是不发（502，错误类 governance_response_limit 进账本）；tag 落进账本的 Intent/Entry 可选 Tags（omitempty、不加 schema 版本），不落账的 tag 等于没打。两个入口共用同一 governRequest 判定，请求点 413 与 403 分开。 变异：首片 5 条、执行面 6 条均变红并复绿。跨检查项重叠：-run 的 TestGovernance 前缀还会选中 governance_rewrite_test.go 与 governance_tagtrace_test.go（分别归 gw17.rewrite 与 gw17.tagtrace），同一治理面从不同角度看，靠说明区分、不硬拆文件。未做：真实改写、MCP 网关、审计日志导出、插件注册。详见 docs/spec/checks/gw17.guard.md。"
     },
     "task10.memory": {
       "command": [
@@ -9074,6 +9046,37 @@
         "五处变异各被拒：全部算未修、一条都不算、把 resolved 当未修、忽略 short_reason、把需求总数换成检查项数。**最后一条第一次是活的**——夹具里需求数与检查项数恰好都是 3，分不出 `len(requirements)` 与 `len(checks)`；把检查项改成 5 个之后才被拒。这是「夹具必须让被测的两个量不相等」的又一例。",
         "另把三条断言的失败消息写具体（原来失败时只打印整段文本，看不出是哪条不满足）。"
       ]
+    },
+    "task03.launch": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestLaunchRun",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/launch.go",
+        "go-core/managedrun/launch_test.go"
+      ],
+      "source": [
+        "TASK-03 的 run 接线层此前缺的不是「跑什么」而是「怎么安全地跑」（2026-12-13 补，BUG-138）：go-core/managedrun/supervise.go 的包注释写「The spawning, the pipe and the stop sequence are not ported: they need an executor decision this build has not made」。这个理由不准确——归档 archive/rust-final-2026-11-29:app/src-tauri/src/managed_run_launch.rs 有完整的 `launch_run`，四步顺序与每步错误处理都已定，且它接收 `command: &mut std::process::Command`，跑什么由调用方给。",
+        "所以「执行什么」是产品决策，「怎么起、怎么握手、失败怎么收」是已定的工程规则。Go 侧零件齐全（authorization、handshake、supervise、lease、lifecycle、recovery、record、report），只缺这一层编排：`grep` 对 LaunchRun/RunSession 零命中，handshake.go 只有票据与校验的纯判据。",
+        "新文件 go-core/managedrun/launch.go 按归档顺序实现：`RunnerLauncher` 接口（Start/Ticket/DeliverSecret/ReadEcho/PID/Stop）+ `LaunchRun(project, target, role, claimVersion, runnerID, generation, echoTimeout, launcher)`。三条安全属性各有对应断言：①授权必须在 spawn 之前（拒绝时 Start 调用数为 0）；②握手失败必须 Stop（echo 超时、以及「echo 的 secret 对但 pid 不对」两处）；③历史凭据拿不到不影响运行（capture 关时 History 为 nil 而 launch 成功）。另补「spawn 失败不 Stop」（本来就没起）+「投递 secret 失败要 Stop」（进程已起）。",
+        "用接口而不是具体进程，是因为这一层的**全部价值就是顺序**：一个必须起真进程才能跑的用例，没法断言「授权发生在 spawn 之前」。",
+        "变异 4/4 被拒：把授权挪到 spawn 之后（可编译形态）、握手失败不 Stop、ticket 校验失败不 Stop、投递失败不 Stop，各命中各自用例。**第一条一开始是编译失败**（authorization 变量未使用），改写成仍使用该变量的形态后才成为证据。",
+        "**边界**：只补了编排层。真正的 spawning、管道读写与停止序列仍未移植——那需要一个能起子进程的 `RunnerLauncher` 实现，而它的「跑什么」取决于执行体形态那条待决项。本项证明的是「给定一个 launcher，顺序永远不会错」，不是「运行已经可用」。"
+      ]
     }
   },
   "agents": {
@@ -9392,7 +9395,8 @@
       "sec01.credentialparity",
       "automation.statustable",
       "automation.matrixtable",
-      "automation.handofftable"
+      "automation.handofftable",
+      "task03.launch"
     ],
     "browser": [
       "not01.latencyui",
@@ -9724,7 +9728,8 @@
       "sec01.credentialparity",
       "automation.statustable",
       "automation.matrixtable",
-      "automation.handofftable"
+      "automation.handofftable",
+      "task03.launch"
     ],
     "client": [
       "task04.claudeplanclient"
@@ -10931,6 +10936,19 @@
         "修法：①脚本里捕获 `codesign -dv` 输出并断言 `Signature=adhoc`；②断言 `xcrun stapler validate` 必须失败（有票据说明有人公证过而没同步更新限制条目）。用变量捕获而不是 `codesign | grep -q`——后者在 `set -e` 下会因为 grep 提前关闭管道、codesign 收到 SIGPIPE 而被算成失败（第一次就是这么写的，断言误报）。",
         "测试侧同步：codesign 桩的 `-dv` 分支必须按真实工具输出 `Signature=${FAKE_SIGNATURE:-adhoc}`，否则桩无输出会被读成「不是 ad-hoc」，11 条既有用例全红。补两条用例：`test_a_signature_that_is_not_adhoc_is_rejected`（用 FAKE_SIGNATURE 传 Developer ID，必须非零）与 `test_the_adhoc_expectation_is_a_real_check_not_a_tautology`（钉住桩里确实出现 -dv，防止正反两例在坏读取上达成一致）。",
         "删掉脚本里那段 case 后，第一条反例精确变红，故判据有牙齿。"
+      ]
+    },
+    {
+      "id": "BUG-138",
+      "title": "TASK-03 的登记把「跑什么」与「怎么安全地跑」混成一件事：Go 缺的 launch 接线在归档里已定好顺序，不是待决策项",
+      "status": "closed",
+      "requirement": "TASK-03",
+      "evidence": [
+        "2026-12-13 核实：go-core/managedrun/supervise.go 的包注释写「The spawning, the pipe and the stop sequence are not ported: they need an executor decision this build has not made」。这个理由不准确。",
+        "归档 archive/rust-final-2026-11-29:app/src-tauri/src/managed_run_launch.rs 有完整的 `launch_run`：**四步顺序已定**（授权 → spawn → 握手 → 历史凭据），每步的错误处理也定好（授权不成立一个进程都不起；非阻塞的 provisional 判定必须在 spawn 之前；握手失败必须 `launch.stop()` 收掉进程；历史凭据拿不到不影响运行）。",
+        "关键区分：归档的 `launch_run` 接收 `command: &mut std::process::Command` —— **跑什么由调用方给**，归档自己也不决定。所以「执行什么」确实是产品决策，但「怎么安全地起、怎么握手、失败怎么收」是已定的工程规则，被那句注释一起归进「待决策」了。",
+        "Go 侧现状：authorization.go、handshake.go、supervise.go、lease.go、lifecycle.go、recovery.go、record.go、report.go 等零件齐全，但**没有 LaunchRun / RunSession**——`grep` 零命中，handshake.go 只有票据与校验的纯判据、没有 spawn。",
+        "影响：TASK-03 因此被记为「缺运行本身」，而实际缺的是这一层编排。它可以用假的 command 构造测试（不需要 spawn 真进程），故不阻塞在没有图形会话或真实 runner 上。"
       ]
     }
   ]
