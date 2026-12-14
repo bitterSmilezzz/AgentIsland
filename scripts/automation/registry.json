@@ -5018,7 +5018,12 @@
         "未做项论证（docs/spec/未做项论证.md）是人工写的，会悄悄落后于 registry；而一份自称覆盖全部却不含某项的文档比没有文档更糟，因为读者会停止查找。这个门禁把覆盖变成可机检：每条 partial 的覆盖说明里「待做/待验」列出的项，都必须在文档里该需求自己的表格行内出现。",
         "只在该需求自己的行内匹配，而不是全文匹配——第一版搜全文，负例（整行删除）仍然通过，因为相邻行的词替它答了。",
         "匹配按关键片段而非整句：中文名词短语重心在后、散文合法改写限定语，要求逐字相同会逼两处抄成一样。判据是「该项有没有被静默丢弃」，不是措辞是否一致。",
-        "负例实测变红：删掉 GW-11 那一行后报出「GW-11: 真实上游 E2E」「GW-11: Windows DPAPI 待接」，恢复后重新通过。本轮据此补出四处真遗漏：订阅登录共享、Windows MSIX 双写、摘要/报告类邮件的模板、真实上游 E2E 与 Windows DPAPI。"
+        "负例实测变红：删掉 GW-11 那一行后报出「GW-11: 真实上游 E2E」「GW-11: Windows DPAPI 待接」，恢复后重新通过。本轮据此补出四处真遗漏：订阅登录共享、Windows MSIX 双写、摘要/报告类邮件的模板、真实上游 E2E 与 Windows DPAPI。",
+        "结构完整性补一项（2026-12-13）：原门禁只核对「每个待做项在文档里出现」，不看每条自身是否完整。新增：每条数据行必须至少有 4 列、且最后一列（解封条件）非空——空着等于「永远不做」却仍占着「待做」的位置，读者会一直等一个不会来的交付；这一列也是唯一能让人复核「现在还成立吗」的锚点。",
+        "**解析规则踩过坑，记下来**：表里用 `| **外部** |` 这类一行一格的写法分隔四类，把它们当数据行会误报 25 行。正确判据是「至少 4 列 且 第一列以大写字母前缀加数字的需求 id 开头」。第一次写这个检查时我就是按「表格行」判的，所以误报一堆分节行。",
+        "变异：把 TASK-08 那一行的解封条件清空，门禁返回 1 并报 `TASK-08: 缺解封条件（空着等于「永远不做」）`。正向实跑：46 条数据行、解封条件全部非空。",
+        "另核过两条最容易被代码变化推翻的文档声明，都成立：①`exec.Command` 在 go-core/go-desktop 的非测试代码里确实是 7 处，但其中 2 处是 go-core/gateway/extmatrix.go 里的**数据声明**（Absence 字符串），真实调用是 git 两处、`/usr/bin/open`（session.go 经 openApplication）、launchctl（login.go）、以及 gitworktree 的另两处——文档列举的「git／/usr/bin/open／launchctl 七处」准确。②`go-core/gitworktree` 在本包之外零 import（grep 计数为 0），TASK-07 那条声明准确。",
+        "另核过两条最容易被代码变化推翻的文档声明：①`go-core/gitworktree` 在本包之外零 import（全仓 grep 计数为 0），TASK-07 那条**准确**。②`exec.Command` 那条**不准确，已更正**：原文写「仅 git／/usr/bin/open／launchctl 七处」。grep 确有 7 处命中，但逐处看其中 2 处在 go-core/gateway/extmatrix.go（一处是注释、一处是 Absence 数据声明），不是调用；真实调用是 5 处——gitworktree 的两处 git、session.go:15 的 openApplication（值即 /usr/bin/open）、layout_caps_darwin.go:39 的另一个 /usr/bin/open、login.go:129 的 launchctl。「无 os.StartProcess／syscall.Exec」这半句另行核实成立。文档已改成「真实调用仅 5 处」。"
       ]
     },
     "automation.docsindex": {
@@ -7598,17 +7603,7 @@
       "test_files": [
         "go-core/managedrun/authorization_test.go"
       ],
-      "source": [
-        "TASK-03 的授权判据，2026-12-09 移植自 archive 的 managed_run_authorization.rs。纯内存判据：不碰进程、不碰 IO、不持久化，因此不受执行体形态那条待决项阻塞。go-core/managedrun/authorization.go。",
-        "形态是「授权一次、之后每次动作都复查」。快照带签发时的两个版本号，用户改了授权范围，旧快照就变成可检出的过期而不是悄悄继续有效。两个版本分开（授权版本、历史采集版本），因为「允许跑」与「允许留记录」是两次不同的同意，用户会分开撤销；合成一个版本号就只能笼统报「授权变了」，排障时说不清是关了采集还是撤了权限。",
-        "角色检查写成 switch 而不是取反：以后新增动作默认落到 action_not_authorized，新增角色也不会顺手拿到既有动作。新建项目默认关闭；采集必须先开启项目再申请，否则那次申请被拒且不生效。幂等的范围变更不推进版本（重复授予同一 runner、重复设同一开关、撤回从未授予的 runner），否则一次多余点击会作废所有在跑的授权。版本到上限时拒绝而不回绕——回绕会让旧快照恰好匹配上新授权。标识符只收不透明 id：路径分隔符、空格、绝对路径、波浪号路径都不收，连续点按遍历拒绝。",
-        "HistoryWriteGrant 是 TASK-03 授权与 TASK-05 存储之间唯一的接线点：没有公开构造器、字段全私有，只能由 GrantHistoryWrite 跑完 StoreHistory 判定后产生。写入前还要 EnsureCurrent 用当前策略再核一次——索引与凭据都冻结在签发时刻，「签发之后用户撤回了」只有当前策略知道。",
-        "变异验证：十九处可编译变异，十七处逐条核对 --- FAIL 与具名用例（claim 为 0、闭合项目放行、未开启就申请采集、绑定不查角色、planner 可执行、planner 可复查、授权版本被忽略、runner 代次被忽略、claim 被忽略、目标比较只比项目、历史版本被忽略、授予跳判定、EnsureCurrent 忽略版本、重复授予推进版本、重复开关推进版本、重复撤销推进版本、版本回绕、代次 0 放行、连续点放行）。",
-        "两处如实登记为与更早防线重叠，不另行构造伪用例：EnsureCurrent 的「采集还开着吗」与「runner 还持有这个角色吗」删掉后仍绿——撤回 runner 会同时推进授权版本，版本比对先拒绝；这两条是纵深防御，不是唯一防线。",
-        "一处遮蔽关系已修：EnsureCurrent 的版本比对原先被采集检查遮蔽（关采集同时改两个条件），补了「范围变宽但采集仍开」的用例（TestAHistoryGrantDiesWhenTheScopeWidensButCaptureStaysOn）之后，版本比对才是唯一能拒绝它的那条。",
-        "顺手修掉一处缺陷并登记 BUG-069：claim 版本为 0 此前被当成合法，而 0 表示「没传 claim」。",
-        "如实定性：内存判据、未接线。没有生产路径调用它，需求不因本片变成覆盖。"
-      ]
+      "source": "TASK-03 的授权判据（2026-12-09 移植自 archive 的 managed_run_authorization.rs）：纯内存判据，不碰进程/IO/持久化，故不受执行体形态那条待决项阻塞。形态是「授权一次、之后每次动作都复查」——快照带签发时的两个版本号，用户改范围后旧快照成为可检出的过期而不是悄悄继续有效；授权版本与历史采集版本分开，因为「允许跑」与「允许留记录」是两次不同的同意，合成一个就说不清是关了采集还是撤了权限。 几个刻意写法：角色检查写成 switch 而非取反（新增动作默认落到 action_not_authorized）；新建项目默认关闭、采集须先开启项目再申请；幂等的范围变更不推进版本（否则一次多余点击作废所有在跑授权）；版本到上限拒绝而不回绕（回绕会让旧快照恰好匹配新授权）；标识符只收不透明 id，路径分隔符/空格/绝对路径/波浪号/连续点一律拒。HistoryWriteGrant 是 TASK-03 与 TASK-05 之间唯一接线点（无公开构造器、字段全私有），写入前还要 EnsureCurrent 用当前策略再核一次。 变异 19 处、17 处逐条核对具名用例；另两处（EnsureCurrent 的采集开关与角色持有）如实登记为纵深防御——撤回 runner 会同时推进版本，版本比对先拒绝，删掉仍绿。一处遮蔽关系已修：EnsureCurrent 的版本比对原先被采集检查遮蔽，补「范围变宽但采集仍开」用例后才是唯一能拒的那条。顺手修 BUG-069（claim 版本 0 被当成合法）。**如实定性：内存判据、未接线，没有生产路径调用它，需求不因本片变成覆盖。** 详见 docs/spec/checks/task03.authorization.md。"
     },
     "task08.storeddecode": {
       "command": [
@@ -10916,6 +10911,19 @@
         "修法两层：①给三条补上锚点（package-dist.sh 只产 macOS 产物 / go-core/tokens/agent_report.go 的 AgentSource 只接受本地来源 / go-core/provider/apply.go 与 adapter.go 拒绝原生 profile、models_verified 的来源）；②给 test-docs-index.py 加第 3 项检查：README 必须有「## 当前限制」节、节内至少一条、每条至少要有一个行内代码标识符或 .md/.go/.sh/.mjs/.py/.json 路径作为锚点。",
         "两处变异各被拒：删掉某条的锚点 → 报「限制条目没有代码锚点，无法核对」；把节标题改名 → 报「README.md no longer has a 当前限制 section」。",
         "**门禁不能替人核实语义**——它只挡形式腐坏（整节消失、条目不再指向任何东西）。逐条对照代码仍需人工，本轮已完成并登记在 automation.docsindex 的 source 里。"
+      ]
+    },
+    {
+      "id": "BUG-135",
+      "title": "未做项论证里「exec.Command 全仓七处」是错的：七处命中里 2 处是注释与数据声明，真实调用是 5 处",
+      "status": "closed",
+      "requirement": "TASK-03",
+      "evidence": [
+        "2026-12-13 核实 docs/spec/未做项论证.md 第 91 行（TASK-03 行）：原文「全仓 `exec.Command` 仅 git／`/usr/bin/open`／`launchctl` 七处，无 `os.StartProcess`／`syscall.Exec`」。",
+        "grep 在 go-core/go-desktop 的非测试代码里确实数出 7 处命中，但逐处看：go-core/gateway/extmatrix.go:25 是注释、同文件另一处是 Absence 数据声明（`Absence: \"exec.Command\"`，用于 MCP 不启服的机检），都不是调用。真实调用 5 处：go-core/gitworktree/worktree.go:26 与 :55（git）、go-desktop/cmd/agentisland/session.go:15（openApplication，值即 /usr/bin/open）、layout_caps_darwin.go:39（另一个 /usr/bin/open）、login.go:129（launchctl）。",
+        "「无 os.StartProcess／syscall.Exec」这半句另行核实成立。所以只有处数写错了，结论（没有通用进程启动器）不变。",
+        "修法：文档改成「真实调用仅 5 处（git 两处、/usr/bin/open 两处、launchctl 一处）」。**没有把这件事当成门禁可做的事**——「某段散文里的数字对不对」需要读代码，属于人工核实；本轮顺手做了并记在 automation.undonecoverage 的 source 里。",
+        "同时给 test-undone-coverage.py 补了结构检查：每条数据行至少 4 列且解封条件非空（空着等于「永远不做」却仍占待做位置）。变异：清空 TASK-08 那行的解封条件，门禁返回 1 并点名。解析时踩过一次坑——表里 `| **外部** |` 这类一行一格的分节行会被误当数据行（误报 25 行），正确判据是「至少 4 列且首列以大写前缀加数字的 id 开头」。"
       ]
     }
   ],

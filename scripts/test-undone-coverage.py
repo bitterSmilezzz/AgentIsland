@@ -181,6 +181,31 @@ def main() -> int:
         if names_no_open_items(note):
             if not in_undone_section(rid):
                 missing.append(f"{rid}: 待做标为「无」，但未落到「不做：已定案」表")
+    # Every data row must state an unblock condition.
+    #
+    # 这张表的每一行都在说「这件事还没做」。解封条件那一列回答的是「什么情况下会做」：
+    # 它空着，就等于「永远不做」而仍占着「待做」的位置——读者会一直等一个不会来的
+    # 交付。这一列也是唯一能让人复核「现在还成立吗」的锚点。
+    #
+    # 解析必须认得出分节行：表里用 `| **外部** |` 这类一行一格的写法分隔四类，
+    # 把它们当数据行会误报 25 行（第一次写这个检查时就犯过）。这里要求至少 4 列、
+    # 且第一列以 A-Z 前缀加数字的需求 id 开头。
+    structural = []
+    for line in raw.splitlines():
+        if not line.startswith('|'):
+            continue
+        cells = [cell.strip() for cell in line.strip('|').split('|')]
+        if len(cells) < 4:
+            continue
+        first = cells[0].strip('*').strip()
+        token = first.split()[0] if first.split() else ''
+        prefix, _, digits = token.partition('-')
+        if not (prefix and prefix.isalpha() and prefix.isupper() and digits.isdigit()):
+            continue
+        if not cells[-1] or cells[-1] in ('—', '-'):
+            structural.append(f'{first}: 缺解封条件（空着等于「永远不做」）')
+    missing.extend(structural)
+
     if missing:
         print("未做项论证 未覆盖以下待做项：")
         for entry in missing:
