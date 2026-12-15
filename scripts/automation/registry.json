@@ -593,9 +593,10 @@
         "task10.mcp",
         "task10.memory",
         "task10.mcpui",
-        "task10.mcpbridge"
+        "task10.mcpbridge",
+        "task10.skillsguard"
       ],
-      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。 BUG-043 的固定时间戳夹具已获 macOS 门禁回执。 **MCP 配置界面此前零覆盖**（2026-12-06 补）：app/ui/js/mcp-page.js 是 MCP 编辑的整个用户界面，但没有任何检查项覆盖它，task10.mcp 只覆盖 Go 侧三个包。现由 task10.mcpui 钉住三句行为承诺（读取配置不启动服务器、凭据只填环境变量名、写配置不重启客户端）与三类字段上限；五处变异各自被拒。 task10.mcpbridge 覆盖桌面 MCP 预览与确认写入的桥接契约，包含六类拒绝、零写入和成功备份读回。待做：跨设备记忆同步——先确定同步单位、冲突语义、凭据与加密边界。",
+      "coverage_note": "partial — MCP 配置读取/预览/应用（含 Rust 对齐夹具）、Instructions 与 Skills 包（task10.mcp）、Memory 子系统（task10.memory：主题隔离的持久记忆、原子发布、损坏拒读、CLI remember/recall/forget/topics）已落地。四项待做的真实状态：上下文预算已完成（go-core/memory/budget.go 的 Fit + Budget，CLI recall --budget 接入，含「最新条目超预算仍返回并标记」语义）；按主题的访问控制已完成（topic 即隔离单元，任务只读自己声明的主题）；语义召回明确不做（需要 embedding 模型，属另一子系统，go-core/memory/store.go 头部有依据）；跨设备同步仍是唯一真正待做项（memory 内只有文件 fsync，没有设备间同步）。 BUG-043 的固定时间戳夹具已获 macOS 门禁回执。 **MCP 配置界面此前零覆盖**（2026-12-06 补）：app/ui/js/mcp-page.js 是 MCP 编辑的整个用户界面，但没有任何检查项覆盖它，task10.mcp 只覆盖 Go 侧三个包。现由 task10.mcpui 钉住三句行为承诺（读取配置不启动服务器、凭据只填环境变量名、写配置不重启客户端）与三类字段上限；五处变异各自被拒。 task10.mcpbridge 覆盖桌面 MCP 预览与确认写入的桥接契约，包含六类拒绝、零写入和成功备份读回。待做：跨设备记忆同步——先确定同步单位、冲突语义、凭据与加密边界。 技能包完整性与复制安全纯判据已移植（task10.skillsguard，archive skill_package_guard.rs）：入口/越界路径/意外执行位/执行位丢失/Origin 不一致。",
       "status": "partial"
     },
     "TASK-11": {
@@ -5944,6 +5945,30 @@
         "- 变异 2/2 被拒（2026-12-13 补）：把 `plan.PlanID != planID` 的比较关掉（陈旧预览被接受）被拒，命中 TestMCPBridgeRequiresMatchingPreviewBeforeWriting/stale_plan——写入回执变成了 200 并落了盘。另一条把 `CommitText` 里的 Codex 目标校验关掉时本项仍全绿，但那是**范围问题不是缺口**：该判据由 go-core/mcp/apply_target_test.go 直接守着（本轮已实测删掉该校验后 `go test ./mcp/` 变红），只是不在本条 `-run` 选中的用例里。本条只覆盖桌面桥接层，写入路径本身归 mcp 包的检查项。"
       ]
     },
+    "task10.skillsguard": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./skillpackageguard/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/skillpackageguard/skillpackageguard.go",
+        "go-core/skillpackageguard/skillpackageguard_test.go"
+      ],
+      "source": [
+        "TASK-10 技能包完整性与复制安全纯判据（移植 archive skill_package_guard.rs）：空包→empty_package、缺 SKILL.md→missing_entry、路径越界（/ 前缀、冒号、.. 段、空路径）→path_escapes、正文/资源带执行位（.md/.txt/.json/.yaml/.yml 大小写不敏感）→unexpected_executable；复制后执行位丢失→executable_lost、Origin 不一致→origin_mismatch，目标缺节点不管。13 条变异各被拒。 判据见 docs/spec/checks/task10.skillsguard.md"
+      ]
+    },
     "not05.secretset": {
       "command": [
         "go",
@@ -9907,7 +9932,8 @@
       "sup05.deeplinkparse",
       "task12.devicepairing",
       "task06.reviewquality",
-      "sec01.textguard"
+      "sec01.textguard",
+      "task10.skillsguard"
     ],
     "browser": [
       "not01.latencyui",
@@ -10258,7 +10284,8 @@
       "sup05.deeplinkparse",
       "task12.devicepairing",
       "task06.reviewquality",
-      "sec01.textguard"
+      "sec01.textguard",
+      "task10.skillsguard"
     ],
     "client": [
       "task04.claudeplanclient"
