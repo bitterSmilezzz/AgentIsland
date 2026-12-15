@@ -38,6 +38,7 @@ func GatewayCapabilities() []EntryCapability {
 		{Name: "export request readings over OTLP", Command: "export", Page: "settings", Reads: true, Writes: true},
 		{Name: "report cache savings", Command: "cache", Page: "tokenAnalytics", Reads: true},
 		{Name: "evaluate alert thresholds", Command: "alert", Page: "remote", Reads: true},
+		{Name: "query the request log", Command: "query", Page: "tokenAnalytics", Reads: true},
 	}
 }
 
