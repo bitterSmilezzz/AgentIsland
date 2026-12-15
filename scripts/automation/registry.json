@@ -2459,7 +2459,10 @@
       ],
       "requires_live_service": false,
       "requires_spending": false,
-      "source": "2026-12-09 一个测试文件只归一个检查项：go-core/managedrun 的六个测试文件已各有 task03.* 专项检查项，因此 go.core 的全量命令会跑到它们，但 test_files 不重复列出——重复登记被 test-test-registry.py 拒绝，这是既有规则而非疏漏。 2026-12-10 技能元数据的拒绝路径由 metadata_refusal_test.go 纳入本项：packageName 是解析入口，此前只喂过合法元数据。六种形状各自断言具体文案，另有一条合法输入防止「一律拒绝」也能通过。 2026-12-10 凭据删除由 secret_delete_test.go 纳入本项：设置页清空密钥后的保存走 SecretDelete，此前零调用与零断言；夹具早已实现 remove 却从未被调用。判据同时钉住「真的移除」与「缺失项不算成功」。 2026-12-10 健康探针由 health_test.go 纳入本项：/healthz 有生产注册却零测试零调用；判据钉住 200+JSON、config_version 与外来路径 404。ledger_ok 在当前构建恒为 true（New 拒绝 nil 账本），该位恒真变异不可区分，已如实记录。",
+      "source": [
+        "2026-12-09 一个测试文件只归一个检查项：go-core/managedrun 的六个测试文件已各有 task03.* 专项检查项，因此 go.core 的全量命令会跑到它们，但 test_files 不重复列出——重复登记被 test-test-registry.py 拒绝，这是既有规则而非疏漏。 2026-12-10 技能元数据的拒绝路径由 metadata_refusal_test.go 纳入本项：packageName 是解析入口，此前只喂过合法元数据。六种形状各自断言具体文案，另有一条合法输入防止「一律拒绝」也能通过。 2026-12-10 凭据删除由 secret_delete_test.go 纳入本项：设置页清空密钥后的保存走 SecretDelete，此前零调用与零断言；夹具早已实现 remove 却从未被调用。判据同时钉住「真的移除」与「缺失项不算成功」。 2026-12-10 健康探针由 health_test.go 纳入本项：/healthz 有生产注册却零测试零调用；判据钉住 200+JSON、config_version 与外来路径 404。ledger_ok 在当前构建恒为 true（New 拒绝 nil 账本），该位恒真变异不可区分，已如实记录。",
+        "2026-12-15 删掉全仓零调用的 prompts.Hash（唯一命中是定义处，无测试）：无调用者的导出函数不补测试，直接删。"
+      ],
       "test_files": [
         "go-core/agents/navigation_test.go",
         "go-core/agents/profiles_test.go",
@@ -2804,7 +2807,8 @@
         "2026-11-29 B1 第一批：配置单写者——严格 YAML（未知字段拒绝）、全字段一次校验、回环与私有/元数据地址拒绝、",
         "凭据只写 auth_ref（KEYCHAIN:/ENV:，明文拒收）、令牌只存 sha256、schema_version=1 与单向迁移、",
         "diff 预览确定性、原子发布 fsync、备份独占创建、失败更新不动内存与文件。11 条测试含负例；",
-        "变异验证：放开私网上游检查 → TestValidateRejectsMetadataAndPrivateUpstreams 变红，恢复后绿。"
+        "变异验证：放开私网上游检查 → TestValidateRejectsMetadataAndPrivateUpstreams 变红，恢复后绿。",
+        "2026-12-15 删掉全仓零调用的 config.Summary（唯一命中是定义处）；它只是 strings.TrimSpace(Describe(cfg)) 的包装，而 Describe 仍被 CLI 使用。"
       ]
     },
     "gw11.serve": {
@@ -3296,7 +3300,8 @@
         "变异验证（隔离副本六条，均实测变红）：过期不拒绝、预算不拒绝、模型白名单不拒绝、范围条目不生效、无标记条目当范围，分别由 TestTokenAllowsAndRefuses 的对应用例与 TestAddressPrefixDoesNotMatchNeighbours 变红。",
         "未做：价格表与费用折算、分组级预算、令牌级账本导出（下一片）。",
         "「*」通配补断言（2026-12-07）：配置里每个令牌都用 AllowModels [\"*\"]，但没有任何用例断言它必须放行任意模型 —— 把 modelAllowed 的 \"allowed == \\\"*\\\"\" 分支删掉后，整个 gateway 包仍全绿（服务器夹具用 \"*\" 只是顺带，请求名恰好能被字面匹配）。新增 TestWildcardModelListAdmitsAnyModel：四个不同模型名逐一放行，另加一条负对照（具体名单不放过未列模型）。两处变异（删分支、把通配恒假）各自命中该断言，报 a wildcard list must admit \"claude-sonnet-4\": token_model_denied。",
-        "原生回执 47697631029（ff5e50c9）：三平台 job 均 success，macos-ci-evidence 的 ci 202/202、package 3/3，failed_or_blocked 为空，本项与 gateway.goparity、gw06.retry 逐项 passed。"
+        "原生回执 47697631029（ff5e50c9）：三平台 job 均 success，macos-ci-evidence 的 ci 202/202、package 3/3，failed_or_blocked 为空，本项与 gateway.goparity、gw06.retry 逐项 passed。",
+        "2026-12-15 删掉全仓零调用的 TokenPolicy.Expired（唯一命中是定义处；RunLease.Expired 是另一个方法，仍有测试）。Allows 内联同一判据（nowMS >= ExpiresAtMS），删包装不改变拒绝行为。"
       ]
     },
     "gw13.budget": {
