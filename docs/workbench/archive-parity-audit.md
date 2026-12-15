@@ -18,7 +18,7 @@
      `schedule_daemon`, `schedule_executor`, `schedule_probe`, `schedule_runner`, `schedule_view`,
      `skill_files`, `skills_picker`, `task_board_drag_store`, `task_schedule_runtime`,
      `task_scheduler_driver`, `task_service`, `task_store`, `window_visibility`,
-     `worktree_origin`, `worktree_session`, `worktree_summary`）
+     `worktree_origin`, `worktree_session`, `worktree_summary`（已补，见下表））
 4. **这个 37 不是「没移植」的结论**：改名、合并进别的包、或 Go 侧换了形状的都会漏判。逐项抽样核实。
 
 ## 抽样核实（都有 Go 对应）
