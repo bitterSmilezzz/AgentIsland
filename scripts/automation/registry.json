@@ -518,7 +518,7 @@
         "task03.recordstore",
         "task03.recordpersist"
       ],
-      "coverage_note": "partial — 判据/编排/监督与落盘层已移植（task03.*）；daemon 仍 NoExecutor；第四节执行体产品接线未定。详情见 docs/spec/checks/task03.processlauncher.md 与各子检查。",
+      "coverage_note": "partial — 判据/编排/监督与落盘层已移植（task03.*）；daemon 仍 NoExecutor；第四节执行体产品接线未定。详情见 docs/spec/checks/task03.processlauncher.md 与各子检查。 进程停止顺序（SIGTERM→宽限→SIGKILL）已由 task03.processlauncher 的 4 条真进程用例覆盖，5 条变异各被拒。",
       "status": "partial"
     },
     "TASK-05": {
@@ -9185,10 +9185,11 @@
         "go-core/managedrun/process_launcher.go",
         "go-core/managedrun/process_launcher_unix.go",
         "go-core/managedrun/process_launcher_other.go",
-        "go-core/managedrun/process_launcher_test.go"
+        "go-core/managedrun/process_launcher_test.go",
+        "go-core/managedrun/process_launcher_stop_unix_test.go"
       ],
       "source": [
-        "ProcessLauncher 实现 RunnerLauncher：子进程 spawn、stdin 递口令、stdout 有界读、握手超时杀进程、TryWait 区分退出与运输失败、SIGTERM 宽限后 Kill。testdata 驱动 LaunchRun 与 StartSupervisedRun。产品仍 NoExecutor，不开放任意命令。 判据与变异见 docs/spec/checks/task03.processlauncher.md"
+        "ProcessLauncher 实现 RunnerLauncher：子进程 spawn、stdin 递口令、stdout 有界读、握手超时杀进程、TryWait 区分退出与运输失败，以及 SIGTERM→宽限→SIGKILL 的停止顺序（4 条真进程用例断言进程真的被收割；termonerunner/ignorerunner 先打印 ready 再等信号，避免与 handler 安装竞态）。testdata 驱动 LaunchRun 与 StartSupervisedRun。产品仍 NoExecutor，不开放任意命令。 判据与变异见 docs/spec/checks/task03.processlauncher.md"
       ]
     },
     "task03.leasestore": {
