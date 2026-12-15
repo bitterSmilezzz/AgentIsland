@@ -493,7 +493,7 @@
         "task02.slotlease",
         "task02.slotpersist"
       ],
-      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。槽位租约目前由内存单元测试验证，任务派发尚未调用它。它只负责判断槽位与版本，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号在同一槽位池内单调递增。版本耗尽时拒绝新增和易主，已有租约仍可释放。下调上限保留既有租约。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发 **槽位租约落盘已补（task02.slotpersist）**：SlotRegistry.Save/LoadSlotRegistry 原子写与读回，版本计数器随租约持久化，重启后迟到释放仍被拒；损坏/计数不一致/版本越界拒绝而非归零。仍只由单元测试验证，任务派发与跨进程锁未接入。",
+      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。槽位租约目前由内存单元测试验证，任务派发尚未调用它。它只负责判断槽位与版本，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号在同一槽位池内单调递增。版本耗尽时拒绝新增和易主，已有租约仍可释放。下调上限保留既有租约。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发",
       "status": "partial"
     },
     "TASK-03": {
