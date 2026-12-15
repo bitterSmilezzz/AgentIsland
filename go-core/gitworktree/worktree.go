@@ -476,16 +476,3 @@ func errorsAs(err error, target **exec.ExitError) bool {
 	}
 	return false
 }
-
-// describe renders a worktree for a log line without exposing the repository
-// path twice.
-func describe(tree Worktree) string {
-	return fmt.Sprintf("%s@%s", filepath.Base(tree.Path), shortID(tree.BaseCommit))
-}
-
-func shortID(id string) string {
-	if len(id) > 12 {
-		return id[:12]
-	}
-	return id
-}

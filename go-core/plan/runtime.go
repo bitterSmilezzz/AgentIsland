@@ -218,14 +218,6 @@ func (r *Runtime) Status() Status {
 	return status
 }
 
-// ApplyPreviewPreview returns a short notice for the UI; it never reads a plan
-// body unless the exact transcript event has been selected.
-func (r *Runtime) Notice() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.notice
-}
-
 var _ = time.Now
 var _ = atomic.LoadUint64
 

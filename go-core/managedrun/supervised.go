@@ -209,16 +209,6 @@ func (s *SupervisedRun) syncLeaseCleared() {
 	_ = s.flushDisk()
 }
 
-// BindLeasePersister attaches disk mirroring for recovery. It must be set
-// before the first flush on a path that should survive process exit.
-func (s *SupervisedRun) BindLeasePersister(p LeasePersister) { s.leasePersist = p }
-
-// BindRecordPersister mirrors stage changes to run records.
-func (s *SupervisedRun) BindRecordPersister(runID string, p RecordPersister) {
-	s.runID = runID
-	s.recordPersist = p
-}
-
 func (s *SupervisedRun) flushLease() error {
 	if s.leasePersist == nil || s.Lease == nil {
 		return nil

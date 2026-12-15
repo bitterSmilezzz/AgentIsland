@@ -74,10 +74,4 @@ func (s *ConfigStore) PreviewRestore(revision, backupID string) (Preview, error)
 	return Preview{PlanID: id, Action: ActionRestore, InstalledBefore: true, InstalledAfter: installed, Scope: "AgentIsland 本地恢复记录", Notice: "恢复旧版本并保留当前配置；不会回答或批准方案。"}, nil
 }
 
-// BackupReceipts returns the receipt records for the UI list.
-func (s *ConfigStore) BackupReceipts() ([]BackupRecord, error) {
-	_, records, err := s.readBackups()
-	return records, err
-}
-
 var _ = os.ErrNotExist

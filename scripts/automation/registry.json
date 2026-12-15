@@ -6470,7 +6470,8 @@
         "四条用例：凭据读取的三种失败必须互相可辨（未声明来源 ErrReferenceUnset、本构建无凭据源 ErrNoCredentialStore、有来源但读不到 ErrCredentialUnavailable），且只有空白字符的值算缺失而不是空 token（空 token 会被发到上游并回 401，掩盖真因）；HTTPGetter 必须用调用方给的 client，nil 时回落到默认而不是 nil getter；ProbeWithDefaults 在没有凭据源时必须失败，不能跳过换 token 后报成功。",
         "一处如实定性：Probe 会把读取失败包装成自己的中文文案（「读取刷新令牌 ... 失败」），因此哨兵错误在 ProbeWithDefaults 这一层不能透过 errors.Is 看见；用例断言的是「必须失败而不是跳过」，区分能力断言在 NewRefreshTokenFunc 那一层单独覆盖。",
         "变异验证（三处可编译变异全部变红）：把空白值当已提供、把未声明来源并入「读不到」、让 nil 凭据源返回成功。",
-        "探测命令按 id 取行用的是 connections.Item：它不带 revision（revision 由命令对快照复核），缺失/空 id 一律 not found，四条变异各被拒；同时删掉无人调用的 Store.Get（桌面端在命令里自己复核 revision，留着只会变成第二份判据）。"
+        "探测命令按 id 取行用的是 connections.Item：它不带 revision（revision 由命令对快照复核），缺失/空 id 一律 not found，四条变异各被拒；同时删掉无人调用的 Store.Get（桌面端在命令里自己复核 revision，留着只会变成第二份判据）。",
+        " 顺手删掉全仓零调用的死代码（responseStarted、BindLeasePersister/BindRecordPersister、segmentStore.Root、Runtime.Notice、ConfigStore.BackupReceipts、Cache.sortedKeys、emptyHash、describe/shortID）；零调用函数不补用例，只删除。"
       ]
     },
     "gw10.endpointceilings": {

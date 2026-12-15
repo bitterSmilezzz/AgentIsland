@@ -3,7 +3,6 @@ package gateway
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"sort"
 	"strings"
 )
 
@@ -244,14 +243,3 @@ func (c *Cache) InvalidateRevision(current string) int {
 
 // Len reports the number of stored answers.
 func (c *Cache) Len() int { return len(c.entries) }
-
-// sortedKeys is used only by tests and diagnostics to compare contents without
-// exposing the internal map.
-func (c *Cache) sortedKeys() []string {
-	out := make([]string, 0, len(c.entries))
-	for key := range c.entries {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
-}

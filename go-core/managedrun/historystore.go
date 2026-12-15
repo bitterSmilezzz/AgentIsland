@@ -157,9 +157,6 @@ func NewSegmentStore(root string, capacityBytes uint64) (*segmentStore, error) {
 	return &segmentStore{root: root, capacityBytes: capacityBytes}, nil
 }
 
-// Root reports where this store keeps its bytes.
-func (s *segmentStore) Root() string { return s.root }
-
 func (s *segmentStore) runDir(projectID, runID string) (string, error) {
 	// Project and run ids reach the filesystem, so they must not carry a
 	// separator or a dot-dot. That is a refusal, not a sanitising rewrite: a

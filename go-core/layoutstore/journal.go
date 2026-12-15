@@ -94,11 +94,6 @@ func (s JournalStore) read() ([]Record, string, error) {
 	return items, hex.EncodeToString(digest[:]), nil
 }
 
-func emptyHash() string {
-	digest := sha256.Sum256([]byte("{}"))
-	return hex.EncodeToString(digest[:])
-}
-
 func (s JournalStore) List() (JournalList, error) {
 	items, revision, err := s.read()
 	if err != nil {

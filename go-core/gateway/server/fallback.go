@@ -108,16 +108,6 @@ func retryableClass(errClass string) bool {
 	return strings.HasPrefix(errClass, "http_5")
 }
 
-// responseStarted is a conservative answer: a recorder that already wrote a
-// header has committed this response, so no other member may speak.
-func responseStarted(w http.ResponseWriter) bool {
-	type written interface{ Written() bool }
-	if probe, ok := w.(written); ok {
-		return probe.Written()
-	}
-	return false
-}
-
 // cooldownWindow supplies the per-server policy window, defaulting so a Server
 // built in a test still cools.
 func (s *Server) window() time.Duration {
