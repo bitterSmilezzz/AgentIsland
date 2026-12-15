@@ -55,6 +55,11 @@ func run(args []string) int {
 	if len(args) >= 2 && args[0] == "gateway" && args[1] == "alert" {
 		return runGatewayAlert(args[2:])
 	}
+	// gateway query reads the request log: filter by time, model, upstream,
+	// status, error class or measured duration; JSON in journal order.
+	if len(args) >= 2 && args[0] == "gateway" && args[1] == "query" {
+		return runGatewayQuery(args[2:])
+	}
 	flags := flag.NewFlagSet("agentisland-core", flag.ContinueOnError)
 	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
 	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")
