@@ -67,19 +67,6 @@ func (s Store) checked(revision uint64) (Snapshot, error) {
 	return data, nil
 }
 
-func (s Store) Get(id string, revision uint64) (Connection, error) {
-	data, err := s.checked(revision)
-	if err != nil {
-		return Connection{}, err
-	}
-	for _, item := range data.Items {
-		if item.ID == id {
-			return item, nil
-		}
-	}
-	return Connection{}, errors.New("连接已不存在")
-}
-
 // Item finds a connection by id in an already-loaded snapshot. It exists
 // because a probe reads: requiring the caller to pass a document revision
 // would make "test this connection" fail whenever any other row changed,
