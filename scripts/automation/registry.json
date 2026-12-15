@@ -193,10 +193,11 @@
         "sup05.overflow",
         "sup05.multiscreen",
         "sup05.edgeshape",
-        "sup05.deeplinkparse"
+        "sup05.deeplinkparse",
+        "sup05.windowvisibility"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — Go 主线二十三项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。 窗口放置参数的数值解析（go-desktop/internal/uiassets/placement.go 的 numberArg）此前零断言，现由 automation.godesktoptests 的全树运行覆盖：缺键与 null 读作未提供、0 算已提供、非数字被拒。两处可编译变异各被拒。 多屏与选屏此前零断言（选择逻辑在 go-desktop/cmd/agentisland/frames.go，而测试用 fakeFrames 直接返回固定值）：现由 sup05.multiscreen 覆盖三种摆放模式与全部回落分支，三处可编译变异各被具体断言拒绝。本机单屏隔离进程已用 AppKit 对拍工作区和缩放，逻辑工作区 1470×813、缩放 2 倍，外接屏模式回退到主屏。隔离内嵌界面已验正常冷启动时灵动岛和侧边栏首个落位命令取得可用工作区。多屏、无刘海和原生焦点仍需图形会话验收。「快速中断」已由 sup05.islandmotion 补上（隔离副本把 interrupted 改成恒假即命中）；「无刘海」仍未覆盖：sup05.edgeshape 只钉住装饰用的贴边轮廓（四条边的镜像、半径与方向，两处变异各被拒），不是物理屏幕刘海的安全区，二者不是同一件事。故本条仍为 partial。 BUG-090 修复暂时不可用的工作区被折成零的问题。桌面 HTTP 桥接拒绝此次落位，保留原生窗口几何。灵动岛与侧边栏保持启动并在可见的采样回合重试，成功后停止。go-desktop/internal/uiassets/placement_test.go 与 shell.functionalui、shell.sidebar 覆盖桌面拒绝和界面恢复。 已修正落位失败后偏好仍写盘（BUG-093）及设置侧栏位置误移动其他形态（BUG-094）。go-desktop/internal/uiassets/placement_test.go 核对工作区缺失、原生拒绝、设置发布失败及窗口形态。shell.functionalui 与 shell.sidebar 验证界面只调用侧栏专用保存入口。 待做：缺口形状的安全区与原生窗口焦点。多屏与选屏已有 fakeFrames 与隔离工作区覆盖，但物理刘海的安全区与真实窗口焦点仍需图形会话验收；sup05.edgeshape 只钉装饰用的贴边轮廓，不是物理屏幕刘海。 深链的 Go 纯解析器已移植（sup05.deeplinkparse，archive deeplink.rs）：12 动作、协议大小写不敏感、agent 必带 id、notify 必须解析到已知档案、百分号解码保留非法转义；Go 桌面壳仍缺 URL scheme 注册。",
+      "coverage_note": "partial — Go 主线二十三项门禁覆盖四边/无刘海/多屏/DPI/主题/键盘/快速中断/减少动态/不抢焦点，以及真浏览器几何（热区、对比度、焦点环、三档窗口溢出）与工作台、冷启动深链。Rust 侧独有 sup05.nativemotionpy 与 native.vm 都是**原生 VM 验收**（真实虚拟机内跑动效与窗口门禁），本机受 BUG-020 阻塞：宿主 27.2.1 与来宾 27.0.1 build 不一致，不得放宽 require_matching_builds。解封条件是在来宾里装系统更新，需要管理员密码。 窗口放置参数的数值解析（go-desktop/internal/uiassets/placement.go 的 numberArg）此前零断言，现由 automation.godesktoptests 的全树运行覆盖：缺键与 null 读作未提供、0 算已提供、非数字被拒。两处可编译变异各被拒。 多屏与选屏此前零断言（选择逻辑在 go-desktop/cmd/agentisland/frames.go，而测试用 fakeFrames 直接返回固定值）：现由 sup05.multiscreen 覆盖三种摆放模式与全部回落分支，三处可编译变异各被具体断言拒绝。本机单屏隔离进程已用 AppKit 对拍工作区和缩放，逻辑工作区 1470×813、缩放 2 倍，外接屏模式回退到主屏。隔离内嵌界面已验正常冷启动时灵动岛和侧边栏首个落位命令取得可用工作区。多屏、无刘海和原生焦点仍需图形会话验收。「快速中断」已由 sup05.islandmotion 补上（隔离副本把 interrupted 改成恒假即命中）；「无刘海」仍未覆盖：sup05.edgeshape 只钉住装饰用的贴边轮廓（四条边的镜像、半径与方向，两处变异各被拒），不是物理屏幕刘海的安全区，二者不是同一件事。故本条仍为 partial。 BUG-090 修复暂时不可用的工作区被折成零的问题。桌面 HTTP 桥接拒绝此次落位，保留原生窗口几何。灵动岛与侧边栏保持启动并在可见的采样回合重试，成功后停止。go-desktop/internal/uiassets/placement_test.go 与 shell.functionalui、shell.sidebar 覆盖桌面拒绝和界面恢复。 已修正落位失败后偏好仍写盘（BUG-093）及设置侧栏位置误移动其他形态（BUG-094）。go-desktop/internal/uiassets/placement_test.go 核对工作区缺失、原生拒绝、设置发布失败及窗口形态。shell.functionalui 与 shell.sidebar 验证界面只调用侧栏专用保存入口。 待做：缺口形状的安全区与原生窗口焦点。多屏与选屏已有 fakeFrames 与隔离工作区覆盖，但物理刘海的安全区与真实窗口焦点仍需图形会话验收；sup05.edgeshape 只钉装饰用的贴边轮廓，不是物理屏幕刘海。 深链的 Go 纯解析器已移植（sup05.deeplinkparse，archive deeplink.rs）：12 动作、协议大小写不敏感、agent 必带 id、notify 必须解析到已知档案、百分号解码保留非法转义；Go 桌面壳仍缺 URL scheme 注册。 窗口可见性核实已移植（sup05.windowvisibility）。",
       "status": "partial"
     },
     "TASK-01": {
@@ -999,6 +1000,30 @@
       "source": "脚本 scripts/test-window-layout.mjs 共 27 条断言；覆盖的导出 readFile。",
       "test_files": [
         "scripts/test-window-layout.mjs"
+      ]
+    },
+    "sup05.windowvisibility": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./windowvisibility/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/windowvisibility/windowvisibility.go",
+        "go-core/windowvisibility/windowvisibility_test.go"
+      ],
+      "source": [
+        "SUP-05 窗口可见性核实纯判据（archive window_visibility.rs）：axMember 假→ErrNotMember；sameAXGeometry!=1→ErrAmbiguousAX；按 owner 与矩形（|Δ|≤1.0，NaN/Inf 不匹配）筛可见窗口——0→ErrNotVisible，>1→ErrAmbiguousVisible，唯一返回 id。3 条用例，9 条变异被拒。 判据见 docs/spec/checks/sup05.windowvisibility.md"
       ]
     },
     "sup05.taskfocus": {
@@ -9985,7 +10010,8 @@
       "sec01.textguard",
       "task10.skillsguard",
       "task07.worktreesummary",
-      "task07.worktreeorigin"
+      "task07.worktreeorigin",
+      "sup05.windowvisibility"
     ],
     "browser": [
       "not01.latencyui",
@@ -10339,7 +10365,8 @@
       "sec01.textguard",
       "task10.skillsguard",
       "task07.worktreesummary",
-      "task07.worktreeorigin"
+      "task07.worktreeorigin",
+      "sup05.windowvisibility"
     ],
     "client": [
       "task04.claudeplanclient"
