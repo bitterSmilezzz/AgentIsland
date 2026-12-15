@@ -120,3 +120,70 @@ func TestDesktopTopDoesNotScoreAnOfflineAgent(t *testing.T) {
 		}
 	}
 }
+
+// TestDesktopTopTokensFormatByMagnitude pins the three formatting bands. The
+// token column is the only place a reader sees consumption at a glance; a
+// 1.25M figure printed as raw digits is unreadable, and a 999 printed as
+// "1.0K" would overstate it.
+func TestDesktopTopTokensFormatByMagnitude(t *testing.T) {
+	cases := []struct {
+		tokens int64
+		want   string
+	}{
+		{0, "0"},
+		{999, "999"},
+		{1000, "1.0K"},
+		{1250, "1.2K"},
+		{999_999, "1000.0K"},
+		{1_000_000, "1.0M"},
+		{1_250_000, "1.2M"},
+	}
+	for _, tc := range cases {
+		if got := formatTokens(tc.tokens); got != tc.want {
+			t.Errorf("formatTokens(%d) = %q, want %q", tc.tokens, got, tc.want)
+		}
+	}
+}
+
+// TestDesktopTopRowsCarryTokensOnlyWhenMeasured pins the join from a snapshot's
+// token usage to the row's token column: a snapshot without a usage reading
+// keeps the empty string (rendered as an em dash by the board), never "0" —
+// "not measured" is not "nothing consumed", the same rule the CPU column obeys.
+// A snapshot with a usage reading gets the formatted 24h token count.
+func TestDesktopTopRowsCarryTokensOnlyWhenMeasured(t *testing.T) {
+	measured := 11
+	unmeasured := 12
+	state := engine.State{Snapshots: []engine.Snapshot{
+		{Name: "HasUsage", LevelLabel: "工作", ProcessRunning: true, PID: &measured, CPUPercent: 1, MemoryText: "10 MB",
+			TokenUsage: &engine.TokenUsage{Tokens24h: 12500, Cost24h: 0.5}},
+		{Name: "NoUsage", LevelLabel: "工作", ProcessRunning: true, PID: &unmeasured, CPUPercent: 1, MemoryText: "10 MB"},
+	}}
+	rows := topRows(state, map[int]bool{measured: true, unmeasured: true})
+	if len(rows) != 2 {
+		t.Fatalf("every snapshot becomes a row: %+v", rows)
+	}
+	for _, row := range rows {
+		switch row.Name {
+		case "HasUsage":
+			if row.Tokens != "12.5K" {
+				t.Fatalf("a measured usage must arrive formatted, got %q", row.Tokens)
+			}
+		case "NoUsage":
+			if row.Tokens != "" {
+				t.Fatalf("an unmeasured usage must stay empty, not zero: %q", row.Tokens)
+			}
+		}
+	}
+	frame := renderTopFrame(rows, topFixtureTime())
+	for _, line := range strings.Split(frame, "\n") {
+		if strings.HasPrefix(line, "NoUsage") {
+			fields := strings.Fields(line)
+			if len(fields) == 0 || fields[len(fields)-1] != "—" {
+				t.Fatalf("the unmeasured token column must render as a dash, not zero:\n%s", frame)
+			}
+		}
+		if strings.HasPrefix(line, "HasUsage") && !strings.Contains(line, "12.5K") {
+			t.Fatalf("the measured token column must be printed:\n%s", frame)
+		}
+	}
+}
