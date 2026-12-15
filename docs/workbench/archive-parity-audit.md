@@ -32,7 +32,7 @@
 | `artifact_limits.rs` | `go-desktop/internal/uiassets` 的 64KB/256KB 预览/下载限额用例（`ui_test.go`） |
 | `gateway_usage.rs` | `go-core/gateway/convert/stream_usage.go` 的 usage/reasoning 映射 |
 
-## 本轮新确认未移植、并已补的 5 个（都是先确认 Go 无等价才动手）
+## 本轮新确认未移植、并已补的 6 个（都是先确认 Go 无等价才动手）
 
 | 归档模块 | 移植 | 检查项 | 提交 |
 | --- | --- | --- | --- |
@@ -41,6 +41,7 @@
 | `review_quality.rs` | `go-core/reviewquality` | `task06.reviewquality` | `0453215f` |
 | `text_guard.rs` | `go-core/textguard` | `sec01.textguard` | `f607c0af` |
 | `skill_package_guard.rs` | `go-core/skillpackageguard` | `task10.skillsguard` | `59940aa6` |
+| `worktree_summary.rs` | `go-core/worktreesummary` | `task07.worktreesummary` | `1ad62951` |
 
 ## 复跑粗筛
 
