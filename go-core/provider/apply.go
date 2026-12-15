@@ -199,12 +199,3 @@ func RememberApplied(storeDir string, profile CodexProfile) error {
 	}
 	return nil
 }
-
-// RestoreWithReceipt restores a previewed backup and clears the applied record.
-func RestoreWithReceipt(target, storeDir, name, revision, backupRevision string, nowMS int64) (ApplyResult, error) {
-	result, err := RestoreConfig(target, storeDir, name, revision, backupRevision, nowMS)
-	if err != nil {
-		return ApplyResult{}, err
-	}
-	return result, nil
-}

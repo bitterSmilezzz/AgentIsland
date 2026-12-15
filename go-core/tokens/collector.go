@@ -85,11 +85,6 @@ func scanUsageFiles(roots []string, scan func(string) bool) bool {
 	return found && !failed
 }
 
-// AddDatabase reads a recorded SQLite ledger.
-func (c *Collector) AddDatabase(path, schema string) {
-	c.addDatabaseRows(ScanDatabaseRows(path, schema))
-}
-
 func (c *Collector) addDatabaseRows(rows []UsageLine) {
 	for _, row := range rows {
 		c.series.Add(row, c.cutoff24, c.cutoffWin)

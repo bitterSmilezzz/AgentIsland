@@ -4534,7 +4534,9 @@
         "2026-12-01 修一处真实的快照不一致：remote.Latency.Summary() 原来分两次加锁——先读样本数，再调 p95() 读样本。并发 Record 落在两次加锁之间时，判定用的样本数与分位数来自不同时刻。改为单锁内读完全部字段，并删掉已无调用者的 p95()（留着会让两套分位逻辑并存）。",
         "用例 TestSummaryDescribesOneMoment 在并发 Record 下断言字段恒等式：有判定必有 p95、有样本必有 p95、判定要求样本数达标。",
         "诚实边界：这条用例抓不到「两次加锁」本身。曾两次尝试用它做变异（直接还原、加 runtime.Gosched() 制造让出），两次都不红——因为每个字段各自一致，不一致只在两者之间，需要测试无法可靠制造的交错。用例注释里写明了这一点：单锁是结构性修复，靠评审保证，不靠这条用例。",
-        "登记仍保留：它确实能抓「删掉 p95」「判定不看样本数」「有样本却报无分位」三类回归。"
+        "登记仍保留：它确实能抓「删掉 p95」「判定不看样本数」「有样本却报无分位」三类回归。",
+        " 删掉全仓零调用的 Latency.ReportLine（唯一命中是定义处，测试也零引用）：没有调用者的文案函数不补测试，直接删；Summary() 与判定逻辑不受影响。",
+        " 同轮还删掉另外三个零调用包装：provider.RestoreWithReceipt（只是 RestoreConfig 透传）、tokens.Collector.AddDatabase（addDatabaseRows 仍由 agentReport 调用）、remote.SecretRead（SecretReadFor 仍是发送路径用的那个）；零调用包装不补用例。"
       ],
       "command_env": {
         "NOT02_LATENCY_CONSISTENCY": "1"

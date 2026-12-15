@@ -1,7 +1,6 @@
 package remote
 
 import (
-	"fmt"
 	"sort"
 	"sync"
 )
@@ -67,23 +66,4 @@ func (l *Latency) Summary() LatencySummary {
 		summary.MeetsTarget = &meets
 	}
 	return summary
-}
-
-func (l *Latency) ReportLine() string {
-	summary := l.Summary()
-	measurement := "尚无样本"
-	if summary.P95MS != nil {
-		measurement = fmt.Sprintf("p95 %dms", *summary.P95MS)
-	}
-	verdict := fmt.Sprintf("样本不足 %d，未判定", MinSamplesForVerdict)
-	if summary.MeetsTarget != nil {
-		if *summary.MeetsTarget {
-			verdict = fmt.Sprintf("≤ %dms，达标", TargetP95MS)
-		} else {
-			verdict = fmt.Sprintf("> %dms，未达标", TargetP95MS)
-		}
-	} else if summary.Discarded > 0 {
-		verdict = "测量不完整，未判定"
-	}
-	return fmt.Sprintf("入队延迟 %s（样本 %d，丢弃 %d，%s）", measurement, summary.Samples, summary.Discarded, verdict)
 }

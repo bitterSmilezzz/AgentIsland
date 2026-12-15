@@ -28,11 +28,6 @@ func SecretExists(name string) bool {
 	return secrets.exists(name)
 }
 
-// SecretRead returns one credential for the send path.
-func SecretRead(name string) (string, bool) {
-	return secrets.read(name)
-}
-
 // SecretDelete removes the channel credential.
 func SecretDelete(name string) bool {
 	return secrets.remove(name)
