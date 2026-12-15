@@ -3685,7 +3685,7 @@
         "go-core/devicepairing/devicepairing_test.go"
       ],
       "source": [
-        "TASK-12 扫码配对纯判据首片（移植 archive device_pairing.rs）：配对码一次性且过期（TTL 默认 120s、ntl 下限 1s、过期含边界），重放拒；按终端类型的能力差异（手机不能触发执行/管机器、Web 无推送、桌面 6 项全有能力，Unavailable 显式列出）；未配对设备无能力；待办写归属唯一（他设备拒 claim_held_by_other_device）。11 条变异各被拒。 判据见 docs/spec/checks/task12.devicepairing.md"
+        "TASK-12 扫码配对纯判据首片（移植 archive device_pairing.rs）：配对码一次性且过期（TTL 默认 120s、ttl 下限 1s、过期含边界），重放拒；按终端类型的能力差异（手机不能触发执行/管机器、Web 无推送、桌面 6 项全有能力，Unavailable 显式列出）；未配对设备无能力；待办写归属唯一（他设备拒 claim_held_by_other_device）。11 条变异各被拒。 判据见 docs/spec/checks/task12.devicepairing.md"
       ]
     },
     "gw17.audit": {
