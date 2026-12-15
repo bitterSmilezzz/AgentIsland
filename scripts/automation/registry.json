@@ -414,7 +414,7 @@
         "gw09.checkmerge",
         "gw09.cleanempty"
       ],
-      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。导出与加密导入路径此前整文件零断言，现由 gw09.providerexport 覆盖：ExportToFile/ExportEncryptedToFile/PreviewEncryptedImport 四条用例钉住 O_EXCL 防覆盖、缺失档位与损坏档位分开对待、密文不带明文、错口令必须报 decrypt_failed 而不回半截明文。GW-09 的跨设备同步仍缺契约（见词条末段），本项不涉及。 渲染地址白名单与预览遮蔽此前整文件零断言，现由 gw09.renderallowlist 覆盖：飞书只接受真实 hook 的十种改写被拒、OneBot 只接受纯地址、SMTP 口令只在预览里掩码、自定义 HTTP 的 key 不进预览。两处防线重叠（scheme 由 port 判断覆盖、OneBot 控制字符由 url.Parse 先拒）已如实登记，未造伪用例。 GUI 列已补：EntryCapability 增加 Page，对着 app/ui/js/navigation.js 的 workbenchPages 单向核对（声称的页面必须在表里）。TUI 列已补上真实入口与核对者（gw09.tuicolumn）：桌面二进制新增 agentisland top 持续观测看板，采工作台同一份 engine.State、只读；分派表（go-desktop/cmd/agentisland/cli.go 的 desktopCommands）与矩阵声明（go-desktop/cmd/agentisland/entrycap.go）双向核对，声称未分派与分派未声称都会红。Web 列明确不做并给出依据：CONTEXT.md 的平台优先级把 Web 排在倒数第二，并写明「Web 的具体交互与技术方案在对应阶段决策」；Rust 版的 webhook.rs 已随 ADR 0046 归档，Go 主线没有服务端，而需求条目要求该入口带调用方认证与限额——这几件是独立设计，不是在矩阵里补一格能解决的，故本仓不实现，且不在矩阵里保留一个没有实现的许诺。共享与同步尚未实现，且没有可依据的设计：CONTEXT.md 与 docs/adr/ 里都没有跨设备同步的领域口径或决策，需求条目只写了「可选同步」四个字、测试矩阵那句「同步冲突」也没有指定哪两份状态、谁赢、冲突怎么呈现。在缺契约的情况下实现它，等于自己发明一套协议再拿它当验收标准，所以本仓不猜：这一项要等一条独立决策（同步单位、冲突语义、凭据与加密边界），已登记为缺口而不是含糊的「待做」。 通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。 发送前预览的组合行为此前零断言（gw09.renderpreview）：敏感头被遮而不敏感头不改、请求行含方法与脱敏 URL、SMTP 密码用固定标记、JSON 正文只抹声明的 token 与 sign、非 JSON 正文不丢弃。八处可编译变异全部变红。 待做：跨设备记忆同步。缺契约：同步单位、冲突语义、凭据与加密边界都没有原文，见 TASK-10。 macOS 桌面 CLI 已接入只读 check（gw09.clicheck）：复用原生进程表与 Codex、Claude Code 会话目录，排除僵尸和标准应用，单拍明确说明未评估持续高负载。会话证据已覆盖 9 个档案（check 真机输出列出清单，未列出的档案状态未知、不据此判定孤儿）；每根都与采样器的 tokenRoots 或该档案探针对齐，四处变异各被拒。 clean 子命令已接入（gw09.cliclean）：-n 只预览不发信号、无位置参数时批量且孤儿一律排除、点名后仍复核 ppid 与静默证据、未匹配目标报错退出 2 而不是回退批量；执行只对 Signals() 的步骤发信号，复核只把确认退出的计入回收内存。 待做：check 的持续高负载观测（单次调用不构成连续观测），以及 clean 对真实进程的终止取证（自动化只覆盖判据与编译后二进制的预览路径，不对真实进程发信号）。 clean 不清理持续高负载已定案（待决项对照第九节，2026-12-12 用户选 A）：归档会清，Go 侧有意不做——接上等于让批量路径可能误杀只是算得久的进程。现状下 clean 的空结果会如实说明「持续高负载不在本次判据范围内」并点名未声明 CPU 下限的档案。  渠道/事件类型解析（render.ResolveKind、ParseChannel、ParseEventKind、BuildInputs）此前在 go-core 侧零覆盖：未知渠道名必须原样交回调用方（用于回报 unrecognized）、nil 表示未选择不回报、已知名逐一通过、未知事件名不通过、预览输入的示例缺省。3 条用例，5 条非等价变异被拒。  飞书机器人签名 render.Signature 此前只有预览（被掩码）间接走到、单独 0.0%：2 条用例钉住 HMAC-SHA256(key=\"<timestamp>\\n<secret>\", msg=空) 的 base64 固定向量，以及换 timestamp/secret 各改变结果、确定性不丢；5 条变异被拒。",
+      "coverage_note": "partial — 加密备份（gw09.encryptedbackup）、配置 CLI（gw09.configcli：validate/diff/publish/audit；publish 默认只预览、需显式 --apply 才写，写入经跨进程锁 + 备份 + 原子发布 + 审计留痕；退出码区分拒绝与误用）已落地。网关 CLI 能力矩阵已补 Go 形态核对者（gw09.gwmatrix：矩阵与 cmd/agentisland-core 分派表双向核对）。（GW-09 覆盖记录见 docs/spec/checks/gw09.coveragehistory2.md：导出/加密导入、渲染白名单与预览、GUI/TUI 列、Web 列与共享同步、通知字节预算与预览等。）  通知正文与标题的字节预算此前零直接用例（gw09.renderclamp，2026-12-09 补），并借此发现 BUG-071：首行超预算时 clamp 输出的正文超上限，ntfy 整条拒收。现由六条用例钉住预算、整符截断、首行保护与标题 ASCII 上限，七处可编译变异全部变红。 发送前预览的组合行为此前零断言（gw09.renderpreview）：敏感头被遮而不敏感头不改、请求行含方法与脱敏 URL、SMTP 密码用固定标记、JSON 正文只抹声明的 token 与 sign、非 JSON 正文不丢弃。八处可编译变异全部变红。 待做：跨设备记忆同步。缺契约：同步单位、冲突语义、凭据与加密边界都没有原文，见 TASK-10。 macOS 桌面 CLI 已接入只读 check（gw09.clicheck）：复用原生进程表与 Codex、Claude Code 会话目录，排除僵尸和标准应用，单拍明确说明未评估持续高负载。会话证据已覆盖 9 个档案（check 真机输出列出清单，未列出的档案状态未知、不据此判定孤儿）；每根都与采样器的 tokenRoots 或该档案探针对齐，四处变异各被拒。 clean 子命令已接入（gw09.cliclean）：-n 只预览不发信号、无位置参数时批量且孤儿一律排除、点名后仍复核 ppid 与静默证据、未匹配目标报错退出 2 而不是回退批量；执行只对 Signals() 的步骤发信号，复核只把确认退出的计入回收内存。 待做：check 的持续高负载观测（单次调用不构成连续观测），以及 clean 对真实进程的终止取证（自动化只覆盖判据与编译后二进制的预览路径，不对真实进程发信号）。 clean 不清理持续高负载已定案（待决项对照第九节，2026-12-12 用户选 A）：归档会清，Go 侧有意不做——接上等于让批量路径可能误杀只是算得久的进程。现状下 clean 的空结果会如实说明「持续高负载不在本次判据范围内」并点名未声明 CPU 下限的档案。  渠道/事件类型解析（render.ResolveKind、ParseChannel、ParseEventKind、BuildInputs）此前在 go-core 侧零覆盖：未知渠道名必须原样交回调用方（用于回报 unrecognized）、nil 表示未选择不回报、已知名逐一通过、未知事件名不通过、预览输入的示例缺省。3 条用例，5 条非等价变异被拒。  飞书机器人签名 render.Signature 此前只有预览（被掩码）间接走到、单独 0.0%：2 条用例钉住 HMAC-SHA256(key=\"<timestamp>\\n<secret>\", msg=空) 的 base64 固定向量，以及换 timestamp/secret 各改变结果、确定性不丢；5 条变异被拒。",
       "audit_ref": "docs/测试映射盘点.md",
       "status": "partial"
     },
@@ -562,9 +562,10 @@
         "task07.gitworktree",
         "task07.quota",
         "task07.mergeabort",
-        "task07.worktreesummary"
+        "task07.worktreesummary",
+        "task07.worktreeorigin"
       ],
-      "coverage_note": "partial — 工作区模型与 journal（task07.workspace）；真实 Git 隔离（task07.gitworktree：独立 worktree 创建与验真删除、分支绑定与碰撞拒绝、基线漂移检测、路径重叠预警、冲突预演与 abort 复核、按显式 commit 回退）。合并冲突的清理判据此前零断言（2026-12-09 补）：Merge 与 AbortMerge 从未被执行过，而 AbortMerge 存在的理由正是「merge --abort 返回 0」不等于「树是干净的」。现由 task07.mergeabort 覆盖：冲突在动手前被拒且树与 HEAD 未动、脏目标与不安全分支名各有其码、成功合并两 head 对拍、abort 后树仍脏必须报 ErrNotCleanAfterwards；四条变异逐条变红。Merge 中「merged == previous 即失败」一行当前夹具不可达，已如实登记为未被执行而非被测试。 多 worktree 配额已落地（task07.quota：存活 claim 上限、带数字的拒绝、释放即释放名额、刷新自身 claim 不受限）。桌面 UI 接线暂不做，并说明为什么它没有落点：go-core/gitworktree 在本仓**零 import**（除自身测试外没有任何调用方），工作台也还没有任务派发或并行执行体——也就是说没有任何东西会在真实仓库上调用 Allocate/Create。在缺这个调用方时给库接一块界面，只会做出一块永远空着的表（进程内 claims 在没有创建者时恒为空），那不是接线而是摆设。等执行子系统定案、真正有东西需要工件树时再接，届时按库已有的拒绝码逐条展示。本轮核清「跨进程调度」这一项没有落点：go-core/gitworktree 的 Manager **既无人创建也无并发入口**（grep NewManager 在 go-core/gitworktree 之外零命中，包内也没有 goroutine 或锁），它的 claims 是纯进程内 map。在没有调用方、更没有并行调用的情况下做跨进程调度，是为不存在的场景加机制。顺序应当是：先有任务级并行执行体（真正会并发调用 Manager 的那一方），观察它是否跨进程，再决定用磁盘锁还是外部存储；现在做只能凭空选一种。待做：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）。跨进程调度不列为待做，改为上面这个前置条件——它取决于执行体形态，不是本仓现在能定的。 分支改动摘要已移植（task07.worktreesummary）。",
+      "coverage_note": "partial — 工作区模型与 journal（task07.workspace）；真实 Git 隔离（task07.gitworktree：独立 worktree 创建与验真删除、分支绑定与碰撞拒绝、基线漂移检测、路径重叠预警、冲突预演与 abort 复核、按显式 commit 回退）。合并冲突的清理判据此前零断言（2026-12-09 补）：Merge 与 AbortMerge 从未被执行过，而 AbortMerge 存在的理由正是「merge --abort 返回 0」不等于「树是干净的」。现由 task07.mergeabort 覆盖：冲突在动手前被拒且树与 HEAD 未动、脏目标与不安全分支名各有其码、成功合并两 head 对拍、abort 后树仍脏必须报 ErrNotCleanAfterwards；四条变异逐条变红。Merge 中「merged == previous 即失败」一行当前夹具不可达，已如实登记为未被执行而非被测试。 多 worktree 配额已落地（task07.quota：存活 claim 上限、带数字的拒绝、释放即释放名额、刷新自身 claim 不受限）。桌面 UI 接线暂不做，并说明为什么它没有落点：go-core/gitworktree 在本仓**零 import**（除自身测试外没有任何调用方），工作台也还没有任务派发或并行执行体——也就是说没有任何东西会在真实仓库上调用 Allocate/Create。在缺这个调用方时给库接一块界面，只会做出一块永远空着的表（进程内 claims 在没有创建者时恒为空），那不是接线而是摆设。等执行子系统定案、真正有东西需要工件树时再接，届时按库已有的拒绝码逐条展示。本轮核清「跨进程调度」这一项没有落点：go-core/gitworktree 的 Manager **既无人创建也无并发入口**（grep NewManager 在 go-core/gitworktree 之外零命中，包内也没有 goroutine 或锁），它的 claims 是纯进程内 map。在没有调用方、更没有并行调用的情况下做跨进程调度，是为不存在的场景加机制。顺序应当是：先有任务级并行执行体（真正会并发调用 Manager 的那一方），观察它是否跨进程，再决定用磁盘锁还是外部存储；现在做只能凭空选一种。待做：PR / 其他 Git 服务 / 自托管仓库（需外部服务与凭据）。跨进程调度不列为待做，改为上面这个前置条件——它取决于执行体形态，不是本仓现在能定的。 分支改动摘要已移植（task07.worktreesummary）。 远端地址解析与脱敏已移植（task07.worktreeorigin）。",
       "status": "partial"
     },
     "TASK-08": {
@@ -7472,6 +7473,30 @@
         "TASK-07 分支改动摘要纯判据（archive worktree_summary.rs）：ref 安全检查；base 须为 head 祖先；数完提交/文件/行再判上限（拒绝、不悄悄截断）；numstat 的 - 单独计为二进制；文件按路径排序。9 条用例，11 条变异被拒。 判据见 docs/spec/checks/task07.worktreesummary.md"
       ]
     },
+    "task07.worktreeorigin": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./worktreeorigin/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/worktreeorigin/worktreeorigin.go",
+        "go-core/worktreeorigin/worktreeorigin_test.go"
+      ],
+      "source": [
+        "TASK-07 远端地址解析与脱敏纯判据（archive worktree_origin.rs）：认 https/ssh/git/scp/file/本地路径形态，认不出不猜；嵌入凭据（http(s) userinfo 或 ssh 带冒号）→remote_embedded_credentials；Redacted 永不含 userinfo；Hosting 分 github/gitlab/self_hosted/local（host 去端口）；Read 用 git config --get 并拒不安全 remote 名。7 条用例，12 条变异各被拒。 判据见 docs/spec/checks/task07.worktreeorigin.md"
+      ]
+    },
     "ops01.settingsreadonly": {
       "command": [
         "go",
@@ -9959,7 +9984,8 @@
       "task06.reviewquality",
       "sec01.textguard",
       "task10.skillsguard",
-      "task07.worktreesummary"
+      "task07.worktreesummary",
+      "task07.worktreeorigin"
     ],
     "browser": [
       "not01.latencyui",
@@ -10312,7 +10338,8 @@
       "task06.reviewquality",
       "sec01.textguard",
       "task10.skillsguard",
-      "task07.worktreesummary"
+      "task07.worktreesummary",
+      "task07.worktreeorigin"
     ],
     "client": [
       "task04.claudeplanclient"
