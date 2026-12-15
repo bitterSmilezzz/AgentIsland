@@ -14,7 +14,7 @@
      `claude_plan_runtime`, `gateway_auth_probe`, `gateway_usage`, `headless`, `ledger_guard`,
      `managed_run_authorization_store`, `managed_run_policy_anchor`, `managed_run_recovery`,
      `managed_run_report`, `notify_ledger`, `notify_ledger_probe`, `persistence_file`,
-     `private_text`, `project_deps`, `remote_delivery_probe`, `runtime_log`, `schedule_actions`,
+     `private_text`, `project_deps`, `remote_delivery_probe`, `runtime_log`（已补）, `schedule_actions`,
      `schedule_daemon`, `schedule_executor`, `schedule_probe`, `schedule_runner`, `schedule_view`,
      `skill_files`, `skills_picker`, `task_board_drag_store`, `task_schedule_runtime`,
      `task_scheduler_driver`, `task_service`, `task_store`, `window_visibility`（已补）,
@@ -32,7 +32,7 @@
 | `artifact_limits.rs` | `go-desktop/internal/uiassets` 的 64KB/256KB 预览/下载限额用例（`ui_test.go`） |
 | `gateway_usage.rs` | `go-core/gateway/convert/stream_usage.go` 的 usage/reasoning 映射 |
 
-## 本轮新确认未移植、并已补的 8 个（都是先确认 Go 无等价才动手）
+## 本轮新确认未移植、并已补的 9 个（都是先确认 Go 无等价才动手）
 
 | 归档模块 | 移植 | 检查项 | 提交 |
 | --- | --- | --- | --- |
@@ -44,6 +44,7 @@
 | `worktree_summary.rs` | `go-core/worktreesummary` | `task07.worktreesummary` | `1ad62951` |
 | `worktree_origin.rs` | `go-core/worktreeorigin` | `task07.worktreeorigin` | `227cadb4` |
 | `window_visibility.rs` | `go-core/windowvisibility` | `sup05.windowvisibility` | `4151e9e8` |
+| `runtime_log.rs` | `go-core/runtimelog` | `ops01.runtimelog` | `00d91327` |
 
 ## 复跑粗筛
 
