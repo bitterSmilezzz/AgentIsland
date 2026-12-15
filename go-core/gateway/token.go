@@ -141,11 +141,6 @@ func (p TokenPolicy) Remaining() (uint64, bool) {
 	return p.Budget - p.Used, true
 }
 
-// Expired reports whether the token's own clock has run out.
-func (p TokenPolicy) Expired(nowMS int64) bool {
-	return p.ExpiresAtMS != 0 && nowMS >= p.ExpiresAtMS
-}
-
 // TokenRefusalOf returns the refusal carried by err, if any.
 func TokenRefusalOf(err error) (*TokenRefusal, bool) {
 	var refusal *TokenRefusal

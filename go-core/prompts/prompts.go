@@ -5,11 +5,9 @@ package prompts
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -294,13 +292,4 @@ func newUUID() string {
 	raw[8] = raw[8]&0x3f | 0x80
 	encoded := hex.EncodeToString(raw[:])
 	return encoded[0:8] + "-" + encoded[8:12] + "-" + encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:32]
-}
-
-// Hash is the SHA-256 used by the Rust side for plan identities.
-func Hash(parts ...string) string {
-	digest := sha256.New()
-	for _, part := range parts {
-		fmt.Fprintf(digest, "%d:%s", len(part), part)
-	}
-	return hex.EncodeToString(digest.Sum(nil))
 }

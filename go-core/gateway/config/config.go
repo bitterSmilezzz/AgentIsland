@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -265,11 +264,6 @@ func Revision(cfg Config) string {
 	}
 	sum := sha256.Sum256(data)
 	return "sha256:" + hex.EncodeToString(sum[:])
-}
-
-// Summary is the non-sensitive state used in previews and health replies.
-func Summary(cfg Config) string {
-	return strings.TrimSpace(Describe(cfg))
 }
 
 // ExpandGroups replaces members that name a declared subgroup with that
