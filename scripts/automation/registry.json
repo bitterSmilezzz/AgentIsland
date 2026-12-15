@@ -496,9 +496,10 @@
       "checks": [
         "task02.resourcesui",
         "task02.slotlease",
-        "task02.slotpersist"
+        "task02.slotpersist",
+        "task02.orchestration"
       ],
-      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。槽位租约目前由内存单元测试验证，任务派发尚未调用它。它只负责判断槽位与版本，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号在同一槽位池内单调递增。版本耗尽时拒绝新增和易主，已有租约仍可释放。下调上限保留既有租约。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发",
+      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。槽位租约目前由内存单元测试验证，任务派发尚未调用它。它只负责判断槽位与版本，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号在同一槽位池内单调递增。版本耗尽时拒绝新增和易主，已有租约仍可释放。下调上限保留既有租约。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 chief_orchestration.rs 纯判据已于 2026-12-15 移植为 task02.orchestration：拆解去重、watch 幂等、失败不重派与人工重派、预算停止、记忆隔离、签到失联；仍无任务派发执行体与 resourcestore 落盘），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发",
       "status": "partial"
     },
     "TASK-03": {
@@ -7572,6 +7573,30 @@
         "SlotStore：SlotRegistry.Save/LoadSlotRegistry 原子写与启动读回；版本计数器与租约同存，重启后迟到释放仍被旧版本拒绝。存储层无产品派发接线，边界见 task02 覆盖说明；未接入跨进程锁。判据与变异见 docs/spec/checks/task02.slotpersist.md"
       ]
     },
+    "task02.orchestration": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./orchestration/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/orchestration/orchestration.go",
+        "go-core/orchestration/orchestration_test.go"
+      ],
+      "source": [
+        "TASK-02 首片：移植 archive 的 chief_orchestration.rs 纯判据——拆解去重（去空白、保首次与顺序、大小写敏感、空即 AlreadyDone）、assign 拒重复/停止/预算耗尽、watch (主题,工人) 幂等、带单位预算账本与停止只挡新活、记忆同主题隔离（跨主题拒整次读）、失败不自动重派只开故障单（人工重派校验 incident/同工人/已重派/停止）、工人签到与失联边界。12 条变异被拒、2 条等价。没有做真正派发/存储/事件投递，TASK-02 仍 partial。判据见 docs/spec/checks/task02.orchestration.md"
+      ]
+    },
     "task05.historyindex": {
       "command": [
         "go",
@@ -9750,7 +9775,8 @@
       "task03.recordpersist",
       "not03.guards",
       "not04.guards",
-      "task09.nodepool"
+      "task09.nodepool",
+      "task02.orchestration"
     ],
     "browser": [
       "not01.latencyui",
@@ -10095,7 +10121,8 @@
       "task03.recordpersist",
       "not03.guards",
       "not04.guards",
-      "task09.nodepool"
+      "task09.nodepool",
+      "task02.orchestration"
     ],
     "client": [
       "task04.claudeplanclient"
