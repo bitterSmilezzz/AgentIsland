@@ -270,7 +270,7 @@
         "gw02.readbounds"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 覆盖记录见 docs/spec/checks/gw-02.coveragehistory.md。 待做：无。本仓不可验证的边界：上游是否真按这些上限行事、catalog_id 是否被上游当别名解析。  档位应用前的并发失效守卫 ProfileForApply 此前 go-core 侧无用例（仅 go-desktop 的 provider_read_models 间接走到）：现 go-core/provider/models_apply_test.go 直接钉住匹配返回存储档位、并发编辑拒绝、缺档拒绝、空推理档位等价；4 条非等价变异被拒（第 5 条尾斜杠在 POSIX 为等价变异）。  模型读取失败分类 isTimeout 此前跨包 0.0%：超时（net.Error.Timeout 或 context deadline）归为 timeout，其余归 unavailable，且须沿错误链解包；7 个子用例 5 条可编译变异被拒。",
+      "coverage_note": "done — 覆盖记录见 docs/spec/checks/gw-02.coveragehistory.md。 待做：无。本仓不可验证的边界：上游是否真按这些上限行事、catalog_id 是否被上游当别名解析。  档位应用前的并发失效守卫 ProfileForApply 此前 go-core 侧无用例（仅 go-desktop 的 provider_read_models 间接走到）：现 go-core/provider/models_apply_test.go 直接钉住匹配返回存储档位、并发编辑拒绝、缺档拒绝、空推理档位等价；4 条非等价变异被拒（第 5 条尾斜杠在 POSIX 为等价变异）。  模型读取失败分类 isTimeout 此前跨包 0.0%：超时（net.Error.Timeout 或 context deadline）归为 timeout，其余归 unavailable，且须沿错误链解包；7 个子用例 5 条可编译变异被拒。",
       "status": "done"
     },
     "GW-07": {
@@ -355,10 +355,11 @@
         "pkg01.bundle",
         "pkg01.regressions",
         "pkg01.dist",
-        "ops01.settingsreadonly"
+        "ops01.settingsreadonly",
+        "ops01.runtimelog"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "partial — 设置清洗的两条规则也已补上（同一检查项 ops01.settingsreadonly）：工具预算键只接受纯工具名并截断到 128 条，跳过版本只接受三段号（v 前缀与空白规整、pre-release 与 build 归 core）。 设置只读路径的副作用此前零断言（2026-12-09 补）：settings.Store.ReadOnly 是顶栏、脱敏预览与任务面板共四条生产路径的读入口，它与 Load 只差「解析失败时是否归档」。现由 ops01.settingsreadonly 覆盖：畸形文件时 ReadOnly 报错且文件逐字节不变、目录无 .broken- 产物；同夹具里 Load 必须归档且归档内容等于原文件；空目录串与文件不存在分开表达，任何一次读都不创建文件。四条变异逐条变红。 Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、ops01.diskfull，以及 pkg01.bundle/regressions/dist。Rust 侧三项的真实状态：ops01.nativegates 是原生 VM 门禁，受 BUG-020 阻塞（宿主与来宾 macOS build 不一致，不得放宽）；ops01.diskfull 已移植为 Go 侧的 ops01.diskfull（见下）；ops01.soakphases 是冷/热/稳态分段判据（按连续稳定采样进入稳态，冷启动峰值不作基线），Go 侧的增长判据按有界 RSS 序列与峰值回撤计算（ADR 0019），不按阶段划分。磁盘满注入已落地（ops01.diskfull）：go-core/gateway/config/diskfull_unix_test.go 用 RLIMIT_FSIZE 在重跑本测试二进制的子进程里注入（限额不可逆，且超限发 SIGXFSZ，子进程只回报测量值、断言全在父进程），两条用例分别固定「重新发布失败时原件逐字节不变」与「首次发布失败时不产生配置文件」，并各自断言不留暂存残留。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original。此前这里写的「原子写需要一个可注入失败的写入点／store 没有 Writer 缝」是错的——原子写（暂存+fsync+rename）在 Publish 里早已成立，缺的只是注入手段。待做：分段判据。**口径未定，是一条产品决策**：真实协议输出只有 idle/open/released 三种 phase 且首条即 idle，没有「首个 idle 之前」的采样，故冷段在真实数据上无从定义；试写的「连续 3 条落在 5% 带内」两个数也无任何来源，已撤回。三项待拍板（冷段定义、热与稳态分界、带内含义）与三条候选见 docs/spec/待决项对照.md 第八节，倾向先给协议补启动采样再定口径。",
+      "coverage_note": "partial — 设置清洗的两条规则也已补上（同一检查项 ops01.settingsreadonly）：工具预算键只接受纯工具名并截断到 128 条，跳过版本只接受三段号（v 前缀与空白规整、pre-release 与 build 归 core）。 设置只读路径的副作用此前零断言（2026-12-09 补）：settings.Store.ReadOnly 是顶栏、脱敏预览与任务面板共四条生产路径的读入口，它与 Load 只差「解析失败时是否归档」。现由 ops01.settingsreadonly 覆盖：畸形文件时 ReadOnly 报错且文件逐字节不变、目录无 .broken- 产物；同夹具里 Load 必须归档且归档内容等于原文件；空目录串与文件不存在分开表达，任何一次读都不创建文件。四条变异逐条变红。 Go 主线现有门禁：ops01.memosoak、ops01.memosoakres、ops01.measuremem、ops01.resourcesoak、ops01.diskfull，以及 pkg01.bundle/regressions/dist。Rust 侧三项的真实状态：ops01.nativegates 是原生 VM 门禁，受 BUG-020 阻塞（宿主与来宾 macOS build 不一致，不得放宽）；ops01.diskfull 已移植为 Go 侧的 ops01.diskfull（见下）；ops01.soakphases 是冷/热/稳态分段判据（按连续稳定采样进入稳态，冷启动峰值不作基线），Go 侧的增长判据按有界 RSS 序列与峰值回撤计算（ADR 0019），不按阶段划分。磁盘满注入已落地（ops01.diskfull）：go-core/gateway/config/diskfull_unix_test.go 用 RLIMIT_FSIZE 在重跑本测试二进制的子进程里注入（限额不可逆，且超限发 SIGXFSZ，子进程只回报测量值、断言全在父进程），两条用例分别固定「重新发布失败时原件逐字节不变」与「首次发布失败时不产生配置文件」，并各自断言不留暂存残留。隔离变异 3/3 变红且打中的断言各不相同：去掉暂存清理 → left staged fragments；改成直写目标文件 → the original must still be readable；暂存失败后尽力直写 → the failed publish rewrote the original。此前这里写的「原子写需要一个可注入失败的写入点／store 没有 Writer 缝」是错的——原子写（暂存+fsync+rename）在 Publish 里早已成立，缺的只是注入手段。待做：分段判据。**口径未定，是一条产品决策**：真实协议输出只有 idle/open/released 三种 phase 且首条即 idle，没有「首个 idle 之前」的采样，故冷段在真实数据上无从定义；试写的「连续 3 条落在 5% 带内」两个数也无任何来源，已撤回。三项待拍板（冷段定义、热与稳态分界、带内含义）与三条候选见 docs/spec/待决项对照.md 第八节，倾向先给协议补启动采样再定口径。 常驻 GUI 的 opt-in 文件日志已移植（ops01.runtimelog，archive runtime_log.rs）。",
       "status": "partial"
     },
     "NOT-02": {
@@ -7553,6 +7554,30 @@
         "设置规范化用例验证预算键的字符与长度边界、非正预算移除、按键排序后保留前 128 条有效记录，以及 10 亿 token 的单工具预算上限。跳过版本测试覆盖三段数字、v 前缀、空白、预发布和构建后缀，以及无效字段丢弃。初版段数变异触发索引越界，未计入断言证据。复验的五处变异分别命中排序、条数、单工具预算上限、版本段数、非数字版本段的具体断言。"
       ]
     },
+    "ops01.runtimelog": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./runtimelog/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/runtimelog/runtimelog.go",
+        "go-core/runtimelog/runtimelog_test.go"
+      ],
+      "source": [
+        "OPS-01 常驻 GUI 的 opt-in 文件日志（archive runtime_log.rs）：默认 logger 不建/不追加/不截断/不写 stderr；EnableGUIIn 首次生效，isolated 用 agentisland-test-<pid>.log；超过 2MiB 先清空并写说明行再写新行；TruncateLogIfOversized 返回原大小；worker 不在未启用时启用。5 条用例，8 条变异各被拒。 判据见 docs/spec/checks/ops01.runtimelog.md"
+      ]
+    },
     "task05.comparepair": {
       "command": [
         "go",
@@ -10011,7 +10036,8 @@
       "task10.skillsguard",
       "task07.worktreesummary",
       "task07.worktreeorigin",
-      "sup05.windowvisibility"
+      "sup05.windowvisibility",
+      "ops01.runtimelog"
     ],
     "browser": [
       "not01.latencyui",
@@ -10366,7 +10392,8 @@
       "task10.skillsguard",
       "task07.worktreesummary",
       "task07.worktreeorigin",
-      "sup05.windowvisibility"
+      "sup05.windowvisibility",
+      "ops01.runtimelog"
     ],
     "client": [
       "task04.claudeplanclient"
