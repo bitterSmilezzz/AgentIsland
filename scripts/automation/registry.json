@@ -9279,8 +9279,9 @@
         "test",
         "-count=1",
         "-run",
-        "TestRecoverOnStartupAtEmpty|TestSupervisedRunPersistsRecord|TestSupervisedRunCancelWrites|TestSupervisedRunRecordFollows|TestStartSupervisedRunRefusesWhenRecord",
-        "./managedrun/"
+        "TestRecoverOnStartupAtEmpty|TestSupervisedRunPersistsRecord|TestSupervisedRunCancelWrites|TestSupervisedRunRecordFollows|TestStartSupervisedRunRefusesWhenRecord|^TestRunDaemon",
+        "./managedrun/",
+        "./cmd/agentisland-core/"
       ],
       "host_os": [
         "darwin",
@@ -9292,10 +9293,11 @@
       "test_files": [
         "go-core/managedrun/record_persist.go",
         "go-core/managedrun/record_persist_test.go",
-        "go-core/managedrun/recovery_startup_test.go"
+        "go-core/managedrun/recovery_startup_test.go",
+        "go-core/cmd/agentisland-core/daemon_test.go"
       ],
       "source": [
-        "RecordPersister 镜像 Lifecycle 到记录；StartSupervisedRun 双 persist；schedule-daemon 在 store 旁 managed-run 调 RecoverOnStartupAt。 判据与变异见 docs/spec/checks/task03.recordpersist.md"
+        "RecordPersister：启动/心跳/阶段同步/取消都写 RunRecord，终态带 termination，写入失败拒绝启动并回收进程。RecoverOnStartupAt 以 leases/+records/ 为输入；schedule-daemon 在存储同目录 managed-run/ 上启动恢复，失败退出 1、不带着半份状态进入循环（3 条用例在进入循环前返回并带超时，钉住路径推导与两个退出码）。产品仍 NoExecutor，第四节未定案。 判据与变异见 docs/spec/checks/task03.recordpersist.md"
       ]
     }
   },
