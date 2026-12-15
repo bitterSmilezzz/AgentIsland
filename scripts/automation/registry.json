@@ -440,9 +440,11 @@
     },
     "NOT-04": {
       "title": "手机推送与移动入口",
-      "checks": [],
-      "coverage_note": "planned — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线尚未实现该需求。",
-      "status": "planned"
+      "checks": [
+        "not04.guards"
+      ],
+      "coverage_note": "partial — 手机推送与移动入口：Go 主线尚无自有移动 App 与 APNs/FCM 推送通道（需要移动端工程与苹果/谷歌开发者凭据）。已移植归档 push_guard.rs 的纯判据首片（not04.guards）：渠道推送与自有设备分开、一次性配对码与过期、撤销立即拒绝且清离线队列、离线补偿上限 20 条 / 24h 窗口 / 按事件幂等 / 重复注册幂等并解除撤销。 待做：真机推送通道（APNs/FCM）；移动端 App 与深链交付；设备注册与配对的持久化。",
+      "status": "partial"
     },
     "GW-03": {
       "title": "四类模型协议网关",
@@ -4538,6 +4540,30 @@
       ],
       "source": [
         "NOT-03 首片：移植 archive 的 sms_guard.rs 纯判据——E.164+允许名单号码校验（取最长匹配、空名单 fail closed）、幂等键 eventID|number（不含正文）、发送前置先查幂等再查限额最后号码（未配限额拒、耗尽拒、拒绝码不带号码正文）、回执状态机 accepted→delivered/undelivered/timeout（终态拒绝重放、72h 超时含边界）。10 条变异各被拒。没有做供应商 HTTP、模板、凭据与真实送达——那是外部验收层。判据见 docs/spec/checks/not03.guards.md"
+      ]
+    },
+    "not04.guards": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "./pushguard/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/pushguard/guard.go",
+        "go-core/pushguard/guard_test.go"
+      ],
+      "source": [
+        "NOT-04 首片：移植 archive 的 push_guard.rs 纯判据——渠道推送与自有设备分开（channel 走设备入口即 misrouted）、一次性配对码与过期（含边界）、重复注册幂等且解除撤销、撤销立即拒绝并清离线队列、离线补偿上限 20 条/24h 含边界/按事件幂等/淘汰最旧。13 条变异各被拒。没有做 APNs/FCM 真机、移动 App、深链与注册表持久化——那是移动端与凭据的外部层。判据见 docs/spec/checks/not04.guards.md"
       ]
     },
     "not02.latencyconsistency": {
@@ -9696,7 +9722,8 @@
       "task03.leasepersist",
       "task03.recordstore",
       "task03.recordpersist",
-      "not03.guards"
+      "not03.guards",
+      "not04.guards"
     ],
     "browser": [
       "not01.latencyui",
@@ -10039,7 +10066,8 @@
       "task03.leasepersist",
       "task03.recordstore",
       "task03.recordpersist",
-      "not03.guards"
+      "not03.guards",
+      "not04.guards"
     ],
     "client": [
       "task04.claudeplanclient"
