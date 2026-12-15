@@ -490,9 +490,10 @@
       "title": "Chief 与团队 Agent",
       "checks": [
         "task02.resourcesui",
-        "task02.slotlease"
+        "task02.slotlease",
+        "task02.slotpersist"
       ],
-      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。槽位租约目前由内存单元测试验证，任务派发尚未调用它。它只负责判断槽位与版本，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号在同一槽位池内单调递增。版本耗尽时拒绝新增和易主，已有租约仍可释放。下调上限保留既有租约。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发",
+      "coverage_note": "partial — Go 主线已落地团队资源的声明与校验（task02.resourcesui：角色/运行时/模型/记忆四类资源可保存、编辑、删除，声明一致性可检查；声明不证明实际能力，也不授予记忆访问），以及槽位租约的判据（task02.slotlease，2026-12-09 移植自 archive 的 slot_lease.rs）。槽位租约目前由内存单元测试验证，任务派发尚未调用它。它只负责判断槽位与版本，所以此前那条「先写租约等于凭空选一种方案」的说法已撤回——归档本来就有这套判据，移植它是照抄已有口径而不是发明机制。租约有版本（迟到释放不许踢掉新持有者）、占用幂等、超限不动账、易主只递增版本、版本号在同一槽位池内单调递增。版本耗尽时拒绝新增和易主，已有租约仍可释放。下调上限保留既有租约。仍缺的是需要执行体的部分：目标拆解、分派、watch/check-in 与真正的任务派发（Rust 侧的 task02.orchestration 与 task02.resourcestore 在 Go 侧没有对应实现），以及租约落盘与跨进程锁（归档也只有内存判据）。阻塞点仍是一条决策而不是缺环境——定时与受管理任务「执行什么」尚未定案（go-core/internal/schedule/executor.go 的 NoExecutor 注释写明 no product decision yet，daemon 也真的注入它）。取舍表见 docs/spec/待决项对照.md 第四节。 待做：编排去重与真正的任务派发 **槽位租约落盘已补（task02.slotpersist）**：SlotRegistry.Save/LoadSlotRegistry 原子写与读回，版本计数器随租约持久化，重启后迟到释放仍被拒；损坏/计数不一致/版本越界拒绝而非归零。仍只由单元测试验证，任务派发与跨进程锁未接入。",
       "status": "partial"
     },
     "TASK-03": {
@@ -5384,8 +5385,7 @@
       "requires_live_service": false,
       "requires_spending": false,
       "source": [
-        "NOT-01 的需求口径是结构化 hook 进入本机 HTTP 服务到通知入队的那段延迟。此前 not01.queuesoak 的 p95 只量 Queue.Push，起点是队列入口而不是 HTTP 受理；remote.Latency 量的又是外发投递，由 not02.latencyconsistency 覆盖。两段都不是需求要的那条路径。现在在 go-desktop/internal/uiassets/ui.go 的 invoke 入口记录起点，覆盖读取和解码 HTTP 请求体以及等待写入锁。go-desktop/internal/uiassets/notify.go 在 TaskEvents.Push 成功返回后记样本；测量器在 notify_latency.go，生产启动在 cmd/agentisland/main.go 接线。判据：最近 1000 条窗口、nearest-rank p95；样本少于 20 条时明确报未知而不是 0；负时长丢弃（时钟回拨会拉低分位数），零时长保留。本机验证：受控时钟驱动生产 Handler 成功入队 20 条独立通知，其中 19 条读取耗时 1 秒、1 条耗时 2 秒，p95 精确为 1 秒。隔离恢复旧计时后测试失败，因其排除了 HTTP 请求体读取。被拒通知不产生样本。该用例固定测量边界，正常负载的实际性能需独立取证。范围：本进程受理与入队，不含外发投递；Windows 与 Linux 的实际分位数只由原生回执给出。 原生回执（2026-12-05，run 47568272916 / 0998ed75）：macOS 门禁证据包里该检查项 status=passed、returncode=0、耗时 1.671s，ci 与 package 两个 profile 均 outcome=passed、failed_or_blocked=[]；同轮 Windows 与 Linux 核心库 job 均 success，Windows 日志 --- FAIL 与 --- SKIP 均为 0、包级 ok 60 行。此前一轮 47566464474 该用例在 Windows 原生上失败，原话 p95 = 0s over 20 real handler calls：粗时钟把 20 次调用压进同一刻度，真实读数就是 0，而断言当时拒绝零值。已改为只拒负值（负值只可能来自时钟回拨），样本数非零仍照原样断言，随后 Windows 转绿。范围未变：量的是本进程受理与入队，不含外发投递；Windows 与 Linux 的具体分位数仍只由各自原生回执给出。",
-        "- 变异 5/5 被拒（2026-12-13 补）：最小样本数 20 改成 1、nearest-rank 改成取最大值（ordered[samples-1]）、放过负样本、去掉 1000 条窗口上限、把窗口改成保留最旧而非最新，各被具体断言拒绝。窗口那两条是本轮发现的真洞：样本切片随应用生命周期增长，去掉上限后没有读数会暴露它（Report 只看最新的若干条），而其余用例观测数都远低于 1000。已补 TestNotifyIntakeLatencyWindowStaysBounded，同时钉住「超限丢最旧」而不是「停止记录」。"
+        "NOT-01 入站延迟：结构化 hook 进本机 HTTP 到通知入队，由 invoke 入口记录起点（含请求体读取与写入锁），TaskEvents.Push 成功后记样本；最近 1000 条 nearest-rank p95，样本少于 20 报未知而不是 0，负时长丢弃、零时长保留。受控时钟 20 条（19×1s+1×2s）p95=1s；被拒不记。只量本进程受理与入队，不含外发；Windows/Linux 原生分位只见各自回执。 详解见 docs/spec/checks/not01.intakelatency.md"
       ],
       "test_files": [
         "go-desktop/internal/uiassets/notify_latency_test.go"
@@ -6414,8 +6414,7 @@
         "go-desktop/internal/uiassets/workspace_profile_test.go"
       ],
       "source": [
-        "桌面壳的 Go 测试此前没有任何一条全量门禁：registry 里 13 个 go-desktop 检查项都是 -run 收窄到个别用例，layoutnative 与 internal/selftest 两个含测试文件的包从未被任何检查项点名。结果是几十个已提交的测试文件写了但从未在门禁里执行过——这与我此前几轮「补了用例就以为被守住」的假设直接冲突。 本项跑 go -C go-desktop test -count=1 ./...，即桌面壳全部包的全部用例。它不声明 test_files（它覆盖整棵树而不是单个文件），与 go.core 覆盖核心库同一形态。 已核实的本机基线：go -C go-desktop test -count=1 ./... 全部包 ok（cmd/agentisland、internal/engine、internal/layoutnative、internal/selftest、internal/uiassets；internal/version 无测试文件）。 代价：这条会跑整棵树，比其他窄项慢（本机约 4 秒余，含一次链接）。它抓的是「测试文件存在但没人跑」这类缺口，与逐项窄门禁互补而不是替代。 未做：Rust 时代的桌面壳测试已随 ADR 0046 归档；浏览器层回归仍走 browser profile，不在本项。 2026-12-08 缺浏览器运行时时，Go 侧的浏览器回归曾被记为失败而不是无法验证：browser-check.mjs 以退出码 3 表达「装不上运行时」，而调用点把非零一律 t.Fatalf。同一台机器于是出现 16 项 blocked、6 项 failed。新增 browserBlocked 助手把退出码 3 转成显式跳过并保留其余退出码为失败；五个直接 import playwright 的脚本改为前置校验并 exit 3。本机复跑后那五项从 failed 变为 blocked。",
-        "- 本项是全量套件而不是单点判据，没有可摘的单一守卫；它的证据是 -C go-desktop test ./... 覆盖 57 个测试文件且全绿，逐项变异由各自的检查项负责。此处不重复登记变异。"
+        "桌面壳全量 Go 测试门禁：go -C go-desktop test -count=1 ./... 跑全部包全部用例（含 layoutnative、internal/selftest 等窄项未点名的包），不声明 test_files；不替代逐个窄门禁，浏览器回归另走 browser profile。缺浏览器运行时时 browser-check 退出 3 由 browserBlocked 转显式 blocked，其余非零仍为失败。 详解见 docs/spec/checks/automation.godesktoptests.md"
       ]
     },
     "gw01.probewiring": {
@@ -7427,6 +7426,31 @@
         "八条用例覆盖上述判据。另有 TestSlotVersionExhaustionPreservesExistingLease 验证版本上限、拒绝易主后保留当前租约，以及释放后仍不复用版本。去掉上限校验，测试在新占用返回版本 0 时失败。",
         "边界：本项只有内存判据。租约落盘、跨进程锁与真正的任务派发都未做——前者归档也没有，后者需要执行体决策（待决项对照第四节）。",
         "变异验冷（2026-12-13 补）：本条此前未记变异证据。在隔离副本上用 scripts/mutation-scan.py 实浏：删掉 acquire 的幂等短路→被拒；删掉 release 的无租约判定→被拒；删掉 used-- →被拒；过期校验两个方向（always-stale 与 never-stale）各被拒。一条变异（直接删掉 current != version 整块）build_failed=true，因为 version 参数随之未被使用，不计入证据；改成两个可编译的方向后才算。"
+      ]
+    },
+    "task02.slotpersist": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestSlotStore",
+        "./managedrun/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/managedrun/slots_store_test.go"
+      ],
+      "source": [
+        "SlotStore：SlotRegistry.Save/LoadSlotRegistry 原子写与启动读回；版本计数器与租约同存，重启后迟到释放仍被旧版本拒绝。存储层无产品派发接线，边界见 task02 覆盖说明；未接入跨进程锁。判据与变异见 docs/spec/checks/task02.slotpersist.md"
       ]
     },
     "task05.historyindex": {
@@ -9521,6 +9545,7 @@
       "sup01.workgap",
       "task03.lifecycle",
       "task02.slotlease",
+      "task02.slotpersist",
       "task03.lease",
       "task03.recovery",
       "task03.recoveryplan",
@@ -9860,6 +9885,7 @@
       "sup01.workgap",
       "task03.lifecycle",
       "task02.slotlease",
+      "task02.slotpersist",
       "task03.lease",
       "task03.recovery",
       "task03.recoveryplan",
