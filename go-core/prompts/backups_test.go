@@ -91,6 +91,58 @@ func TestBackupNameRejectsForeignShapes(t *testing.T) {
 	}
 }
 
+// ClientBackups is the routing decision behind two product callers: the
+// desktop command that lists one client's backups, and the instructions purge
+// that names a client's backup directory. Getting it wrong writes or removes
+// files under the wrong client, so every branch — including the refusals — is
+// pinned here rather than left to the callers.
+func TestClientBackupsRoutesKnownClientsAndRefusesGuesses(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "instruction-backups")
+	home := t.TempDir()
+
+	// An empty client means Codex: that is what the wire contract already said,
+	// and the purge path passes the literal name.
+	for _, client := range []string{"", "codex", "Codex"} {
+		t.Setenv("CLAUDE_CONFIG_DIR", "")
+		got, err := ClientBackups(root, client, home)
+		if err != nil || got != root {
+			t.Fatalf("client %q must resolve to the top-level directory, got %q %v", client, got, err)
+		}
+	}
+
+	// Claude keeps its own subdirectory under the same root.
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if got, err := ClientBackups(root, "claude", home); err != nil || got != filepath.Join(root, "claude") {
+		t.Fatalf("claude must resolve to its subdirectory, got %q %v", got, err)
+	}
+
+	// A custom Claude configuration directory means the backups are somewhere
+	// this build cannot name: refuse instead of writing into the wrong place.
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "custom"))
+	got, err := ClientBackups(root, "claude", home)
+	if err == nil || got != "" {
+		t.Fatalf("a custom Claude configuration directory must be refused, got %q %v", got, err)
+	}
+	if !strings.Contains(err.Error(), "未改写") {
+		t.Fatalf("the refusal must say nothing was rewritten, got %v", err)
+	}
+	// The custom directory only concerns Claude: Codex still resolves.
+	if got, err := ClientBackups(root, "codex", home); err != nil || got != root {
+		t.Fatalf("the Claude override must not move the Codex directory, got %q %v", got, err)
+	}
+
+	// Without a home directory there is no place to put Claude's backups.
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if got, err := ClientBackups(root, "claude", ""); err == nil || got != "" {
+		t.Fatalf("claude without a home directory must be refused, got %q %v", got, err)
+	}
+
+	// An unknown client is a refusal, not a fallback onto Codex's directory.
+	if got, err := ClientBackups(root, "gemini", home); err == nil || got != "" {
+		t.Fatalf("an unknown client must be refused, got %q %v", got, err)
+	}
+}
+
 func padHex(index int) string {
 	digits := "0123456789abcdef"
 	result := make([]byte, 8)
