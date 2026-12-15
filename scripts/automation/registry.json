@@ -315,10 +315,11 @@
         "gw08.sourcediff",
         "gw08.reportdb",
         "gw08.unaccounted",
-        "gw08.exportcount"
+        "gw08.exportcount",
+        "gw08.ledgerguard"
       ],
       "audit_ref": "docs/测试映射盘点.md",
-      "coverage_note": "done — 费用解析/本地预算/用量上下文/趋势/报表面板/账本/结果去重/缓存节省不计/来源与批次完整性等均由对应 gw08.* 检查项覆盖；会话维度分组已由 ADR 0061 定案不做（账单分组键不可由客户端自报）。逐条判据与完成依据见 docs/spec/checks/gw08.coveragehistory.md。",
+      "coverage_note": "done — 费用解析/本地预算/用量上下文/趋势/报表面板/账本/结果去重/缓存节省不计/来源与批次完整性等均由对应 gw08.* 检查项覆盖；会话维度分组已由 ADR 0061 定案不做（账单分组键不可由客户端自报）。逐条判据与完成依据见 docs/spec/checks/gw08.coveragehistory.md。 本地聚合不得引用网关配额的源码边界守卫由 gw08.ledgerguard 覆盖（正例控制 + 清单完整性）。",
       "status": "done"
     },
     "GW-10": {
@@ -4717,6 +4718,31 @@
         "用例是结构性的而非数字性的：把一条真实的账本记录（含 upstream 与 usage）放在采集根下，断言它贡献 0 token、0 模型。判据取「不认识的格式贡献为零」，而不是比较两个总数——数字对拍会因为两套口径本来就不同而假通过。",
         "夹具曾经踩坑：起初把 upstream 与 usage 分成两行写，而解析器是逐行判断的，于是任何变异都测不出——判据形同虚设。改成单行同时携带两者后，变异「让解析器认账本记录」立刻报出 TokensTotal:1200000。",
         "变异：在 ParseUsageLine 里加一条认出账本形状的分支 → 用例红。"
+      ]
+    },
+    "gw08.ledgerguard": {
+      "command": [
+        "go",
+        "-C",
+        "go-core",
+        "test",
+        "-count=1",
+        "-run",
+        "^TestQuotaLeakScanner|^TestLocalAggregationNever|^TestQuotaLeakGuardCovers",
+        "./tokens/"
+      ],
+      "host_os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "requires_live_service": false,
+      "requires_spending": false,
+      "test_files": [
+        "go-core/tokens/quota_leak_guard_test.go"
+      ],
+      "source": [
+        "GW-08 本地合计不得混进网关配额（移植 archive ledger_guard.rs 的源码边界守卫）：扫聚合模块（tokens 10 个非测试源文件 + report/cost/forecast）是否引用 QuotaConfig/BalancePath/quota_url 等；带正例控制证明扫描器抓得到植入引用；带清单完整性用例（首轮抓到 4 个漏列模块）。变异 3/3（植入引用、扫描器恒空、从清单删模块首轮存活→补完整性用例后拒）。与 gw08.notdouble（不读网关账本）互补。判据见 docs/spec/checks/gw08.ledgerguard.md"
       ]
     },
     "gw08.accountbill": {
@@ -9776,7 +9802,8 @@
       "not03.guards",
       "not04.guards",
       "task09.nodepool",
-      "task02.orchestration"
+      "task02.orchestration",
+      "gw08.ledgerguard"
     ],
     "browser": [
       "not01.latencyui",
@@ -10122,7 +10149,8 @@
       "not03.guards",
       "not04.guards",
       "task09.nodepool",
-      "task02.orchestration"
+      "task02.orchestration",
+      "gw08.ledgerguard"
     ],
     "client": [
       "task04.claudeplanclient"
