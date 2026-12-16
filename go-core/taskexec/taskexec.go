@@ -23,6 +23,7 @@ import (
 type Limits struct {
 	TimeoutMS      int64
 	OutputCapBytes int
+	GraceMS        int64
 }
 
 const (
@@ -33,6 +34,10 @@ const (
 	MaxOutputCapBytes     int   = 1024 * 1024
 	// CommandLimit is the longest accepted command line.
 	CommandLimit = 4096
+	// DefaultGraceMS is how long a timed-out process gets between SIGTERM and SIGKILL.
+	DefaultGraceMS int64 = 5_000
+	// MaxGraceMS caps the grace period.
+	MaxGraceMS int64 = 5 * 60 * 1000
 )
 
 // Command is the parsed configuration of what a scheduled task runs.
@@ -40,6 +45,7 @@ type Command struct {
 	Argv           []string
 	TimeoutMS      int64
 	OutputCapBytes int
+	GraceMS        int64
 }
 
 // CommandRefusal is a fixed refusal code (empty means accepted).
@@ -87,8 +93,15 @@ func ParseCommand(argv []string, limits Limits) (Command, CommandRefusal) {
 	if outputCap < 0 || outputCap > MaxOutputCapBytes {
 		return Command{}, RefusalUnsafeOutput
 	}
+	grace := limits.GraceMS
+	if grace == 0 {
+		grace = DefaultGraceMS
+	}
+	if grace < 0 || grace > MaxGraceMS {
+		return Command{}, RefusalUnsafeTimeout
+	}
 	copied := append([]string(nil), argv...)
-	return Command{Argv: copied, TimeoutMS: timeout, OutputCapBytes: outputCap}, ""
+	return Command{Argv: copied, TimeoutMS: timeout, OutputCapBytes: outputCap, GraceMS: grace}, ""
 }
 
 // Outcome is one attempt's classified result.

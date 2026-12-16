@@ -14,6 +14,7 @@ type Config struct {
 	Argv           []string `json:"argv"`
 	TimeoutMS      int64    `json:"timeout_ms,omitempty"`
 	OutputCapBytes int      `json:"output_cap_bytes,omitempty"`
+	GraceMS        int64    `json:"grace_ms,omitempty"`
 }
 
 // ConfigFileName is the opt-in command table beside the schedule store.

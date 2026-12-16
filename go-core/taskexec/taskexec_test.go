@@ -241,3 +241,39 @@ func TestExecutorRefusesCorruptConfigWithoutRunning(t *testing.T) {
 		t.Fatalf("corrupt config must be a visible failure, got %v", got)
 	}
 }
+
+func TestRunStopsPolitelyFirstThenKillsAfterGrace(t *testing.T) {
+	// The child traps SIGTERM, prints one line, then exits 0. If Run only
+	// SIGKILLed it, the line would never appear.
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "got-term.txt")
+	script := "trap 'echo polite > \"$1\"; exit 0' TERM; while :; do sleep 0.2; done"
+	cmd, refusal := ParseCommand([]string{"/bin/sh", "-c", script, "sh", marker}, Limits{TimeoutMS: 300, GraceMS: 2000, OutputCapBytes: 1024})
+	if refusal != "" {
+		t.Fatal(refusal)
+	}
+	start := time.Now()
+	res := Run(context.Background(), cmd)
+	if res.Outcome != OutcomeTimedOut || !res.TimedOut {
+		t.Fatalf("outcome: %+v", res)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("graceful stop took too long: %s", elapsed)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("the child never received SIGTERM (polite first stop missing): %v", err)
+	}
+}
+
+func TestRunKillsAStubbornProcessAfterGrace(t *testing.T) {
+	// The child ignores SIGTERM; Kill must finish the job after the grace.
+	cmd, _ := ParseCommand([]string{"/bin/sh", "-c", "trap '' TERM; while :; do sleep 0.2; done"}, Limits{TimeoutMS: 200, GraceMS: 300, OutputCapBytes: 1024})
+	start := time.Now()
+	res := Run(context.Background(), cmd)
+	if res.Outcome != OutcomeTimedOut {
+		t.Fatalf("outcome: %+v", res)
+	}
+	if elapsed := time.Since(start); elapsed > 8*time.Second {
+		t.Fatalf("stubborn process not killed after grace: %s", elapsed)
+	}
+}

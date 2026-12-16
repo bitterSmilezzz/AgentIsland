@@ -581,7 +581,7 @@
         "task08.storeddecode",
         "task08.taskexec"
       ],
-      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），**执行体已于 2026-12-16 落地**（task08.taskexec，待决项第四节选 B，用户全权授权）：通用进程执行体——命令按 argv 直接执行、超时与输出上限、退出分类、逐次审计、显式 --task-commands 开关（默认仍 NoExecutor）。此前「定时任务真的跑不起来」的说法作废。调度视图读取此前零断言（go-core/internal/schedule/snapshot.go 无测试引用），现由 ops01.schedulersnapshot 覆盖：只有可调度状态驱动唤醒时间、无任务时回落到 60 秒空闲间隔、多个可唤醒任务取最早一个。三处可编译变异各被拒。 触发那一半已补上判据（task08.trigger，2026-12-09 移植自 archive 的 task_trigger.rs）：去重键含任务 id 与来源、空与超长上游 id 一律拒绝、不合格事件不占去重位、去重表有上限且淘汰数上报。这一片是纯判据；执行体形态已定案（见 task08.taskexec）。 任务表的读取判据已补齐（task08.storeddecode）：字段级拒绝逐条审核，缺省与零值分开，编码器写出的线名必须能被解码器读回。此前这些分支只被「schema 未来」和「JSON 坏」两条经由文件系统的用例间接走到。 待做：执行体的停止先礼后兵（现为 context 超时直接 kill）、执行结果入账与用量统计、UI 编辑命令表入口（现仅命令行参数）。",
+      "coverage_note": "partial — Rust 版实现与门禁已随 ADR 0046 的 Go-only 改造归档至 archive/rust-final-2026-11-29（详细口径见该分支的 docs/需求状态.md）；Go 主线现有门禁：task08.go_desktop、task08.pagerender、task08.page。 调度运行时本身已完整移植（go-core/internal/schedule：本地时区/DST、错过与一次重试、预算、常驻循环、结算，runner/resident/store/write_store 均有用例），**执行体已于 2026-12-16 落地**（task08.taskexec，待决项第四节选 B，用户全权授权）：通用进程执行体——命令按 argv 直接执行、超时与输出上限、退出分类、逐次审计、显式 --task-commands 开关（默认仍 NoExecutor）。此前「定时任务真的跑不起来」的说法作废。调度视图读取此前零断言（go-core/internal/schedule/snapshot.go 无测试引用），现由 ops01.schedulersnapshot 覆盖：只有可调度状态驱动唤醒时间、无任务时回落到 60 秒空闲间隔、多个可唤醒任务取最早一个。三处可编译变异各被拒。 触发那一半已补上判据（task08.trigger，2026-12-09 移植自 archive 的 task_trigger.rs）：去重键含任务 id 与来源、空与超长上游 id 一律拒绝、不合格事件不占去重位、去重表有上限且淘汰数上报。这一片是纯判据；执行体形态已定案（见 task08.taskexec）。 任务表的读取判据已补齐（task08.storeddecode）：字段级拒绝逐条审核，缺省与零值分开，编码器写出的线名必须能被解码器读回。此前这些分支只被「schema 未来」和「JSON 坏」两条经由文件系统的用例间接走到。 待做：执行结果入账与用量统计、UI 编辑命令表入口（现仅命令行参数）。",
       "status": "partial"
     },
     "TASK-09": {
@@ -8017,7 +8017,7 @@
         "go-core/taskexec/taskexec_test.go"
       ],
       "source": [
-        "TASK-08 定时任务通用进程执行体首片（待决项第四节选 B，2026-12-16 用户全权授权）：命令按 argv 直接执行不用 shell；ParseCommand 校验空/NUL/超长/超时范围/输出上限；Run 真实子进程+context 超时+字节封顶并分类 succeeded/failed/timed_out/start_failed；命令表缺失=空、损坏=失败；Executor 无条目→NotConfigured，逐次尝试写 task-exec-audit.jsonl；daemon 仅在显式 --task-commands 时启用，否则仍 NoExecutor。13 条用例，15 条变异被拒、1 等价。 判据见 docs/spec/checks/task08.taskexec.md"
+        "TASK-08 定时任务通用进程执行体首片（待决项第四节选 B，2026-12-16 用户全权授权）：命令按 argv 直接执行不用 shell；ParseCommand 校验空/NUL/超长/超时范围/输出上限；Run 真实子进程+context 超时+字节封顶并分类 succeeded/failed/timed_out/start_failed；命令表缺失=空、损坏=失败；Executor 无条目→NotConfigured，逐次尝试写 task-exec-audit.jsonl；daemon 仅在显式 --task-commands 时启用，否则仍 NoExecutor。15 条用例，非等价变异被拒。 判据见 docs/spec/checks/task08.taskexec.md"
       ]
     },
     "plan.purgeexpired": {

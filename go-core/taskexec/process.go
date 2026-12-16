@@ -5,6 +5,7 @@ import (
 	"context"
 	"os/exec"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -45,22 +46,18 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Run executes one command with a timeout and an output cap. It never uses a
-// shell: argv is executed directly. On timeout the process is killed (the
-// polite-first stop happens through the context cancel). The returned Result
-// is the audit record.
+// Run executes one command with a timeout, a grace period and an output cap.
+// It never uses a shell: argv is executed directly.
+//
+// On timeout the process is stopped politely first: SIGTERM, wait GraceMS, then
+// SIGKILL if it is still alive. The returned Result is the audit record.
 func Run(ctx context.Context, cmd Command) Result {
 	start := time.Now()
 	r := Result{Command: append([]string(nil), cmd.Argv...)}
-	runCtx, cancel := context.WithTimeout(ctx, time.Duration(cmd.TimeoutMS)*time.Millisecond)
-	defer cancel()
-
 	out := &boundedOutput{cap: cmd.OutputCapBytes}
-	c := exec.CommandContext(runCtx, cmd.Argv[0], cmd.Argv[1:]...)
+	c := exec.Command(cmd.Argv[0], cmd.Argv[1:]...)
 	c.Stdout = out
 	c.Stderr = out
-	// Do not inherit an environment that could surprise: pass through only the
-	// ambient environment as-is (the task owns its own variable requirements).
 	err := c.Start()
 	if err != nil {
 		r.Outcome = OutcomeStartFailed
@@ -68,15 +65,56 @@ func Run(ctx context.Context, cmd Command) Result {
 		r.DurationMS = time.Since(start).Milliseconds()
 		return r
 	}
-	waitErr := c.Wait()
+	waitCh := make(chan error, 1)
+	go func() { waitCh <- c.Wait() }()
+	timeout := time.Duration(cmd.TimeoutMS) * time.Millisecond
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	var waitErr error
+	timedOut := false
+	select {
+	case waitErr = <-waitCh:
+	case <-timer.C:
+		timedOut = true
+		r.TimedOut = true
+		// Polite first: SIGTERM, then grace, then SIGKILL.
+		_ = c.Process.Signal(syscall.SIGTERM)
+		grace := time.Duration(cmd.GraceMS) * time.Millisecond
+		if grace <= 0 {
+			grace = time.Duration(DefaultGraceMS) * time.Millisecond
+		}
+		gt := time.NewTimer(grace)
+		select {
+		case waitErr = <-waitCh:
+			gt.Stop()
+		case <-gt.C:
+			_ = c.Process.Kill()
+			waitErr = <-waitCh
+		}
+	case <-ctx.Done():
+		// Caller cancellation is also a polite-first stop.
+		r.TimedOut = true
+		_ = c.Process.Signal(syscall.SIGTERM)
+		grace := time.Duration(cmd.GraceMS) * time.Millisecond
+		if grace <= 0 {
+			grace = time.Duration(DefaultGraceMS) * time.Millisecond
+		}
+		gt := time.NewTimer(grace)
+		select {
+		case waitErr = <-waitCh:
+			gt.Stop()
+		case <-gt.C:
+			_ = c.Process.Kill()
+			waitErr = <-waitCh
+		}
+	}
 	r.DurationMS = time.Since(start).Milliseconds()
-	r.TimedOut = runCtx.Err() == context.DeadlineExceeded
 	exitCode := -1
 	if c.ProcessState != nil {
 		exitCode = c.ProcessState.ExitCode()
 	}
 	r.ExitCode = exitCode
-	if r.TimedOut {
+	if timedOut {
 		r.Outcome = OutcomeTimedOut
 	} else if waitErr != nil {
 		r.Outcome = OutcomeFailed

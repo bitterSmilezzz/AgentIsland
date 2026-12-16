@@ -70,7 +70,7 @@ func (e *Executor) Execute(taskID, spec string) schedule.Outcome {
 	if !ok {
 		return schedule.NotConfigured
 	}
-	cmd, refusal := ParseCommand(entry.Argv, Limits{TimeoutMS: entry.TimeoutMS, OutputCapBytes: entry.OutputCapBytes})
+	cmd, refusal := ParseCommand(entry.Argv, Limits{TimeoutMS: entry.TimeoutMS, OutputCapBytes: entry.OutputCapBytes, GraceMS: entry.GraceMS})
 	if refusal != "" {
 		e.writeAudit(AuditRecord{At: time.Now().UTC().Format(time.RFC3339Nano), TaskID: taskID, Outcome: string(OutcomeStartFailed), ExitCode: -1, StartErr: "command: " + string(refusal)})
 		return schedule.Failed
