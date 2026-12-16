@@ -128,7 +128,7 @@ bash scripts/verify-framework.sh   # 确认基线是绿的（必须前台跑，�
 | 用量只能取本机会话记录 | 与 `go-core/annotations` 无关；云端用量本就不可由本地净消耗推导 |
 | 档位只改本机 Codex 配置、不验证可用性 | `go-core/provider/apply.go` 写 `model`/`model_provider`/`model_reasoning_effort`；界面声明在 `app/ui/js/models-page.js:51`（「认证仅显示变量名」「手动读取会访问所列地址，不发起生成请求」） |
 | 无后台云端同步；邮箱只支持 465 隐式 TLS | `go-core/remote/send.go:152` 明确拒绝端口不是 465 的目标（ADR 0005） |
-| 受管理运行执行体/更新器/会话身份未定案 | `go-core/cmd/agentisland-core/daemon.go:27` 仍注入 `schedule.NoExecutor{}` |
+| 受管理运行执行体已定案（2026-12-16 选 B）；更新器/会话身份仍未定案 | `go-core/taskexec` 通用进程执行体首片已落地；daemon 仅在 `--task-commands` 时启用，不传仍 `schedule.NoExecutor{}` |
 
 > **教训**：我第一次用「不验证账号或模型可用性」这一整句去 grep，零命中，差点判定 README 措辞过期。真正存在的是同一段落的另外两句（「认证仅显示变量名」「不发起生成请求」）。**零命中不等于条目过期**——先找同段落里已知存在的锚点验证搜索范围，再判断。
 
