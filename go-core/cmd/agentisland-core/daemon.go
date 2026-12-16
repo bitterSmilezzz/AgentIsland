@@ -11,11 +11,12 @@ import (
 
 	"agentisland.local/core/internal/schedule"
 	"agentisland.local/core/managedrun"
+	"agentisland.local/core/taskexec"
 )
 
 // runDaemon is the opt-in resident scheduler. It holds the runner lock for
 // its lifetime, so a second instance exits instead of double-scheduling.
-func runDaemon(path string, nowMS int64) int {
+func runDaemon(path string, nowMS int64, taskCommands string) int {
 	if nowMS == 0 {
 		nowMS = time.Now().UnixMilli()
 	}
@@ -36,7 +37,14 @@ func runDaemon(path string, nowMS int64) int {
 	stopped := false
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)
-	err = schedule.RunLoop(store, schedule.NoExecutor{}, time.Local,
+	var executor schedule.Executor = schedule.NoExecutor{}
+	if taskCommands != "" {
+		// Explicit opt-in: the user named a command table (方案 B, 2026-12-16 授权).
+		// Without it the daemon keeps NoExecutor and never executes anything.
+		executor = taskexec.NewExecutor(taskCommands, filepath.Join(filepath.Dir(taskCommands), "task-exec-audit.jsonl"))
+		fmt.Fprintln(os.Stderr, "schedule: task command executor enabled")
+	}
+	err = schedule.RunLoop(store, executor, time.Local,
 		func() int64 { return time.Now().UnixMilli() },
 		func(d time.Duration) {
 			select {

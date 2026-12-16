@@ -14,7 +14,7 @@ import (
 func runDaemonWithin(t *testing.T, path string, nowMS int64, within time.Duration) int {
 	t.Helper()
 	done := make(chan int, 1)
-	go func() { done <- runDaemon(path, nowMS) }()
+	go func() { done <- runDaemon(path, nowMS, "") }()
 	select {
 	case code := <-done:
 		return code

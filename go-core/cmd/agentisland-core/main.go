@@ -64,6 +64,7 @@ func run(args []string) int {
 	snapshot := flags.Bool("schedule-snapshot", false, "read a schedule snapshot")
 	daemon := flags.Bool("schedule-daemon", false, "run the resident scheduler")
 	path := flags.String("schedule-store", "", "explicit path to a version 1 schedule store")
+	taskCommands := flags.String("task-commands", "", "opt-in explicit task command table for the scheduled task executor")
 	nowMS := time.Now().UnixMilli()
 	flags.Func("now", "reference time in Unix milliseconds", func(value string) error {
 		parsed, err := strconv.ParseInt(value, 10, 64)
@@ -85,7 +86,7 @@ func run(args []string) int {
 			fmt.Fprintln(os.Stderr, "usage: agentisland-core --schedule-daemon --schedule-store <path>")
 			return 2
 		}
-		return runDaemon(*path, nowMS)
+		return runDaemon(*path, nowMS, *taskCommands)
 	}
 	if !*snapshot || *path == "" || flags.NArg() != 0 {
 		fmt.Fprintln(os.Stderr, "usage: agentisland-core --schedule-snapshot --schedule-store <path> [--now <ms>]")
